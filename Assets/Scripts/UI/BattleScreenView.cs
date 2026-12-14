@@ -33,7 +33,9 @@ namespace ThreeDragons.UI
     ///    달려와 충원되며 진형을 갖추기 전에는 더 잘 죽습니다.
     ///    수비 진형이 무너져 보충병이 끊기고 병력이 장수당 100명
     ///    이하로 줄면 후퇴전으로 전환됩니다.
-    /// 2) 일기토: 천지를 먹다 모드. 이동/손/발/점프/흘리기/필살기
+    /// 2) 일기토: 천지를 먹다 모드. 이동/손/발/점프/필살기.
+    ///    흘리기는 별도 버튼 없이, 상대 손 공격은 손 버튼으로,
+    ///    발 공격은 발 버튼으로 닿기 직전 타이밍에 맞춰 흘립니다.
     ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
     ///    부하 등장. 오토 토글 시 무력 기반 자동 진행.
     /// 3) 후퇴전: 후퇴 장수가 퇴각로(좌측 끝)로 이동하고 뒤에서
@@ -89,7 +91,14 @@ namespace ThreeDragons.UI
             public int Facing = 1;
             public float AttackCooldown;
             public float Stagger;
-            public float ParryWindow;
+            // 예고 동작 중인 공격 (손/발 종류와 닿기까지 남은 시간)
+            public bool PendingActive;
+            public bool PendingFoot;
+            public float PendingTimer;
+            // AI가 예고 공격을 보고 흘리기로 결정한 경우의 예약
+            public bool AiParryPlanned;
+            public bool AiParryFoot;
+            public float AiParryTimer;
             public bool EatingMantou;
             public RectTransform Root;
             public RectTransform Weapon;
@@ -306,11 +315,9 @@ namespace ThreeDragons.UI
                 () => PlayerAttack(true));
             BarButton(_duelBar, "Jump", L.Get("bs_jump"), -70, 110,
                 () => PlayerJump());
-            BarButton(_duelBar, "Parry", L.Get("bs_parry"), 55, 120,
-                () => PlayerParry());
-            BarButton(_duelBar, "Special", L.Get("bs_special"), 195, 130,
+            BarButton(_duelBar, "Special", L.Get("bs_special"), 65, 130,
                 () => PlayerSpecial());
-            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 340,
+            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 210,
                 120, () => { _duelAuto = !_duelAuto; });
         }
 
@@ -696,21 +703,71 @@ namespace ThreeDragons.UI
         private void PlayerAttack(bool foot)
         {
             if (_mode == Mode.Duel && !_duelAuto)
+            {
+                // 흘리기: 상대 예고 공격이 닿기 직전 타이밍 창 안에서
+                // 같은 종류(손↔손, 발↔발) 버튼을 누르면 흘립니다.
+                // 종류가 틀리면 헛스윙 경직으로 정상 피격되고,
+                // 너무 일찍 누르면 그냥 내 공격으로 나갑니다.
+                if (TryParryInput(_playerFighter, _enemyFighter, foot))
+                    return;
                 FighterAttack(_playerFighter, _enemyFighter, foot, false);
+            }
             else if (_mode == Mode.Retreat)
                 RetreatAttack();
+        }
+
+        // 흘리기 타이밍 창: 상대 공격이 닿기 전 이 시간 안에 눌러야 함
+        private const float ParryWindowSeconds = 0.30f;
+
+        private bool TryParryInput(Fighter self, Fighter foe, bool foot)
+        {
+            if (self == null || foe == null || !foe.PendingActive)
+                return false;
+            if (foe.PendingTimer > ParryWindowSeconds)
+                return false; // 너무 이름: 내 공격으로 진행
+            if (Math.Abs(self.Pos.x - foe.Pos.x) > 190f)
+                return false; // 닿지 않는 거리면 흘릴 것도 없음
+            if (self.Stagger > 0f || self.EatingMantou)
+                return true; // 경직/만두 중에는 흘리기 불가, 입력 소모
+            if (foot == foe.PendingFoot)
+            {
+                ExecuteParry(self, foe, foot);
+            }
+            else
+            {
+                // 종류가 틀림: 헛스윙 경직이 생겨 상대 공격을 그대로 맞음
+                self.AttackCooldown = Math.Max(self.AttackCooldown,
+                    foot ? 0.55f : 0.38f);
+                self.Stagger = Math.Max(self.Stagger, 0.30f);
+                self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+                if (self.Weapon != null)
+                    self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                        self.Facing * (foot ? 40f : -55f));
+                SetStatus(L.Get("bs_parry_wrong"));
+            }
+            return true;
+        }
+
+        private void ExecuteParry(Fighter self, Fighter foe, bool foot)
+        {
+            // 상대 공격을 흘리고 경직시킨 뒤 반격 확정 타격
+            foe.PendingActive = false;
+            foe.Stagger = Math.Max(foe.Stagger, 0.8f);
+            self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * (foot ? 40f : -55f));
+            float dmg = (foot ? 14f : 10f) +
+                        MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
+            foe.Hp -= dmg; // 반격은 흘리기로 확정, 다시 흘릴 수 없음
+            self.AttackCooldown = Math.Max(self.AttackCooldown, 0.30f);
+            SetStatus(L.Get("bs_parry_success"));
         }
 
         private void PlayerJump()
         {
             if (_mode != Mode.Duel || _playerFighter == null) return;
             if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
-        }
-
-        private void PlayerParry()
-        {
-            if (_mode != Mode.Duel || _playerFighter == null) return;
-            _playerFighter.ParryWindow = 0.35f;
         }
 
         private void PlayerSpecial()
@@ -749,8 +806,84 @@ namespace ThreeDragons.UI
             bool special)
         {
             if (self == null || foe == null || self.AttackCooldown > 0f ||
-                self.Stagger > 0f || self.EatingMantou) return;
-            self.AttackCooldown = foot ? 0.55f : 0.38f;
+                self.Stagger > 0f || self.EatingMantou ||
+                self.PendingActive) return;
+            // 예고 동작: 손/발 종류가 보이게 무기 자세를 취하고,
+            // 닿기까지 짧은 시간이 있어 상대가 같은 종류로 흘릴 수 있음
+            float windup = foot ? 0.48f : 0.38f;
+            self.AttackCooldown = windup + (foot ? 0.35f : 0.25f);
+            self.PendingActive = true;
+            self.PendingFoot = foot;
+            self.PendingTimer = windup;
+            self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * (foot ? -35f : 55f)); // 예고 자세
+            PlanAiParry(foe, self, foot, windup);
+        }
+
+        // AI(상대 장수/오토 플레이어)도 같은 규칙으로 흘리기 시도:
+        // 예고 공격 종류를 보고 무력/지력 기반 확률로 같은 종류 버튼을
+        // 타이밍 창 안에서 누르는 것으로 예약합니다.
+        private void PlanAiParry(Fighter defender, Fighter attacker,
+            bool foot, float windup)
+        {
+            if (defender == null || defender.Stagger > 0f ||
+                defender.EatingMantou) return;
+            bool defenderIsAi = !defender.PlayerSide || _duelAuto;
+            if (!defenderIsAi) return; // 수동 플레이어는 직접 입력
+            if (Math.Abs(defender.Pos.x - attacker.Pos.x) > 190f) return;
+            int might = MightOf(defender.Officer);
+            int intel = defender.Officer != null &&
+                        defender.Officer.stats != null
+                ? defender.Officer.stats.intelligence : 50;
+            double chance = 0.10 + might / 350.0 + intel / 500.0;
+            if (chance > 0.60) chance = 0.60;
+            if (_rng.NextDouble() < chance)
+            {
+                defender.AiParryPlanned = true;
+                defender.AiParryFoot = foot; // 같은 종류로 대응
+                // 타이밍 창(닿기 전 0.30초) 안의 무작위 시점에 실행
+                defender.AiParryTimer = Math.Max(0.02f,
+                    windup - (float)(0.05 + _rng.NextDouble() * 0.22));
+            }
+        }
+
+        private void UpdatePendingAttacks(float dt)
+        {
+            UpdatePendingAttack(_playerFighter, _enemyFighter, dt);
+            UpdatePendingAttack(_enemyFighter, _playerFighter, dt);
+            UpdateAiParry(_playerFighter, _enemyFighter, dt);
+            UpdateAiParry(_enemyFighter, _playerFighter, dt);
+        }
+
+        private void UpdateAiParry(Fighter self, Fighter foe, float dt)
+        {
+            if (self == null || foe == null || !self.AiParryPlanned) return;
+            self.AiParryTimer -= dt;
+            if (self.AiParryTimer > 0f) return;
+            self.AiParryPlanned = false;
+            // 예약 시점에도 상대 예고 공격이 살아 있고 종류가 맞을 때만
+            if (foe.PendingActive && foe.PendingFoot == self.AiParryFoot &&
+                foe.PendingTimer <= ParryWindowSeconds &&
+                self.Stagger <= 0f && !self.EatingMantou &&
+                Math.Abs(self.Pos.x - foe.Pos.x) <= 190f)
+                ExecuteParry(self, foe, self.AiParryFoot);
+        }
+
+        private void UpdatePendingAttack(Fighter self, Fighter foe,
+            float dt)
+        {
+            if (self == null || foe == null || !self.PendingActive) return;
+            if (self.Stagger > 0f || self.EatingMantou)
+            {
+                self.PendingActive = false; // 경직되면 공격 취소
+                return;
+            }
+            self.PendingTimer -= dt;
+            if (self.PendingTimer > 0f) return;
+            self.PendingActive = false;
+            bool foot = self.PendingFoot;
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
             if (self.Weapon != null)
                 self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
@@ -761,19 +894,14 @@ namespace ThreeDragons.UI
             {
                 float dmg = (foot ? 14f : 10f) +
                             MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
-                DealFighterDamage(foe, dmg, self);
+                foe.Hp -= dmg;
+                if (foe.PendingActive) foe.PendingActive = false;
             }
         }
 
         private void DealFighterDamage(Fighter foe, float dmg, Fighter from)
         {
-            if (foe.ParryWindow > 0f)
-            {
-                foe.ParryWindow = 0f;
-                if (from != null) from.Stagger = 0.8f;
-                SetStatus(L.Get("bs_parry_success"));
-                return;
-            }
+            // 필살기/부하 화살 등 흘리기 대상이 아닌 피해
             foe.Hp -= dmg;
         }
 
@@ -804,15 +932,15 @@ namespace ThreeDragons.UI
                     Input.GetKey(KeyCode.K))
                     FighterSpecial(p, e);
                 else if (Input.GetKeyDown(KeyCode.J))
-                    FighterAttack(p, e, false, false);
+                    PlayerAttack(false);
                 else if (Input.GetKeyDown(KeyCode.K))
-                    FighterAttack(p, e, true, false);
+                    PlayerAttack(true);
                 if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
-                if (Input.GetKeyDown(KeyCode.L)) PlayerParry();
             }
             MoveFighter(p, move, dt);
             int enemyMove = AiMove(e, p, dt);
             MoveFighter(e, enemyMove, dt);
+            UpdatePendingAttacks(dt);
 
             // 부하 등장: 병종 구성에 맞는 부하가 화살/연노/보병 공격
             _subordinateTimer -= dt;
@@ -849,11 +977,11 @@ namespace ThreeDragons.UI
             if (self.Hp < self.MaxHp * 0.35f && !self.EatingMantou)
                 return self.PlayerSide ? -1 : 1;
             if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
-            // 근접: 무력 기반 자동 공격, 가끔 흘리기/필살기
+            // 근접: 무력 기반 자동 공격/필살기.
+            // 흘리기는 상대 예고 공격에 반응하는 PlanAiParry가 담당
             double roll = _rng.NextDouble();
             if (roll < dt * 0.7) FighterAttack(self, foe, roll < dt * 0.25, false);
-            else if (roll < dt * 0.85) self.ParryWindow = 0.3f;
-            else if (roll < dt * 0.92 && self.Hp > self.MaxHp * 0.4f)
+            else if (roll < dt * 0.80 && self.Hp > self.MaxHp * 0.4f)
                 FighterSpecial(self, foe);
             return 0;
         }
@@ -862,7 +990,6 @@ namespace ThreeDragons.UI
         {
             if (f.AttackCooldown > 0f) f.AttackCooldown -= dt;
             if (f.Stagger > 0f) f.Stagger -= dt;
-            if (f.ParryWindow > 0f) f.ParryWindow -= dt;
             if (move != 0 && f.Stagger <= 0f && !f.EatingMantou)
             {
                 f.Facing = move;

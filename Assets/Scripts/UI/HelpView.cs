@@ -93,6 +93,12 @@ namespace ThreeDragons.UI
             "화염화살로 충차를 불태울 수 있습니다. 강·바다를 건너 공격하면 수전(배 위 전투)이 " +
             "되어 다리가 놓이기 전에는 궁병 사격만 오가고, 전투용 배 비율을 높이면 궁병이 " +
             "고지에 올라 더 세게 쏩니다. 기마병은 배 위에서 거의 쓸모가 없습니다.\n\n" +
+            "■ 직접 지휘와 일기토\n" +
+            "공격 시 자동전투와 직접 지휘를 고를 수 있습니다. 직접 지휘에서는 부대별 " +
+            "진형/돌격 명령을 내리고, 일기토를 요청하면 장수를 직접 움직입니다. " +
+            "흘리기는 별도 버튼이 없습니다. 상대 손 공격은 손 버튼으로, 발 공격은 " +
+            "발 버튼으로 닿기 직전 타이밍에 맞춰 누르면 흘려서 반격할 수 있습니다. " +
+            "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -154,6 +160,13 @@ namespace ThreeDragons.UI
             "Attacking across a river or sea starts a naval battle on deck: only archers " +
             "shoot until a boarding bridge connects, a higher warship share puts more " +
             "archers on high ground, and cavalry is nearly useless aboard ship.\n\n" +
+            "■ Manual Battle and Duels\n" +
+            "When attacking you can choose auto battle or manual command. In manual " +
+            "command you order squads to hold formation or charge, and a duel lets you " +
+            "control the officer directly. There is no separate parry button: press " +
+            "Hand against a hand attack and Foot against a foot attack just before it " +
+            "lands to parry and counter. The wrong kind whiffs and you take the hit, " +
+            "so watch the wind-up.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +
