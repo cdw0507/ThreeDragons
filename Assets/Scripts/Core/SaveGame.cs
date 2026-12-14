@@ -132,6 +132,9 @@ namespace ThreeDragons.Core
         // v21: 일반 여성 랜덤 얼굴 시드/능력치(0이면 미정)
         public int face_seed; public int charm; public int intelligence;
         public int politics; public int housekeeping;
+        // v22: 가문 자손 잇기 선택/쿨다운/결과 대기 상태
+        public int last_heir_attempt_turn; public int heir_due_turn;
+        public bool heir_will_succeed;
     }
 
     [Serializable]
@@ -142,6 +145,9 @@ namespace ThreeDragons.Core
         public string kind; public string duty; public int since_turn;
         public int face_seed; public int charm; public int intelligence;
         public int politics; public int housekeeping;
+        // v22: 가문 자손 잇기 선택/쿨다운/결과 대기 상태
+        public int last_heir_attempt_turn; public int heir_due_turn;
+        public bool heir_will_succeed;
     }
 
     [Serializable]
@@ -171,7 +177,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 21;
+        public int version = 22;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -243,6 +249,7 @@ namespace ThreeDragons.Core
             new List<SaveMarriageScene>();
         // v21: 하녀(가사 담당) 기록 (구버전은 빈 값 기본)
         public List<SaveServant> servants = new List<SaveServant>();
+        // v22: 배우자/하녀 항목의 자손 잇기 상태 (구버전은 미선택 기본)
     }
 
     /// <summary>
@@ -493,6 +500,10 @@ namespace ThreeDragons.Core
                         intelligence = spouse.Intelligence,
                         politics = spouse.Politics,
                         housekeeping = spouse.Housekeeping,
+                        last_heir_attempt_turn =
+                            spouse.LastHeirAttemptTurn,
+                        heir_due_turn = spouse.HeirDueTurn,
+                        heir_will_succeed = spouse.HeirWillSucceed,
                     });
             foreach (HouseholdServantRecord sv in state.OfficerServants)
                 if (sv != null)
@@ -511,6 +522,10 @@ namespace ThreeDragons.Core
                         intelligence = sv.Intelligence,
                         politics = sv.Politics,
                         housekeeping = sv.Housekeeping,
+                        last_heir_attempt_turn =
+                            sv.LastHeirAttemptTurn,
+                        heir_due_turn = sv.HeirDueTurn,
+                        heir_will_succeed = sv.HeirWillSucceed,
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1109,6 +1124,12 @@ namespace ThreeDragons.Core
                         Politics = d.version >= 21 ? ss.politics : 0,
                         Housekeeping = d.version >= 21
                             ? ss.housekeeping : 0,
+                        LastHeirAttemptTurn = d.version >= 22
+                            ? ss.last_heir_attempt_turn : -999,
+                        HeirDueTurn = d.version >= 22
+                            ? ss.heir_due_turn : -1,
+                        HeirWillSucceed = d.version >= 22 &&
+                            ss.heir_will_succeed,
                     });
                 }
             state.OfficerServants.Clear();
@@ -1136,6 +1157,12 @@ namespace ThreeDragons.Core
                             Intelligence = sv.intelligence,
                             Politics = sv.politics,
                             Housekeeping = sv.housekeeping,
+                            LastHeirAttemptTurn = d.version >= 22
+                                ? sv.last_heir_attempt_turn : -999,
+                            HeirDueTurn = d.version >= 22
+                                ? sv.heir_due_turn : -1,
+                            HeirWillSucceed = d.version >= 22 &&
+                                sv.heir_will_succeed,
                         });
                 }
             state.PendingCaptureMarriages.Clear();

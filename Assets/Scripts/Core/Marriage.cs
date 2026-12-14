@@ -35,6 +35,11 @@ namespace ThreeDragons.Core
         public int Intelligence;
         public int Politics;
         public int Housekeeping;
+        // 가문 자손 잇기 선택 상태. 자식은 자연발생하지 않고
+        // 플레이어/AI가 선택해 시작한 뒤에만 확률 판정됩니다.
+        public int LastHeirAttemptTurn = -999;
+        public int HeirDueTurn = -1;
+        public bool HeirWillSucceed;
     }
 
     /// <summary>
@@ -93,6 +98,10 @@ namespace ThreeDragons.Core
         public int Intelligence;
         public int Politics;
         public int Housekeeping;
+        // 가문 자손 잇기 선택 상태(배우자와 같은 규칙)
+        public int LastHeirAttemptTurn = -999;
+        public int HeirDueTurn = -1;
+        public bool HeirWillSucceed;
     }
 
     /// <summary>
@@ -156,6 +165,10 @@ namespace ThreeDragons.Core
 
     public static class MarriageSystem
     {
+        public const int HeirStaminaCost = 10;
+        public const int HeirCooldownMonths = 3;
+        public const int HeirDueMonths = 9;
+
         // 여성 장수 id 목록. 본인이 포로/담보 대상이 되어 혼인관계가
         // 되는 경우에도 연출이 뜨도록 일반화합니다.
         private static readonly HashSet<string> FemaleOfficerIds =
@@ -377,7 +390,7 @@ namespace ThreeDragons.Core
                 ? (r.OriginNameEn ?? "") : (r.OriginNameKo ?? "");
         }
 
-        private static string SpouseDisplayName(GameState state,
+        public static string SpouseDisplayName(GameState state,
             SpouseRecord r)
         {
             Officer spouse;
@@ -876,27 +889,209 @@ namespace ThreeDragons.Core
                     SpyStakeDuel.FamilyBondOf(state, officerId) + delta));
         }
 
+
+        public static string ServantDisplayName(
+            HouseholdServantRecord servant)
+        {
+            if (servant == null) return "";
+            return L.IsEnglish ? servant.NameEn ?? ""
+                : servant.NameKo ?? "";
+        }
+
+        private static bool HeirBlocked(GameState state,
+            string holderOfficerId, int lastAttemptTurn, int dueTurn,
+            bool atChildCap)
+        {
+            if (state == null ||
+                string.IsNullOrEmpty(holderOfficerId) || atChildCap ||
+                dueTurn >= 0 ||
+                state.TurnCount - lastAttemptTurn < HeirCooldownMonths ||
+                state.DeadOfficers.Contains(holderOfficerId) ||
+                state.PrisonerOf.ContainsKey(holderOfficerId) ||
+                EconomyUnits.StaminaOf(state, holderOfficerId) <
+                    HeirStaminaCost)
+                return true;
+            Officer holder;
+            return state.Data == null ||
+                !state.Data.OfficerById.TryGetValue(holderOfficerId,
+                    out holder);
+        }
+
+        public static bool CanStartHeirAttempt(GameState state,
+            SpouseRecord spouse)
+        {
+            return spouse != null && !HeirBlocked(state,
+                spouse.HolderOfficerId, spouse.LastHeirAttemptTurn,
+                spouse.HeirDueTurn, spouse.Children >= 4);
+        }
+
+        public static bool CanStartHeirAttempt(GameState state,
+            HouseholdServantRecord servant)
+        {
+            return servant != null && !HeirBlocked(state,
+                servant.HolderOfficerId, servant.LastHeirAttemptTurn,
+                servant.HeirDueTurn, false);
+        }
+
+        public static string HeirButtonLabel(GameState state,
+            string womanName, int lastAttemptTurn, int dueTurn,
+            bool canStart)
+        {
+            string name = string.IsNullOrEmpty(womanName)
+                ? L.Get("heir_attempt_household") : womanName;
+            if (state != null && dueTurn >= 0)
+                return L.F("heir_attempt_pending", name,
+                    Math.Max(0, dueTurn - state.TurnCount));
+            if (canStart)
+                return L.F("heir_attempt_button", name,
+                    HeirStaminaCost);
+            int cooldown = state == null ? 0 :
+                HeirCooldownMonths -
+                (state.TurnCount - lastAttemptTurn);
+            if (cooldown > 0 && lastAttemptTurn > -900)
+                return L.F("heir_attempt_cooldown", name, cooldown);
+            return L.F("heir_attempt_unavailable", name);
+        }
+
+        private static string StartHeirAttempt(GameState state,
+            string holderOfficerId, int chance, Random rng,
+            Action<int, bool> apply)
+        {
+            if (rng == null) rng = new Random();
+            Officer holder;
+            if (state == null || state.Data == null ||
+                !state.Data.OfficerById.TryGetValue(holderOfficerId,
+                    out holder))
+                return "";
+            EconomyUnits.SpendStamina(state, holder,
+                HeirStaminaCost, rng);
+            bool success = rng.Next(100) < Math.Max(5,
+                Math.Min(80, chance));
+            apply(state.TurnCount, success);
+            string msg = L.F("heir_attempt_started", L.Name(holder));
+            state.AddLog(msg);
+            string factionId;
+            if (state.OfficerFaction.TryGetValue(holderOfficerId,
+                    out factionId) &&
+                factionId == state.PlayerFactionId)
+                state.Alerts.Add(msg);
+            return msg;
+        }
+
         /// <summary>
-        /// 월말 자식 이벤트(화면 밖 처리). 혼인 후 9개월이 지나면
-        /// 드물게 자식이 태어나 후계 후보 수가 늘고, 가문 관계와
-        /// 맞이한 장수의 충성도가 조금 오릅니다.
+        /// 배우자와의 가문 자손 잇기를 플레이어/AI 선택으로 시작합니다.
+        /// 성적 대화/연출 없이 기력·쿨다운·화면 밖 결과 확률만 둡니다.
+        /// </summary>
+        public static string TryStartHeirAttempt(GameState state,
+            SpouseRecord spouse, Random rng)
+        {
+            if (!CanStartHeirAttempt(state, spouse)) return "";
+            int chance = spouse.Rank == "primary" ? 45 : 35;
+            if (spouse.Charm >= 80) chance += 10;
+            return StartHeirAttempt(state, spouse.HolderOfficerId,
+                chance, rng, (turn, success) =>
+                {
+                    spouse.LastHeirAttemptTurn = turn;
+                    spouse.HeirDueTurn = turn + HeirDueMonths;
+                    spouse.HeirWillSucceed = success;
+                });
+        }
+
+        /// <summary>
+        /// 하녀와의 가문 자손 잇기를 선택으로 시작합니다. 자식이
+        /// 생기면 측실로 승격되고, 아니면 하녀로 계속 남습니다.
+        /// </summary>
+        public static string TryStartHeirAttempt(GameState state,
+            HouseholdServantRecord servant, Random rng)
+        {
+            if (!CanStartHeirAttempt(state, servant)) return "";
+            int chance = 30 + (servant.Charm >= 80 ? 10 : 0);
+            return StartHeirAttempt(state, servant.HolderOfficerId,
+                chance, rng, (turn, success) =>
+                {
+                    servant.LastHeirAttemptTurn = turn;
+                    servant.HeirDueTurn = turn + HeirDueMonths;
+                    servant.HeirWillSucceed = success;
+                });
+        }
+
+        private static bool IsPlayerHolder(GameState state,
+            string holderOfficerId)
+        {
+            string factionId;
+            return state != null &&
+                state.OfficerFaction.TryGetValue(holderOfficerId ?? "",
+                    out factionId) &&
+                factionId == state.PlayerFactionId;
+        }
+
+        private static void NotifyHeirFailure(GameState state,
+            string holderOfficerId)
+        {
+            Officer holder;
+            string holderName = state != null && state.Data != null &&
+                state.Data.OfficerById.TryGetValue(
+                    holderOfficerId ?? "", out holder)
+                ? L.Name(holder) : "";
+            string msg = L.F("heir_attempt_failed", holderName);
+            state.AddLog(msg);
+            if (IsPlayerHolder(state, holderOfficerId))
+                state.Alerts.Add(msg);
+        }
+
+        /// <summary>
+        /// 월말 처리. 자식은 자연발생하지 않습니다. 플레이어/AI가
+        /// "가문 자손 잇기"를 선택해 시작한 건만 9개월 뒤 화면 밖
+        /// 가문 이벤트로 결과가 전해집니다. 하녀 가사 절약은 기존대로
+        /// 월말에 반영됩니다.
         /// </summary>
         public static void ProcessMonthly(GameState state, Random rng)
         {
             if (state == null || rng == null) return;
+
+            // AI 장수도 선택으로만 시작합니다(플레이어 장수는 자동 시작 없음).
+            var aiAttemptedHolders = new HashSet<string>();
             foreach (SpouseRecord r in
                      new List<SpouseRecord>(state.OfficerSpouses))
             {
-                if (r == null || r.Children >= 4) continue;
-                if (state.TurnCount - r.SinceTurn < 9) continue;
-                if (state.DeadOfficers.Contains(r.HolderOfficerId) ||
-                    state.PrisonerOf.ContainsKey(r.HolderOfficerId))
+                if (r == null || IsPlayerHolder(state, r.HolderOfficerId) ||
+                    aiAttemptedHolders.Contains(r.HolderOfficerId) ||
+                    !CanStartHeirAttempt(state, r))
                     continue;
-                int chance = r.Rank == "primary" ? 3 : 2;
-                // 일반 여성 배우자의 매력이 높으면 자식 이벤트가,
-                // 정치가 높으면 가문 관계 회복이 소폭 좋아집니다.
-                if (r.Charm >= 80) chance += 1;
-                if (rng.Next(100) >= chance) continue;
+                int aiChance = r.Rank == "primary" ? 10 : 7;
+                if (rng.Next(100) >= aiChance) continue;
+                aiAttemptedHolders.Add(r.HolderOfficerId);
+                TryStartHeirAttempt(state, r, rng);
+            }
+            foreach (HouseholdServantRecord sv in
+                     new List<HouseholdServantRecord>(
+                         state.OfficerServants))
+            {
+                if (sv == null ||
+                    IsPlayerHolder(state, sv.HolderOfficerId) ||
+                    aiAttemptedHolders.Contains(sv.HolderOfficerId) ||
+                    !CanStartHeirAttempt(state, sv))
+                    continue;
+                if (rng.Next(100) >= 5) continue;
+                aiAttemptedHolders.Add(sv.HolderOfficerId);
+                TryStartHeirAttempt(state, sv, rng);
+            }
+
+            // 선택해 시작한 배우자 자손 잇기 결과
+            foreach (SpouseRecord r in
+                     new List<SpouseRecord>(state.OfficerSpouses))
+            {
+                if (r == null || r.HeirDueTurn < 0 ||
+                    state.TurnCount < r.HeirDueTurn)
+                    continue;
+                bool success = r.HeirWillSucceed && r.Children < 4;
+                r.HeirDueTurn = -1;
+                r.HeirWillSucceed = false;
+                if (!success)
+                {
+                    NotifyHeirFailure(state, r.HolderOfficerId);
+                    continue;
+                }
                 r.Children++;
                 Officer holder;
                 string holderName = state.Data != null &&
@@ -906,14 +1101,11 @@ namespace ThreeDragons.Core
                 string msg = L.F("marriage_child_born", holderName,
                     RankName(r.Rank), r.Children);
                 state.AddLog(msg);
-                string holderFaction;
-                if (state.OfficerFaction.TryGetValue(
-                        r.HolderOfficerId, out holderFaction))
-                {
+                if (!state.DeadOfficers.Contains(r.HolderOfficerId) &&
+                    !state.PrisonerOf.ContainsKey(r.HolderOfficerId))
                     state.AddLoyalty(r.HolderOfficerId, 1);
-                    if (holderFaction == state.PlayerFactionId)
-                        state.Alerts.Add(msg);
-                }
+                if (IsPlayerHolder(state, r.HolderOfficerId))
+                    state.Alerts.Add(msg);
                 if (!string.IsNullOrEmpty(r.OriginOfficerId))
                     state.OfficerFamilyBond[r.OriginOfficerId] =
                         Math.Max(-100, Math.Min(100,
@@ -921,26 +1113,30 @@ namespace ThreeDragons.Core
                                 r.OriginOfficerId) + 5 +
                                 (r.Politics >= 80 ? 2 : 0)));
             }
-            // 하녀 가사: 솜씨가 좋으면 살림이 절약돼 개인돈이
-            // 가끔 소폭 늘고, 가문이 정돈됩니다. 드물게 화면 밖
-            // 가문 관계 이벤트로 자식이 생기면 측실로 승격되고,
-            // 생기지 않으면 하녀 NPC로 계속 남습니다.
-            // 성적 미니게임/묘사 없이 수치 이벤트로만 처리합니다.
+
+            // 하녀 가사 절약 + 선택해 시작한 자손 잇기 결과.
+            // 자식이 생기면 측실로 승격되고, 아니면 하녀로 남습니다.
             foreach (HouseholdServantRecord sv in
                      new List<HouseholdServantRecord>(
                          state.OfficerServants))
             {
                 if (sv == null) continue;
-                if (state.DeadOfficers.Contains(sv.HolderOfficerId) ||
-                    state.PrisonerOf.ContainsKey(sv.HolderOfficerId))
-                    continue;
-                if (sv.Housekeeping >= 60 &&
+                if (!state.DeadOfficers.Contains(sv.HolderOfficerId) &&
+                    !state.PrisonerOf.ContainsKey(sv.HolderOfficerId) &&
+                    sv.Housekeeping >= 60 &&
                     rng.Next(100) < (sv.Housekeeping - 50) / 5)
                     state.AddPersonalGold(sv.HolderOfficerId, 5);
-                if (state.TurnCount - sv.SinceTurn < 9) continue;
-                int childChance = 1 + (sv.Charm >= 80 ? 1 : 0);
-                if (rng.Next(100) >= childChance) continue;
-                // 자식이 생겨 측실로 승격
+                if (sv.HeirDueTurn < 0 ||
+                    state.TurnCount < sv.HeirDueTurn)
+                    continue;
+                bool success = sv.HeirWillSucceed;
+                sv.HeirDueTurn = -1;
+                sv.HeirWillSucceed = false;
+                if (!success)
+                {
+                    NotifyHeirFailure(state, sv.HolderOfficerId);
+                    continue;
+                }
                 state.OfficerServants.Remove(sv);
                 state.OfficerSpouses.Add(new SpouseRecord
                 {
@@ -961,21 +1157,20 @@ namespace ThreeDragons.Core
                     Intelligence = sv.Intelligence,
                     Politics = sv.Politics,
                     Housekeeping = sv.Housekeeping,
+                    LastHeirAttemptTurn = sv.LastHeirAttemptTurn,
+                    HeirDueTurn = -1,
+                    HeirWillSucceed = false,
                 });
                 Officer holder;
                 string holderName = state.Data != null &&
                     state.Data.OfficerById.TryGetValue(
                         sv.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
-                string womanName = L.IsEnglish ? sv.NameEn : sv.NameKo;
                 string msg = L.F("servant_child_promoted",
-                    holderName, womanName);
+                    holderName, ServantDisplayName(sv));
                 state.AddLog(msg);
                 state.AddLoyalty(sv.HolderOfficerId, 2);
-                string holderFaction;
-                if (state.OfficerFaction.TryGetValue(
-                        sv.HolderOfficerId, out holderFaction) &&
-                    holderFaction == state.PlayerFactionId)
+                if (IsPlayerHolder(state, sv.HolderOfficerId))
                     state.Alerts.Add(msg);
             }
         }

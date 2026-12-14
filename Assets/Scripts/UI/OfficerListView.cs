@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ThreeDragons.Core;
 using ThreeDragons.Data;
@@ -19,6 +20,8 @@ namespace ThreeDragons.UI
         private Text _countText;
         private InputField _searchField;
 
+        private string _detailOfficerId = "";
+        private int _heirPage;
         private string _factionFilter = ""; // ""=전체, Wei/Shu/Wu, "Other"=그 외
         private string _sortKey = "might";
         private readonly List<GameObject> _rowPool = new List<GameObject>();
@@ -261,6 +264,11 @@ namespace ThreeDragons.UI
 
         private void ShowDetail(Officer o)
         {
+            if (o == null || o.id != _detailOfficerId)
+            {
+                _detailOfficerId = o != null ? o.id : "";
+                _heirPage = 0;
+            }
             foreach (Transform child in _detailPanel)
                 Destroy(child.gameObject);
 
@@ -367,6 +375,133 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(skillLabel.rectTransform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 64f), true);
+            y -= 72f;
+            ShowHeirTargets(o, y);
+        }
+
+        /// <summary>
+        /// 플레이어 세력 장수의 배우자/하녀 목록에서 가문 자손 잇기
+        /// 대상을 골라 선택합니다. 여러 명이면 페이지로 넘겨 봅니다.
+        /// 성적 대화/연출 없이 선택 버튼만 제공합니다.
+        /// </summary>
+        private void ShowHeirTargets(Officer officer, float y)
+        {
+            if (_state == null || officer == null) return;
+            string factionId;
+            if (!_state.OfficerFaction.TryGetValue(officer.id,
+                    out factionId) ||
+                factionId != _state.PlayerFactionId ||
+                _state.DeadOfficers.Contains(officer.id) ||
+                _state.PrisonerOf.ContainsKey(officer.id))
+                return;
+
+            var labels = new List<string>();
+            var enabled = new List<bool>();
+            var actions = new List<Action>();
+            foreach (SpouseRecord spouse in
+                     MarriageSystem.SpousesOf(_state, officer.id))
+            {
+                SpouseRecord capturedSpouse = spouse;
+                string name = MarriageSystem.SpouseDisplayName(
+                    _state, spouse);
+                if (string.IsNullOrEmpty(name))
+                    name = MarriageSystem.RankName(spouse.Rank);
+                else
+                    name += " (" +
+                        MarriageSystem.RankName(spouse.Rank) + ")";
+                bool canStart = MarriageSystem.CanStartHeirAttempt(
+                    _state, spouse);
+                labels.Add(MarriageSystem.HeirButtonLabel(_state, name,
+                    spouse.LastHeirAttemptTurn, spouse.HeirDueTurn,
+                    canStart));
+                enabled.Add(canStart);
+                actions.Add(() =>
+                {
+                    MarriageSystem.TryStartHeirAttempt(_state,
+                        capturedSpouse, new Random());
+                    ShowDetail(officer);
+                });
+            }
+            foreach (HouseholdServantRecord servant in
+                     MarriageSystem.ServantsOf(_state, officer.id))
+            {
+                HouseholdServantRecord capturedServant = servant;
+                string name = MarriageSystem.ServantDisplayName(servant);
+                if (string.IsNullOrEmpty(name))
+                    name = L.Get("heir_attempt_household");
+                name += " (" + L.Get(servant.Duty == "kitchen"
+                    ? "servant_duty_kitchen" : "servant_duty_yard") + ")";
+                bool canStart = MarriageSystem.CanStartHeirAttempt(
+                    _state, servant);
+                labels.Add(MarriageSystem.HeirButtonLabel(_state, name,
+                    servant.LastHeirAttemptTurn, servant.HeirDueTurn,
+                    canStart));
+                enabled.Add(canStart);
+                actions.Add(() =>
+                {
+                    MarriageSystem.TryStartHeirAttempt(_state,
+                        capturedServant, new Random());
+                    ShowDetail(officer);
+                });
+            }
+            if (labels.Count == 0) return;
+
+            Text title = UiFactory.CreateText(_detailPanel,
+                "HeirTitle", L.Get("heir_attempt_title"), 17,
+                UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 24f), true);
+            y -= 28f;
+
+            const int PageSize = 3;
+            int pages = (labels.Count + PageSize - 1) / PageSize;
+            _heirPage = Math.Max(0, Math.Min(pages - 1, _heirPage));
+            int start = _heirPage * PageSize;
+            int end = Math.Min(labels.Count, start + PageSize);
+            for (int i = start; i < end; i++)
+            {
+                int index = i;
+                Button button = UiFactory.CreateButton(_detailPanel,
+                    "HeirTarget_" + index, labels[index], 15,
+                    enabled[index] ? UiFactory.Accent
+                        : UiFactory.PanelLight,
+                    () => actions[index]());
+                button.interactable = enabled[index];
+                UiFactory.SetRect(
+                    button.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 32f), true);
+                y -= 36f;
+            }
+            if (pages <= 1) return;
+            Button prev = UiFactory.CreateButton(_detailPanel,
+                "HeirPrev", "<", 16, UiFactory.PanelLight, () =>
+                {
+                    _heirPage = Math.Max(0, _heirPage - 1);
+                    ShowDetail(officer);
+                });
+            prev.interactable = _heirPage > 0;
+            UiFactory.SetRect(prev.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, y), new Vector2(44f, 28f));
+            Text page = UiFactory.CreateText(_detailPanel,
+                "HeirPage", L.F("heir_attempt_page",
+                    _heirPage + 1, pages), 15, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(page.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(64f, y), new Vector2(-64f, 28f), true);
+            Button next = UiFactory.CreateButton(_detailPanel,
+                "HeirNext", ">", 16, UiFactory.PanelLight, () =>
+                {
+                    _heirPage = Math.Min(pages - 1, _heirPage + 1);
+                    ShowDetail(officer);
+                });
+            next.interactable = _heirPage < pages - 1;
+            UiFactory.SetRect(next.GetComponent<RectTransform>(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-60f, y), new Vector2(44f, 28f));
         }
     }
 }
