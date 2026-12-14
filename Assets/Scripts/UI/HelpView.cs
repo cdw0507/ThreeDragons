@@ -102,6 +102,7 @@ namespace ThreeDragons.UI
             "■ 직접 지휘와 일기토\n" +
             "공격 시 자동전투와 직접 지휘를 고를 수 있습니다. 직접 지휘에서는 부대별 " +
             "진형/돌격 명령을 내리고, 일기토를 요청하면 장수를 직접 움직입니다. " +
+            "통솔이 높을수록 보충병 도착과 진형 전환이 빠르고 진형을 갖추기 전 취약 구간이 짧습니다. " +
             "흘리기는 별도 버튼이 없습니다. 상대 손 공격은 손 버튼으로, 발 공격은 " +
             "발 버튼으로 닿기 직전 타이밍에 맞춰 누르면 흘려서 반격할 수 있습니다. " +
             "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요. " +
@@ -236,6 +237,7 @@ namespace ThreeDragons.UI
             "■ Manual Battle and Duels\n" +
             "When attacking you can choose auto battle or manual command. In manual " +
             "command you order squads to hold formation or charge, and a duel lets you " +
+            "Higher leadership means reinforcements arrive and formation changes complete faster, with a shorter vulnerable window. " +
             "control the officer directly. There is no separate parry button: press " +
             "Hand against a hand attack and Foot against a foot attack just before it " +
             "lands to parry and counter. The wrong kind whiffs and you take the hit, " +

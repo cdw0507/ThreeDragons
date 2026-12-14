@@ -93,6 +93,7 @@ PARAMS = {
     "naval_siege_factor": 0.1,        # 투석거/충차는 배 위에서 거의 무용
     # --- 군사/모사·외교 상황 관리 (본체 DiplomacyAdvisor와 동일) ---
     "diplomacy_enabled": 1,      # 0이면 옛 외교(관계 40+ 동맹만)로 비교
+    "leadership_formation_enabled": 1,  # 0이면 통솔 진형 속도 반영 전으로 비교
     "war_duration_months": 6,
     "nonaggression_months": 12,
 }
@@ -729,6 +730,37 @@ class Sim:
     def officer_factor(self, o):
         return 0.6 if o is None else 0.6 + battle_power(o) / 250.0
 
+    # 통솔 진형 (본체 BattleResolver와 동일): 통솔 50이 기존 기준.
+    def leadership_of(self, o):
+        if not self.p.get("leadership_formation_enabled"):
+            return 50
+        return 50 if o is None else max(0, min(100, o["stats"]["leadership"]))
+
+    def formation_speed(self, o):
+        return 0.5 + self.leadership_of(o) / 100.0
+
+    def formation_transition(self, o):
+        return 0.85 + self.leadership_of(o) / 333.0
+
+    def unformed_vulnerability(self, o):
+        return max(1.45, min(1.75, 1.75 - self.leadership_of(o) * 0.003))
+
+    def initial_readiness(self, o, defender=False):
+        r = 0.72 + self.leadership_of(o) * 0.0028
+        if defender:
+            r += 0.09
+        return min(1.0, r)
+
+    def advance_readiness(self, readiness, o):
+        rate = min(0.45, 0.28 * self.formation_speed(o))
+        return min(1.0, readiness + (1.0 - readiness) * rate)
+
+    def formation_taken(self, readiness):
+        return 1.0 + (0.86 - readiness) * 0.35
+
+    def disrupt_formation(self, readiness, o):
+        return min(readiness, 0.45 + self.leadership_of(o) * 0.003)
+
     # ----- 병종 헬퍼 -----
     def comp_dps(self, comp, idx, siege_engaged=False):
         """병종 구성의 가중 DPS (idx: 1=장수, 2=병력, 3=성문).
@@ -912,6 +944,10 @@ class Sim:
         atk_hp = self._general_hp(atk_officer)
         def_hp = self._general_hp(def_officer)
         atk_hp0, def_hp0 = atk_hp, def_hp
+        atk_readiness = self.initial_readiness(atk_officer)
+        def_readiness = self.initial_readiness(def_officer, True)
+        atk_formation_round = 0
+        def_formation_round = 0
         gate = 0.0
         if def_city is not None:
             gate = (450 + def_city["def"]["importance"] * 220
@@ -970,18 +1006,30 @@ class Sim:
         wall_losses = 0.0
         for rounds in range(1, 46):
             jitter = 0.9 + self.rng.random() * 0.2
+            atk_form_taken = self.formation_taken(atk_readiness)
+            def_form_taken = self.formation_taken(def_readiness)
+            if not atk_formation_round and atk_readiness >= 0.99:
+                atk_formation_round = rounds
+            if not def_formation_round and def_readiness >= 0.99:
+                def_formation_round = rounds
             if gate > 0 and wall > 0:
                 gate_rounds += 1
                 if not ladder_round:
-                    ladder_progress += 3.5 + atk_infantry * 9.0
+                    ladder_progress += (3.5 + atk_infantry * 9.0) \
+                        * self.formation_transition(atk_officer)
                     if ladder_progress >= self.p["ladder_threshold"]:
                         ladder_round = rounds
+                        atk_readiness = self.disrupt_formation(
+                            atk_readiness, atk_officer)
                 ladder = bool(ladder_round)
                 # 사각지대: 사다리 설치 전에는 장수와 근위 기마병이
                 # 성벽 아래 빈공간에 들어가 보호받는다.
                 shelter = not ladder
                 # 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
-                exposure = 1.6 if ladder else 1.15
+                exposure = (self.unformed_vulnerability(atk_officer)
+                            if ladder else
+                            1.15 * self.unformed_vulnerability(atk_officer)
+                            / 1.6)
                 # 화염화살(오토): 지력 높은 수비 장수가 충차에 불을
                 # 붙임. 시도마다 지력 비례 기력을 쓰고, 기력이
                 # 부족하면 못 쏜다. 발화 확률이 기준 이상일 때만
@@ -1018,15 +1066,19 @@ class Sim:
                     * self.p["catapult_wall_dps"] * atk_fac * jitter
                 if wall <= 0 and not breach_round:
                     breach_round = rounds
+                    atk_readiness = self.disrupt_formation(
+                        atk_readiness, atk_officer)
+                    def_readiness = self.disrupt_formation(
+                        def_readiness, def_officer)
                 # 성벽 위 화살/연노/돌이 공격 장수를 깎음
                 # (사각지대에서는 거의 닿지 않음)
                 atk_hp -= self.general_hit_damage(
                     d_troops / 1000.0 * wall_general_dps
                     * (1.3 if ladder
                        else self.p["wall_shelter_general_factor"])
-                    * def_fac * jitter, True)
+                    * def_fac * atk_form_taken * jitter, True)
                 wall_loss = d_troops / 1000.0 * wall_troop_dps \
-                    * exposure * def_fac * jitter
+                    * exposure * def_fac * atk_form_taken * jitter
                 # 기마병 전체가 성벽 사격 희생에서 제외: 근위는
                 # 사각지대 보호, 나머지는 후방 대기(피해 없음).
                 # 투석거 운용 병력은 사정거리 때문에 성벽 근처까지
@@ -1043,10 +1095,11 @@ class Sim:
                 a_troops -= self.mixed_troop_damage(
                     (d_troops / 1000.0 * self.comp_dps(def_comp, 2)
                      * match_d * 0.9 * def_fac * jitter)
-                    * (1.0 - atk_cavalry), def_comp) + wall_loss
+                    * (1.0 - atk_cavalry) * atk_form_taken,
+                    def_comp) + wall_loss
                 d_troops -= self.troop_hit_damage(
                     a_troops / 1000.0 * atk_ranged_troop_dps
-                    * 0.5 * atk_fac * jitter, True)
+                    * 0.5 * def_form_taken * atk_fac * jitter, True)
                 if ladder:
                     ladder_factor = (0.18 + atk_infantry * 0.35) \
                         * self.p["ladder_strength"]
@@ -1054,25 +1107,31 @@ class Sim:
                     def_hp -= self.general_hit_damage(
                         a_troops / 1000.0
                         * self.comp_dps(atk_comp, 1, siege_engaged=True)
-                        * match_a * ladder_factor * atk_fac * jitter, False)
+                        * match_a * ladder_factor * atk_fac
+                        * def_form_taken * jitter, False)
                     d_troops -= self.troop_hit_damage(
                         a_troops / 1000.0
                         * self.comp_dps(atk_comp, 2, siege_engaged=True)
-                        * match_a * ladder_factor * 1.2 * atk_fac * jitter,
-                        False)
+                        * match_a * ladder_factor * 1.2 * atk_fac
+                        * def_form_taken * jitter, False)
             else:
                 def_hp -= self.mixed_general_damage(
                     a_troops / 1000.0 * self.comp_dps(atk_comp, 1)
-                    * match_a * atk_fac * jitter, atk_comp)
+                    * match_a * atk_fac * def_form_taken * jitter, atk_comp)
                 atk_hp -= self.mixed_general_damage(
                     d_troops / 1000.0 * self.comp_dps(def_comp, 1)
-                    * match_d * def_fac * 1.15 * jitter, def_comp)
+                    * match_d * def_fac * 1.15 * atk_form_taken * jitter,
+                    def_comp)
                 a_troops -= self.mixed_troop_damage(
                     d_troops / 1000.0 * self.comp_dps(def_comp, 2)
-                    * match_d * 1.7 * def_fac * jitter, def_comp)
+                    * match_d * 1.7 * def_fac * atk_form_taken * jitter,
+                    def_comp)
                 d_troops -= self.mixed_troop_damage(
                     a_troops / 1000.0 * self.comp_dps(atk_comp, 2)
-                    * match_a * 1.7 * atk_fac * jitter, atk_comp)
+                    * match_a * 1.7 * atk_fac * def_form_taken * jitter,
+                    atk_comp)
+            atk_readiness = self.advance_readiness(atk_readiness, atk_officer)
+            def_readiness = self.advance_readiness(def_readiness, def_officer)
             if def_hp <= 0 or d_troops <= d0 * 0.1:
                 won = True
                 break
@@ -1081,6 +1140,10 @@ class Sim:
                 break
         if won is None:
             won = False  # 45라운드 내 성문/장수를 못 깨면 공격측 퇴각
+        self.unit["atk_formation_rounds"] += atk_formation_round or rounds
+        self.unit["def_formation_rounds"] += def_formation_round or rounds
+        self.unit["atk_formation_speed"] += self.formation_speed(atk_officer)
+        self.unit["def_formation_speed"] += self.formation_speed(def_officer)
         self.unit["battles"] += 1
         self.unit["rounds"] += rounds
         if gate0 > 0:
@@ -1126,6 +1189,10 @@ class Sim:
         atk_hp = self._general_hp(atk_officer)
         def_hp = self._general_hp(def_officer)
         atk_hp0, def_hp0 = atk_hp, def_hp
+        atk_readiness = self.initial_readiness(atk_officer)
+        def_readiness = self.initial_readiness(def_officer, True)
+        atk_formation_round = 0
+        def_formation_round = 0
         a_troops, d_troops = float(atk_troops), float(def_troops)
         a0, d0 = max(1.0, a_troops), max(1.0, d_troops)
         atk_fac = self.officer_factor(atk_officer) * (0.8 + atk_training / 250.0)
@@ -1168,12 +1235,23 @@ class Sim:
 
         for rounds in range(1, 46):
             jitter = 0.9 + self.rng.random() * 0.2
+            atk_form_taken = self.formation_taken(atk_readiness)
+            def_form_taken = self.formation_taken(def_readiness)
+            if not atk_formation_round and atk_readiness >= 0.99:
+                atk_formation_round = rounds
+            if not def_formation_round and def_readiness >= 0.99:
+                def_formation_round = rounds
             if not bridge_round:
                 bridge_progress += (6.0 + atk_comp.get("infantry", 0) * 10.0
                                     + atk_ship * 4.0) \
+                    * self.formation_transition(atk_officer) \
                     * (0.7 if atk_burned else 1.0)
                 if bridge_progress >= self.p["naval_bridge_threshold"]:
                     bridge_round = rounds
+                    atk_readiness = self.disrupt_formation(
+                        atk_readiness, atk_officer)
+                    def_readiness = self.disrupt_formation(
+                        def_readiness, def_officer)
             bridged = bool(bridge_round)
             def_burned = try_fire(atk_officer, def_burned)
             atk_burned = try_fire(def_officer, atk_burned)
@@ -1190,10 +1268,10 @@ class Sim:
             if not bridged:
                 a_loss = d_troops / 1000.0 * self.comp_dps_naval(
                     def_comp, 2, def_ship, True) * match_d * def_fac \
-                    * def_burn_f * jitter
+                    * def_burn_f * atk_form_taken * jitter
                 d_loss = a_troops / 1000.0 * self.comp_dps_naval(
                     atk_comp, 2, atk_ship, True) * match_a * atk_fac \
-                    * atk_burn_f * jitter
+                    * atk_burn_f * def_form_taken * jitter
                 a_loss = self.troop_hit_damage(a_loss, True)
                 d_loss = self.troop_hit_damage(d_loss, True)
                 archer_losses += a_loss + d_loss
@@ -1202,28 +1280,30 @@ class Sim:
                 atk_hp -= self.general_hit_damage(
                     d_troops / 1000.0 * self.comp_dps_naval(
                         def_comp, 1, def_ship, True) * match_d * def_fac
-                    * atk_gf * jitter, True)
+                    * atk_gf * atk_form_taken * jitter, True)
                 def_hp -= self.general_hit_damage(
                     a_troops / 1000.0 * self.comp_dps_naval(
                         atk_comp, 1, atk_ship, True) * match_a * atk_fac
-                    * def_gf * jitter, True)
+                    * def_gf * def_form_taken * jitter, True)
             else:
                 def_hp -= self.mixed_general_damage(
                     a_troops / 1000.0 * self.comp_dps_naval(
                         atk_comp, 1, atk_ship, False) * match_a * atk_fac
-                    * def_gf * jitter, atk_comp)
+                    * def_gf * def_form_taken * jitter, atk_comp)
                 atk_hp -= self.mixed_general_damage(
                     d_troops / 1000.0 * self.comp_dps_naval(
                         def_comp, 1, def_ship, False) * match_d * def_fac
-                    * atk_gf * 1.1 * jitter, def_comp)
+                    * atk_gf * 1.1 * atk_form_taken * jitter, def_comp)
                 a_troops -= self.mixed_troop_damage(
                     d_troops / 1000.0 * self.comp_dps_naval(
                         def_comp, 2, def_ship, False) * match_d * 1.7
-                    * def_fac * def_burn_f * jitter, def_comp)
+                    * def_fac * def_burn_f * atk_form_taken * jitter, def_comp)
                 d_troops -= self.mixed_troop_damage(
                     a_troops / 1000.0 * self.comp_dps_naval(
                         atk_comp, 2, atk_ship, False) * match_a * 1.7
-                    * atk_fac * atk_burn_f * jitter, atk_comp)
+                    * atk_fac * atk_burn_f * def_form_taken * jitter, atk_comp)
+            atk_readiness = self.advance_readiness(atk_readiness, atk_officer)
+            def_readiness = self.advance_readiness(def_readiness, def_officer)
             if def_hp <= 0 or d_troops <= d0 * 0.1:
                 won = True
                 break
@@ -1232,6 +1312,10 @@ class Sim:
                 break
         if won is None:
             won = False
+        self.unit["atk_formation_rounds"] += atk_formation_round or rounds
+        self.unit["def_formation_rounds"] += def_formation_round or rounds
+        self.unit["atk_formation_speed"] += self.formation_speed(atk_officer)
+        self.unit["def_formation_speed"] += self.formation_speed(def_officer)
         self.unit["battles"] += 1
         self.unit["rounds"] += rounds
         self.unit["naval_battles"] += 1
@@ -2357,7 +2441,9 @@ def report(scenario, runs, turns):
                  "naval_fire_attempts", "naval_flagship_exposed",
                  "naval_archer_losses", "warship_cost_due",
                  "warship_cost_paid", "arrow_hits", "arrow_deaths",
-                 "arrow_grazes", "melee_deaths", "general_arrow_hits"]
+                 "arrow_grazes", "melee_deaths", "general_arrow_hits",
+                 "atk_formation_rounds", "def_formation_rounds",
+                 "atk_formation_speed", "def_formation_speed"]
         uavg = {k: statistics.mean(r["unit"].get(k, 0) for r in runs)
                 for k in ukeys}
         income = statistics.mean(r["eco"].get("income_total", 0) for r in runs)
@@ -2365,6 +2451,11 @@ def report(scenario, runs, turns):
               f"성문 파괴 {uavg['gate_broken']:.0f}/{uavg['sieges']:.0f}회 "
               f"({uavg['gate_broken']/max(1,uavg['sieges'])*100:.0f}%), "
               f"성문 단계 평균 {uavg['gate_rounds']/max(1,uavg['sieges']):.1f}라운드")
+        print(f"  [진형] 완성 라운드 공격측 "
+              f"{uavg['atk_formation_rounds']/max(1,uavg['battles']):.1f}, "
+              f"수비측 {uavg['def_formation_rounds']/max(1,uavg['battles']):.1f}, "
+              f"속도 공격측 {uavg['atk_formation_speed']/max(1,uavg['battles'])*100:.0f}%, "
+              f"수비측 {uavg['def_formation_speed']/max(1,uavg['battles'])*100:.0f}%")
         print(f"  [병종] 장수 체력 소모율 공격측 {uavg['atk_hp_loss_ratio']/max(1,uavg['battles'])*100:.0f}%, "
               f"수비측 {uavg['def_hp_loss_ratio']/max(1,uavg['battles'])*100:.0f}%, "
               f"유지비 프리미엄 납부 {uavg['unit_cost_paid']:,.0f} "

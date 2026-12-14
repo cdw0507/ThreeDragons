@@ -814,6 +814,17 @@ namespace ThreeDragons.Core
                     ? manualText : LastSiegeDetail + " " + manualText;
                 AddLog(L.F("log_manual_detail", L.Name(to.Def), manualText));
             }
+            if (r.AttackerFormationSpeed > 0f)
+            {
+                string formationText = L.F("formation_speed_detail",
+                    (int)Math.Round(r.AttackerFormationSpeed * 100f),
+                    r.AttackerFormationRounds,
+                    (int)Math.Round(r.DefenderFormationSpeed * 100f),
+                    r.DefenderFormationRounds);
+                LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
+                    ? formationText
+                    : LastSiegeDetail + " " + formationText;
+            }
             string causeText = L.F("damage_causes", r.ArrowHits,
                 r.ArrowDeaths, r.ArrowGrazes, r.MeleeDeaths,
                 r.GeneralArrowHits);

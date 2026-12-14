@@ -71,6 +71,7 @@ namespace ThreeDragons.UI
             public float Reserve;      // 후방 대기 보충병
             public float Marching;     // 충원 이동 중 (취약)
             public bool Charge;
+            public float TransitionTimer; // 진형 유지↔돌격 전환 중 남은 시간
             public bool Selected;
             public Vector2 Pos;
             public Vector2 Home;
@@ -263,7 +264,13 @@ namespace ThreeDragons.UI
 
             CreateSquads(true, setup.AttackerTroops, setup.AttackerComp);
             CreateSquads(false, setup.DefenderTroops, setup.DefenderComp);
-            SetStatus(L.Get("bs_reinforce"));
+            SetStatus(L.F("bs_formation_speed",
+                BattleResolver.LeadershipOf(setup.Attacker),
+                (int)Math.Round(BattleResolver.FormationSpeedFactor(
+                    setup.Attacker) * 100f),
+                BattleResolver.LeadershipOf(setup.Defender),
+                (int)Math.Round(BattleResolver.FormationSpeedFactor(
+                    setup.Defender) * 100f)));
             RefreshInfo();
         }
 
@@ -362,7 +369,13 @@ namespace ThreeDragons.UI
         private void OrderSelected(bool charge)
         {
             foreach (Squad s in _squads)
-                if (s.PlayerSide && s.Selected) s.Charge = charge;
+                if (s.PlayerSide && s.Selected && s.Charge != charge)
+                {
+                    s.Charge = charge;
+                    // 진형 전환 시간은 통솔이 높을수록 짧습니다.
+                    s.TransitionTimer = 2.4f /
+                        BattleResolver.FormationSpeedFactor(_setup.Attacker);
+                }
         }
 
         private void CreateSquads(bool playerSide, int troops, float[] comp)
@@ -374,12 +387,19 @@ namespace ThreeDragons.UI
                 float ratio = i < comp.Length ? comp[i] : 0f;
                 if (ratio < 0.02f) continue;
                 float total = troops * ratio;
+                Officer commander = playerSide
+                    ? _setup.Attacker : _setup.Defender;
+                // 통솔이 높을수록 전투 시작 시 이미 진형을 갖춘 병력이 많음
+                // (통솔 20→74%, 50→80%, 100→90%).
+                float deployedShare = Math.Min(0.95f, 0.70f +
+                    BattleResolver.LeadershipOf(commander) * 0.002f +
+                    (playerSide ? 0f : 0.05f));
                 Squad s = new Squad
                 {
                     PlayerSide = playerSide,
                     Unit = i,
-                    Troops = total * 0.8f,
-                    Reserve = total * 0.2f,
+                    Troops = total * deployedShare,
+                    Reserve = total * (1f - deployedShare),
                     Charge = false,
                     Selected = playerSide,
                 };
@@ -446,9 +466,17 @@ namespace ThreeDragons.UI
         private void RefreshInfo()
         {
             _atkInfo.text = L.Name(_setup.Attacker) + " · " +
-                L.Get("troops") + " " + (int)SideTroops(true);
+                L.Get("troops") + " " + (int)SideTroops(true) + " · " +
+                L.F("bs_formation_short",
+                    BattleResolver.LeadershipOf(_setup.Attacker),
+                    (int)Math.Round(BattleResolver.FormationSpeedFactor(
+                        _setup.Attacker) * 100f));
             _defInfo.text = L.Name(_setup.Defender) + " · " +
-                L.Get("troops") + " " + (int)SideTroops(false);
+                L.Get("troops") + " " + (int)SideTroops(false) + " · " +
+                L.F("bs_formation_short",
+                    BattleResolver.LeadershipOf(_setup.Defender),
+                    (int)Math.Round(BattleResolver.FormationSpeedFactor(
+                        _setup.Defender) * 100f));
             SetHpFill(_atkHpFill, _atkHp / Math.Max(1f, _atkMaxHp), false);
             SetHpFill(_defHpFill, _defHp / Math.Max(1f, _defMaxHp), true);
         }
@@ -503,18 +531,31 @@ namespace ThreeDragons.UI
             }
             foreach (Squad s in _squads)
             {
+                Officer commander = s.PlayerSide
+                    ? _setup.Attacker : _setup.Defender;
+                float formationSpeed =
+                    BattleResolver.FormationSpeedFactor(commander);
+                if (s.TransitionTimer > 0f)
+                    s.TransitionTimer = Math.Max(0f,
+                        s.TransitionTimer - dt);
                 if (s.Reserve > 0f)
                 {
-                    float rate = s.Reserve * 0.12f * dt + 2f * dt;
-                    if (!s.PlayerSide && defBroken) rate *= 0.35f; // 커트됨
+                    // 통솔이 높을수록 보충병 출발·합류가 빠릅니다.
+                    float rate = (s.Reserve * 0.12f + 2f) *
+                                 formationSpeed * dt;
+                    if (!s.PlayerSide && defBroken)
+                        // 진형 붕괴 후 재편/충원 회복도 통솔 비례
+                        rate *= 0.15f + BattleResolver.LeadershipOf(
+                            commander) * 0.004f;
                     float move = Math.Min(s.Reserve, rate);
                     s.Reserve -= move;
                     s.Marching += move;
                 }
                 if (s.Marching > 0f)
                 {
+                    // 후방에서 전방까지 도착하는 속도도 통솔 비례
                     float arrive = Math.Min(s.Marching,
-                        s.Marching * 0.5f * dt + 3f * dt);
+                        (s.Marching * 0.5f + 3f) * formationSpeed * dt);
                     s.Marching -= arrive;
                     s.Troops += arrive;
                 }
@@ -522,7 +563,8 @@ namespace ThreeDragons.UI
                 float targetX = s.Charge
                     ? (s.PlayerSide ? 240f : -240f)
                     : s.Home.x;
-                float speed = s.Unit == 3 || s.Unit == 4 ? 55f : 34f;
+                float speed = (s.Unit == 3 || s.Unit == 4 ? 55f : 34f) *
+                    (s.Charge ? 1f : formationSpeed);
                 s.Pos.x = Mathf.MoveTowards(s.Pos.x, targetX, speed * dt);
                 s.Root.anchoredPosition = s.Pos;
                 s.SelectRing.enabled = s.PlayerSide && s.Selected;
@@ -540,7 +582,12 @@ namespace ThreeDragons.UI
             // AI 수비: 열세면 진형, 우세하면 돌격
             bool defCharge = SideTroops(false) > SideTroops(true) * 1.1f;
             foreach (Squad s in _squads)
-                if (!s.PlayerSide) s.Charge = defCharge;
+                if (!s.PlayerSide && s.Charge != defCharge)
+                {
+                    s.Charge = defCharge;
+                    s.TransitionTimer = 2.4f /
+                        BattleResolver.FormationSpeedFactor(_setup.Defender);
+                }
 
             CheckSquadEnd();
         }
@@ -556,7 +603,8 @@ namespace ThreeDragons.UI
                 bool ranged = s.Unit == 1 || s.Unit == 2;
                 bool inContact = Math.Abs(s.Pos.x) > 120f || s.Charge;
                 if (!ranged && !inContact) continue;
-                float chargeBonus = s.Charge ? 1.25f : 0.8f;
+                float chargeBonus = (s.Charge ? 1.25f : 0.8f) *
+                    (s.TransitionTimer > 0f ? 0.75f : 1f);
                 troopDps += s.Troops / 1000f *
                             EconomyUnits.UnitTroopDps[s.Unit] * chargeBonus;
                 // 장수 피해는 육탄전 접촉/화살 명중에서만
@@ -583,10 +631,18 @@ namespace ThreeDragons.UI
                     float dmg = troopDamage * share;
                     float marchingShare = s.Troops + s.Marching > 0f
                         ? s.Marching / (s.Troops + s.Marching) : 0f;
+                    Officer commander = s.PlayerSide
+                        ? _setup.Attacker : _setup.Defender;
+                    float vulnerability =
+                        BattleResolver.UnformedVulnerability(commander);
+                    if (s.TransitionTimer > 0f)
+                        vulnerability *= 1.15f; // 진형 전환 중 취약
                     float marchingDmg = Math.Min(s.Marching,
-                        dmg * marchingShare * 1.6f);
+                        dmg * marchingShare * vulnerability);
                     s.Marching -= marchingDmg;
-                    s.Troops = Math.Max(0f, s.Troops - (dmg - marchingDmg));
+                    float formedDmg = dmg - marchingDmg;
+                    if (s.TransitionTimer > 0f) formedDmg *= 1.15f;
+                    s.Troops = Math.Max(0f, s.Troops - formedDmg);
                 }
             }
             // 지력 진형: 지력 높을수록 장수 피해 감소
@@ -1719,6 +1775,10 @@ namespace ThreeDragons.UI
                 RetreatBattle = viaRetreat,
                 RetreatEscaped = _retreatEscaped,
                 GeneralCapturedOrKilled = _generalDown,
+                AttackerFormationSpeed = BattleResolver.FormationSpeedFactor(_setup.Attacker),
+                DefenderFormationSpeed = BattleResolver.FormationSpeedFactor(_setup.Defender),
+                AttackerFormationRounds = Math.Max(1, (int)Math.Ceiling(3f / BattleResolver.FormationSpeedFactor(_setup.Attacker))),
+                DefenderFormationRounds = Math.Max(1, (int)Math.Ceiling(3f / BattleResolver.FormationSpeedFactor(_setup.Defender))),
             };
             Action<BattleResult> cb = _setup.OnComplete;
             Destroy(gameObject);

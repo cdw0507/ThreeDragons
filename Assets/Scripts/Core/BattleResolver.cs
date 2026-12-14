@@ -62,6 +62,10 @@ namespace ThreeDragons.Core
         public float GeneralArrowDamage;
         public float GeneralMeleeDamage;
         public float GeneralDuelDamage;
+        public int AttackerFormationRounds; // 초기 진형 완성까지 걸린 라운드
+        public int DefenderFormationRounds;
+        public float AttackerFormationSpeed; // 통솔 기반 진형 완성 속도 배율
+        public float DefenderFormationSpeed;
         // 수동 전투(와룡전식 전투 화면) 기록
         public bool ManualBattle;    // 플레이어가 직접 지휘한 전투인지
         public bool DuelFought;      // 일기토가 실제로 벌어졌는지
@@ -284,6 +288,61 @@ namespace ThreeDragons.Core
             return Math.Max(0.8f, Math.Min(1.2f, 1f + (intel - 50) / 250f));
         }
 
+        // 통솔 진형: 통솔이 높을수록 초기 진형·보충병 합류·진형 전환·
+        // 붕괴 후 재편이 빠르고, 진형을 갖추기 전 취약 구간이 짧고 약합니다.
+        // 통솔 50을 기존 기준(속도 1.0, 충원 중 취약 1.6배)으로 둡니다.
+        public static int LeadershipOf(Officer o)
+        {
+            return o != null && o.stats != null
+                ? Math.Max(0, Math.Min(100, o.stats.leadership)) : 50;
+        }
+
+        public static float FormationSpeedFactor(Officer o)
+        {
+            return 0.5f + LeadershipOf(o) / 100f; // 20→0.7, 50→1.0, 100→1.5
+        }
+
+        public static float FormationTransitionFactor(Officer o)
+        {
+            // 사다리·다리·돌입처럼 진형을 바꿔야 하는 구간의 진행 속도.
+            return 0.85f + LeadershipOf(o) / 333f; // 20→0.91, 50→1.0, 100→1.15
+        }
+
+        public static float UnformedVulnerability(Officer o)
+        {
+            return Math.Max(1.45f, Math.Min(1.75f,
+                1.75f - LeadershipOf(o) * 0.003f)); // 20→1.69, 50→1.6, 100→1.45
+        }
+
+        public static float InitialFormationReadiness(Officer o,
+            bool defender)
+        {
+            float readiness = 0.72f + LeadershipOf(o) * 0.0028f;
+            if (defender) readiness += 0.09f; // 수비측은 미리 자리 잡음
+            return Math.Min(1f, readiness);
+        }
+
+        public static float AdvanceFormationReadiness(float readiness,
+            Officer o)
+        {
+            float rate = Math.Min(0.45f,
+                0.28f * FormationSpeedFactor(o));
+            return Math.Min(1f, readiness + (1f - readiness) * rate);
+        }
+
+        public static float FormationTakenFactor(float readiness)
+        {
+            // 통솔 50 초기 완성도(공격 0.86)를 1.0 기준으로 정규화해
+            // 전체 밸런스를 크게 흔들지 않으면서 초기/전환 구간만 차등.
+            return 1f + (0.86f - readiness) * 0.35f;
+        }
+
+        public static float DisruptFormation(float readiness, Officer o)
+        {
+            float floor = 0.45f + LeadershipOf(o) * 0.003f;
+            return Math.Min(readiness, floor);
+        }
+
         /// <summary>
         /// 와룡전 모티브 전투: 공성전은 성문 내구도를 깨야 수비 장수를
         /// 공격할 수 있고, 적 장수 체력이 0이 되면 패배해 퇴각합니다.
@@ -310,6 +369,10 @@ namespace ThreeDragons.Core
             float atkHp = GeneralHp(state, attacker);
             float defHp = GeneralHp(state, defender);
             float atkHp0 = atkHp, defHp0 = defHp;
+            float atkReadiness = InitialFormationReadiness(attacker, false);
+            float defReadiness = InitialFormationReadiness(defender, true);
+            r.AttackerFormationSpeed = FormationSpeedFactor(attacker);
+            r.DefenderFormationSpeed = FormationSpeedFactor(defender);
             float gate = gateHp;
             float aTroops = attackerTroops, dTroops = defenderTroops;
             float a0 = Math.Max(1f, aTroops), d0 = Math.Max(1f, dTroops);
@@ -408,13 +471,23 @@ namespace ThreeDragons.Core
             for (rounds = 1; rounds <= 45; rounds++)
             {
                 float jitter = 0.9f + (float)rng.NextDouble() * 0.2f;
+                float atkFormTaken = FormationTakenFactor(atkReadiness);
+                float defFormTaken = FormationTakenFactor(defReadiness);
+                if (r.AttackerFormationRounds == 0 && atkReadiness >= 0.99f)
+                    r.AttackerFormationRounds = rounds;
+                if (r.DefenderFormationRounds == 0 && defReadiness >= 0.99f)
+                    r.DefenderFormationRounds = rounds;
                 if (gate > 0f && wall > 0f)
                 {
                     if (r.LadderRound == 0)
                     {
-                        ladderProgress += 3.5f + atkInfantry * 9f;
+                        ladderProgress += (3.5f + atkInfantry * 9f) *
+                            FormationTransitionFactor(attacker);
                         if (ladderProgress >= EconomyUnits.LadderThreshold)
+                        {
                             r.LadderRound = rounds;
+                            atkReadiness = DisruptFormation(atkReadiness, attacker);
+                        }
                     }
                     bool ladder = r.LadderRound > 0;
                     // 사각지대: 사다리 설치 전에는 장수와 근위 기마병이
@@ -422,7 +495,9 @@ namespace ThreeDragons.Core
                     bool shelter = !ladder;
                     if (shelter) r.WallShelterUsed = true;
                     // 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
-                    float exposure = ladder ? 1.6f : 1.15f;
+                    float exposure = ladder
+                        ? UnformedVulnerability(attacker)
+                        : 1.15f * UnformedVulnerability(attacker) / 1.6f;
                     // 화염화살: 지력 높은 수비 장수가 충차에 불을 붙임.
                     // 시도마다 지력 비례 기력을 쓰고, 기력이 부족하면
                     // 쏠 수 없습니다. 오토는 발화 확률이 기준 이상일 때만
@@ -479,7 +554,11 @@ namespace ThreeDragons.Core
                     wall -= aTroops / 1000f * atkCatapult *
                             EconomyUnits.CatapultWallDps * atkFac * jitter;
                     if (wall <= 0f && r.BreachRound == 0)
+                    {
                         r.BreachRound = rounds;
+                        atkReadiness = DisruptFormation(atkReadiness, attacker);
+                        defReadiness = DisruptFormation(defReadiness, defender);
+                    }
                     // 성벽 위 화살/연노/돌이 공격 장수를 깎음
                     // (사각지대에서는 거의 닿지 않음)
                     atkHp -= GeneralHitDamage(r, dTroops / 1000f *
@@ -487,9 +566,9 @@ namespace ThreeDragons.Core
                              (ladder ? 1.3f
                                      : EconomyUnits.WallShelterGeneralFactor) *
                              defFac * duelMoraleFactor * jitter *
-                             FormationTaken(attacker), true, rng);
+                             FormationTaken(attacker) * atkFormTaken, true, rng);
                     float wallLoss = dTroops / 1000f * wallTroopDps *
-                                     exposure * defFac *
+                                     exposure * defFac * atkFormTaken *
                                      duelMoraleFactor * jitter;
                     // 기마병 전체가 성벽 사격 희생에서 제외됩니다:
                     // 근위는 사각지대 보호, 나머지는 후방 대기(피해 없음).
@@ -506,9 +585,9 @@ namespace ThreeDragons.Core
                     aTroops -= MixedTroopDamage(r, (dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
                                0.9f * defFac * duelMoraleFactor * jitter) *
-                               (1f - atkCavalry), defComp, rng) + wallLoss;
+                               (1f - atkCavalry) * atkFormTaken, defComp, rng) + wallLoss;
                     dTroops -= TroopHitDamage(r, aTroops / 1000f *
-                               atkRangedTroopDps * 0.5f *
+                               atkRangedTroopDps * 0.5f * defFormTaken *
                                atkFac * jitter, true, rng);
                     if (ladder)
                     {
@@ -519,36 +598,42 @@ namespace ThreeDragons.Core
                         defHp -= GeneralHitDamage(r, aTroops / 1000f *
                                  EconomyUnits.CompDpsSiegeEngaged(atkComp, 0) *
                                  matchA * ladderFactor * atkFac * jitter *
-                                 FormationDealt(attacker) *
+                                 FormationDealt(attacker) * defFormTaken *
                                  FormationTaken(defender), false, rng);
                         dTroops -= TroopHitDamage(r, aTroops / 1000f *
                                    EconomyUnits.CompDpsSiegeEngaged(atkComp, 1) *
                                    matchA * ladderFactor * 1.2f * atkFac *
-                                   jitter, false, rng);
+                                   defFormTaken * jitter, false, rng);
                     }
                 }
                 else
                 {
                     defHp -= MixedGeneralDamage(r, aTroops / 1000f *
                              EconomyUnits.CompDps(atkComp, 0) * matchA *
-                             atkFac * jitter * FormationDealt(attacker) *
+                             atkFac * jitter * FormationDealt(attacker) * defFormTaken *
                              FormationTaken(defender), atkComp, rng);
                     atkHp -= MixedGeneralDamage(r, dTroops / 1000f *
                              EconomyUnits.CompDps(defComp, 0) * matchD *
                              defFac * duelMoraleFactor * 1.15f * jitter *
-                             FormationDealt(defender) *
+                             FormationDealt(defender) * atkFormTaken *
                              FormationTaken(attacker), defComp, rng);
                     aTroops -= MixedTroopDamage(r, dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
-                               1.7f * defFac * duelMoraleFactor * jitter,
+                               1.7f * defFac * duelMoraleFactor * atkFormTaken * jitter,
                                defComp, rng);
                     dTroops -= MixedTroopDamage(r, aTroops / 1000f *
                                EconomyUnits.CompDps(atkComp, 1) * matchA *
-                               1.7f * atkFac * jitter, atkComp, rng);
+                               1.7f * atkFac * defFormTaken * jitter, atkComp, rng);
                 }
+                atkReadiness = AdvanceFormationReadiness(atkReadiness, attacker);
+                defReadiness = AdvanceFormationReadiness(defReadiness, defender);
                 if (defHp <= 0f || dTroops <= d0 * 0.1f) { won = true; break; }
                 if (atkHp <= 0f || aTroops <= a0 * 0.15f) { won = false; break; }
             }
+            if (r.AttackerFormationRounds == 0)
+                r.AttackerFormationRounds = Math.Min(rounds, 45);
+            if (r.DefenderFormationRounds == 0)
+                r.DefenderFormationRounds = Math.Min(rounds, 45);
             if (won == null) won = false; // 45라운드 내 못 깨면 공격측 퇴각
             r.AttackerWon = won.Value;
             r.Rounds = Math.Min(rounds, 45);
@@ -606,6 +691,10 @@ namespace ThreeDragons.Core
             float atkHp = GeneralHp(state, attacker);
             float defHp = GeneralHp(state, defender);
             float atkHp0 = atkHp, defHp0 = defHp;
+            float atkReadiness = InitialFormationReadiness(attacker, false);
+            float defReadiness = InitialFormationReadiness(defender, true);
+            r.AttackerFormationSpeed = FormationSpeedFactor(attacker);
+            r.DefenderFormationSpeed = FormationSpeedFactor(defender);
             float aTroops = attackerTroops, dTroops = defenderTroops;
             float a0 = Math.Max(1f, aTroops), d0 = Math.Max(1f, dTroops);
             float atkFac = OfficerFactor(attacker) *
@@ -680,13 +769,24 @@ namespace ThreeDragons.Core
             for (rounds = 1; rounds <= 45; rounds++)
             {
                 float jitter = 0.9f + (float)rng.NextDouble() * 0.2f;
+                float atkFormTaken = FormationTakenFactor(atkReadiness);
+                float defFormTaken = FormationTakenFactor(defReadiness);
+                if (r.AttackerFormationRounds == 0 && atkReadiness >= 0.99f)
+                    r.AttackerFormationRounds = rounds;
+                if (r.DefenderFormationRounds == 0 && defReadiness >= 0.99f)
+                    r.DefenderFormationRounds = rounds;
                 if (r.BridgeRound == 0)
                 {
                     bridgeProgress += (6f + atkInfantry * 10f +
                                       atkWarship * 4f) *
+                                      FormationTransitionFactor(attacker) *
                                       (r.AtkShipBurned ? 0.7f : 1f);
                     if (bridgeProgress >= EconomyUnits.NavalBridgeThreshold)
+                    {
                         r.BridgeRound = rounds;
+                        atkReadiness = DisruptFormation(atkReadiness, attacker);
+                        defReadiness = DisruptFormation(defReadiness, defender);
+                    }
                 }
                 bool bridged = r.BridgeRound > 0;
                 // 수전 화염화살 (오토): 양측 지력 높은 장수가 상대 배를 노림
@@ -712,10 +812,10 @@ namespace ThreeDragons.Core
                     // 다리 연결 전: 궁병 고지 사격 등 원거리만 오감
                     float aLoss = dTroops / 1000f *
                         EconomyUnits.CompDpsNaval(defComp, 1, defWarship, true) *
-                        matchD * defFac * defBurnFactor * duelMoraleFactor * jitter;
+                        matchD * defFac * defBurnFactor * duelMoraleFactor * atkFormTaken * jitter;
                     float dLoss = aTroops / 1000f *
                         EconomyUnits.CompDpsNaval(atkComp, 1, atkWarship, true) *
-                        matchA * atkFac * atkBurnFactor * jitter;
+                        matchA * atkFac * atkBurnFactor * defFormTaken * jitter;
                     aLoss = TroopHitDamage(r, aLoss, true, rng);
                     dLoss = TroopHitDamage(r, dLoss, true, rng);
                     archerLosses += aLoss + dLoss;
@@ -724,12 +824,12 @@ namespace ThreeDragons.Core
                     atkHp -= GeneralHitDamage(r, dTroops / 1000f *
                         EconomyUnits.CompDpsNaval(defComp, 0, defWarship, true) *
                         matchD * defFac * atkGeneralFactor *
-                        duelMoraleFactor * jitter *
+                        duelMoraleFactor * atkFormTaken * jitter *
                         FormationDealt(defender) * FormationTaken(attacker),
                         true, rng);
                     defHp -= GeneralHitDamage(r, aTroops / 1000f *
                         EconomyUnits.CompDpsNaval(atkComp, 0, atkWarship, true) *
-                        matchA * atkFac * defGeneralFactor * jitter *
+                        matchA * atkFac * defGeneralFactor * defFormTaken * jitter *
                         FormationDealt(attacker) * FormationTaken(defender),
                         true, rng);
                 }
@@ -738,28 +838,34 @@ namespace ThreeDragons.Core
                     // 다리 연결 후 공선전: 보병 돌입이 핵심, 기마병은 제한적
                     defHp -= MixedGeneralDamage(r, aTroops / 1000f *
                         EconomyUnits.CompDpsNaval(atkComp, 0, atkWarship, false) *
-                        matchA * atkFac * defGeneralFactor * jitter *
+                        matchA * atkFac * defGeneralFactor * defFormTaken * jitter *
                         FormationDealt(attacker) * FormationTaken(defender),
                         atkComp, rng);
                     atkHp -= MixedGeneralDamage(r, dTroops / 1000f *
                         EconomyUnits.CompDpsNaval(defComp, 0, defWarship, false) *
                         matchD * defFac * atkGeneralFactor *
-                        duelMoraleFactor * 1.1f * jitter *
+                        duelMoraleFactor * 1.1f * atkFormTaken * jitter *
                         FormationDealt(defender) * FormationTaken(attacker),
                         defComp, rng);
                     float aLoss = dTroops / 1000f *
                         EconomyUnits.CompDpsNaval(defComp, 1, defWarship, false) *
                         matchD * 1.7f * defFac * defBurnFactor *
-                        duelMoraleFactor * jitter;
+                        duelMoraleFactor * atkFormTaken * jitter;
                     float dLoss = aTroops / 1000f *
                         EconomyUnits.CompDpsNaval(atkComp, 1, atkWarship, false) *
-                        matchA * 1.7f * atkFac * atkBurnFactor * jitter;
+                        matchA * 1.7f * atkFac * atkBurnFactor * defFormTaken * jitter;
                     aTroops -= MixedTroopDamage(r, aLoss, defComp, rng);
                     dTroops -= MixedTroopDamage(r, dLoss, atkComp, rng);
                 }
+                atkReadiness = AdvanceFormationReadiness(atkReadiness, attacker);
+                defReadiness = AdvanceFormationReadiness(defReadiness, defender);
                 if (defHp <= 0f || dTroops <= d0 * 0.1f) { won = true; break; }
                 if (atkHp <= 0f || aTroops <= a0 * 0.15f) { won = false; break; }
             }
+            if (r.AttackerFormationRounds == 0)
+                r.AttackerFormationRounds = Math.Min(rounds, 45);
+            if (r.DefenderFormationRounds == 0)
+                r.DefenderFormationRounds = Math.Min(rounds, 45);
             if (won == null) won = false;
             r.AttackerWon = won.Value;
             r.Rounds = Math.Min(rounds, 45);
