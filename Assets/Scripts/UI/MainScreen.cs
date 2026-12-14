@@ -462,7 +462,11 @@ namespace ThreeDragons.UI
         private void CheckEventPanels()
         {
             if (_state == null || _state.GameOver || _eventPanelOpen) return;
-            if (_state.PendingEventIds.Count > 0)
+            if (_state.PendingMarriageScenes.Count > 0)
+            {
+                ShowMarriageScene();
+            }
+            else if (_state.PendingEventIds.Count > 0)
             {
                 ShowHistoricalEvent();
             }
@@ -496,6 +500,26 @@ namespace ThreeDragons.UI
             {
                 ShowPrisoners();
             }
+        }
+
+        /// <summary>
+        /// 유명 여성 혼인 특별 연출 팝업(초상화 눈물 오버레이+대사).
+        /// 여성당 한 번만 발생하며, 닫으면 다음 대기 연출/패널을
+        /// 이어서 확인합니다.
+        /// </summary>
+        private void ShowMarriageScene()
+        {
+            if (_state == null ||
+                _state.PendingMarriageScenes.Count == 0) return;
+            PendingMarriageScene scene =
+                _state.PendingMarriageScenes[0];
+            _state.PendingMarriageScenes.RemoveAt(0);
+            _eventPanelOpen = true;
+            MarriageSceneView.Show(_bg, _state, scene, () =>
+            {
+                _eventPanelOpen = false;
+                RefreshStatus();
+            });
         }
 
         /// <summary>역사 이벤트 팝업: 제목/설명과 선택지(없으면 확인) 버튼.</summary>
@@ -612,7 +636,11 @@ namespace ThreeDragons.UI
                             ShowCaptureMarriage();
                         else if (_state.PendingCaptureMarriages.Count > 0)
                             ShowCaptureMarriage();
-                        else ClosePanel();
+                        else
+                        {
+                            ClosePanel();
+                            CheckEventPanels();
+                        }
                     }, 52f);
             }
         }

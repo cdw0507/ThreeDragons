@@ -210,7 +210,7 @@ namespace ThreeDragons.UI
             "가족 담보는 인질/의탁/가문 관계 수치로만 처리되며, 후속 선택지는 석방·몸값·혼인 동맹·인질 유지 같은 비성적 처리만 있습니다. " +
             "부인이나 성인 딸은 정실/측실을 골라 혼인관계로 맞이할 수도 있습니다. 정실은 한 명만 가능하고, 교체하면 기존 정실은 측실로 내려가며 그 가문 관계가 나빠집니다. 혼인관계는 가문·세력 관계와 충성/원한, 화면 밖 자식 이벤트(후계 후보)로만 반영됩니다. " +
             "플레이어 장수가 져도 같은 규칙이 적용됩니다. " +
-            "적장을 포로로 잡거나 세력을 멸망시켰을 때도 그 가문의 부인/성인 딸을 정실/측실 혼인관계로 맞이하는 이벤트가 발생할 수 있습니다. 유부녀인 경우 원래 남편과 가문의 원한이 크게 남고 세력 관계가 크게 나빠지며, 석방·몸값·의탁 유지 같은 대안도 선택할 수 있습니다.\n\n" +
+            "적장을 포로로 잡거나 세력을 멸망시켰을 때도 그 가문의 부인/성인 딸을 정실/측실 혼인관계로 맞이하는 이벤트가 발생할 수 있습니다. 유부녀인 경우 원래 남편과 가문의 원한이 크게 남고 세력 관계가 크게 나빠지며, 석방·몸값·의탁 유지 같은 대안도 선택할 수 있습니다. 대교·소교·초선·두씨·변씨 등 유명 여성이 이런 식으로 혼인관계가 되면 초상화에 눈물이 흐르는 특별 연출과 대사가 한 번만 뜹니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -373,7 +373,7 @@ namespace ThreeDragons.UI
             "Family collateral is handled only as hostage/dependence/family-bond values, with non-sexual follow-ups: release, ransom, marriage alliance, or keeping them as hostage/dependents. " +
             "A wife or adult daughter can also be taken into marriage as a primary or secondary spouse. Only one primary spouse is allowed; replacing her demotes the former primary and worsens that family bond. Marriage affects only family/faction relations, loyalty/grudge, and off-screen child events (heir candidates). " +
             "The same rules apply when your officer loses. " +
-            "Capturing an enemy officer or destroying a faction can also trigger an event to take that household's wife or adult daughter into marriage as a primary or secondary spouse. Taking a married woman leaves a deep grudge with her husband and family and greatly worsens faction relations; release, ransom, or keeping them as dependents are alternatives.\n\n" +
+            "Capturing an enemy officer or destroying a faction can also trigger an event to take that household's wife or adult daughter into marriage as a primary or secondary spouse. Taking a married woman leaves a deep grudge with her husband and family and greatly worsens faction relations; release, ransom, or keeping them as dependents are alternatives. When a famous woman such as Da Qiao, Xiao Qiao, Diao Chan, Lady Du or Lady Bian enters marriage this way, a one-time scene with tears over her portrait and a line of dialogue is shown.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

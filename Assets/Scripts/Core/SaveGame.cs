@@ -124,6 +124,17 @@ namespace ThreeDragons.Core
         public string holder; public string origin_officer;
         public string origin_faction; public string kind;
         public string rank; public int since_turn; public int children;
+        // v19: 배우자 본인 여성 장수 id(없으면 빈 값, 구버전은 유도)
+        public string spouse_officer;
+    }
+
+    [Serializable]
+    public class SaveMarriageScene
+    {
+        public string spouse_officer; public string spouse_name_key;
+        public string line_key; public string holder;
+        public string origin_officer; public string kind;
+        public string rank; public int turn;
     }
 
     [Serializable]
@@ -144,7 +155,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 18;
+        public int version = 19;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -208,6 +219,11 @@ namespace ThreeDragons.Core
         // v18: 포로/세력 멸망 혼인관계 선택 대기열
         public List<SaveCaptureMarriage> pending_capture_marriages =
             new List<SaveCaptureMarriage>();
+        // v19: 유명 여성 혼인 특별 연출 발생 기록/대기열
+        public List<string> shown_marriage_scenes =
+            new List<string>();
+        public List<SaveMarriageScene> pending_marriage_scenes =
+            new List<SaveMarriageScene>();
     }
 
     /// <summary>
@@ -447,6 +463,8 @@ namespace ThreeDragons.Core
                         rank = spouse.Rank ?? "secondary",
                         since_turn = spouse.SinceTurn,
                         children = Math.Max(0, spouse.Children),
+                        spouse_officer =
+                            spouse.SpouseOfficerId ?? "",
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -461,6 +479,27 @@ namespace ThreeDragons.Core
                             kind = ev.Kind ?? "",
                             source = ev.Source ?? "",
                             turn = ev.Turn,
+                        });
+            foreach (string key in state.ShownMarriageScenes)
+                if (!string.IsNullOrEmpty(key))
+                    d.shown_marriage_scenes.Add(key);
+            foreach (PendingMarriageScene scene in
+                     state.PendingMarriageScenes)
+                if (scene != null)
+                    d.pending_marriage_scenes.Add(
+                        new SaveMarriageScene
+                        {
+                            spouse_officer =
+                                scene.SpouseOfficerId ?? "",
+                            spouse_name_key =
+                                scene.SpouseNameKey ?? "",
+                            line_key = scene.LineKey ?? "",
+                            holder = scene.HolderOfficerId ?? "",
+                            origin_officer =
+                                scene.OriginOfficerId ?? "",
+                            kind = scene.Kind ?? "",
+                            rank = scene.Rank ?? "secondary",
+                            turn = scene.Turn,
                         });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
@@ -984,10 +1023,19 @@ namespace ThreeDragons.Core
                     string rank = ss.rank == "primary" &&
                         !MarriageSystem.HasPrimary(state, ss.holder)
                         ? "primary" : "secondary";
+                    FamousSpouseDef famous =
+                        MarriageSystem.FamousSpouseFor(
+                            ss.origin_officer, ss.kind);
                     state.OfficerSpouses.Add(new SpouseRecord
                     {
                         HolderOfficerId = ss.holder,
                         OriginOfficerId = ss.origin_officer,
+                        SpouseOfficerId =
+                            !string.IsNullOrEmpty(ss.spouse_officer)
+                                ? ss.spouse_officer
+                                : famous != null
+                                    ? famous.SpouseOfficerId ?? ""
+                                    : "",
                         OriginFactionId =
                             state.Factions.ContainsKey(
                                 ss.origin_faction ?? "")
@@ -1026,6 +1074,47 @@ namespace ThreeDragons.Core
                             Turn = ev.turn,
                         });
                 }
+            state.ShownMarriageScenes.Clear();
+            state.PendingMarriageScenes.Clear();
+            if (d.version >= 19)
+            {
+                if (d.shown_marriage_scenes != null)
+                    foreach (string key in d.shown_marriage_scenes)
+                        if (!string.IsNullOrEmpty(key))
+                            state.ShownMarriageScenes.Add(key);
+                if (d.pending_marriage_scenes != null)
+                    foreach (SaveMarriageScene ss in
+                             d.pending_marriage_scenes)
+                    {
+                        if (ss == null ||
+                            (string.IsNullOrEmpty(ss.spouse_officer) &&
+                             string.IsNullOrEmpty(
+                                 ss.spouse_name_key)))
+                            continue;
+                        var scene = new PendingMarriageScene
+                        {
+                            SpouseOfficerId =
+                                ss.spouse_officer ?? "",
+                            SpouseNameKey =
+                                ss.spouse_name_key ?? "",
+                            LineKey = !string.IsNullOrEmpty(
+                                    ss.line_key)
+                                ? ss.line_key
+                                : "marriage_scene_line_generic",
+                            HolderOfficerId = ss.holder ?? "",
+                            OriginOfficerId =
+                                ss.origin_officer ?? "",
+                            Kind = ss.kind ?? "",
+                            Rank = ss.rank == "primary"
+                                ? "primary" : "secondary",
+                            Turn = ss.turn,
+                        };
+                        state.PendingMarriageScenes.Add(scene);
+                        if (!string.IsNullOrEmpty(scene.SceneKey))
+                            state.ShownMarriageScenes.Add(
+                                scene.SceneKey);
+                    }
+            }
             // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();
             if (d.log != null) state.Log.AddRange(d.log);

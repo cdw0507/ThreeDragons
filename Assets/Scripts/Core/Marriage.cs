@@ -15,6 +15,9 @@ namespace ThreeDragons.Core
     {
         public string HolderOfficerId = "";   // 맞이한 장수
         public string OriginOfficerId = "";   // 원래 가문의 장수
+        // 배우자 본인이 여성 장수 데이터에 있으면 그 장수 id
+        // (예: 손책의 부인=대교). 없으면 빈 문자열.
+        public string SpouseOfficerId = "";
         public string OriginFactionId = "";
         public string Kind = "";              // wife / daughter
         public string Rank = "secondary";     // primary(정실) / secondary(측실)
@@ -39,8 +42,214 @@ namespace ThreeDragons.Core
         public int Turn;
     }
 
+    /// <summary>
+    /// 유명 여성(대교·소교·초선·두씨·변씨 등)이 판돈 담보 몰수나
+    /// 포로/멸망 등으로 혼인관계가 될 때 한 번만 뜨는 특별 연출
+    /// 대기 항목. 초상화 눈물 오버레이와 대사로만 표현합니다.
+    /// </summary>
+    public class PendingMarriageScene
+    {
+        public string SpouseOfficerId = ""; // 여성 장수 id(없으면 빈 값)
+        public string SpouseNameKey = "";   // 장수 데이터에 없는 이름 키
+        public string LineKey = "";         // 대사 로컬라이제이션 키
+        public string HolderOfficerId = "";
+        public string OriginOfficerId = "";
+        public string Kind = "";            // wife / daughter
+        public string Rank = "secondary";
+        public int Turn;
+        // 한 번만 발생 판정 키(여성 장수 id 또는 이름 키)
+        public string SceneKey
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(SpouseOfficerId)
+                    ? SpouseOfficerId : SpouseNameKey;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 원래 가문 장수+종류(wife/daughter)를 실제 여성 인물로 잇는
+    /// 정의. 여성 장수 데이터에 있으면 SpouseOfficerId로 초상화를
+    /// 재사용하고, 두씨·추씨처럼 데이터에 없으면 이름 키만으로
+    /// 절차적 초상화를 씁니다. 새 유명 여성은 이 표에 행을 추가하면
+    /// 연출이 자동 확장됩니다.
+    /// </summary>
+    public class FamousSpouseDef
+    {
+        public string OriginOfficerId;
+        public string Kind;
+        public string SpouseOfficerId;
+        public string SpouseNameKey;
+        public string LineKey;
+    }
+
     public static class MarriageSystem
     {
+        // 여성 장수 id 목록. 본인이 포로/담보 대상이 되어 혼인관계가
+        // 되는 경우에도 연출이 뜨도록 일반화합니다.
+        private static readonly HashSet<string> FemaleOfficerIds =
+            new HashSet<string>
+            {
+                "da_qiao", "xiao_qiao", "diao_chan", "zhen_ji",
+                "cai_yan", "zhu_rong", "bian_furen", "wang_yi",
+                "xin_xianying", "zhang_chunhua", "ma_yunlu",
+                "sun_luban", "wang_yuanji", "yang_huiyu", "cao_jie",
+                "empress_zhang_2", "jia_nanfeng", "lady_sun",
+                "deng_mengnu", "lady_sun_6", "lady_he_2",
+                "queen_himiko",
+            };
+
+        public static bool IsFemaleOfficer(string officerId)
+        {
+            return !string.IsNullOrEmpty(officerId) &&
+                FemaleOfficerIds.Contains(officerId);
+        }
+
+        // 남편/아버지 -> 부인/성인 딸 매핑. 고유 대사가 있으면
+        // LineKey를 지정하고, 없으면 범용 대사를 씁니다.
+        private static readonly FamousSpouseDef[] FamousSpouses =
+        {
+            // 부인
+            Def("sun_ce", "wife", "da_qiao", null,
+                "marriage_scene_line_da_qiao"),
+            Def("zhou_yu", "wife", "xiao_qiao", null,
+                "marriage_scene_line_xiao_qiao"),
+            Def("lu_bu", "wife", "diao_chan", null,
+                "marriage_scene_line_diao_chan"),
+            Def("dong_zhuo", "wife", "diao_chan", null,
+                "marriage_scene_line_diao_chan"),
+            Def("qin_yilu", "wife", null, "marriage_scene_name_du",
+                "marriage_scene_line_du"),
+            Def("zhang_ji", "wife", null, "marriage_scene_name_zou",
+                null),
+            Def("cao_cao", "wife", "bian_furen", null,
+                "marriage_scene_line_bian"),
+            Def("yuan_xi", "wife", "zhen_ji", null,
+                "marriage_scene_line_zhen_ji"),
+            Def("cao_pi", "wife", "zhen_ji", null,
+                "marriage_scene_line_zhen_ji"),
+            Def("meng_huo", "wife", "zhu_rong", null, null),
+            Def("zhao_ang", "wife", "wang_yi", null, null),
+            Def("sima_yi", "wife", "zhang_chunhua", null, null),
+            Def("liu_bei", "wife", "lady_sun", null, null),
+            Def("quan_cong", "wife", "sun_luban", null, null),
+            Def("sima_zhao", "wife", "wang_yuanji", null, null),
+            Def("sima_shi", "wife", "yang_huiyu", null, null),
+            Def("liu_shan", "wife", "empress_zhang_2", null, null),
+            // 성인 딸
+            Def("cai_yong", "daughter", "cai_yan", null,
+                "marriage_scene_line_cai_yan"),
+            Def("xin_pi", "daughter", "xin_xianying", null, null),
+            Def("ma_teng", "daughter", "ma_yunlu", null, null),
+            Def("sun_quan", "daughter", "sun_luban", null, null),
+            Def("sun_jian", "daughter", "lady_sun", null, null),
+            Def("cao_cao", "daughter", "cao_jie", null, null),
+            Def("zhang_fei", "daughter", "empress_zhang_2", null,
+                null),
+            Def("jia_chong", "daughter", "jia_nanfeng", null, null),
+            Def("wang_yun", "daughter", "diao_chan", null,
+                "marriage_scene_line_diao_chan"),
+        };
+
+        private static FamousSpouseDef Def(string origin, string kind,
+            string spouseId, string nameKey, string lineKey)
+        {
+            return new FamousSpouseDef
+            {
+                OriginOfficerId = origin,
+                Kind = kind,
+                SpouseOfficerId = spouseId ?? "",
+                SpouseNameKey = nameKey ?? "",
+                LineKey = lineKey ?? "marriage_scene_line_generic",
+            };
+        }
+
+        /// <summary>
+        /// 원래 가문 장수와 종류로 유명 여성 정의를 찾습니다.
+        /// 표에 없어도 원래 가문 장수 본인이 여성 장수면 본인으로
+        /// 연출합니다(모든 여성 장수 일반화).
+        /// </summary>
+        public static FamousSpouseDef FamousSpouseFor(
+            string originOfficerId, string kind)
+        {
+            if (string.IsNullOrEmpty(originOfficerId) ||
+                (kind != "wife" && kind != "daughter"))
+                return null;
+            foreach (FamousSpouseDef def in FamousSpouses)
+                if (def.OriginOfficerId == originOfficerId &&
+                    def.Kind == kind)
+                    return def;
+            if (IsFemaleOfficer(originOfficerId))
+                return Def(originOfficerId, kind, originOfficerId,
+                    null, null);
+            return null;
+        }
+
+        /// <summary>연출에 표시할 여성 이름.</summary>
+        public static string SceneSpouseName(GameState state,
+            PendingMarriageScene scene)
+        {
+            if (scene == null) return "";
+            Officer o;
+            if (state != null && state.Data != null &&
+                !string.IsNullOrEmpty(scene.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    scene.SpouseOfficerId, out o))
+                return L.Name(o);
+            return !string.IsNullOrEmpty(scene.SpouseNameKey)
+                ? L.Get(scene.SpouseNameKey) : "";
+        }
+
+        /// <summary>
+        /// 혼인관계가 성립한 유명 여성의 특별 연출을 한 번만
+        /// 대기열에 넣습니다. 맞이한 쪽이나 원래 가문 쪽이 플레이어
+        /// 세력이면 팝업으로, 아니면 로그 한 줄로만 남깁니다.
+        /// </summary>
+        private static void TryQueueFamousScene(GameState state,
+            SpouseRecord record)
+        {
+            if (state == null || record == null) return;
+            FamousSpouseDef def = FamousSpouseFor(
+                record.OriginOfficerId, record.Kind);
+            if (def == null) return;
+            string key = !string.IsNullOrEmpty(def.SpouseOfficerId)
+                ? def.SpouseOfficerId : def.SpouseNameKey;
+            if (string.IsNullOrEmpty(key) ||
+                state.ShownMarriageScenes.Contains(key))
+                return;
+            // 팝업 표시 전 저장/불러오기가 있어도 중복되지 않게
+            // 대기열에 넣는 시점에 발생 기록을 남깁니다.
+            state.ShownMarriageScenes.Add(key);
+            var scene = new PendingMarriageScene
+            {
+                SpouseOfficerId = def.SpouseOfficerId ?? "",
+                SpouseNameKey = def.SpouseNameKey ?? "",
+                LineKey = def.LineKey ??
+                    "marriage_scene_line_generic",
+                HolderOfficerId = record.HolderOfficerId,
+                OriginOfficerId = record.OriginOfficerId,
+                Kind = record.Kind,
+                Rank = record.Rank,
+                Turn = state.TurnCount,
+            };
+            string holderFaction;
+            string originFaction;
+            state.OfficerFaction.TryGetValue(
+                record.HolderOfficerId ?? "", out holderFaction);
+            state.OfficerFaction.TryGetValue(
+                record.OriginOfficerId ?? "", out originFaction);
+            bool playerInvolved =
+                holderFaction == state.PlayerFactionId ||
+                originFaction == state.PlayerFactionId ||
+                record.OriginFactionId == state.PlayerFactionId;
+            string line = L.Get(scene.LineKey);
+            state.AddLog(L.F("marriage_scene_log",
+                SceneSpouseName(state, scene), line));
+            if (playerInvolved)
+                state.PendingMarriageScenes.Add(scene);
+        }
+
         public static List<SpouseRecord> SpousesOf(GameState state,
             string holderOfficerId)
         {
@@ -102,10 +311,18 @@ namespace ThreeDragons.Core
                 return "";
             var parts = new List<string>();
             foreach (SpouseRecord r in SpousesOf(state, officerId))
-                parts.Add(L.F("marriage_spouse_status",
+            {
+                Officer spouse;
+                string spouseName = state.Data != null &&
+                    !string.IsNullOrEmpty(r.SpouseOfficerId) &&
+                    state.Data.OfficerById.TryGetValue(
+                        r.SpouseOfficerId, out spouse)
+                    ? L.Name(spouse) + " " : "";
+                parts.Add(spouseName + L.F("marriage_spouse_status",
                     OriginName(state, r),
                     SpyStakeDuel.FamilyKindName(r.Kind),
                     RankName(r.Rank), Math.Max(0, r.Children)));
+            }
             // 원래 가문 쪽 장수에게는 가족이 누구와 혼인관계인지 표시
             foreach (SpouseRecord r in state.OfficerSpouses)
             {
@@ -170,16 +387,22 @@ namespace ThreeDragons.Core
             }
             else rank = "secondary";
 
-            state.OfficerSpouses.Add(new SpouseRecord
+            FamousSpouseDef famous = FamousSpouseFor(
+                originOfficerId, kind);
+            var record = new SpouseRecord
             {
                 HolderOfficerId = holderOfficerId,
                 OriginOfficerId = originOfficerId,
+                SpouseOfficerId = famous != null
+                    ? famous.SpouseOfficerId ?? "" : "",
                 OriginFactionId = originFactionId ?? "",
                 Kind = kind,
                 Rank = rank,
                 SinceTurn = state.TurnCount,
                 Children = 0,
-            });
+            };
+            state.OfficerSpouses.Add(record);
+            TryQueueFamousScene(state, record);
             return note;
         }
 

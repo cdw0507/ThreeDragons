@@ -244,6 +244,12 @@ namespace ThreeDragons.Core
             new List<PendingCaptureMarriage>();
         public Dictionary<string, string> LastConquerorOf =
             new Dictionary<string, string>();
+        // 유명 여성 혼인 특별 연출: 이미 발생한 여성 키 집합과
+        // 팝업 대기열(여성당 한 번만).
+        public HashSet<string> ShownMarriageScenes =
+            new HashSet<string>();
+        public List<PendingMarriageScene> PendingMarriageScenes =
+            new List<PendingMarriageScene>();
 
         public FactionState PlayerFaction
         {
