@@ -90,7 +90,7 @@ namespace ThreeDragons.UI
             scaler.dynamicPixelsPerUnit = 3f;
             go.AddComponent<GraphicRaycaster>();
 
-            if (Object.FindObjectOfType<EventSystem>() == null)
+            if (UnityEngine.Object.FindObjectOfType<EventSystem>() == null)
             {
                 GameObject es = new GameObject("EventSystem");
                 es.AddComponent<EventSystem>();
