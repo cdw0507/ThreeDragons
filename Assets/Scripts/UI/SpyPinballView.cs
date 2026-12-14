@@ -49,7 +49,14 @@ namespace ThreeDragons.UI
         private Vector2 _ballVel;
         private float _leftFlipper;
         private float _rightFlipper;
+        private float _leftAngle;
+        private float _rightAngle;
         private float _trailTimer;
+        private float _wallSfxTimer;
+        private float _launchDelay; // 플런저 당김 연출 시간
+        private Vector2 _launchVel;
+        private RectTransform _plunger;
+        private const float PlungerRestY = -282f;
 
         private RectTransform _board;
         private RectTransform _ball;
@@ -68,6 +75,7 @@ namespace ThreeDragons.UI
             public string Label;
             public RectTransform Rect;
             public float Flash;
+            public Color BaseColor;
         }
 
         private readonly List<Bumper> _bumpers = new List<Bumper>();
@@ -139,11 +147,32 @@ namespace ThreeDragons.UI
                 UiFactory.Accent);
             Place(_rightFlipRect, 95, -262, 130, 18);
 
+            // 발사 플런저 (공 아래 스프링 손잡이)
+            _plunger = UiFactory.CreatePanel(_board, "Plunger",
+                new Color(0.42f, 0.32f, 0.20f));
+            Place(_plunger, 240, PlungerRestY, 30, 52);
+            RealFx.AddGloss(_plunger);
+            RectTransform knob = UiFactory.CreatePanel(_plunger,
+                "Knob", new Color(0.75f, 0.30f, 0.25f));
+            Image knobImg = knob.GetComponent<Image>();
+            if (knobImg != null)
+            {
+                knobImg.sprite = RealFx.SphereSprite();
+                knobImg.raycastTarget = false;
+            }
+            Place(knob, 0, -20, 34, 34);
+
             _ball = UiFactory.CreatePanel(_board, "Ball",
-                new Color(0.95f, 0.9f, 0.6f));
+                new Color(0.95f, 0.88f, 0.55f));
             Image ballImage = _ball.GetComponent<Image>();
-            if (ballImage != null) ballImage.sprite = UiFactory.CircleSprite();
+            if (ballImage != null)
+            {
+                // 광원 음영 구체 + 바닥 그림자로 입체감
+                ballImage.sprite = RealFx.SphereSprite();
+                ballImage.raycastTarget = false;
+            }
             Place(_ball, 240, -240, BallR * 2, BallR * 2);
+            RealFx.AddShadow(_ball, 0.95f);
             _ballPos = new Vector2(240, -240);
 
             float panelX = 330f;
@@ -230,6 +259,8 @@ namespace ThreeDragons.UI
             {
                 Pos = pos, Radius = radius, Score = score,
                 Label = L.Get(labelKey), Rect = rect,
+                BaseColor = img != null ? img.color
+                    : new Color(0.30f, 0.35f, 0.60f),
             });
         }
 
@@ -274,8 +305,13 @@ namespace ThreeDragons.UI
             _started = true;
             _ballActive = true;
             _ballPos = new Vector2(240, -240);
-            _ballVel = new Vector2(-60f - _rng.Next(80),
+            _ballVel = Vector2.zero;
+            // 플런저를 당겼다가 놓는 연출 뒤 같은 속도로 발사
+            _launchVel = new Vector2(-60f - _rng.Next(80),
                 1050f + _rng.Next(250));
+            _launchDelay = 0.34f;
+            Place(_ball, _ballPos.x, _ballPos.y, BallR * 2, BallR * 2);
+            RealFx.PopIn(_ball, 0f, 0.22f);
             _status.text = L.Get("spy_ball_live");
             RefreshInfo();
         }
@@ -284,6 +320,7 @@ namespace ThreeDragons.UI
         {
             if (left) _leftFlipper = 0.18f;
             else _rightFlipper = 0.18f;
+            SoundManager.Ensure().PlaySfx("clunk");
             if (!_ballActive) return;
             // 플리퍼 근처 공을 위로 쳐올립니다.
             Vector2 flipperPos = new Vector2(left ? -95 : 95, -262);
@@ -293,7 +330,15 @@ namespace ThreeDragons.UI
                 _ballVel = new Vector2(
                     (left ? 1f : -1f) * (180f + _rng.Next(160)),
                     780f + _rng.Next(220));
+                SquashBall(0.26f);
             }
+        }
+
+        private void SquashBall(float amount)
+        {
+            if (_ball == null) return;
+            _ball.localScale = Vector3.one;
+            RealFx.Squash(_ball, amount, 0.24f);
         }
 
         private void Update()
@@ -302,20 +347,20 @@ namespace ThreeDragons.UI
                 Input.GetKeyDown(KeyCode.A)) Flip(true);
             if (Input.GetKeyDown(KeyCode.RightArrow) ||
                 Input.GetKeyDown(KeyCode.D)) Flip(false);
-            if (_leftFlipper > 0f)
-            {
-                _leftFlipper -= Time.deltaTime;
-                _leftFlipRect.localRotation =
-                    Quaternion.Euler(0, 0, 28f);
-            }
-            else _leftFlipRect.localRotation = Quaternion.identity;
-            if (_rightFlipper > 0f)
-            {
-                _rightFlipper -= Time.deltaTime;
-                _rightFlipRect.localRotation =
-                    Quaternion.Euler(0, 0, -28f);
-            }
-            else _rightFlipRect.localRotation = Quaternion.identity;
+            // 플리퍼 스냅: 빠르게 튀어오르고 천천히 복귀
+            if (_leftFlipper > 0f) _leftFlipper -= Time.deltaTime;
+            if (_rightFlipper > 0f) _rightFlipper -= Time.deltaTime;
+            float dtF = Time.deltaTime;
+            _leftAngle = Mathf.Lerp(_leftAngle,
+                _leftFlipper > 0f ? 30f : 0f,
+                1f - Mathf.Exp(-dtF * (_leftFlipper > 0f ? 34f : 13f)));
+            _rightAngle = Mathf.Lerp(_rightAngle,
+                _rightFlipper > 0f ? -30f : 0f,
+                1f - Mathf.Exp(-dtF * (_rightFlipper > 0f ? 34f : 13f)));
+            _leftFlipRect.localRotation =
+                Quaternion.Euler(0, 0, _leftAngle);
+            _rightFlipRect.localRotation =
+                Quaternion.Euler(0, 0, _rightAngle);
 
             foreach (Bumper b in _bumpers)
             {
@@ -325,30 +370,68 @@ namespace ThreeDragons.UI
                 if (img != null)
                     img.color = b.Flash > 0f
                         ? UiFactory.Accent
-                        : new Color(0.30f, 0.35f, 0.60f);
+                        : b.BaseColor;
             }
 
             if (!_ballActive) return;
+            if (_launchDelay > 0f)
+            {
+                // 플런저 당김(0.24초) -> 스냅 릴리스
+                _launchDelay -= Time.deltaTime;
+                float k = 1f - Mathf.Clamp01(_launchDelay / 0.34f);
+                float pull = k < 0.7f
+                    ? RealFx.EaseOutCubic(k / 0.7f)
+                    : 1f - (k - 0.7f) / 0.3f * 1.25f;
+                if (_plunger != null)
+                    Place(_plunger, 240,
+                        PlungerRestY - pull * 30f, 30, 52);
+                _ballPos = new Vector2(240, -240 - pull * 10f);
+                Place(_ball, _ballPos.x, _ballPos.y,
+                    BallR * 2, BallR * 2);
+                if (_launchDelay <= 0f)
+                {
+                    _ballPos = new Vector2(240, -240);
+                    _ballVel = _launchVel;
+                    if (_plunger != null)
+                        Place(_plunger, 240, PlungerRestY, 30, 52);
+                    SquashBall(0.30f);
+                    SoundManager.Ensure().PlaySfx("whoosh");
+                }
+                return;
+            }
             float dt = Math.Min(Time.deltaTime, 0.033f);
             _ballVel.y -= Gravity * dt;
             _ballPos += _ballVel * dt;
 
             float halfW = BoardW / 2f - BallR;
             float halfH = BoardH / 2f - BallR;
+            bool wallHit = false;
             if (_ballPos.x < -halfW)
             {
+                wallHit = Math.Abs(_ballVel.x) > 240f;
                 _ballPos.x = -halfW;
                 _ballVel.x = Math.Abs(_ballVel.x) * 0.82f;
             }
             else if (_ballPos.x > halfW)
             {
+                wallHit = Math.Abs(_ballVel.x) > 240f;
                 _ballPos.x = halfW;
                 _ballVel.x = -Math.Abs(_ballVel.x) * 0.82f;
             }
             if (_ballPos.y > halfH)
             {
+                wallHit = wallHit || Math.Abs(_ballVel.y) > 240f;
                 _ballPos.y = halfH;
                 _ballVel.y = -Math.Abs(_ballVel.y) * 0.82f;
+            }
+            if (wallHit)
+            {
+                SquashBall(0.24f);
+                if (Time.time >= _wallSfxTimer)
+                {
+                    _wallSfxTimer = Time.time + 0.14f;
+                    SoundManager.Ensure().PlaySfx("tick");
+                }
             }
 
             foreach (Bumper b in _bumpers)
@@ -367,6 +450,11 @@ namespace ThreeDragons.UI
                 int gained = b.Score * _multiplier;
                 _points += gained;
                 b.Flash = 0.25f;
+                b.Rect.localScale = Vector3.one;
+                RealFx.ZoomPulse(b.Rect, 1.24f, 0.26f);
+                SquashBall(0.30f);
+                SoundManager.Ensure().PlaySfx(
+                    b.Score >= 200 ? "chime" : "tick");
                 // 범퍼 명중: 보드 좌표 -> 루트 좌표로 변환해 폭발
                 Vector2 rootPos = b.Pos + new Vector2(-170f, -40f);
                 MinigameFx.Burst(GetComponent<RectTransform>(),
@@ -401,23 +489,53 @@ namespace ThreeDragons.UI
             if (_ballPos.y < -halfH - 10f)
             {
                 _ballActive = false;
+                SoundManager.Ensure().PlaySfx("thud");
+                RealFx.Shake(_board, 5f, 0.28f);
                 _status.text = _ballsLeft > 0
                     ? L.F("spy_ball_drained", _ballsLeft)
                     : L.Get("spy_no_balls");
                 RefreshInfo();
             }
             Place(_ball, _ballPos.x, _ballPos.y, BallR * 2, BallR * 2);
-            // 공 잔상 궤적
+            // 공 잔상 고스트 (스로틀: 0.05초마다, 빠르게 페이드)
             _trailTimer -= Time.deltaTime;
-            if (_ballActive && _trailTimer <= 0f)
+            if (_ballActive && _trailTimer <= 0f &&
+                _ballVel.sqrMagnitude > 160f * 160f)
             {
-                _trailTimer = 0.03f;
-                MinigameFx.Tracer(GetComponent<RectTransform>(),
-                    _ballPos + new Vector2(-170f, -40f),
-                    _ballPos + new Vector2(-170f, -40f) -
-                        _ballVel * 0.03f,
-                    new Color(0.65f, 0.85f, 1f, 0.7f));
+                _trailTimer = 0.05f;
+                SpawnTrailGhost(_ballPos);
             }
+        }
+
+        private void SpawnTrailGhost(Vector2 pos)
+        {
+            RectTransform ghost = UiFactory.CreatePanel(_board,
+                "TrailGhost", new Color(0.65f, 0.85f, 1f, 0.34f));
+            Image img = ghost.GetComponent<Image>();
+            if (img != null)
+            {
+                img.sprite = RealFx.SphereSprite();
+                img.raycastTarget = false;
+            }
+            Place(ghost, pos.x, pos.y, BallR * 2, BallR * 2);
+            ghost.SetSiblingIndex(Mathf.Max(0,
+                _ball.GetSiblingIndex() - 1));
+            RealFx.Tween(ghost, 0.30f, 0f, k =>
+            {
+                if (ghost == null) return false;
+                float sc = 1f - 0.55f * k;
+                ghost.localScale = new Vector3(sc, sc, 1f);
+                if (img != null)
+                {
+                    Color c = img.color;
+                    c.a = 0.34f * (1f - k);
+                    img.color = c;
+                }
+                return true;
+            }, () =>
+            {
+                if (ghost != null) Destroy(ghost.gameObject);
+            });
         }
 
         private int CurrentLevel()
@@ -478,6 +596,9 @@ namespace ThreeDragons.UI
             }
             _applied = true;
             _ballActive = false;
+            _launchDelay = 0f;
+            if (_plunger != null)
+                Place(_plunger, 240, PlungerRestY, 30, 52);
             // 패스 원칙: 자동 첩자 수준(기본~장수 위치 정보)에
             // 해당하는 점수 하한을 보장합니다. 이미 선택한
             // 베팅/올인 위험은 그대로 남습니다.

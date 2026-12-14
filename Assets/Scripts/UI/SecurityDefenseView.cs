@@ -43,6 +43,10 @@ namespace ThreeDragons.UI
             public float PathPos; // 경로 진행도 (칸 단위)
             public float Speed;
             public RectTransform Root;
+            public RectTransform Shadow;
+            public Image Img;
+            public Text Label;
+            public float WalkPhase;
             public bool Dead;
             public bool Reached;
         }
@@ -83,6 +87,7 @@ namespace ThreeDragons.UI
         private int _kills;
         private float _gateHp = 100f;
         private float _spawnTimer;
+        private float _whooshTimer;
         private float _speedScale = 1f;
         private bool _applied;
         private bool _passFloor;
@@ -446,6 +451,11 @@ namespace ThreeDragons.UI
                 : _selectedKind == TowerKind.Arrow
                     ? "td_cell_arrow" : "td_cell_watch";
             _cellImages[cell].color = color;
+            // 건물 팝인 + 광택으로 세워지는 무게감
+            RectTransform cellRt = _cellImages[cell].rectTransform;
+            RealFx.PopIn(cellRt, 0f, 0.34f);
+            RealFx.AddGloss(cellRt);
+            SoundManager.Ensure().PlaySfx("clunk");
             MinigameFx.RingPulse(GetComponent<RectTransform>(),
                 CellCenter(cell), new Color(1f, 0.88f, 0.45f),
                 _cellSize * 2.2f);
@@ -501,10 +511,14 @@ namespace ThreeDragons.UI
             {
                 Hp = hp, MaxHp = hp, PathPos = 0f,
                 Speed = 0.55f + _waveSpawned * 0.05f, Root = rt,
+                Img = banditImg, Label = label,
+                WalkPhase = _rng.Next(628) / 100f,
             };
             _bandits.Add(b);
             _banditSpawned++;
             PlaceBandit(b);
+            b.Shadow = RealFx.AddShadow(rt, 0.95f);
+            RealFx.PopIn(rt, 0f, 0.24f);
         }
 
         private Vector2 PathPoint(float pathPos)
@@ -521,8 +535,21 @@ namespace ThreeDragons.UI
         private void PlaceBandit(Bandit b)
         {
             Vector2 pos = PathPoint(b.PathPos);
-            Place(b.Root, pos.x, pos.y, _cellSize * 0.62f,
+            // 걷기 보브+기울기: 시간 기반 sin이라 트윈 스팸 없음
+            float ph = Time.time * 7.5f + b.WalkPhase;
+            float bob = Mathf.Abs(Mathf.Sin(ph)) * _cellSize * 0.07f;
+            Place(b.Root, pos.x, pos.y + bob, _cellSize * 0.62f,
                 _cellSize * 0.62f);
+            b.Root.localRotation = Quaternion.Euler(0f, 0f,
+                Mathf.Sin(ph) * 6f);
+            if (b.Shadow != null)
+            {
+                // 그림자는 바닥에 남고, 뜰수록 작고 옅어짐
+                float air = bob / Mathf.Max(1f, _cellSize * 0.07f);
+                b.Shadow.anchoredPosition = new Vector2(0f, 2f - bob);
+                float ss = 1f - 0.28f * air;
+                b.Shadow.localScale = new Vector3(ss, ss, 1f);
+            }
         }
 
         private void MoveBandits(float dt)
@@ -537,6 +564,17 @@ namespace ThreeDragons.UI
                     _gateHp = Math.Max(0f, _gateHp - 10f);
                     MinigameFx.Flash(GetComponent<RectTransform>(),
                         new Color(0.8f, 0.15f, 0.15f), 0.28f);
+                    RealFx.Shake(GetComponent<RectTransform>(),
+                        13f, 0.38f);
+                    if (_cellImages != null &&
+                        _cellImages[_gateCell] != null)
+                    {
+                        RectTransform gateRt =
+                            _cellImages[_gateCell].rectTransform;
+                        gateRt.localScale = Vector3.one;
+                        RealFx.ZoomPulse(gateRt, 1.28f, 0.32f);
+                    }
+                    SoundManager.Ensure().PlaySfx("thud");
                     MinigameFx.Burst(GetComponent<RectTransform>(),
                         CellCenter(_gateCell),
                         new Color(1f, 0.45f, 0.3f), 20, 300f);
@@ -589,15 +627,45 @@ namespace ThreeDragons.UI
                 }
                 if (target == null) continue;
                 tower.Cooldown = interval;
-                // 화살 궤적 + 명중 섬광
+                // 발사 반동
+                if (_cellImages != null &&
+                    _cellImages[tower.Cell] != null)
+                {
+                    RectTransform towerRt =
+                        _cellImages[tower.Cell].rectTransform;
+                    towerRt.localScale = Vector3.one;
+                    if (tower.Kind == TowerKind.Arrow)
+                        RealFx.Squash(towerRt, 0.20f, 0.24f);
+                    else
+                        RealFx.ZoomPulse(towerRt, 1.12f, 0.20f);
+                }
                 Vector2 targetPos = PathPoint(target.PathPos);
-                MinigameFx.Tracer(GetComponent<RectTransform>(),
-                    towerPos, targetPos,
-                    tower.Kind == TowerKind.Arrow
-                        ? new Color(1f, 0.85f, 0.4f)
-                        : tower.Kind == TowerKind.Watch
+                RectTransform rootRt = GetComponent<RectTransform>();
+                if (tower.Kind == TowerKind.Arrow)
+                {
+                    // 화살 포물선 비행 + 착탄 버스트 (피해는 기존대로 즉시)
+                    float dist = Vector2.Distance(towerPos, targetPos);
+                    Vector2 landPos = targetPos;
+                    RealFx.ArcFlight(rootRt, MinigameFx.DiamondSprite(),
+                        new Color(1f, 0.85f, 0.4f), towerPos, targetPos,
+                        17f, Mathf.Clamp(dist * 0.28f, 26f, 95f),
+                        Mathf.Clamp(dist / 950f, 0.16f, 0.42f),
+                        () => MinigameFx.Burst(rootRt, landPos,
+                            new Color(1f, 0.8f, 0.45f), 7, 150f),
+                        540f);
+                    if (Time.time >= _whooshTimer)
+                    {
+                        _whooshTimer = Time.time + 0.18f;
+                        SoundManager.Ensure().PlaySfx("whoosh");
+                    }
+                }
+                else
+                {
+                    MinigameFx.Tracer(rootRt, towerPos, targetPos,
+                        tower.Kind == TowerKind.Watch
                             ? new Color(0.55f, 0.8f, 1f)
                             : new Color(0.7f, 1f, 0.65f));
+                }
                 target.Hp -= damage;
                 if (target.Hp <= 0f && !target.Dead)
                 {
@@ -611,9 +679,48 @@ namespace ThreeDragons.UI
                         PathPoint(target.PathPos) +
                             new Vector2(0f, 34f),
                         "✕", new Color(1f, 0.85f, 0.4f), 26);
-                    target.Root.gameObject.SetActive(false);
+                    FallAndFade(target);
                 }
             }
+        }
+
+        /// <summary>도적 사망: 옆으로 쓰러지며 가라앉고 사라짐.</summary>
+        private void FallAndFade(Bandit b)
+        {
+            RectTransform rt = b.Root;
+            if (rt == null) return;
+            Vector2 startPos = rt.anchoredPosition;
+            float dir = b.WalkPhase > 3.14f ? 1f : -1f;
+            Color imgColor = b.Img != null ? b.Img.color : Color.white;
+            Color labelColor = b.Label != null
+                ? b.Label.color : Color.white;
+            RealFx.Tween(rt, 0.48f, 0f, k =>
+            {
+                if (rt == null) return false;
+                float e = RealFx.EaseOutCubic(k);
+                rt.localRotation = Quaternion.Euler(0f, 0f,
+                    dir * 88f * e);
+                rt.anchoredPosition = startPos + new Vector2(
+                    dir * _cellSize * 0.22f * e, -_cellSize * 0.10f * e);
+                float a = 1f - k * k;
+                if (b.Img != null)
+                {
+                    Color c = imgColor; c.a = a; b.Img.color = c;
+                }
+                if (b.Label != null)
+                {
+                    Color c = labelColor; c.a = a; b.Label.color = c;
+                }
+                if (b.Shadow != null)
+                {
+                    float ss = 1f - 0.5f * e;
+                    b.Shadow.localScale = new Vector3(ss, ss, 1f);
+                }
+                return true;
+            }, () =>
+            {
+                if (rt != null) rt.gameObject.SetActive(false);
+            });
         }
 
         private bool HasAdjacentWatch(int cell)

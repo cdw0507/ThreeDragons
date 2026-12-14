@@ -50,6 +50,12 @@ namespace ThreeDragons.UI
         private readonly Button[] _cupButtons = new Button[CupCount];
         private readonly RectTransform[] _cupDice =
             new RectTransform[CupCount];
+        private readonly RectTransform[] _cupShadows =
+            new RectTransform[CupCount];
+        private RectTransform _ballRt;
+        private RectTransform _betDiceRt;
+        private bool _betDiceTumbling;
+        private int _diceFace = 6;
         private readonly List<int[]> _swaps = new List<int[]>();
         private int _swapIndex;
         private float _swapT;
@@ -158,12 +164,16 @@ namespace ThreeDragons.UI
                     cupLabel.fontSize = 20;
                     Place(cupLabel.rectTransform, 0, -78, 230, 34);
                 }
+                // 바닥 그림자+광택으로 잔 입체감
+                _cupShadows[i] = RealFx.AddShadow(
+                    b.GetComponent<RectTransform>(), 0.95f);
+                RealFx.AddGloss(b.GetComponent<RectTransform>());
                 // 주사위 그림 (공개 때만 표시)
                 RectTransform diceRt = UiFactory.CreatePanel(
                     b.GetComponent<RectTransform>(), "Dice",
                     Color.white);
                 Image dice = diceRt.GetComponent<Image>();
-                dice.sprite = MinigameFx.DiceSprite();
+                dice.sprite = RealFx.DiceFaceSprite(6);
                 dice.raycastTarget = false;
                 Place(diceRt, 0, 6, 74, 74);
                 diceRt.gameObject.SetActive(false);
@@ -171,6 +181,16 @@ namespace ThreeDragons.UI
                 b.interactable = false;
                 _cupButtons[i] = b;
             }
+
+            // 공개 때 굴러나오는 공 (음영 구체+광택)
+            _ballRt = UiFactory.CreatePanel(root, "Ball",
+                new Color(0.85f, 0.28f, 0.22f));
+            Image ballImg = _ballRt.GetComponent<Image>();
+            ballImg.sprite = RealFx.SphereSprite();
+            ballImg.raycastTarget = false;
+            Place(_ballRt, 0, CupY - 55f, 58, 58);
+            RealFx.AddGloss(_ballRt);
+            _ballRt.gameObject.SetActive(false);
 
             _peekButton = UiFactory.CreateButton(root, "Peek",
                 L.Get("yabawi_peek"), 18,
@@ -211,6 +231,15 @@ namespace ThreeDragons.UI
                 TextAnchor.MiddleCenter);
             Place(_introStatus.rectTransform, 0, -22, 780, 28);
 
+            // 베팅할 때 텀블하는 주사위 아이콘
+            _betDiceRt = UiFactory.CreatePanel(_introPanel, "BetDice",
+                Color.white);
+            Image betDice = _betDiceRt.GetComponent<Image>();
+            betDice.sprite = RealFx.DiceFaceSprite(6);
+            betDice.raycastTarget = false;
+            Place(_betDiceRt, 378, 168, 62, 62);
+            RealFx.AddShadow(_betDiceRt, 0.9f);
+
             int[] bets = { 0, 10, 30, 50 };
             for (int i = 0; i < bets.Length; i++)
             {
@@ -222,7 +251,7 @@ namespace ThreeDragons.UI
                         ? L.Get("yabawi_bet_none")
                         : L.F("yabawi_bet", captured),
                     17, UiFactory.PanelLight,
-                    () => { _bet = captured; RefreshBets(); });
+                    () => OnBet(captured));
                 Place(b.GetComponent<RectTransform>(),
                     -300f + index * 200f, -72, 180, 46);
                 _betButtons[i] = b;
@@ -251,6 +280,20 @@ namespace ThreeDragons.UI
                 L.Get("back"), 18, UiFactory.PanelLight, Close);
             Place(back.GetComponent<RectTransform>(), 255, -168,
                 240, 54);
+        }
+
+        private void OnBet(int bet)
+        {
+            _bet = bet;
+            RefreshBets();
+            Sfx(bet > 0 ? "coin" : "tick");
+            if (_betDiceRt == null || _betDiceTumbling) return;
+            _betDiceTumbling = true;
+            Image img = _betDiceRt.GetComponent<Image>();
+            if (img != null)
+                img.sprite = RealFx.DiceFaceSprite(_rng.Next(1, 7));
+            RealFx.Tumble(_betDiceRt, 0.65f, 2f,
+                () => _betDiceTumbling = false);
         }
 
         private void RefreshBets()
@@ -294,6 +337,7 @@ namespace ThreeDragons.UI
             }
             _introPanel.gameObject.SetActive(false);
             _round = 0;
+            Sfx("drum");
             StartRound();
         }
 
@@ -304,12 +348,20 @@ namespace ThreeDragons.UI
             {
                 _slotOfCup[i] = i;
                 SetCupPosition(i, SlotX[i], CupY);
+                SetCupLiftFx(i, 0f);
                 SetCupLook(i, CupColor, L.Get("yabawi_cup"));
                 _cupButtons[i].interactable = false;
             }
+            if (_ballRt != null)
+                _ballRt.gameObject.SetActive(false);
             _diceCup = _rng.Next(CupCount);
+            _diceFace = _rng.Next(1, 7);
             SetCupLook(_diceCup, CupDiceColor,
                 L.Get("yabawi_cup_dice"));
+            // 잔이 들어올려지며 공이 굴러나옵니다
+            LiftCup(_diceCup, 78f, 0.45f);
+            RollBall(SlotX[_slotOfCup[_diceCup]], 0.35f);
+            Sfx("whoosh");
             _phase = Phase.Reveal;
             _phaseTimer = 1.1f;
             _peekButton.gameObject.SetActive(false);
@@ -321,6 +373,15 @@ namespace ThreeDragons.UI
         private void BeginShuffle()
         {
             SetCupLook(_diceCup, CupColor, L.Get("yabawi_cup"));
+            // 잔을 탁자에 내려놓고 공을 숨깁니다
+            for (int i = 0; i < CupCount; i++)
+            {
+                SetCupPosition(i, SlotX[_slotOfCup[i]], CupY);
+                SetCupLiftFx(i, 0f);
+            }
+            if (_ballRt != null)
+                _ballRt.gameObject.SetActive(false);
+            Sfx("thud");
             _swaps.Clear();
             int swapCount = 3 + (_round + 1) * 2;
             int lastA = -1, lastB = -1;
@@ -365,8 +426,11 @@ namespace ThreeDragons.UI
                     {
                         _peekTimer -= Time.deltaTime;
                         if (_peekTimer <= 0f)
+                        {
                             SetCupLook(_diceCup, CupColor,
                                 L.Get("yabawi_cup"));
+                            LiftCup(_diceCup, 0f, 0.25f);
+                        }
                     }
                     break;
                 case Phase.Show:
@@ -396,13 +460,20 @@ namespace ThreeDragons.UI
             }
             int a = _swaps[_swapIndex][0];
             int b = _swaps[_swapIndex][1];
+            if (_swapT == 0f) Sfx("whoosh");
             _swapT += Time.deltaTime / _swapDuration;
             float t = Mathf.Clamp01(_swapT);
+            // 마찰 이징: 천천히 출발해 천천히 멈춥니다
+            float e = RealFx.EaseInOut(t);
             float ax = SlotX[_slotOfCup[a]];
             float bx = SlotX[_slotOfCup[b]];
             float arc = Mathf.Sin(t * Mathf.PI);
-            SetCupPosition(a, Mathf.Lerp(ax, bx, t), CupY + arc * 55f);
-            SetCupPosition(b, Mathf.Lerp(bx, ax, t), CupY - arc * 35f);
+            // 앞을 지나는 잔은 떠오르며 커지고 그림자가 줄고,
+            // 뒤 잔은 낮게 깔려 교차 궤적이 읽힙니다
+            SetCupPosition(a, Mathf.Lerp(ax, bx, e), CupY + arc * 62f);
+            SetCupPosition(b, Mathf.Lerp(bx, ax, e), CupY - arc * 30f);
+            SetCupLiftFx(a, arc);
+            SetCupLiftFx(b, -arc * 0.5f);
             if (_swapT >= 1f)
             {
                 int tmp = _slotOfCup[a];
@@ -410,6 +481,9 @@ namespace ThreeDragons.UI
                 _slotOfCup[b] = tmp;
                 SetCupPosition(a, SlotX[_slotOfCup[a]], CupY);
                 SetCupPosition(b, SlotX[_slotOfCup[b]], CupY);
+                SetCupLiftFx(a, 0f);
+                SetCupLiftFx(b, 0f);
+                Sfx("tick");
                 _swapIndex++;
                 _swapT = 0f;
             }
@@ -423,6 +497,8 @@ namespace ThreeDragons.UI
             _peekTimer = 0.6f;
             SetCupLook(_diceCup, CupDiceColor,
                 L.Get("yabawi_cup_dice"));
+            LiftCup(_diceCup, 46f, 0.25f);
+            Sfx("chime");
             _peekButton.gameObject.SetActive(_peeksLeft > 0);
             _statusText.text = L.F("yabawi_peeked", _peeksLeft);
             RefreshInfo();
@@ -440,6 +516,9 @@ namespace ThreeDragons.UI
                 SlotX[_slotOfCup[cup]], CupY);
             if (right)
             {
+                // 잔이 들어올려지고 공이 굴러나오며 동전이 터집니다
+                LiftCup(cup, 92f, 0.45f);
+                RollBall(cupPos.x, 0.3f);
                 MinigameFx.Burst(GetComponent<RectTransform>(), cupPos,
                     new Color(1f, 0.88f, 0.4f), 30, 360f);
                 MinigameFx.CoinRain(GetComponent<RectTransform>(), 22);
@@ -447,10 +526,23 @@ namespace ThreeDragons.UI
                     GetComponent<RectTransform>(),
                     cupPos + new Vector2(0f, 120f), "◎",
                     new Color(0.55f, 1f, 0.55f), 44);
+                Sfx("coin");
+                Sfx("chime");
             }
             else
+            {
+                // 빈 잔을 들어올려 흔들고, 정답 잔을 뒤이어 공개합니다
                 MinigameFx.Flash(GetComponent<RectTransform>(),
                     new Color(0.7f, 0.18f, 0.18f), 0.2f);
+                LiftCup(cup, 92f, 0.45f);
+                RectTransform cupRt =
+                    _cupButtons[cup].GetComponent<RectTransform>();
+                Delayed(GetComponent<RectTransform>(), 0.48f,
+                    () => RealFx.Shake(cupRt, 7f, 0.35f));
+                LiftCup(_diceCup, 92f, 0.45f, 0.3f);
+                RollBall(SlotX[_slotOfCup[_diceCup]], 0.4f);
+                Sfx("error");
+            }
             if (right)
             {
                 _correct++;
@@ -561,6 +653,8 @@ namespace ThreeDragons.UI
                         GameState.GradeOf(score))));
             if (_bet > 0 && !passed)
                 _resultMsg += " · " + L.F("yabawi_bet_result", betNet);
+            if (!passed)
+                Sfx(GameState.GradeOf(score) >= 1 ? "win" : "lose");
             ShowResult(_resultMsg);
         }
 
@@ -609,11 +703,101 @@ namespace ThreeDragons.UI
             if (text != null) text.text = label;
             bool showDice = label == L.Get("yabawi_cup_dice");
             if (_cupDice[cup] != null)
+            {
                 _cupDice[cup].gameObject.SetActive(showDice);
+                Image diceImg = _cupDice[cup].GetComponent<Image>();
+                if (diceImg != null)
+                    diceImg.sprite = RealFx.DiceFaceSprite(_diceFace);
+            }
             if (showDice)
                 MinigameFx.RingPulse(GetComponent<RectTransform>(),
                     new Vector2(SlotX[_slotOfCup[cup]], CupY),
                     new Color(1f, 0.88f, 0.4f), 240f);
+        }
+
+        /// <summary>잔 들어올리기/내리기. 그림자는 높이에 따라
+        /// 작아지고 옅어집니다.</summary>
+        private void LiftCup(int cup, float height, float dur,
+            float delay = 0f)
+        {
+            RectTransform rt =
+                _cupButtons[cup].GetComponent<RectTransform>();
+            float x = SlotX[_slotOfCup[cup]];
+            float fromY = rt.anchoredPosition.y;
+            RealFx.Tween(rt, dur, delay, k =>
+            {
+                if (rt == null) return false;
+                float e = RealFx.EaseOutCubic(k);
+                rt.anchoredPosition = new Vector2(x,
+                    Mathf.Lerp(fromY, CupY + height, e));
+                SetCupLiftFx(cup, Mathf.Clamp01(
+                    (rt.anchoredPosition.y - CupY) / 90f));
+                return true;
+            });
+        }
+
+        /// <summary>공이 잔 밑에서 굴러나와 스쿼시로 멈춥니다.</summary>
+        private void RollBall(float fromX, float delay)
+        {
+            if (_ballRt == null) return;
+            RectTransform ball = _ballRt;
+            Delayed(GetComponent<RectTransform>(), delay, () =>
+            {
+                if (ball == null) return;
+                bool toRight = fromX < 300f;
+                float startX = fromX + (toRight ? -20f : 20f);
+                float endX = fromX + (toRight ? 165f : -165f);
+                float dir = toRight ? 1f : -1f;
+                ball.gameObject.SetActive(true);
+                ball.localRotation = Quaternion.identity;
+                ball.localScale = Vector3.one;
+                ball.anchoredPosition =
+                    new Vector2(startX, CupY - 55f);
+                RealFx.Tween(ball, 0.55f, 0f, k =>
+                {
+                    if (ball == null) return false;
+                    float e = RealFx.EaseOutCubic(k);
+                    ball.anchoredPosition = new Vector2(
+                        Mathf.Lerp(startX, endX, e),
+                        CupY - 55f +
+                        Mathf.Sin(k * Mathf.PI) * 16f * (1f - k));
+                    ball.localRotation = Quaternion.Euler(
+                        0f, 0f, -dir * 300f * e);
+                    return true;
+                }, () => RealFx.Squash(ball, 0.24f, 0.32f));
+                Sfx("tick");
+            });
+        }
+
+        /// <summary>떠오른 정도(lift)에 따른 잔 크기·그림자 변화.</summary>
+        private void SetCupLiftFx(int cup, float lift)
+        {
+            RectTransform rt =
+                _cupButtons[cup].GetComponent<RectTransform>();
+            float sc = 1f + 0.07f * lift;
+            rt.localScale = new Vector3(sc, sc, 1f);
+            RectTransform shadow = _cupShadows[cup];
+            if (shadow == null) return;
+            float ss = Mathf.Clamp(1f - 0.38f * lift, 0.5f, 1.2f);
+            shadow.localScale = new Vector3(ss, ss, 1f);
+            Image img = shadow.GetComponent<Image>();
+            if (img != null)
+            {
+                Color c = img.color;
+                c.a = Mathf.Clamp(1f - 0.45f * lift, 0.35f, 1f);
+                img.color = c;
+            }
+        }
+
+        private static void Delayed(Transform near, float delay,
+            Action act)
+        {
+            RealFx.Tween(near, 0.01f, delay, k => true, act);
+        }
+
+        private static void Sfx(string name)
+        {
+            SoundManager.Ensure().PlaySfx(name);
         }
 
         private static void Place(RectTransform rt, float x, float y,

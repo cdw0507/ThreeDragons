@@ -34,6 +34,12 @@ namespace ThreeDragons.UI
         private readonly bool[] _slotFilled = new bool[UnitCount];
         private readonly Button[] _unitButtons = new Button[UnitCount];
         private readonly Button[] _slotButtons = new Button[UnitCount];
+        private readonly RectTransform[] _flagRects =
+            new RectTransform[UnitCount];
+        private readonly RectTransform[] _slotFlagRects =
+            new RectTransform[UnitCount];
+        private readonly Vector2[] _unitPos = new Vector2[UnitCount];
+        private readonly Vector2[] _slotPos = new Vector2[UnitCount];
         private int _selected = -1;
         private int _placedCount;
         private int _mistakes;
@@ -124,6 +130,7 @@ namespace ThreeDragons.UI
                     () => SelectUnit(unit));
                 Place(b.GetComponent<RectTransform>(), x, y, 138, 68);
                 _unitButtons[unit] = b;
+                _unitPos[unit] = new Vector2(x, y);
                 // 부대 깃발 그림
                 RectTransform flagRt = UiFactory.CreatePanel(
                     b.GetComponent<RectTransform>(), "Flag",
@@ -134,6 +141,12 @@ namespace ThreeDragons.UI
                 flag.sprite = MinigameFx.FlagSprite();
                 flag.raycastTarget = false;
                 Place(flagRt, -44, 8, 44, 44);
+                _flagRects[unit] = flagRt;
+                // 깃발 펄럭임 (순차 딜레이)
+                RectTransform capturedFlag = flagRt;
+                RealFx.Tween(capturedFlag, 0.01f, k * 0.07f,
+                    t => true,
+                    () => RealFx.Wave(capturedFlag, 1.5f, 1f));
             }
 
             // 오른쪽: 진형 자리 (5x2, 마지막 두 자리가 충원 빈틈)
@@ -152,6 +165,7 @@ namespace ThreeDragons.UI
                     () => PlaceUnit(slot));
                 Place(b.GetComponent<RectTransform>(), x, y, 138, 118);
                 _slotButtons[i] = b;
+                _slotPos[i] = new Vector2(x, y);
             }
 
             _passButton = UiFactory.CreateButton(root, "Pass",
@@ -187,6 +201,13 @@ namespace ThreeDragons.UI
                     _introPanel.gameObject.SetActive(false);
                     _started = true;
                     _statusText.text = L.Get("training_signal");
+                    SoundManager.Ensure().PlaySfx("drum");
+                    for (int i = 0; i < UnitCount; i++)
+                        if (_flagRects[i] != null)
+                        {
+                            _flagRects[i].localScale = Vector3.one;
+                            RealFx.Wave(_flagRects[i], 1.4f, 1.1f);
+                        }
                 });
             Place(start.GetComponent<RectTransform>(), -255, -120,
                 240, 54);
@@ -228,6 +249,17 @@ namespace ThreeDragons.UI
                             : new Color(0.38f, 0.34f, 0.24f);
             }
             _statusText.text = L.F("training_selected", Marks[unit]);
+            // 선택 부대 행진 보브 + 깃발 펄럭임
+            RectTransform unitRt =
+                _unitButtons[unit].GetComponent<RectTransform>();
+            unitRt.localRotation = Quaternion.identity;
+            unitRt.anchoredPosition = _unitPos[unit];
+            RealFx.Bob(unitRt, 0.55f, 8f, 3.4f);
+            if (_flagRects[unit] != null)
+            {
+                _flagRects[unit].localScale = Vector3.one;
+                RealFx.Wave(_flagRects[unit], 1.1f, 1.2f);
+            }
         }
 
         private void PlaceUnit(int slot)
@@ -241,6 +273,15 @@ namespace ThreeDragons.UI
             {
                 MinigameFx.Flash(GetComponent<RectTransform>(),
                     new Color(0.75f, 0.2f, 0.2f), 0.18f);
+                RectTransform wrongUnitRt = _unitButtons[unit]
+                    .GetComponent<RectTransform>();
+                RectTransform wrongSlotRt = _slotButtons[slot]
+                    .GetComponent<RectTransform>();
+                wrongUnitRt.anchoredPosition = _unitPos[unit];
+                wrongSlotRt.anchoredPosition = _slotPos[slot];
+                RealFx.Shake(wrongUnitRt, 9f, 0.32f);
+                RealFx.Shake(wrongSlotRt, 7f, 0.32f);
+                SoundManager.Ensure().PlaySfx("error");
                 _mistakes++;
                 _timeLeft = Math.Max(0f, _timeLeft - 2f);
                 _statusText.text = L.F("training_wrong", Marks[unit],
@@ -270,6 +311,53 @@ namespace ThreeDragons.UI
             MinigameFx.FloatingText(GetComponent<RectTransform>(),
                 slotPos + new Vector2(0f, 74f), "◎",
                 new Color(0.6f, 1f, 0.65f), 36);
+            // 북소리 + 베기 아크 + 자리에 깃발 꽂기
+            SoundManager.Ensure().PlaySfx("drum");
+            RealFx.SlashArc(GetComponent<RectTransform>(), slotPos,
+                -35f, new Color(1f, 0.88f, 0.45f, 0.95f), 200f);
+            RectTransform slotFlag = UiFactory.CreatePanel(
+                _slotButtons[slot].GetComponent<RectTransform>(),
+                "SlotFlag", unit >= 8
+                    ? new Color(0.55f, 0.85f, 1f)
+                    : new Color(0.95f, 0.55f, 0.4f));
+            Image slotFlagImg = slotFlag.GetComponent<Image>();
+            if (slotFlagImg != null)
+            {
+                slotFlagImg.sprite = MinigameFx.FlagSprite();
+                slotFlagImg.raycastTarget = false;
+            }
+            Place(slotFlag, -44, 26, 48, 48);
+            _slotFlagRects[slot] = slotFlag;
+            RealFx.PopIn(slotFlag, 0f, 0.36f);
+            RealFx.Tween(slotFlag, 0.01f, 0.38f, t => true, () =>
+            {
+                slotFlag.localScale = Vector3.one;
+                RealFx.Wave(slotFlag, 1.5f, 1.2f);
+            });
+            // 북 박동 리플: 채워진 자리들이 순차로 펄스
+            for (int i = 0; i < UnitCount; i++)
+            {
+                if (!_slotFilled[i] || _slotButtons[i] == null)
+                    continue;
+                RectTransform filledRt = _slotButtons[i]
+                    .GetComponent<RectTransform>();
+                float peak = i == slot ? 1.15f : 1.06f;
+                if (i == slot)
+                {
+                    filledRt.localScale = Vector3.one;
+                    RealFx.ZoomPulse(filledRt, peak, 0.34f);
+                }
+                else
+                {
+                    RealFx.Tween(filledRt, 0.01f,
+                        0.05f + Mathf.Abs(i - slot) * 0.045f,
+                        t => true, () =>
+                        {
+                            filledRt.localScale = Vector3.one;
+                            RealFx.ZoomPulse(filledRt, peak, 0.30f);
+                        });
+                }
+            }
             _statusText.text = L.F("training_progress",
                 _placedCount, UnitCount, _mistakes);
             if (_placedCount >= UnitCount) Finish(Score());
@@ -332,6 +420,12 @@ namespace ThreeDragons.UI
         {
             if (_introPanel != null)
                 _introPanel.gameObject.SetActive(false);
+            for (int i = 0; i < UnitCount; i++)
+                if (_slotFlagRects[i] != null)
+                {
+                    _slotFlagRects[i].localScale = Vector3.one;
+                    RealFx.Wave(_slotFlagRects[i], 1.6f, 1.2f);
+                }
             _statusText.text = text;
             _passButton.gameObject.SetActive(false);
             _closeButton.gameObject.SetActive(true);

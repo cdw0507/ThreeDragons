@@ -48,6 +48,8 @@ namespace ThreeDragons.UI
         private readonly Image[] _cellImages = new Image[CellCount];
         private readonly Text[] _cellLabels = new Text[CellCount];
         private readonly Image[] _cellIcons = new Image[CellCount];
+        private readonly RectTransform[] _cellRts =
+            new RectTransform[CellCount];
         private readonly Vector2[] _cellPos = new Vector2[CellCount];
 
         private int _tillRequired;
@@ -61,6 +63,7 @@ namespace ThreeDragons.UI
         private float _timeLeft = TimeLimit;
         private float _growTimer;
         private bool _ripeFxDone;
+        private bool _midGrowFxDone;
         private bool _applied;
         private bool _passFloor;
         private string _resultMsg;
@@ -136,6 +139,10 @@ namespace ThreeDragons.UI
                 Place(cell.GetComponent<RectTransform>(), x, y, cellW, cellH);
                 _cellImages[i] = cell.GetComponent<Image>();
                 _cellPos[i] = new Vector2(x, y);
+                _cellRts[i] = cell.GetComponent<RectTransform>();
+                // 칸 바닥 그림자+광택으로 흙덩이 입체감
+                RealFx.AddShadow(_cellRts[i], 0.92f);
+                RealFx.AddGloss(_cellRts[i]);
                 // 칸 그림 아이콘 (글자보다 그림이 먼저 보이게)
                 RectTransform iconRt = UiFactory.CreatePanel(
                     cell.GetComponent<RectTransform>(), "Icon",
@@ -185,6 +192,11 @@ namespace ThreeDragons.UI
                     _stage = Stage.Till;
                     _quitButton.gameObject.SetActive(true);
                     RefreshStageText();
+                    Sfx("drum");
+                    for (int i = 0; i < CellCount; i++)
+                        RealFx.PopIn(_cellRts[i],
+                            (i % Cols) * 0.03f + (i / Cols) * 0.05f,
+                            0.35f);
                 });
             Place(start.GetComponent<RectTransform>(), -255, -110, 240, 54);
             Button pass = UiFactory.CreateButton(_introPanel, "Pass",
@@ -224,6 +236,16 @@ namespace ThreeDragons.UI
                         _cellLabels[i].text = L.Get(ripe
                             ? "farm_cell_rice" : "farm_cell_sprout");
                 }
+                if (_growTimer >= 0.7f && !_midGrowFxDone)
+                {
+                    // 모가 바람에 흔들리는 중간 성장 단계
+                    _midGrowFxDone = true;
+                    if (_seedDone > 0) Sfx("chime");
+                    for (int i = 0; i < CellCount; i++)
+                        if (_seeded[i] && _cellIcons[i] != null)
+                            RealFx.Wave(
+                                _cellIcons[i].rectTransform, 0.6f, 0.9f);
+                }
                 if (ripe && !_ripeFxDone)
                 {
                     _ripeFxDone = true;
@@ -233,10 +255,21 @@ namespace ThreeDragons.UI
                     MinigameFx.CoinRain(root, 30);
                     MinigameFx.Burst(root, new Vector2(0f, 40f),
                         new Color(1f, 0.88f, 0.4f), 30, 420f);
+                    Sfx("whoosh");
+                    Sfx("coin");
+                    HarvestSweep(root);
                     for (int i = 0; i < CellCount; i++)
-                        if (_seeded[i]) SetCell(i,
-                            new Color(0.85f, 0.68f, 0.22f),
-                            "farm_cell_rice");
+                        if (_seeded[i])
+                        {
+                            SetCell(i,
+                                new Color(0.85f, 0.68f, 0.22f),
+                                "farm_cell_rice");
+                            if (_cellIcons[i] != null)
+                                RealFx.PopIn(
+                                    _cellIcons[i].rectTransform,
+                                    (i % Cols) * 0.04f +
+                                    (i / Cols) * 0.03f, 0.4f);
+                        }
                 }
                 if (_growTimer >= 2.4f) Finish();
             }
@@ -244,6 +277,7 @@ namespace ThreeDragons.UI
 
         private void OnCell(int i)
         {
+            Stage acted = _stage;
             switch (_stage)
             {
                 case Stage.Till:
@@ -299,27 +333,77 @@ namespace ThreeDragons.UI
                 default:
                     return;
             }
-            // 작업 연출: 흙·씨앗·잎·물방울이 튑니다
+            // 작업 연출: 흙 뒤집기·씨앗/물방울 포물선·잡초 던지기
             RectTransform root = GetComponent<RectTransform>();
-            switch (_stage)
+            RectTransform iconRt = _cellIcons[i] != null
+                ? _cellIcons[i].rectTransform : null;
+            switch (acted)
             {
+                case Stage.Till:
+                    // 흙덩이가 세로로 뒤집히며 가라앉습니다
+                    FlipIconY(iconRt);
+                    RealFx.Squash(_cellRts[i], 0.16f, 0.3f);
+                    MinigameFx.Splash(root, _cellPos[i],
+                        new Color(0.65f, 0.5f, 0.32f), false);
+                    Sfx("thud");
+                    break;
                 case Stage.Seed:
+                    // 씨앗이 손에서 포물선으로 날아가 박힙니다
+                    for (int sd = 0; sd < 3; sd++)
+                    {
+                        Vector2 to = _cellPos[i] + new Vector2(
+                            (sd - 1) * 34f, (sd % 2) * 14f - 6f);
+                        bool last = sd == 2;
+                        RealFx.ArcFlight(root, RealFx.SphereSprite(),
+                            new Color(0.88f, 0.72f, 0.38f),
+                            new Vector2(0f, -275f), to, 17f, 170f,
+                            0.42f + sd * 0.07f, () =>
+                            {
+                                if (!last) return;
+                                if (iconRt != null)
+                                    RealFx.PopIn(iconRt, 0f, 0.3f);
+                                Sfx("chime");
+                            }, 240f);
+                    }
                     MinigameFx.Splash(root, _cellPos[i],
                         new Color(0.75f, 0.6f, 0.35f), false);
+                    Sfx("whoosh");
                     break;
                 case Stage.Weed:
+                    // 잡초를 뽑아 밭 밖으로 던집니다
+                    RealFx.Shake(_cellRts[i], 5f, 0.25f);
+                    RealFx.ZoomPulse(_cellRts[i], 1.06f, 0.28f);
+                    RealFx.ArcFlight(root, MinigameFx.LeafSprite(),
+                        new Color(0.4f, 0.9f, 0.35f), _cellPos[i],
+                        new Vector2(
+                            _cellPos[i].x >= 0f ? 560f : -560f, -260f),
+                        40f, 190f, 0.55f, null, 540f);
                     MinigameFx.Splash(root, _cellPos[i],
                         new Color(0.45f, 0.9f, 0.4f), true);
+                    Sfx("whoosh");
                     break;
                 case Stage.Water:
-                    MinigameFx.Splash(root, _cellPos[i],
-                        new Color(0.45f, 0.8f, 1f), false);
+                    // 물방울이 위에서 포물선으로 떨어져 튑니다
+                    for (int d = 0; d < 3; d++)
+                    {
+                        Vector2 to = _cellPos[i] + new Vector2(
+                            (d - 1) * 40f, 8f - (d % 2) * 16f);
+                        bool first = d == 0;
+                        RealFx.ArcFlight(root, RealFx.SphereSprite(),
+                            new Color(0.45f, 0.8f, 1f),
+                            _cellPos[i] + new Vector2(
+                                -150f + d * 30f, 230f),
+                            to, 20f, 70f, 0.38f + d * 0.08f, () =>
+                            {
+                                MinigameFx.Splash(root, to,
+                                    new Color(0.45f, 0.8f, 1f), false);
+                                if (first) Sfx("splash");
+                            }, 0f);
+                    }
                     MinigameFx.RingPulse(root, _cellPos[i],
                         new Color(0.5f, 0.85f, 1f), 130f);
                     break;
                 default:
-                    MinigameFx.Splash(root, _cellPos[i],
-                        new Color(0.65f, 0.5f, 0.32f), false);
                     break;
             }
             RefreshStageText();
@@ -344,6 +428,9 @@ namespace ThreeDragons.UI
                 _weed[i] = true;
                 SetCell(i, new Color(0.16f, 0.38f, 0.14f),
                     "farm_cell_weed");
+                if (_cellIcons[i] != null)
+                    RealFx.PopIn(_cellIcons[i].rectTransform,
+                        k * 0.04f, 0.35f);
             }
         }
 
@@ -384,8 +471,20 @@ namespace ThreeDragons.UI
             if (_stage == Stage.Grow || _stage == Stage.Done) return;
             _stage = Stage.Grow;
             _growTimer = 0f;
+            _midGrowFxDone = false;
             _quitButton.gameObject.SetActive(false);
             RefreshStageText();
+            // 모가 칸마다 시차를 두고 솟아오릅니다
+            for (int i = 0; i < CellCount; i++)
+            {
+                if (!_seeded[i]) continue;
+                SetCell(i, new Color(0.35f, 0.62f, 0.28f),
+                    "farm_cell_sprout");
+                if (_cellIcons[i] != null)
+                    RealFx.PopIn(_cellIcons[i].rectTransform,
+                        (i % Cols) * 0.04f + (i / Cols) * 0.05f, 0.4f);
+            }
+            if (_seedDone > 0) Sfx("chime");
         }
 
         /// <summary>뒤로: 시작 전이면 취소, 진행 중이면 패스와 같은 정산.</summary>
@@ -522,6 +621,62 @@ namespace ThreeDragons.UI
             if (_timeText == null) return;
             _timeText.text = L.F("farm_time",
                 Mathf.CeilToInt(_timeLeft), _actions);
+        }
+
+        /// <summary>낫이 격자를 쓸고 지나가며 곡식이 자루로 날아갑니다.</summary>
+        private void HarvestSweep(RectTransform root)
+        {
+            for (int row = 0; row < Rows; row++)
+            {
+                float y = 150f - row * 102f;
+                for (int k = 0; k < 3; k++)
+                {
+                    float x = -380f + k * 380f;
+                    Delayed(root, row * 0.09f + k * 0.07f, () =>
+                        RealFx.SlashArc(root, new Vector2(x, y), -18f,
+                            new Color(1f, 0.92f, 0.55f, 0.9f), 430f));
+                }
+            }
+            int flown = 0;
+            for (int i = 0; i < CellCount && flown < 12; i++)
+            {
+                if (!_seeded[i]) continue;
+                flown++;
+                Vector2 from = _cellPos[i];
+                Delayed(root, 0.15f + flown * 0.05f, () =>
+                    RealFx.ArcFlight(root, MinigameFx.CoinSprite(),
+                        Color.white, from, new Vector2(0f, -275f),
+                        30f, 150f, 0.55f, null, 360f));
+            }
+        }
+
+        /// <summary>흙덩이 세로 뒤집기 (scaleY 플립).</summary>
+        private static void FlipIconY(RectTransform rt)
+        {
+            if (rt == null) return;
+            Vector3 b = rt.localScale;
+            RealFx.Tween(rt, 0.34f, 0f, k =>
+            {
+                if (rt == null) return false;
+                float sy = Mathf.Cos(k * Mathf.PI * 2f);
+                float mag = Mathf.Max(0.06f, Mathf.Abs(sy));
+                rt.localScale = new Vector3(
+                    b.x * (1f + 0.12f * Mathf.Sin(k * Mathf.PI)),
+                    b.y * mag * (sy < 0f ? -1f : 1f), b.z);
+                if (k >= 1f) rt.localScale = b;
+                return true;
+            });
+        }
+
+        private static void Delayed(Transform near, float delay,
+            Action act)
+        {
+            RealFx.Tween(near, 0.01f, delay, k => true, act);
+        }
+
+        private static void Sfx(string name)
+        {
+            SoundManager.Ensure().PlaySfx(name);
         }
 
         private static void Place(RectTransform rt, float x, float y,

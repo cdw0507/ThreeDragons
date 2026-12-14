@@ -278,6 +278,7 @@ namespace ThreeDragons.UI
         private float _duelElapsed;
         private bool _captureBonus;    // 병사 신속 처리로 포로 기회 상승
         private float _shakeTimer;
+        private float _lastDeathSlashAt = -10f; // 병졸 사망 슬래시 스로틀
         private Text _comboText;
         private float _arrowTimer;
         private float _subordinateTimer;
@@ -1130,6 +1131,22 @@ namespace ThreeDragons.UI
             if (f.BodyImage != null) f.BodyImage.color = Color.white;
         }
 
+        // 히트스톱은 겹치면 timeScale 복원이 꼬이므로 진행 중이면
+        // 건너뜁니다. 화면 흔들림은 기존 _shakeTimer가 _field 위치를
+        // 직접 쓰므로 RealFx.Shake와 병행하지 않습니다.
+        private static void HitStopOnce(float scale, float dur)
+        {
+            if (Time.timeScale >= 0.99f) RealFx.HitStop(scale, dur);
+        }
+
+        private void SlashAt(Vector2 pos, int facing, Color color,
+            float size)
+        {
+            if (_field == null) return;
+            RealFx.SlashArc(_field, pos + new Vector2(0f, 30f),
+                facing >= 0 ? -25f : 155f, color, size);
+        }
+
         // 장수 공격이 닿는 범위의 적 병졸들을 함께 벰 (무력 비례 범위)
         private int HitMobsInArc(Fighter self, float range, float dmg,
             float knock, float launchVy)
@@ -1175,6 +1192,14 @@ namespace ThreeDragons.UI
             if (m.Hp > 0f) return;
             m.Dead = true;
             self.SoldiersDefeated++;
+            if (self.PlayerSide &&
+                Time.unscaledTime - _lastDeathSlashAt > 0.28f)
+            {
+                _lastDeathSlashAt = Time.unscaledTime;
+                SlashAt(m.Pos, self.Facing,
+                    new Color(1f, 0.9f, 0.6f, 0.85f), 150f);
+                SoundManager.Ensure().PlaySfx("thud");
+            }
             // 병졸 한 명이 대표하는 부대 병력만큼 차감
             int poolTotal = m.PlayerSide
                 ? _soldierPoolAtkTotal : _soldierPoolDefTotal;
@@ -2423,6 +2448,11 @@ namespace ThreeDragons.UI
             HitMobsInArc(self, range, 45f + might * 1.1f,
                 420f, 520f);
             _shakeTimer = Math.Max(_shakeTimer, 0.30f);
+            HitStopOnce(0.10f, 0.10f);
+            SlashAt(new Vector2(
+                    self.Pos.x + self.Facing * 90f, self.Pos.y),
+                self.Facing, new Color(1f, 0.85f, 0.4f, 0.95f), 320f);
+            SoundManager.Ensure().PlaySfx("drum");
             if (foe == null || foe.Bisected ||
                 Math.Abs(self.Pos.x - foe.Pos.x) > range ||
                 Math.Abs(self.Pos.y - foe.Pos.y) >= 150f)
@@ -2497,6 +2527,9 @@ namespace ThreeDragons.UI
                     Quaternion.Euler(0f, 0f, -38f);
             }
             _shakeTimer = Math.Max(_shakeTimer, 0.45f);
+            HitStopOnce(0.06f, 0.16f);
+            SlashAt(foe.Pos, self.Facing,
+                new Color(1f, 1f, 1f, 0.95f), 360f);
             SetStatus(L.F("bs_special_bisect", L.Name(self.Officer),
                 L.Name(foe.Officer)));
         }
@@ -2636,6 +2669,13 @@ namespace ThreeDragons.UI
                 InterruptCharge(foe);
                 foe.Hp -= dmg;
                 FlashFighter(foe);
+                SlashAt(foe.Pos, self.Facing,
+                    foot ? new Color(1f, 0.65f, 0.35f, 0.9f)
+                         : new Color(1f, 0.95f, 0.75f, 0.9f),
+                    foot ? 230f : 200f);
+                HitStopOnce(0.15f, 0.05f);
+                _shakeTimer = Math.Max(_shakeTimer, 0.08f);
+                SoundManager.Ensure().PlaySfx("thud");
                 RegisterComboHit(self);
                 foe.Pos.x = Mathf.Clamp(foe.Pos.x +
                     self.Facing * (12f + might * 0.25f), -540f, 540f);

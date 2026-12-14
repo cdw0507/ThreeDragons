@@ -29,6 +29,9 @@ namespace ThreeDragons.UI
 
         private Text _title;
         private Text _status;
+        // 행 캐스케이드는 열기/탭 전환 때만 (Refresh가 잦음)
+        private bool _animateRows = true;
+        private string _portraitShownForId;
         private RectTransform _listRoot;
         private readonly List<GameObject> _rows = new List<GameObject>();
 
@@ -86,11 +89,21 @@ namespace ThreeDragons.UI
 
             Button marketTab = UiFactory.CreateIconButton(root, "MarketTab",
                 MenuIcon.Market, L.Get("life_market"), 18, UiFactory.PanelLight, () =>
-                { _tavern = false; Refresh(); });
+                {
+                    _tavern = false;
+                    _animateRows = true;
+                    SoundManager.Ensure().PlaySfx("whoosh");
+                    Refresh();
+                });
             Place(marketTab.GetComponent<RectTransform>(), -160, 272, 300, 44);
             Button tavernTab = UiFactory.CreateIconButton(root, "TavernTab",
                 MenuIcon.Tavern, L.Get("life_tavern"), 18, UiFactory.PanelLight, () =>
-                { _tavern = true; Refresh(); });
+                {
+                    _tavern = true;
+                    _animateRows = true;
+                    SoundManager.Ensure().PlaySfx("whoosh");
+                    Refresh();
+                });
             Place(tavernTab.GetComponent<RectTransform>(), 160, 272, 300, 44);
 
             _status = UiFactory.CreateText(root, "Status", "", 17,
@@ -123,6 +136,56 @@ namespace ThreeDragons.UI
                 : "life_market_title", L.Name(_city));
             if (_tavern) RefreshTavern();
             else RefreshMarket();
+            if (_animateRows)
+            {
+                // 열기/탭 전환 때만 행이 차례로 미끄러져 들어옵니다.
+                // 행은 절대 배치라 레이아웃/스크롤에 영향이 없습니다.
+                _animateRows = false;
+                if (_title != null)
+                {
+                    _title.rectTransform.localScale = Vector3.one;
+                    RealFx.PopIn(_title.rectTransform, 0f, 0.36f);
+                }
+                int n = Math.Min(_rows.Count, 16);
+                for (int i = 0; i < n; i++)
+                {
+                    if (_rows[i] == null) continue;
+                    RectTransform rt = _rows[i]
+                        .GetComponent<RectTransform>();
+                    if (rt == null) continue;
+                    RealFx.SlideFrom(rt, new Vector2(-64f, -12f),
+                        0.42f, i * 0.045f);
+                    RealFx.PopIn(rt, i * 0.045f, 0.36f);
+                }
+            }
+            // 결과/대사 텍스트 팝인 (스케일 리셋으로 연타 드리프트 방지)
+            if (_status != null)
+            {
+                _status.rectTransform.localScale = Vector3.one;
+                RealFx.PopIn(_status.rectTransform, 0f, 0.32f);
+            }
+        }
+
+        private void ShakeStatus()
+        {
+            if (_status == null) return;
+            _status.rectTransform.anchoredPosition =
+                new Vector2(0f, 228f);
+            RealFx.Shake(_status.rectTransform, 7f, 0.32f);
+        }
+
+        // 구입 동전 비행: 하단에서 해당 행으로 포물선 + 착지 폭발
+        private void CoinFlightTo(Vector2 to)
+        {
+            RectTransform root = GetComponent<RectTransform>();
+            RealFx.ArcFlight(root, MinigameFx.CoinSprite(),
+                Color.white, new Vector2(-420f, -300f), to,
+                38f, 150f, 0.55f, () =>
+                {
+                    MinigameFx.Burst(root, to,
+                        new Color(1f, 0.88f, 0.4f), 18, 240f);
+                    SoundManager.Ensure().PlaySfx("coin");
+                }, 540f);
         }
 
         private void RefreshMarket()
@@ -187,6 +250,7 @@ namespace ThreeDragons.UI
             foreach (ItemDef item in OfficerLife.MarketStock(_state, _cs))
             {
                 ItemDef captured = item;
+                float capturedY = y;
                 string effect = item.Kind == "horse"
                     ? L.Get("life_item_horse")
                     : L.F("life_item_stat", L.Get("stat_" + item.Stat),
@@ -217,6 +281,15 @@ namespace ThreeDragons.UI
                             : L.Get("life_cannot_buy");
                         Refresh();
                         _status.text = buyMsg;
+                        if (bought)
+                            // 목록은 _listRoot(0,-20) 기준이라 보정
+                            CoinFlightTo(new Vector2(0f,
+                                capturedY - 20f));
+                        else
+                        {
+                            SoundManager.Ensure().PlaySfx("error");
+                            ShakeStatus();
+                        }
                     });
                 Place(row.GetComponent<RectTransform>(), 0, y, 980, 44);
                 _rows.Add(row.gameObject);
@@ -225,6 +298,7 @@ namespace ThreeDragons.UI
             // 사병 모집: 개인돈으로 모아 전투·치안에 보탭니다.
             if (_buyerId != null)
             {
+                float recruitY = y;
                 for (int tier = 0; tier < 3; tier++)
                 {
                     int capturedTier = tier;
@@ -233,15 +307,26 @@ namespace ThreeDragons.UI
                         L.F("life_recruit_private",
                             OfficerLife.PrivateTroopGains[tier],
                             OfficerLife.PrivateTroopCosts[tier]),
-                        16, UiFactory.PanelLight, () =>
+                        () =>
                         {
-                            string recruitMsg = OfficerLife
+                            bool recruited = OfficerLife
                                 .RecruitPrivateTroops(_state, _buyerId,
-                                    capturedTier) != null
+                                    capturedTier) != null;
+                            string recruitMsg = recruited
                                 ? L.Get("life_private_done")
                                 : L.Get("life_private_cannot");
                             Refresh();
                             _status.text = recruitMsg;
+                            if (recruited)
+                                CoinFlightTo(new Vector2(
+                                    -340f + capturedTier * 340f,
+                                    recruitY - 26f));
+                            else
+                            {
+                                SoundManager.Ensure()
+                                    .PlaySfx("error");
+                                ShakeStatus();
+                            }
                         });
                     Place(recruit.GetComponent<RectTransform>(),
                         -340f + tier * 340f, y - 6f, 320, 42);
@@ -409,6 +494,31 @@ namespace ThreeDragons.UI
                     });
                 Place(row.GetComponent<RectTransform>(), -140, y, 700, 42);
                 _rows.Add(row.gameObject);
+                if (_selectedId == person.Officer.id)
+                {
+                    // 선택된 장수 초상화가 행 왼쪽으로 미끄러져 등장
+                    // (같은 장수 재선택/갱신 때는 다시 애니메이션 안 함)
+                    OfficerPortraitView portrait =
+                        OfficerPortraits.Create(
+                            row.GetComponent<RectTransform>(),
+                            person.Officer, 38f);
+                    RectTransform portraitRt =
+                        portrait.GetComponent<RectTransform>();
+                    Place(portraitRt, -322, 0, 38, 38);
+                    foreach (Graphic g in portrait
+                                 .GetComponentsInChildren<Graphic>())
+                        g.raycastTarget = false;
+                    if (_portraitShownForId != person.Officer.id)
+                    {
+                        _portraitShownForId = person.Officer.id;
+                        RealFx.SlideFrom(portraitRt,
+                            new Vector2(-36f, 0f), 0.42f);
+                        RealFx.PopIn(portraitRt, 0f, 0.38f);
+                        RealFx.ZoomPulse(
+                            row.GetComponent<RectTransform>(),
+                            1.05f, 0.30f);
+                    }
+                }
                 y -= 50f;
                 if (y < -180f) break;
             }
@@ -424,6 +534,7 @@ namespace ThreeDragons.UI
             {
                 OfficerLife.AddAffinity(_state, talkerId, _selectedId, 2);
                 _status.text = L.F("life_talked", L.Name(target));
+                SoundManager.Ensure().PlaySfx("chime");
                 Refresh();
             });
             by -= 48f;
@@ -434,8 +545,13 @@ namespace ThreeDragons.UI
                     OfficerLife.AddAffinity(_state, talkerId,
                         _selectedId, 6);
                     _status.text = L.F("life_drank", L.Name(target));
+                    SoundManager.Ensure().PlaySfx("coin");
                 }
-                else _status.text = L.Get("life_no_personal_gold");
+                else
+                {
+                    _status.text = L.Get("life_no_personal_gold");
+                    SoundManager.Ensure().PlaySfx("error");
+                }
                 Refresh();
             });
             by -= 48f;

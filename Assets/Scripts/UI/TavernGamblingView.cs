@@ -46,6 +46,11 @@ namespace ThreeDragons.UI
         private Text _resultText;
         private Text _displayText;
         private readonly Image[] _symbolIcons = new Image[3];
+        private readonly RectTransform[] _symbolFrames =
+            new RectTransform[3];
+        // 공개 연출 세대: 연타/탭 전환 시 이전 연출의 스프라이트
+        // 교체 콜백이 새 결과를 덮지 않게 막습니다.
+        private int _revealGen;
         private Button _borrowButton;
         private Button _playButton;
         private Button[] _decisionButtons;
@@ -120,6 +125,7 @@ namespace ThreeDragons.UI
                     "SymbolFrame_" + i,
                     new Color(0.20f, 0.14f, 0.22f));
                 Place(frame, (i - 1) * 190f, 175, 160, 140);
+                _symbolFrames[i] = frame;
                 frame.GetComponent<Image>().raycastTarget = false;
                 RectTransform iconRt = UiFactory.CreatePanel(frame,
                     "SymbolIcon", Color.white);
@@ -128,6 +134,7 @@ namespace ThreeDragons.UI
                 icon.color = new Color(0.5f, 0.5f, 0.55f);
                 icon.raycastTarget = false;
                 Place(iconRt, 0, 0, 96, 96);
+                RealFx.AddGloss(iconRt);
                 _symbolIcons[i] = icon;
             }
             _displayText.gameObject.SetActive(false);
@@ -144,6 +151,7 @@ namespace ThreeDragons.UI
                 {
                     _roulette = false;
                     _displayText.text = "?  ?  ?";
+                    CascadeIcons();
                     RefreshInfo();
                 });
             Place(slotTab.GetComponent<RectTransform>(),
@@ -154,6 +162,7 @@ namespace ThreeDragons.UI
                 {
                     _roulette = true;
                     _displayText.text = "○";
+                    CascadeIcons();
                     RefreshInfo();
                 });
             Place(rouletteTab.GetComponent<RectTransform>(),
@@ -210,6 +219,10 @@ namespace ThreeDragons.UI
 
             UiFactory.CreateBackButton(root, Quit);
             RefreshInfo();
+            // 입장: 심볼 칸이 차례로 팝인
+            for (int i = 0; i < 3; i++)
+                if (_symbolFrames[i] != null)
+                    RealFx.PopIn(_symbolFrames[i], i * 0.09f, 0.42f);
         }
 
         private int Intelligence()
@@ -224,8 +237,19 @@ namespace ThreeDragons.UI
             if (!_state.SpendPersonalGold(_gambler.id, _bet))
             {
                 _resultText.text = L.Get("gambling_no_gold");
+                SoundManager.Ensure().PlaySfx("error");
+                ShakeFrames(6f, 0.30f);
+                PopResult();
                 RefreshInfo();
                 return;
+            }
+            SoundManager.Ensure().PlaySfx("whoosh");
+            if (_playButton != null)
+            {
+                RectTransform playRt =
+                    _playButton.GetComponent<RectTransform>();
+                playRt.localScale = Vector3.one;
+                RealFx.ZoomPulse(playRt, 1.08f, 0.26f);
             }
             int payout = _roulette ? PlayRoulette() : PlaySlot();
             int net = payout - _bet;
@@ -249,20 +273,45 @@ namespace ThreeDragons.UI
                     : L.F("gambling_lose", _bet)) + urge +
                 (crowdMsg != null ? "\n" + crowdMsg : "") +
                 (guestMsg != null ? "\n" + guestMsg : "");
-            if (net > 0)
+            // 승패 연출은 심볼 공개가 끝나는 시점에 맞춰 터뜨립니다.
+            int gen = _revealGen;
+            int capturedNet = net;
+            int capturedBet = _bet;
+            AfterReveal(gen, () =>
             {
                 RectTransform root = GetComponent<RectTransform>();
-                MinigameFx.Burst(root, new Vector2(0f, 175f),
-                    new Color(1f, 0.88f, 0.4f), 30, 380f);
-                if (net >= _bet * 3)
-                    MinigameFx.CoinRain(root, 36);
-                MinigameFx.FloatingText(root,
-                    new Vector2(0f, 285f), "+" + net,
-                    new Color(1f, 0.9f, 0.4f), 36);
-            }
-            else if (net < 0)
-                MinigameFx.Flash(GetComponent<RectTransform>(),
-                    new Color(0.65f, 0.15f, 0.2f), 0.16f);
+                PopResult();
+                if (capturedNet > 0)
+                {
+                    MinigameFx.Burst(root, new Vector2(0f, 175f),
+                        new Color(1f, 0.88f, 0.4f), 30, 380f);
+                    MinigameFx.FloatingText(root,
+                        new Vector2(0f, 285f), "+" + capturedNet,
+                        new Color(1f, 0.9f, 0.4f), 36);
+                    if (capturedNet >= capturedBet * 3)
+                    {
+                        // 잭팟: 동전 비 + 칸 흔들림/줌
+                        MinigameFx.CoinRain(root, 36);
+                        ShakeFrames(7f, 0.42f);
+                        ZoomFrames(1.22f, 0.48f);
+                        SoundManager.Ensure().PlaySfx("win");
+                        SoundManager.Ensure().PlaySfx("drum");
+                    }
+                    else
+                    {
+                        ZoomFrames(1.12f, 0.36f);
+                        SoundManager.Ensure().PlaySfx("coin");
+                    }
+                }
+                else if (capturedNet < 0)
+                {
+                    MinigameFx.Flash(root,
+                        new Color(0.65f, 0.15f, 0.2f), 0.16f);
+                    ShakeFrames(9f, 0.38f);
+                    SoundManager.Ensure().PlaySfx("lose");
+                }
+                else SoundManager.Ensure().PlaySfx("chime");
+            });
             RefreshInfo();
         }
 
@@ -282,13 +331,120 @@ namespace ThreeDragons.UI
                 new Color(0.95f, 0.45f, 0.4f),
                 new Color(0.6f, 0.6f, 0.7f),
             };
+            int gen = ++_revealGen;
+            // 컵 흔들기: 공개 직전 심볼 칸을 짧게 흔듭니다.
+            ShakeFrames(5f, 0.28f);
             for (int i = 0; i < 3 && i < result.Length; i++)
             {
                 if (_symbolIcons[i] == null) continue;
+                int captured = i;
                 int idx = Mathf.Clamp(result[i], 0,
                     sprites.Length - 1);
-                _symbolIcons[i].sprite = sprites[idx];
-                _symbolIcons[i].color = colors[idx];
+                Image icon = _symbolIcons[i];
+                RectTransform rt = icon.rectTransform;
+                // 연타 시 이전 연출 잔상으로 위치/스케일이
+                // 드리프트하지 않게 기준값으로 되돌립니다.
+                rt.anchoredPosition = Vector2.zero;
+                rt.localRotation = Quaternion.identity;
+                rt.localScale = Vector3.one;
+                if (_roulette)
+                {
+                    // 동전 플립: 코인 면에서 결과 아이콘으로 뒤집힘
+                    icon.sprite = MinigameFx.CoinSprite();
+                    icon.color = Color.white;
+                    RealFx.Flip(rt, 0.62f, () =>
+                    {
+                        if (gen != _revealGen || icon == null) return;
+                        icon.sprite = sprites[idx];
+                        icon.color = colors[idx];
+                    }, captured * 0.14f);
+                    RealFx.Tween(rt, 0.01f, captured * 0.14f + 0.60f,
+                        k => true, () =>
+                        {
+                            if (gen == _revealGen)
+                                SoundManager.Ensure().PlaySfx("clunk");
+                        });
+                }
+                else
+                {
+                    // 주사위 텀블 -> 플립으로 심볼 공개 (차례로)
+                    icon.sprite = RealFx.DiceFaceSprite(
+                        1 + _rng.Next(6));
+                    icon.color = Color.white;
+                    RealFx.Tween(rt, 0.01f, captured * 0.13f,
+                        k => true, () =>
+                        {
+                            if (gen != _revealGen || rt == null) return;
+                            RealFx.Tumble(rt, 0.52f, 2.25f, () =>
+                            {
+                                if (gen != _revealGen ||
+                                    icon == null) return;
+                                SoundManager.Ensure()
+                                    .PlaySfx("clunk");
+                                RealFx.Flip(rt, 0.34f, () =>
+                                {
+                                    if (gen != _revealGen ||
+                                        icon == null) return;
+                                    icon.sprite = sprites[idx];
+                                    icon.color = colors[idx];
+                                });
+                            });
+                        });
+                }
+            }
+        }
+
+        // 공개 연출 총 길이(슬롯: 스태거+텀블+플립, 룰렛: 플립)
+        private void AfterReveal(int gen, Action fx)
+        {
+            RectTransform root = GetComponent<RectTransform>();
+            RealFx.Tween(root, 0.01f, _roulette ? 0.95f : 1.15f,
+                k => true, () =>
+                {
+                    if (gen == _revealGen) fx();
+                });
+        }
+
+        private void ShakeFrames(float amp, float dur)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (_symbolFrames[i] == null) continue;
+                // 기준 위치로 리셋 후 흔들어야 연타에도 안 밀립니다.
+                _symbolFrames[i].anchoredPosition =
+                    new Vector2((i - 1) * 190f, 175f);
+                RealFx.Shake(_symbolFrames[i], amp, dur);
+            }
+        }
+
+        private void ZoomFrames(float peak, float dur)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (_symbolFrames[i] == null) continue;
+                _symbolFrames[i].localScale = Vector3.one;
+                RealFx.ZoomPulse(_symbolFrames[i], peak, dur);
+            }
+        }
+
+        private void PopResult()
+        {
+            if (_resultText == null) return;
+            _resultText.rectTransform.localScale = Vector3.one;
+            RealFx.PopIn(_resultText.rectTransform, 0f, 0.34f);
+        }
+
+        private void CascadeIcons()
+        {
+            _revealGen++; // 진행 중 공개 콜백 무효화
+            for (int i = 0; i < 3; i++)
+            {
+                if (_symbolIcons[i] == null) continue;
+                RectTransform rt = _symbolIcons[i].rectTransform;
+                rt.anchoredPosition = Vector2.zero;
+                rt.localRotation = Quaternion.identity;
+                rt.localScale = Vector3.one;
+                RealFx.PopIn(rt, i * 0.07f, 0.36f);
             }
         }
 
@@ -393,6 +549,11 @@ namespace ThreeDragons.UI
             _womanPortrait = view.gameObject;
             Place(view.GetComponent<RectTransform>(), -330, 150,
                 200, 200);
+            RectTransform portraitRt =
+                view.GetComponent<RectTransform>();
+            RealFx.SlideFrom(portraitRt, new Vector2(-90f, 0f),
+                0.50f);
+            RealFx.PopIn(portraitRt, 0f, 0.45f);
             if (_womanStatsText != null)
             {
                 _womanStatsText.text = L.F("common_woman_profile",
@@ -403,6 +564,10 @@ namespace ThreeDragons.UI
                     _guestWomanProfile.Politics,
                     _guestWomanProfile.Housekeeping);
                 _womanStatsText.gameObject.SetActive(true);
+                _womanStatsText.rectTransform.localScale =
+                    Vector3.one;
+                RealFx.PopIn(_womanStatsText.rectTransform,
+                    0.12f, 0.38f);
             }
         }
 
@@ -584,6 +749,10 @@ namespace ThreeDragons.UI
                     Text label = _decisionButtons[i]
                         .GetComponentInChildren<Text>();
                     if (label != null) label.text = labels[i];
+                    RectTransform btnRt = _decisionButtons[i]
+                        .GetComponent<RectTransform>();
+                    btnRt.localScale = Vector3.one;
+                    RealFx.PopIn(btnRt, i * 0.07f, 0.36f);
                 }
             }
             if (_playButton != null)
@@ -643,6 +812,9 @@ namespace ThreeDragons.UI
                 }
                 _state.AddLog(msg);
                 _resultText.text = msg;
+                SoundManager.Ensure().PlaySfx(
+                    index <= 1 ? "seal" : index == 2 ? "coin" : "chime");
+                PopResult();
                 NewGuest();
                 RefreshInfo();
                 return;
@@ -659,6 +831,8 @@ namespace ThreeDragons.UI
                     _state.AddPersonalGold(_gambler.id, 300);
                     _resultText.text = L.F("gambling_player_pledged",
                         SpyStakeDuel.FamilyKindName(kind));
+                    SoundManager.Ensure().PlaySfx("coin");
+                    PopResult();
                 }
             }
             RefreshInfo();
@@ -668,10 +842,35 @@ namespace ThreeDragons.UI
         {
             if (_gambler == null) return;
             if (_state.BorrowGamblingDebt(_gambler.id, 50))
+            {
                 _resultText.text = L.F("gambling_borrowed",
                     _state.GamblingDebtOf(_gambler.id));
+                // 빌린 동전이 정보줄로 포물선을 그리며 날아갑니다.
+                RectTransform root = GetComponent<RectTransform>();
+                Vector2 to = new Vector2(0f, 282f);
+                RealFx.ArcFlight(root, MinigameFx.CoinSprite(),
+                    Color.white, new Vector2(220f, -115f), to,
+                    38f, 140f, 0.55f, () =>
+                    {
+                        MinigameFx.Burst(root, to,
+                            new Color(1f, 0.88f, 0.4f), 16, 220f);
+                        SoundManager.Ensure().PlaySfx("coin");
+                    }, 540f);
+            }
             else
+            {
                 _resultText.text = L.Get("gambling_debt_limit");
+                SoundManager.Ensure().PlaySfx("error");
+                if (_borrowButton != null)
+                {
+                    RectTransform borrowRt = _borrowButton
+                        .GetComponent<RectTransform>();
+                    borrowRt.anchoredPosition =
+                        new Vector2(220f, -115f);
+                    RealFx.Shake(borrowRt, 7f, 0.32f);
+                }
+            }
+            PopResult();
             RefreshInfo();
         }
 
