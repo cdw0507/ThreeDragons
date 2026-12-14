@@ -204,6 +204,8 @@ namespace ThreeDragons.UI
             text.resizeTextMaxSize = text.fontSize;
             text.raycastTarget = false;
             UiTheme.StyleButton(button, bgColor);
+            // 프리미엄 피드백: 호버 글로우/샤인/리플/툴팁 (UiPolish)
+            UiPolish.Attach(button);
             return button;
         }
 

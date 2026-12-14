@@ -427,30 +427,8 @@ namespace ThreeDragons.UI
                 shadow.effectColor = new Color(0f, 0f, 0f, 0.35f);
                 shadow.effectDistance = new Vector2(0.75f, -1f);
             }
-            // 호버 시 살짝 커지는 손맛
-            EventTrigger trigger =
-                button.gameObject.GetComponent<EventTrigger>();
-            if (trigger == null)
-            {
-                trigger = button.gameObject.AddComponent<EventTrigger>();
-                Transform t = button.transform;
-                EventTrigger.Entry enter = new EventTrigger.Entry
-                {
-                    eventID = EventTriggerType.PointerEnter
-                };
-                enter.callback.AddListener(_ =>
-                {
-                    if (button.interactable)
-                        t.localScale = new Vector3(1.03f, 1.05f, 1f);
-                });
-                EventTrigger.Entry exit = new EventTrigger.Entry
-                {
-                    eventID = EventTriggerType.PointerExit
-                };
-                exit.callback.AddListener(_ => t.localScale = Vector3.one);
-                trigger.triggers.Add(enter);
-                trigger.triggers.Add(exit);
-            }
+            // 호버 확대/글로우/샤인은 UiPolish.UiHoverFx가 부드럽게
+            // 처리합니다(즉시 스케일 변경은 끊겨 보여 제거).
         }
 
         /// <summary>탭/필터처럼 색이 바뀌는 버튼의 상태색을 함께 갱신합니다.</summary>

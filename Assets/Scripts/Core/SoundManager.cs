@@ -93,19 +93,132 @@ namespace ThreeDragons.Core
             if (_bgm != null) _bgm.Stop();
         }
 
-        /// <summary>이름은 "click", "turn", "battle_win" 등. 파일이 없으면 무음.</summary>
+        /// <summary>
+        /// 이름은 "click", "hover", "whoosh", "win", "error", "turn" 등.
+        /// 음원 파일이 있으면 그걸, 없으면 코드로 생성한 톤을 재생합니다.
+        /// 상업용 게임처럼 모든 버튼/전환에 소리 피드백이 있게 하기 위함.
+        /// 음소거/볼륨 설정을 그대로 따릅니다.
+        /// </summary>
         public void PlaySfx(string name)
         {
             if (Muted || string.IsNullOrEmpty(name)) return;
             AudioClip clip = LoadClip("Audio/SFX/" + name);
+            if (clip == null) clip = SynthClip(name);
             if (clip == null) return;
             foreach (AudioSource s in _sfxPool)
             {
                 if (s.isPlaying) continue;
-                s.volume = SfxVolume;
+                s.volume = SfxVolume * SynthGain(name);
                 s.PlayOneShot(clip);
                 return;
             }
+        }
+
+        private static float SynthGain(string name)
+        {
+            switch (name)
+            {
+                case "hover": return 0.16f;
+                case "click": return 0.35f;
+                case "whoosh": return 0.30f;
+                case "error": return 0.30f;
+                default: return 0.55f;
+            }
+        }
+
+        private readonly Dictionary<string, AudioClip> _synthCache =
+            new Dictionary<string, AudioClip>();
+
+        /// <summary>음원이 없을 때 쓰는 생성 톤 (캐시됨).</summary>
+        private AudioClip SynthClip(string name)
+        {
+            AudioClip cached;
+            if (_synthCache.TryGetValue(name, out cached)) return cached;
+            AudioClip clip = null;
+            switch (name)
+            {
+                case "hover":
+                    clip = Tone(name, new[] { 1560f }, 0.035f, 0.5f);
+                    break;
+                case "click":
+                    clip = Tone(name, new[] { 880f, 620f }, 0.07f, 0.8f);
+                    break;
+                case "error":
+                    clip = Tone(name, new[] { 170f, 150f }, 0.16f, 0.8f,
+                        square: true);
+                    break;
+                case "whoosh":
+                    clip = NoiseSweep(name, 0.42f);
+                    break;
+                case "turn":
+                    clip = Tone(name, new[] { 392f, 523f }, 0.22f, 0.8f);
+                    break;
+                case "recruit":
+                case "win":
+                case "battle_win":
+                    clip = Tone(name,
+                        new[] { 523f, 659f, 784f, 1046f }, 0.42f, 0.85f);
+                    break;
+                case "battle_lose":
+                case "lose":
+                    clip = Tone(name, new[] { 392f, 330f, 262f },
+                        0.42f, 0.8f);
+                    break;
+            }
+            _synthCache[name] = clip;
+            return clip;
+        }
+
+        /// <summary>음들을 차례로 이어 붙인 짧은 멜로디 톤.</summary>
+        private static AudioClip Tone(string name, float[] freqs,
+            float duration, float gain, bool square = false)
+        {
+            const int rate = 44100;
+            int samples = Mathf.Max(1, (int)(rate * duration));
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float seg = duration / freqs.Length;
+                int idx = Mathf.Min(freqs.Length - 1, (int)(t / seg));
+                float local = t - idx * seg;
+                float env = Mathf.Exp(-local * 14f) *
+                            Mathf.Clamp01(local * 220f);
+                float phase = 2f * Mathf.PI * freqs[idx] * t;
+                float wave = square
+                    ? (Mathf.Sin(phase) >= 0f ? 0.55f : -0.55f)
+                    : Mathf.Sin(phase) +
+                      0.28f * Mathf.Sin(phase * 2f);
+                data[i] = wave * env * gain * 0.6f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name, samples,
+                1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>화면 전환용 바람 소리 (필터링된 노이즈 스윕).</summary>
+        private static AudioClip NoiseSweep(string name, float duration)
+        {
+            const int rate = 44100;
+            int samples = Mathf.Max(1, (int)(rate * duration));
+            float[] data = new float[samples];
+            var rng = new System.Random(1234);
+            float smoothed = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float k = i / (float)samples;
+                // 저역 통과 계수를 움직여 바람이 지나가는 느낌
+                float alpha = 0.04f + 0.30f * Mathf.Sin(k * Mathf.PI);
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                smoothed += alpha * (noise - smoothed);
+                float env = Mathf.Sin(k * Mathf.PI);
+                data[i] = smoothed * env * 0.9f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name, samples,
+                1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         public void SetMuted(bool muted)

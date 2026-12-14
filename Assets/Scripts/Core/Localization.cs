@@ -34,6 +34,8 @@ namespace ThreeDragons.Core
             new Dictionary<string, string[]>
         {
             // key: { 한국어, English }
+            { "loading_start", new[] { "천하를 여는 중…", "Opening the realm…" } },
+            { "loading_load", new[] { "기록을 불러오는 중…", "Loading records…" } },
             { "tab_officers", new[] { "장수", "Officers" } },
             { "tab_map", new[] { "지도", "Map" } },
             { "end_turn", new[] { "턴 종료", "End Turn" } },

@@ -20,6 +20,7 @@ namespace ThreeDragons.UI
         private Button _officerTab;
         private Button _mapTab;
         private Text _statusText;
+        private int[] _statusNums;
         private MapView _mapView;
         private OfficerListView _officerView;
         private bool _eventPanelOpen;
@@ -181,6 +182,11 @@ namespace ThreeDragons.UI
                 officers ? UiFactory.Accent : UiFactory.PanelLight);
             UiTheme.SetButtonColor(_mapTab,
                 officers ? UiFactory.PanelLight : UiFactory.Accent);
+            // 선택 탭 밑줄이 미끄러져 이동
+            Button selected = officers ? _officerTab : _mapTab;
+            if (_bg != null && selected != null)
+                UiPolish.TabIndicator(_bg,
+                    selected.GetComponent<RectTransform>());
         }
 
         // ---------- 시나리오 / 세력 선택 ----------
@@ -304,6 +310,8 @@ namespace ThreeDragons.UI
                 rt.sizeDelta = new Vector2(420f, 56f);
                 y -= 66f;
             }
+            // 타이틀 메뉴 캐스케이드 진입
+            UiPolish.Cascade(_selectRoot, 0.06f);
         }
 
                 private void ShowLoadSelect(RectTransform bg)
@@ -389,7 +397,8 @@ namespace ThreeDragons.UI
 
         private void LoadSlot(int slot)
         {
-            UiTransitions.Wipe(_bg, () => LoadSlotNow(slot), 0.6f);
+            UiPolish.LoadingOverlay(_bg,
+                L.Get("loading_load"), () => LoadSlotNow(slot));
         }
 
         private void LoadSlotNow(int slot)
@@ -593,7 +602,8 @@ namespace ThreeDragons.UI
         /// <summary>미리 만든 상태로 게임을 시작합니다(군주/장수 공통).</summary>
         private void BeginGame(GameState state)
         {
-            UiTransitions.Wipe(_bg, () => BeginGameNow(state), 0.6f);
+            UiPolish.LoadingOverlay(_bg,
+                L.Get("loading_start"), () => BeginGameNow(state));
         }
 
         private void BeginGameNow(GameState state)
@@ -632,16 +642,28 @@ namespace ThreeDragons.UI
             FactionState me = _state.PlayerFaction;
             if (me == null || me.Def == null) return;
             Officer playerOfficer = _state.PlayerOfficer;
-            _statusText.text =
-                L.YearMonthText(_state.Year, _state.Month) + " · " + L.Name(me.Def) +
+            string statusPrefix =
+                L.YearMonthText(_state.Year, _state.Month) + " · " +
+                L.Name(me.Def) +
                 (playerOfficer != null
                     ? " · " + L.F("status_player_officer",
                         L.Name(playerOfficer))
-                    : "") +
-                " · " + L.Get("city") + " " + _state.CitiesOf(me.Id).Count +
-                " · " + L.Get("officer") + " " + _state.OfficerCountOf(me.Id) +
-                " · " + L.Get("troops") + " " + _state.TotalTroopsOf(me.Id) +
-                " · " + L.Get("gold") + " " + me.Gold;
+                    : "");
+            int[] nums =
+            {
+                _state.CitiesOf(me.Id).Count,
+                _state.OfficerCountOf(me.Id),
+                _state.TotalTroopsOf(me.Id),
+                me.Gold,
+            };
+            // 숫자 변화는 카운트업으로 굴러가며 표시
+            UiPolish.CountUp(_statusText, _statusNums ?? nums, nums,
+                values => statusPrefix +
+                    " · " + L.Get("city") + " " + values[0] +
+                    " · " + L.Get("officer") + " " + values[1] +
+                    " · " + L.Get("troops") + " " + values[2] +
+                    " · " + L.Get("gold") + " " + values[3]);
+            _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
             if (_state.GameOver && !_resultShown) ShowResult();
             else CheckEventPanels();
@@ -662,13 +684,7 @@ namespace ThreeDragons.UI
                 new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(900f, 44f));
             t.rectTransform.pivot = new Vector2(0.5f, 1f);
 
-            Button close = UiFactory.CreateButton(_panelRoot, "PanelClose",
-                L.Get("close"),
-                18, UiFactory.PanelLight, ClosePanel);
-            UiFactory.SetRect(close.GetComponent<RectTransform>(),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
-                new Vector2(90f, 42f));
-            // 등용/외교/내정 등 공통 모달도 왼쪽 위 뒤로 버튼 + ESC
+            // 닫기는 왼쪽 위 뒤로 버튼 하나로 통일 (닫기 버튼 중복 제거)
             UiFactory.CreateBackButton(_panelRoot, ClosePanel);
 
             // 모달 열림: 배경 페이드 + 목록 팝인 (이벤트 팝업 포함)
@@ -681,6 +697,8 @@ namespace ThreeDragons.UI
             listRoot.offsetMin = new Vector2(-430f, 30f);
             listRoot.offsetMax = new Vector2(430f, -100f);
             UiTransitions.PopIn(listRoot, 0.3f);
+            // 행이 채워진 뒤 캐스케이드 진입
+            UiPolish.CascadeNextFrame(content);
             return content;
         }
 
@@ -832,7 +850,12 @@ namespace ThreeDragons.UI
                 }, 56f);
         }
 
-        /// <summary>역사 이벤트 팝업: 제목/설명과 선택지(없으면 확인) 버튼.</summary>
+        /// <summary>
+        /// 역사 이벤트 팝업: 상업용 게임식 전용 카드.
+        /// 배너 일러스트 + 관련 장수 초상화 + 설명 + 선택지.
+        /// 내용 크기에 맞는 카드라 빈 공간이 없고, 뒤로/닫기 중복
+        /// 없이 선택지로만 진행합니다.
+        /// </summary>
         private void ShowHistoricalEvent()
         {
             if (_state == null || _state.PendingEventIds.Count == 0) return;
@@ -844,18 +867,159 @@ namespace ThreeDragons.UI
                 CheckEventPanels();
                 return;
             }
-            RectTransform content = OpenPanel(
-                L.Get("event_title") + " · " + EventEngine.Title(ev));
+            ClosePanel();
             _eventPanelOpen = true;
-            AddInfoRow(content, L.YearMonthText(ev.year, ev.month) +
-                " — " + EventEngine.Title(ev));
-            AddInfoRow(content, EventEngine.Description(ev));
+            if (SoundManager.Instance != null)
+                SoundManager.Instance.PlaySfx("whoosh");
+
+            // 관련 장수 수집: 필수 장수 + 관련 세력 군주
+            var officerIds = new List<string>();
+            if (ev.required_officer_ids != null)
+                foreach (string id in ev.required_officer_ids)
+                    if (!officerIds.Contains(id)) officerIds.Add(id);
+            var factionIds = new List<string>();
+            if (ev.related_faction_ids != null)
+                factionIds.AddRange(ev.related_faction_ids);
+            if (ev.required_faction_ids != null)
+                foreach (string id in ev.required_faction_ids)
+                    if (!factionIds.Contains(id)) factionIds.Add(id);
+            foreach (string factionId in factionIds)
+            {
+                FactionState faction;
+                if (_state.Factions.TryGetValue(factionId, out faction) &&
+                    faction != null &&
+                    !string.IsNullOrEmpty(faction.RulerOfficerId) &&
+                    !officerIds.Contains(faction.RulerOfficerId))
+                    officerIds.Add(faction.RulerOfficerId);
+            }
+            if (officerIds.Count > 5)
+                officerIds.RemoveRange(5, officerIds.Count - 5);
+
+            string description = EventEngine.Description(ev);
+            int choiceCount = ev.choices != null && ev.choices.Count > 0
+                ? ev.choices.Count : 1;
+            int descLines = Mathf.Clamp(
+                Mathf.CeilToInt(description.Length / 40f), 2, 6);
+            float cardHeight = 196f + 52f + descLines * 27f + 18f +
+                               choiceCount * 66f + 30f;
+            cardHeight = Mathf.Min(cardHeight, 660f);
+
+            _panelRoot = UiFactory.CreateFullPanel(_bg, "EventPanel",
+                new Color(0.03f, 0.03f, 0.05f, 0.78f));
+            UiTransitions.FadeIn(_panelRoot, 0.22f);
+
+            RectTransform card = UiFactory.CreatePanel(_panelRoot,
+                "EventCard", UiFactory.Panel);
+            card.anchorMin = card.anchorMax = new Vector2(0.5f, 0.5f);
+            card.pivot = new Vector2(0.5f, 0.5f);
+            card.anchoredPosition = Vector2.zero;
+            card.sizeDelta = new Vector2(780f, cardHeight);
+            card.GetComponent<Image>().raycastTarget = true;
+            UiTheme.AddFrame(card, UiTheme.Gold);
+
+            // 배너 일러스트 (타이틀 아트) + 어두운 그라데이션 막
+            RectTransform banner = UiFactory.CreatePanel(card,
+                "EventBanner", new Color(0.10f, 0.10f, 0.14f, 1f));
+            banner.anchorMin = new Vector2(0f, 1f);
+            banner.anchorMax = new Vector2(1f, 1f);
+            banner.pivot = new Vector2(0.5f, 1f);
+            banner.anchoredPosition = Vector2.zero;
+            banner.sizeDelta = new Vector2(-4f, 196f);
+            banner.GetComponent<Image>().raycastTarget = false;
+            Sprite bannerSprite =
+                ArtLoader.LoadSprite("Commercial/Title/title");
+            if (bannerSprite != null)
+            {
+                Image bannerImg = banner.GetComponent<Image>();
+                bannerImg.sprite = bannerSprite;
+                bannerImg.color = Color.white;
+                bannerImg.preserveAspect = false;
+            }
+            RectTransform bannerDim = UiFactory.CreatePanel(banner,
+                "EventBannerDim", new Color(0f, 0f, 0f, 0.38f));
+            UiFactory.Stretch(bannerDim);
+            bannerDim.GetComponent<Image>().raycastTarget = false;
+
+            Text eyebrow = UiFactory.CreateText(banner, "EventEyebrow",
+                L.Get("event_title") + " · " +
+                L.YearMonthText(ev.year, ev.month),
+                17, UiTheme.GoldBright, TextAnchor.MiddleCenter);
+            eyebrow.rectTransform.anchorMin =
+                eyebrow.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            eyebrow.rectTransform.pivot = new Vector2(0.5f, 1f);
+            eyebrow.rectTransform.anchoredPosition = new Vector2(0f, -14f);
+            eyebrow.rectTransform.sizeDelta = new Vector2(700f, 26f);
+            eyebrow.raycastTarget = false;
+
+            Text title = UiFactory.CreateText(banner, "EventTitle",
+                EventEngine.Title(ev), 38, Color.white,
+                TextAnchor.MiddleCenter);
+            title.fontStyle = FontStyle.Bold;
+            title.rectTransform.anchorMin =
+                title.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -42f);
+            title.rectTransform.sizeDelta = new Vector2(720f, 50f);
+            title.raycastTarget = false;
+
+            // 관련 장수 초상화 행 (배너 아래쪽에 겹쳐 배치)
+            if (officerIds.Count > 0)
+            {
+                float portraitSize = 84f;
+                float spacing = 104f;
+                float startX = -(officerIds.Count - 1) * spacing * 0.5f;
+                for (int i = 0; i < officerIds.Count; i++)
+                {
+                    Officer officer;
+                    if (!_data.OfficerById.TryGetValue(officerIds[i],
+                            out officer))
+                        continue;
+                    OfficerPortraitView portrait =
+                        OfficerPortraits.Create(banner, officer,
+                            portraitSize);
+                    RectTransform prt = portrait.Rect;
+                    prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f);
+                    prt.pivot = new Vector2(0.5f, 0f);
+                    prt.anchoredPosition =
+                        new Vector2(startX + i * spacing, 8f);
+                    Text name = UiFactory.CreateText(banner,
+                        "EventOfficerName", L.Name(officer), 15,
+                        Color.white, TextAnchor.MiddleCenter);
+                    name.fontStyle = FontStyle.Bold;
+                    name.rectTransform.anchorMin =
+                        name.rectTransform.anchorMax =
+                            new Vector2(0.5f, 0f);
+                    name.rectTransform.pivot = new Vector2(0.5f, 0f);
+                    name.rectTransform.anchoredPosition =
+                        new Vector2(startX + i * spacing, -2f);
+                    name.rectTransform.sizeDelta = new Vector2(104f, 22f);
+                    name.raycastTarget = false;
+                }
+            }
+
+            float y = -196f - 18f;
+            Text desc = UiFactory.CreateText(card, "EventDescription",
+                description, 20, UiFactory.TextMain,
+                TextAnchor.UpperCenter);
+            desc.rectTransform.anchorMin = new Vector2(0f, 1f);
+            desc.rectTransform.anchorMax = new Vector2(1f, 1f);
+            desc.rectTransform.pivot = new Vector2(0.5f, 1f);
+            desc.rectTransform.anchoredPosition = new Vector2(0f, y);
+            desc.rectTransform.sizeDelta =
+                new Vector2(-72f, descLines * 27f + 8f);
+            desc.lineSpacing = 1.25f;
+            desc.raycastTarget = false;
+            y -= descLines * 27f + 26f;
+
+            var choiceButtons = new List<Button>();
             if (ev.choices != null && ev.choices.Count > 0)
             {
                 for (int i = 0; i < ev.choices.Count; i++)
                 {
                     int captured = i;
-                    AddRow(content, EventEngine.ChoiceLabel(ev.choices[i]),
+                    Button choice = UiFactory.CreateButton(card,
+                        "EventChoice_" + i,
+                        EventEngine.ChoiceLabel(ev.choices[i]), 21,
                         UiFactory.Accent, () =>
                         {
                             EventEngine.Apply(_state, ev, captured,
@@ -863,19 +1027,39 @@ namespace ThreeDragons.UI
                             _mapView.RefreshColors();
                             ClosePanel();
                             RefreshStatus();
-                        }, 56f);
+                        });
+                    RectTransform crt =
+                        choice.GetComponent<RectTransform>();
+                    crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 1f);
+                    crt.pivot = new Vector2(0.5f, 1f);
+                    crt.anchoredPosition = new Vector2(0f, y);
+                    crt.sizeDelta = new Vector2(640f, 56f);
+                    choiceButtons.Add(choice);
+                    y -= 66f;
                 }
             }
             else
             {
-                AddRow(content, L.Get("close"), UiFactory.Accent, () =>
-                {
-                    EventEngine.Apply(_state, ev, -1, new System.Random());
-                    _mapView.RefreshColors();
-                    ClosePanel();
-                    RefreshStatus();
-                }, 56f);
+                Button confirm = UiFactory.CreateButton(card,
+                    "EventConfirm", L.Get("close"), 21,
+                    UiFactory.Accent, () =>
+                    {
+                        EventEngine.Apply(_state, ev, -1,
+                            new System.Random());
+                        _mapView.RefreshColors();
+                        ClosePanel();
+                        RefreshStatus();
+                    });
+                RectTransform crt = confirm.GetComponent<RectTransform>();
+                crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 1f);
+                crt.pivot = new Vector2(0.5f, 1f);
+                crt.anchoredPosition = new Vector2(0f, y);
+                crt.sizeDelta = new Vector2(640f, 56f);
+                choiceButtons.Add(confirm);
             }
+
+            UiTransitions.PopIn(card, 0.34f);
+            UiPolish.Cascade(card, 0.07f);
         }
 
         /// <summary>이동 중 이벤트 팝업: 설명과 선택지 버튼.</summary>
@@ -1426,7 +1610,10 @@ namespace ThreeDragons.UI
                             if (result != null &&
                                 _state.OfficerFaction.ContainsKey(
                                     capturedFa.id))
+                            {
                                 SoundManager.Ensure().PlaySfx("recruit");
+                                UiPolish.Toast(_bg, result);
+                            }
                             RefreshStatus();
                             RectTransform newContent = ShowRecruitPanel();
                             if (result == null && newContent != null)
@@ -1466,7 +1653,10 @@ namespace ThreeDragons.UI
                         new System.Random());
                     if (result != null &&
                         _state.OfficerFaction.ContainsKey(captured.id))
+                    {
                         SoundManager.Ensure().PlaySfx("recruit");
+                        UiPolish.Toast(_bg, result);
+                    }
                     RefreshStatus();
                     RectTransform newContent = ShowRecruitPanel();
                     if (result == null && newContent != null)

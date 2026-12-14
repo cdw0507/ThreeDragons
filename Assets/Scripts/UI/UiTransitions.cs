@@ -23,9 +23,19 @@ namespace ThreeDragons.UI
 
         private static UiTransitionRunner Runner(Transform parent)
         {
-            if (_runner != null) return _runner;
+            // 러너를 화면 루트 아래에 두면 그 화면이 비활성화될 때
+            // "Coroutine couldn't be started because the game object
+            // 'UiTransitionRunner' is inactive" 오류가 납니다.
+            // 항상 활성 상태인 독립 호스트로 분리합니다.
+            if (_runner != null)
+            {
+                if (!_runner.gameObject.activeSelf)
+                    _runner.gameObject.SetActive(true);
+                return _runner;
+            }
             GameObject go = new GameObject("UiTransitionRunner");
-            if (parent != null) go.transform.SetParent(parent, false);
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            go.SetActive(true);
             _runner = go.AddComponent<UiTransitionRunner>();
             return _runner;
         }
@@ -360,6 +370,8 @@ namespace ThreeDragons.UI
                 return;
             }
             _wiping = true;
+            if (ThreeDragons.Core.SoundManager.Instance != null)
+                ThreeDragons.Core.SoundManager.Instance.PlaySfx("whoosh");
             Runner(parent).StartCoroutine(
                 WipeRoutine(parent, midpoint, duration));
         }
