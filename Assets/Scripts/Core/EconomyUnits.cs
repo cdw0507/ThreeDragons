@@ -153,6 +153,10 @@ namespace ThreeDragons.Core
         // 수동 탐색(슬롯머신 미니게임)보다 만남 확률이 낮습니다.
         public const float SearchBase = 0.6f;
         public const float SearchImportanceFactor = 0.1f;
+        // 자동 첩자 구독: 성과 제한. 국경 도시에서만 비용이 나가고
+        // 가끔 기본 정보(1단계 도시 정보)만 얻습니다. 장수 위치·동맹·
+        // 금/쌀 총량은 수동 첩자 미션(핀볼)으로만 얻을 수 있습니다.
+        public const float SpyCost = 1.5f; // 국경 도시당 월
         public const int CultivationAutoCap = 65;    // 자동 상한 (수동 미니게임 95)
         public const int CultivationManualCap = 95;
         public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
@@ -358,7 +362,7 @@ namespace ThreeDragons.Core
             return false;
         }
 
-        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간, 자동탐색].</summary>
+        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간, 자동탐색, 자동첩자].</summary>
         public static float[] CityAutoCosts(GameState state, CityState cs)
         {
             return new[]
@@ -370,6 +374,7 @@ namespace ThreeDragons.Core
                 CultivationBase +
                     cs.Def.importance * CultivationImportanceFactor,
                 SearchBase + cs.Def.importance * SearchImportanceFactor,
+                IsBorderCity(state, cs) ? SpyCost : 0f,
             };
         }
 
@@ -380,12 +385,13 @@ namespace ThreeDragons.Core
             if (state == null || faction == null) return 0f;
             bool[] on = { faction.AutoScout, faction.AutoSecurity,
                           faction.AutoWater, faction.AutoTraining,
-                          faction.AutoCultivation, faction.AutoSearch };
+                          faction.AutoCultivation, faction.AutoSearch,
+                          faction.AutoSpy };
             float total = 0f;
             foreach (CityState cs in state.CitiesOf(faction.Id))
             {
                 float[] costs = CityAutoCosts(state, cs);
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < 7; i++)
                     if (on[i]) total += costs[i];
             }
             return total;
@@ -518,6 +524,7 @@ namespace ThreeDragons.Core
             ProcessOfficerPay(state);
             OfficerLife.ProcessVisits(state, rng);
             OfficerLife.ProcessAutoSearch(state, rng);
+            ProcessAutoSpy(state, rng);
             ProcessUnitUpkeep(state);
         }
 
@@ -528,7 +535,8 @@ namespace ThreeDragons.Core
                 if (faction.Id == "Neutral" || !faction.Alive) continue;
                 bool[] on = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
-                              faction.AutoCultivation, faction.AutoSearch };
+                              faction.AutoCultivation, faction.AutoSearch,
+                              faction.AutoSpy };
                 // AI는 예비금 1,500을 남기고, 플레이어는 자금 범위에서
                 // 중요도 높은 도시부터 부분 구독합니다.
                 float budget = faction.IsPlayer
@@ -539,7 +547,7 @@ namespace ThreeDragons.Core
                 {
                     float[] costs = CityAutoCosts(state, cs);
                     float cityCost = 0f;
-                    for (int i = 0; i < 6; i++)
+                    for (int i = 0; i < 7; i++)
                         if (on[i]) cityCost += costs[i];
                     bool active = cityCost <= 0f || budget >= cityCost;
                     if (active && cityCost > 0f)
@@ -553,9 +561,25 @@ namespace ThreeDragons.Core
                     cs.AutoTrainingPaid = active && on[3];
                     cs.AutoCultivationPaid = active && on[4];
                     cs.AutoSearchPaid = active && on[5];
+                    cs.AutoSpyPaid = active && on[6] && costs[6] > 0f;
                 }
                 faction.Gold = Math.Max(0, faction.Gold - (int)paid);
             }
+        }
+
+        /// <summary>도시 내 소유 세력 장수 중 최고 무력 (없으면 0).</summary>
+        public static int BestMightInCity(GameState state, CityState cs)
+        {
+            if (state == null || cs == null) return 0;
+            int best = 0;
+            foreach (Officer o in state.OfficersIn(cs.Id))
+            {
+                string f;
+                if (!state.OfficerFaction.TryGetValue(o.id, out f) ||
+                    f != cs.OwnerFactionId) continue;
+                best = Math.Max(best, state.EffectiveMight(o));
+            }
+            return best;
         }
 
         private static void ProcessCityUpkeep(GameState state, Random rng)
@@ -568,17 +592,22 @@ namespace ThreeDragons.Core
                     continue;
                 bool isPlayer = cs.OwnerFactionId == state.PlayerFactionId;
 
+                int cityMight = BestMightInCity(state, cs);
                 if (cs.AutoSecurityPaid)
                 {
+                    // 자동 치안도 담당 장수 무력이 반영됩니다 (상승폭 보너스)
                     if (cs.Security < SecurityAutoCap)
-                        cs.Security = Math.Min(SecurityAutoCap, cs.Security + 4);
+                        cs.Security = Math.Min(SecurityAutoCap,
+                            cs.Security + 4 + cityMight / 34);
                     else if (cs.Security > SecurityAutoCap)
                         cs.Security--;
                 }
                 else cs.Security = Math.Max(25, cs.Security - 1);
 
+                // 치수 복구 속도에도 무력이 반영됩니다 (인력 동원)
                 cs.WaterDamage = Math.Max(0, cs.WaterDamage -
-                    (cs.AutoWaterPaid ? 25 : 6));
+                    (cs.AutoWaterPaid ? 25 + cityMight / 5
+                                      : 6 + cityMight / 20));
 
                 // 자동개간 구독: 켜져 있으면 미니게임 없이 자동 상한까지
                 // 매월 +4 유지/상승. 수동 미니게임으로 올린 상한 초과분은
@@ -611,7 +640,7 @@ namespace ThreeDragons.Core
                 {
                     float defend = 0.35f +
                         cs.Troops / (float)Math.Max(1, cs.TroopCap) * 0.5f +
-                        cs.Security / 200f;
+                        cs.Security / 200f + cityMight / 500f;
                     if (rng.NextDouble() > defend)
                     {
                         int goldLoss = Math.Min(owner.Gold,
@@ -683,6 +712,75 @@ namespace ThreeDragons.Core
             foreach (string id in
                      new List<string>(state.OfficerFaction.Keys))
                 state.AddPersonalGold(id, 4 + state.RankTierOf(id) * 3);
+        }
+
+
+        /// <summary>
+        /// 자동 첩자 구독(성과 제한): 매월 세력당 25% 확률로 국경
+        /// 인접 적 세력의 기본 정보(1단계 도시 정보)만 얻습니다.
+        /// 발각 위험은 낮지만(3%) 발각되면 관계가 나빠집니다.
+        /// AI 세력도 같은 규칙으로 활동해 플레이어 정보가 샐 수
+        /// 있고, 드물게 2단계(장수 위치)까지 파고듭니다.
+        /// 경험치는 오르지 않습니다.
+        /// </summary>
+        private static void ProcessAutoSpy(GameState state, Random rng)
+        {
+            state.IntelReports.RemoveAll(
+                r => r.ExpireTurn < state.TurnCount - 12);
+            foreach (FactionState f in state.Factions.Values)
+            {
+                if (!f.Alive || f.Id == "Neutral" || !f.AutoSpy) continue;
+                var targets = new List<CityState>();
+                foreach (CityState cs in state.CitiesOf(f.Id))
+                {
+                    if (!cs.AutoSpyPaid || cs.Def.connections == null)
+                        continue;
+                    foreach (CityConnection conn in cs.Def.connections)
+                    {
+                        CityState other;
+                        if (state.Cities.TryGetValue(conn.to, out other) &&
+                            other.OwnerFactionId != f.Id &&
+                            other.OwnerFactionId != "Neutral")
+                            targets.Add(other);
+                    }
+                }
+                if (targets.Count == 0 || rng.NextDouble() > 0.25)
+                    continue;
+                CityState targetCity = targets[rng.Next(targets.Count)];
+                string targetId = targetCity.OwnerFactionId;
+                if (rng.NextDouble() < 0.03)
+                {
+                    state.AddRelation(f.Id, targetId, -8);
+                    string caught = L.F("log_auto_spy_caught",
+                        state.FactionName(f.Id),
+                        state.FactionName(targetId));
+                    state.AddLog(caught);
+                    if (f.Id == state.PlayerFactionId ||
+                        targetId == state.PlayerFactionId)
+                        state.Alerts.Add(caught);
+                    continue;
+                }
+                int level = 1;
+                // AI는 드물게 장수 위치까지 (플레이어 정보 유출 이벤트)
+                if (!f.IsPlayer && rng.NextDouble() < 0.15) level = 2;
+                state.GrantIntel(f.Id, targetId, targetCity.Id, level);
+                if (f.Id == state.PlayerFactionId)
+                {
+                    string msg = L.F("log_auto_spy",
+                        state.FactionName(targetId),
+                        L.Name(targetCity.Def));
+                    state.AddLog(msg);
+                    state.Alerts.Add(msg);
+                }
+                else if (targetId == state.PlayerFactionId &&
+                         rng.NextDouble() < 0.5)
+                {
+                    string msg = L.F("log_spy_leak",
+                        state.FactionName(f.Id));
+                    state.AddLog(msg);
+                    state.Alerts.Add(msg);
+                }
+            }
         }
 
         private static void ProcessUnitUpkeep(GameState state)

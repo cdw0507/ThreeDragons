@@ -559,52 +559,114 @@ namespace ThreeDragons.UI
             if (selectedState != null)
             {
                 CityState cs = selectedState;
+                bool isMine = cs.OwnerFactionId == _state.PlayerFactionId;
+                // 정탐 자동구독: 국경 인접 1칸 도시 정보까지만.
+                // 그 이상은 첩자 미션 정보 보고서가 있어야 보입니다.
+                bool scouted = false;
+                if (!isMine && c.connections != null)
+                    foreach (CityConnection conn in c.connections)
+                    {
+                        CityState mineCity;
+                        if (_state.Cities.TryGetValue(conn.to, out mineCity) &&
+                            mineCity.OwnerFactionId ==
+                                _state.PlayerFactionId &&
+                            mineCity.AutoScoutPaid)
+                            scouted = true;
+                    }
+                IntelReport intel = isMine ? null
+                    : _state.BestIntel(_state.PlayerFactionId,
+                        cs.OwnerFactionId);
+                bool cityKnown = isMine || scouted ||
+                    (intel != null && intel.Level >= 1);
+                string gameInfoText = L.Get("owner") + ": " +
+                    _state.FactionName(cs.OwnerFactionId);
+                if (isMine)
+                {
+                    gameInfoText +=
+                        " · " + L.Get("troops") + " " + cs.Troops +
+                        " / " + cs.TroopCap +
+                        "\n" + L.Get("development") + " " + cs.Development +
+                        " · " + L.Get("morale") + " " + cs.Morale +
+                        " · " + L.Get("monthly_income") + " " +
+                        cs.EffectiveIncome +
+                        "\n" + L.Get("security") + " " + cs.Security +
+                        " · " + L.Get("training") + " " + (int)cs.Training +
+                        " · " + L.Get("cultivation") + " " + cs.Cultivation +
+                        (cs.WaterDamage > 0
+                            ? " · " + L.Get("water_damage") + " " +
+                              cs.WaterDamage
+                            : "");
+                }
+                else if (cityKnown)
+                {
+                    int troopsApprox = (cs.Troops + 250) / 500 * 500;
+                    gameInfoText += "\n" + L.F("scout_info_approx",
+                        troopsApprox, cs.Security, (int)cs.Training,
+                        cs.WaterDamage);
+                }
+                else
+                {
+                    gameInfoText += "\n" + L.Get("intel_unknown_city");
+                }
+                if (intel != null)
+                {
+                    gameInfoText += "\n" + L.F("intel_row",
+                        _state.FactionName(cs.OwnerFactionId),
+                        L.Get(GameState.IntelLevelKey(intel.Level)),
+                        intel.ExpireTurn - _state.TurnCount);
+                    if (intel.Level >= 4)
+                        gameInfoText += "\n" + L.F("intel_treasury",
+                            intel.Gold, intel.Rice);
+                }
                 Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
-                    L.Get("owner") + ": " + _state.FactionName(cs.OwnerFactionId) +
-                    " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
-                    "\n" + L.Get("development") + " " + cs.Development + " · " +
-                    L.Get("morale") + " " + cs.Morale + " · " +
-                    L.Get("monthly_income") + " " + cs.EffectiveIncome +
-                    "\n" + L.Get("security") + " " + cs.Security + " · " +
-                    L.Get("training") + " " + (int)cs.Training + " · " +
-                    L.Get("cultivation") + " " + cs.Cultivation +
-                    (cs.WaterDamage > 0
-                        ? " · " + L.Get("water_damage") + " " + cs.WaterDamage
-                        : ""),
-                    17, UiFactory.Accent);
+                    gameInfoText, 17, UiFactory.Accent);
                 UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
                     new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
                 y -= 84f;
 
-                // 정탐 중인 국경 도시와 인접한 적 도시면 상세 정보 표시
-                if (cs.OwnerFactionId != _state.PlayerFactionId &&
-                    c.connections != null)
+                // 첩자 미션: 적 도시에서 핀볼 미니게임으로 정보 획득
+                if (!isMine && cs.OwnerFactionId != "Neutral")
                 {
-                    bool scouted = false;
-                    foreach (CityConnection conn in c.connections)
-                    {
-                        CityState mine;
-                        if (_state.Cities.TryGetValue(conn.to, out mine) &&
-                            mine.OwnerFactionId == _state.PlayerFactionId &&
-                            mine.AutoScoutPaid)
-                            scouted = true;
-                    }
-                    if (scouted)
-                    {
-                        Text scout = UiFactory.CreateText(_detailPanel,
-                            "ScoutInfo",
-                            L.F("scout_info", cs.Security, (int)cs.Training,
-                                cs.WaterDamage),
-                            16, UiFactory.TextSub);
-                        UiFactory.SetRect(scout.rectTransform,
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 26f), true);
-                        y -= 32f;
-                    }
+                    City capturedCity = c;
+                    Officer spy = _state.BestSpyOfficer(
+                        _state.PlayerFactionId);
+                    string label = L.Get("spy_mission_button") +
+                        " (" + GameState.SpyMissionCost + ")" +
+                        (spy != null ? " " + L.Name(spy) : "");
+                    Button spyButton = UiFactory.CreateButton(_detailPanel,
+                        "Cmd_Spy", label, 16,
+                        new Color(0.25f, 0.35f, 0.55f),
+                        () =>
+                        {
+                            if (_state.PlayerFaction == null ||
+                                _state.PlayerFaction.Gold <
+                                    GameState.SpyMissionCost)
+                            {
+                                ShowCity(capturedCity);
+                                return;
+                            }
+                            RectTransform parent =
+                                transform.parent as RectTransform ??
+                                GetComponent<RectTransform>();
+                            SpyPinballView.Show(parent, _state,
+                                capturedCity, msg =>
+                                {
+                                    RefreshColors();
+                                    if (_onStateChanged != null)
+                                        _onStateChanged();
+                                    ShowCity(capturedCity);
+                                });
+                        });
+                    UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 34f), true);
+                    y -= 40f;
                 }
 
-                // 도시 내 장수 버튼 (클릭 시 충성도/포상/이동)
+                // 도시 내 장수 버튼: 아군은 항상, 적 장수 위치는
+                // 첩자 정보 2단계 이상일 때만 보입니다.
                 int shownOfficers = 0;
+                if (isMine || (intel != null && intel.Level >= 2))
                 foreach (Officer o in _state.OfficersIn(c.id))
                 {
                     string f;

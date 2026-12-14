@@ -119,7 +119,7 @@ namespace ThreeDragons.UI
             "길을 따라 성문으로 몰려오면 병사 주둔지·화살탑·감시탑(인접 방어 " +
             "사거리/화력 보너스)을 배치해 막으세요. 피해 없이 막을수록 치안이 " +
             "크게 오르고(자동 상한 50, 수동 최대 95) 성과가 공적으로 쌓입니다. " +
-            "능력치가 부족해도 장수 개인돈으로 배치 포인트와 전체 강화를 살 수 " +
+            "무력이 높을수록 배치 포인트와 방어 화력이 오르고, 능력치가 부족해도 장수 개인돈으로 배치 포인트와 전체 강화를 살 수 " +
             "있습니다. 개인돈은 월급·포상·수확 보너스로 쌓이고, 공적 구간마다 " +
             "종사→부장→교위→중랑장→장군→대장군으로 진급해 명령 능력 보너스와 " +
             "월급이 오릅니다. 개간 미니게임 성과도 공적에 반영됩니다.\n\n" +
@@ -131,7 +131,7 @@ namespace ThreeDragons.UI
             "명품 구입으로 실제 방문 중일 때만, 재야 장수는 연고지 근처일 때만 " +
             "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
             "수동 미니게임 성과는 보통/우수/퍼펙트 등급이 매겨지고, 퍼펙트급에서만 " +
-            "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔)가 실제로 오릅니다. " +
+            "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔+무력, 탐색/첩자=지력)가 실제로 오릅니다. " +
             "자동 처리는 경험치가 거의 오르지 않습니다. 탐색도 자동탐색 구독을 " +
             "켜면 수치로만 재야 장수 목격 확률이 유지되고, 직접 탐색을 고르면 " +
             "슬롯머신이 열립니다. 같은 무늬가 겹칠수록 개인돈을 많이 따고 " +
@@ -139,6 +139,18 @@ namespace ThreeDragons.UI
             "확률이 오릅니다. 개인돈으로 베팅을 키우거나 추가 플레이를 살 수 " +
             "있습니다. 재야 장수는 연고 지역 근처 건물에서 목격될 확률이 높고, " +
             "탐색 명령에서는 그 확률이 더 오릅니다.\n\n" +
+            "■ 정찰과 첩자\n" +
+            "정탐 자동구독으로는 국경 인접 한 칸 도시의 대략적인 정보" +
+            "(병력·치안·훈련·재해)만 알 수 있습니다. 적 장수 위치, 동맹 정보, " +
+            "세력 전체 금/쌀 소유량은 첩자 미션으로만 얻을 수 있습니다. " +
+            "자동 첩자 구독은 성과가 제한되어 가끔 기본 정보만 얻고, 적 도시를 " +
+            "선택해 첩자 미션을 고르면 핀볼 미니게임이 열립니다. 지력이 높을수록 " +
+            "공이 많고 점수 배수가 큽니다. 많이 딸수록 정보 단계가 오릅니다" +
+            "(도시 정보→장수 위치→동맹→금/쌀 총량). 안전/베팅/올인 중 " +
+            "위험도를 고를 수 있는데, 쓸데없이 올인하면 발각 확률이 크게 올라 " +
+            "실행 장수가 포로가 될 수 있습니다. 얻은 정보는 일정 기간 유효하며 " +
+            "[내정·병종]에서 확인할 수 있습니다. AI 세력도 첩자 활동을 해 " +
+            "우리 정보가 샐 수 있습니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -230,6 +242,7 @@ namespace ThreeDragons.UI
             "watchtowers (adjacent range/fire bonus) to stop bandits on the road " +
             "to the gate. Taking no damage raises security far more (auto cap " +
             "50, manual up to 95) and results accumulate as merit. Even with low " +
+            "might grants more placement points and firepower; with low " +
             "stats, spend personal gold on placement points and upgrades. " +
             "Personal gold comes from salary, rewards and harvest bonuses; merit " +
             "promotes officers through ranks with command bonuses and higher pay. " +
@@ -245,7 +258,7 @@ namespace ThreeDragons.UI
             "affinity and attempt recruitment. Manual mini-game results are " +
             "graded Normal/Great/Perfect; only Perfect gives large experience " +
             "that raises the related stat (cultivation=politics, " +
-            "security=leadership). Auto handling gives almost no experience. " +
+            "security=leadership+might, search/spy=intelligence). Auto handling gives almost no experience. " +
             "Search also has an auto-search subscription that keeps free-officer " +
             "sighting odds numeric only; manual search opens a slot machine. " +
             "Matching symbols win personal gold and draw a crowd, and a bigger " +
@@ -253,6 +266,20 @@ namespace ThreeDragons.UI
             "Spend personal gold on bigger bets or extra plays. Free officers " +
             "are likelier to be sighted near their home region, and search " +
             "raises that chance further.\n\n" +
+            "■ Scouting and Spies\n" +
+            "The scouting subscription only reveals approximate intel on " +
+            "cities adjacent to your border (troops, security, training, " +
+            "disaster damage). Enemy officer locations, alliances and a " +
+            "faction total gold/rice require spy missions. Auto-spy is " +
+            "limited to occasional basic intel; selecting an enemy city " +
+            "and choosing a spy mission opens a pinball mini-game. Higher " +
+            "intelligence means more balls and a bigger score multiplier. " +
+            "Scoring more raises the intel level (city, officer locations, " +
+            "alliances, gold/rice totals). Choose Safe, Bet or All-in: " +
+            "reckless all-in play sharply raises detection risk and the " +
+            "officer may be captured. Intel stays valid for a while and " +
+            "can be checked in [Upkeep & Units]. AI factions also spy, " +
+            "so your intel can leak.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

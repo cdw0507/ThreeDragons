@@ -73,6 +73,7 @@ namespace ThreeDragons.UI
         private int _points;
         private int _personalSpent;
         private float _upgradeFactor = 1f;
+        private float _mightFactor = 1f; // 담당 장수 무력 화력 보정
         private int _waveTotal;
         private int _waveSpawned;
         private int _banditTotal;
@@ -122,9 +123,15 @@ namespace ThreeDragons.UI
                 : importance == 4 ? 10 : 11;
             _rows = importance <= 2 ? 5 : importance <= 4 ? 6 : 7;
             _cellSize = Math.Min(1080f / _cols, 430f / _rows);
+            // 배치 포인트: 매력 + 무력 보너스 (무력 높은 장수가 유리)
             _points = 6 + importance * 2 +
                 (_executor != null && _executor.stats != null
-                    ? _executor.stats.charm / 25 : 0);
+                    ? _executor.stats.charm / 25 +
+                      _state.EffectiveMight(_executor) / 20 : 0);
+            _mightFactor = _executor != null
+                ? 1f + Math.Max(0,
+                    _state.EffectiveMight(_executor) - 50) / 200f
+                : 1f;
             _waveTotal = 3 + importance / 2;
             _banditTotal = _waveTotal * (5 + importance);
 
@@ -520,7 +527,7 @@ namespace ThreeDragons.UI
                     range *= 1.25f;
                     damage *= 1.25f;
                 }
-                damage *= _upgradeFactor;
+                damage *= _upgradeFactor * _mightFactor;
                 Vector2 towerPos = CellCenter(tower.Cell);
                 Bandit target = null;
                 float bestProgress = -1f;

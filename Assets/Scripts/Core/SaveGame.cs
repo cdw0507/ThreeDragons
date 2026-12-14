@@ -20,6 +20,8 @@ namespace ThreeDragons.Core
         public bool auto_cultivation;
         // v8: 자동탐색 구독 (구버전 저장은 켬 기본값)
         public bool auto_search;
+        // v9: 자동 첩자 구독 (구버전 저장은 켬 기본값)
+        public bool auto_spy;
         public string unit_preset;
         public List<float> unit_ratios = new List<float>();
         public List<float> effective_unit_ratios = new List<float>();
@@ -61,6 +63,18 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveIntel
+    {
+        public string owner; public string target; public int level;
+        public int captured_turn; public int expire_turn;
+        public string city; public int city_troops;
+        public int city_security; public int city_training;
+        public int city_water_damage;
+        public string officer_locations; public string alliance_ids;
+        public int gold; public int rice;
+    }
+
+    [Serializable]
     public class SavePrisoner
     {
         public string id; public string captor; public string origin;
@@ -72,7 +86,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 8;
+        public int version = 9;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -97,6 +111,8 @@ namespace ThreeDragons.Core
         public List<SaveRelation> exp = new List<SaveRelation>();
         public List<SaveRelation> growth = new List<SaveRelation>();
         public List<SaveVisit> visits = new List<SaveVisit>();
+        // v9: 첩자 정보 보고서 (구버전은 빈 값 기본)
+        public List<SaveIntel> intel = new List<SaveIntel>();
     }
 
     /// <summary>
@@ -140,6 +156,7 @@ namespace ThreeDragons.Core
                     auto_training = f.AutoTraining,
                     auto_cultivation = f.AutoCultivation,
                     auto_search = f.AutoSearch,
+                    auto_spy = f.AutoSpy,
                     unit_preset = f.UnitPreset ?? "balanced",
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
@@ -208,6 +225,20 @@ namespace ThreeDragons.Core
                 d.exp.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in state.OfficerStatGrowth)
                 d.growth.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
+            foreach (IntelReport r in state.IntelReports)
+                d.intel.Add(new SaveIntel
+                {
+                    owner = r.OwnerFactionId, target = r.TargetFactionId,
+                    level = r.Level, captured_turn = r.CapturedTurn,
+                    expire_turn = r.ExpireTurn, city = r.CityId ?? "",
+                    city_troops = r.CityTroopsApprox,
+                    city_security = r.CitySecurity,
+                    city_training = r.CityTraining,
+                    city_water_damage = r.CityWaterDamage,
+                    officer_locations = r.OfficerLocations ?? "",
+                    alliance_ids = r.AllianceIds ?? "",
+                    gold = r.Gold, rice = r.Rice,
+                });
             foreach (OfficerVisit v in state.OfficerVisits)
                 d.visits.Add(new SaveVisit
                 {
@@ -328,6 +359,8 @@ namespace ThreeDragons.Core
                         f.AutoCultivation = sf.auto_cultivation;
                     if (d.version >= 8)
                         f.AutoSearch = sf.auto_search;
+                    if (d.version >= 9)
+                        f.AutoSpy = sf.auto_spy;
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
@@ -476,6 +509,29 @@ namespace ThreeDragons.Core
                                 ExpireTurn = sv.expire_turn,
                             });
             }
+            state.IntelReports.Clear();
+            if (d.version >= 9 && d.intel != null)
+                foreach (SaveIntel si in d.intel)
+                    if (si != null && !string.IsNullOrEmpty(si.owner) &&
+                        !string.IsNullOrEmpty(si.target) &&
+                        state.Factions.ContainsKey(si.owner) &&
+                        state.Factions.ContainsKey(si.target))
+                        state.IntelReports.Add(new IntelReport
+                        {
+                            OwnerFactionId = si.owner,
+                            TargetFactionId = si.target,
+                            Level = Math.Max(1, Math.Min(4, si.level)),
+                            CapturedTurn = si.captured_turn,
+                            ExpireTurn = si.expire_turn,
+                            CityId = si.city ?? "",
+                            CityTroopsApprox = si.city_troops,
+                            CitySecurity = si.city_security,
+                            CityTraining = si.city_training,
+                            CityWaterDamage = si.city_water_damage,
+                            OfficerLocations = si.officer_locations ?? "",
+                            AllianceIds = si.alliance_ids ?? "",
+                            Gold = si.gold, Rice = si.rice,
+                        });
             state.Relations.Clear();
             if (d.relations != null)
                 foreach (SaveRelation sr in d.relations)

@@ -19,6 +19,7 @@ namespace ThreeDragons.Core
         public bool AutoTraining = true;
         public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
         public bool AutoSearch = true; // 자동탐색: 켜면 수치로 재야 장수 목격/발견 확률 유지
+        public bool AutoSpy = true; // 자동 첩자: 성과 제한(기본 정보만), 수동 핀볼이 상위 정보
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
         public float[] UnitRatios;
@@ -50,6 +51,7 @@ namespace ThreeDragons.Core
         public bool AutoTrainingPaid;
         public bool AutoCultivationPaid;
         public bool AutoSearchPaid;
+        public bool AutoSpyPaid;
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
@@ -68,6 +70,29 @@ namespace ThreeDragons.Core
         }
         // 병력 유지비: 병력 1,000당 월 25자금 (자금 무한 누적 방지, tools/simulate.py와 동일 수치)
         public int MonthlyUpkeep { get { return Troops * 25 / 1000; } }
+    }
+
+    /// <summary>
+    /// 첩자 미션으로 얻은 정보 보고서. 단계: 1 도시 정보 /
+    /// 2 장수 위치 / 3 동맹 정보 / 4 금·쌀 총량. 획득 시점
+    /// 스냅샷이며 ExpireTurn까지만 유효합니다.
+    /// </summary>
+    public class IntelReport
+    {
+        public string OwnerFactionId;
+        public string TargetFactionId;
+        public int Level;
+        public int CapturedTurn;
+        public int ExpireTurn;
+        public string CityId;
+        public int CityTroopsApprox;
+        public int CitySecurity;
+        public int CityTraining;
+        public int CityWaterDamage;
+        public string OfficerLocations = ""; // "장수id@도시id;..."
+        public string AllianceIds = "";      // 쉼표 구분 세력 id
+        public int Gold;
+        public int Rice;
     }
 
     /// <summary>
@@ -143,6 +168,8 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>(); // "장수id|능력" -> 경험치
         public Dictionary<string, int> OfficerStatGrowth =
             new Dictionary<string, int>(); // "장수id|능력" -> 성장 보너스
+        // 첩자 정보 보고서 (획득 시점 스냅샷, 일정 기간 유효)
+        public List<IntelReport> IntelReports = new List<IntelReport>();
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
 
@@ -1659,7 +1686,10 @@ namespace ThreeDragons.Core
                     case CityCommand.Cultivate: stat = o.stats.politics; break;
                     case CityCommand.Conscript: stat = o.stats.leadership; break;
                     case CityCommand.Search: stat = o.stats.intelligence; break;
-                    default: stat = o.stats.charm; break;
+                    // 치안/민심: 매력 중심이되 무력·통솔도 반영
+                    // (무력 높은 장수가 치안 방어에서 유리)
+                    default: stat = o.stats.charm + o.stats.might / 3 +
+                        o.stats.leadership / 4; break;
                 }
                 stat -= EconomyUnits.StatPenaltyOf(this, o.id);
                 if (stat > bestStat) { bestStat = stat; best = o; }
@@ -1676,7 +1706,9 @@ namespace ThreeDragons.Core
                 case CityCommand.Cultivate: return executor.stats.politics;
                 case CityCommand.Conscript: return executor.stats.leadership;
                 case CityCommand.Search: return executor.stats.intelligence;
-                default: return executor.stats.charm;
+                default: return executor.stats.charm +
+                    executor.stats.might / 3 +
+                    executor.stats.leadership / 4;
             }
         }
 
@@ -1729,7 +1761,16 @@ namespace ThreeDragons.Core
                         (execEff != null ? execEff.develop_bonus : 0);
                     cs.Development = Math.Min(100, cs.Development + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 2);
-                    cs.WaterDamage = Math.Max(0, cs.WaterDamage - 15);
+                    // 치수 복구: 무력 높은 장수가 인력 동원·복구에서 유리
+                    int repair = 15 + (executor != null
+                        ? EffectiveMight(executor) / 4 + stat / 10 : 0);
+                    bool hadDamage = cs.WaterDamage > 0;
+                    cs.WaterDamage = Math.Max(0, cs.WaterDamage - repair);
+                    if (hadDamage && executor != null)
+                    {
+                        AddExp(executor.id, "politics", 2);
+                        AddExp(executor.id, "might", 2);
+                    }
                     msg = L.F("log_cmd_develop", L.Name(cs.Def), who,
                         cs.Development);
                     break;
@@ -1768,8 +1809,11 @@ namespace ThreeDragons.Core
                     int gain = 8 + stat / 10 +
                         (execEff != null ? execEff.pacify_bonus : 0);
                     cs.Morale = Math.Min(100, cs.Morale + gain);
-                    // 수동 치안 상한 90 (자동 50보다 높음)
-                    cs.Security = Math.Min(90, cs.Security + 12);
+                    // 수동 치안 상한 90 (자동 50보다 높음).
+                    // 무력 높은 장수일수록 치안 상승폭이 큽니다.
+                    int securityGain = 12 + (executor != null
+                        ? EffectiveMight(executor) / 12 : 0);
+                    cs.Security = Math.Min(90, cs.Security + securityGain);
                     msg = L.F("log_cmd_pacify", L.Name(cs.Def), who,
                         cs.Morale);
                     break;
@@ -1923,7 +1967,9 @@ namespace ThreeDragons.Core
                 meritGain = Math.Max(0,
                     (int)Math.Round(score * 40f - damage * 12f));
                 AddMerit(executor.id, meritGain);
-                AddGradeExp(executor.id, "leadership", score);
+                // 치안 경험치: 통솔 + 무력 (퍼펙트급에서 크게)
+                int gradeExp = AddGradeExp(executor.id, "leadership", score);
+                AddExp(executor.id, "might", gradeExp / 2);
                 if (damage <= 0.01f)
                     AddPersonalGold(executor.id, 50); // 무피해 방어 포상
             }
@@ -2038,6 +2084,259 @@ namespace ThreeDragons.Core
                 }
             }
             AddLog(msg);
+            return msg;
+        }
+
+
+        // ---------- 정찰 / 첩자 정보 ----------
+
+        public const int SpyMissionCost = 300;
+
+        /// <summary>능력치 실효값 (성장·명품 보너스·영구 하락 반영).</summary>
+        public int EffectiveStat(Officer o, string stat)
+        {
+            if (o == null || o.stats == null) return 40;
+            int baseStat;
+            switch (stat)
+            {
+                case "leadership": baseStat = o.stats.leadership; break;
+                case "might": baseStat = o.stats.might; break;
+                case "politics": baseStat = o.stats.politics; break;
+                case "charm": baseStat = o.stats.charm; break;
+                default: baseStat = o.stats.intelligence; break;
+            }
+            return Math.Max(1, Math.Min(120, baseStat +
+                GrowthOf(o.id, stat) +
+                OfficerLife.StatBonus(this, o.id, stat) -
+                EconomyUnits.StatPenaltyOf(this, o.id)));
+        }
+
+        public int EffectiveIntelligence(Officer o)
+        {
+            return EffectiveStat(o, "intelligence");
+        }
+
+        public int EffectiveMight(Officer o)
+        {
+            return EffectiveStat(o, "might");
+        }
+
+        /// <summary>첩자 미션 실행 장수: 세력 내 지력 최고 장수.</summary>
+        public Officer BestSpyOfficer(string factionId)
+        {
+            Officer best = null;
+            int bestInt = -1;
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+            {
+                if (kv.Value != factionId) continue;
+                Officer o;
+                if (Data == null ||
+                    !Data.OfficerById.TryGetValue(kv.Key, out o)) continue;
+                int intel = EffectiveIntelligence(o);
+                if (intel > bestInt) { bestInt = intel; best = o; }
+            }
+            return best;
+        }
+
+        /// <summary>유효한 정보 보고서 중 가장 높은 단계 (없으면 null).</summary>
+        public IntelReport BestIntel(string ownerId, string targetId)
+        {
+            IntelReport best = null;
+            foreach (IntelReport r in IntelReports)
+            {
+                if (r.OwnerFactionId != ownerId ||
+                    r.TargetFactionId != targetId ||
+                    r.ExpireTurn < TurnCount) continue;
+                if (best == null || r.Level > best.Level) best = r;
+            }
+            return best;
+        }
+
+        public int IntelLevelOf(string ownerId, string targetId)
+        {
+            IntelReport r = BestIntel(ownerId, targetId);
+            return r != null ? r.Level : 0;
+        }
+
+        /// <summary>세력 쌀 소유량 근사: 개간수치×중요도 기반 비축량.</summary>
+        public int RiceStockOf(string factionId)
+        {
+            int rice = 0;
+            foreach (CityState cs in CitiesOf(factionId))
+                rice += cs.Cultivation * cs.Def.importance * 12 +
+                        cs.Troops / 10;
+            return rice;
+        }
+
+        /// <summary>
+        /// 정보 보고서 획득(스냅샷 저장). 같은 대상의 낮은 단계
+        /// 보고서는 교체하고, 유효 기간은 단계에 비례합니다.
+        /// </summary>
+        public IntelReport GrantIntel(string ownerId, string targetId,
+            string cityId, int level)
+        {
+            FactionState target;
+            if (string.IsNullOrEmpty(ownerId) ||
+                string.IsNullOrEmpty(targetId) || ownerId == targetId ||
+                !Factions.TryGetValue(targetId, out target)) return null;
+            level = Math.Max(1, Math.Min(4, level));
+            CityState cs = null;
+            if (!string.IsNullOrEmpty(cityId))
+                Cities.TryGetValue(cityId, out cs);
+            if (cs == null || cs.OwnerFactionId != targetId)
+            {
+                List<CityState> theirs = CitiesOf(targetId);
+                cs = theirs.Count > 0 ? theirs[0] : null;
+            }
+            var report = new IntelReport
+            {
+                OwnerFactionId = ownerId,
+                TargetFactionId = targetId,
+                Level = level,
+                CapturedTurn = TurnCount,
+                ExpireTurn = TurnCount + 2 + level,
+                CityId = cs != null ? cs.Id : "",
+                CityTroopsApprox = cs != null
+                    ? (cs.Troops + 250) / 500 * 500 : 0,
+                CitySecurity = cs != null ? cs.Security : 0,
+                CityTraining = cs != null ? (int)cs.Training : 0,
+                CityWaterDamage = cs != null ? cs.WaterDamage : 0,
+                Gold = target.Gold,
+                Rice = RiceStockOf(targetId),
+            };
+            if (level >= 2)
+            {
+                var parts = new List<string>();
+                foreach (KeyValuePair<string, string> kv in OfficerFaction)
+                {
+                    if (kv.Value != targetId) continue;
+                    string at;
+                    if (OfficerCity.TryGetValue(kv.Key, out at))
+                        parts.Add(kv.Key + "@" + at);
+                }
+                report.OfficerLocations = string.Join(";", parts.ToArray());
+            }
+            if (level >= 3)
+            {
+                var allies = new List<string>();
+                foreach (FactionState other in Factions.Values)
+                    if (other.Id != targetId && other.Id != "Neutral" &&
+                        AreAllied(targetId, other.Id))
+                        allies.Add(other.Id);
+                report.AllianceIds = string.Join(",", allies.ToArray());
+            }
+            IntelReports.RemoveAll(r => r.OwnerFactionId == ownerId &&
+                r.TargetFactionId == targetId && r.Level <= level);
+            IntelReports.Add(report);
+            return report;
+        }
+
+        /// <summary>정보 단계 이름 키.</summary>
+        public static string IntelLevelKey(int level)
+        {
+            return "intel_level_" + Math.Max(1, Math.Min(4, level));
+        }
+
+        /// <summary>
+        /// 수동 첩자 미션(핀볼) 결과 적용. points가 클수록 높은 단계
+        /// 정보를 얻습니다(도시→장수 위치→동맹→금/쌀). betTier:
+        /// 0 안전 / 1 베팅 / 2 올인. 올인일수록 발각 확률이 크게
+        /// 오르고, 발각되면 실행 장수가 포로가 됩니다(군주는 제외,
+        /// 대신 충성·기력 패널티). 성과 등급에 따라 공적과 지력
+        /// 경험치가 쌓입니다.
+        /// </summary>
+        public string ApplySpyPinballResult(string factionId,
+            string targetFactionId, string cityId, int points,
+            int betTier, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(targetFactionId) ||
+                factionId == targetFactionId ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (f.Gold < SpyMissionCost) return null;
+            Officer executor = BestSpyOfficer(factionId);
+            f.Gold -= SpyMissionCost;
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            int intel = executor != null
+                ? EffectiveIntelligence(executor) : 40;
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, points / 3500f));
+            int level = points >= 3000 ? 4
+                : points >= 1800 ? 3
+                : points >= 900 ? 2
+                : points >= 300 ? 1 : 0;
+            // 발각 판정: 올인일수록, 점수가 낮을수록 위험. 지력이 높으면 회피.
+            int detectChance = betTier >= 2 ? 45
+                : betTier == 1 ? 14 : 4;
+            detectChance -= intel / 4;
+            if (level >= 3) detectChance += 6; // 깊이 파고들수록 위험
+            detectChance = Math.Max(2, Math.Min(70, detectChance));
+            bool caught = rng.Next(100) < detectChance;
+            string msg;
+            if (caught)
+            {
+                AddRelation(factionId, targetFactionId, -15);
+                if (executor != null && f.RulerOfficerId != executor.id)
+                {
+                    OfficerFaction.Remove(executor.id);
+                    OfficerCity.Remove(executor.id);
+                    PrisonerOf[executor.id] = targetFactionId;
+                    PrisonerOrigin[executor.id] = factionId;
+                    if (targetFactionId == PlayerFactionId)
+                        PendingPrisoners.Add(executor.id);
+                    msg = L.F("log_spy_caught_prisoner", who,
+                        FactionName(targetFactionId), points);
+                }
+                else
+                {
+                    if (executor != null)
+                    {
+                        AddLoyalty(executor.id, -8);
+                        OfficerStamina[executor.id] = Math.Max(0,
+                            EconomyUnits.StaminaOf(this, executor.id) - 30);
+                    }
+                    msg = L.F("log_spy_caught", who,
+                        FactionName(targetFactionId), points);
+                }
+                // 발각돼도 낮은 단계 정보는 들고 돌아올 수 있습니다.
+                if (level >= 2) level = 1;
+                if (level >= 1)
+                    GrantIntel(factionId, targetFactionId, cityId, level);
+                AddLog(msg);
+                if (factionId == PlayerFactionId ||
+                    targetFactionId == PlayerFactionId)
+                    Alerts.Add(msg);
+                return msg;
+            }
+            if (level <= 0)
+            {
+                msg = L.F("log_spy_none", who,
+                    FactionName(targetFactionId), points);
+                AddLog(msg);
+                return msg;
+            }
+            GrantIntel(factionId, targetFactionId, cityId, level);
+            if (executor != null)
+            {
+                AddMerit(executor.id, level * 12 +
+                    (int)Math.Round(score * 20f));
+                AddGradeExp(executor.id, "intelligence", score);
+                AddLoyalty(executor.id, 1);
+            }
+            msg = L.F("log_spy_success", who,
+                FactionName(targetFactionId), points,
+                L.Get(IntelLevelKey(level)));
+            AddLog(msg);
+            if (factionId == PlayerFactionId) Alerts.Add(msg);
             return msg;
         }
 

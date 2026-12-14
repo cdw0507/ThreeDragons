@@ -672,10 +672,12 @@ namespace ThreeDragons.UI
             // 구독 토글 5종 (자동개간 포함: 켜면 미니게임 없이 자동 유지)
             string[] autoKeys = { "auto_scout", "auto_security",
                                   "auto_water", "auto_training",
-                                  "auto_cultivation", "auto_search" };
+                                  "auto_cultivation", "auto_search",
+                                  "auto_spy" };
             bool[] autoOn = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
-                              faction.AutoCultivation, faction.AutoSearch };
+                              faction.AutoCultivation, faction.AutoSearch,
+                              faction.AutoSpy };
             for (int i = 0; i < autoKeys.Length; i++)
             {
                 int captured = i;
@@ -686,7 +688,8 @@ namespace ThreeDragons.UI
                     else if (captured == 2) faction.AutoWater = on;
                     else if (captured == 3) faction.AutoTraining = on;
                     else if (captured == 4) faction.AutoCultivation = on;
-                    else faction.AutoSearch = on;
+                    else if (captured == 5) faction.AutoSearch = on;
+                    else faction.AutoSpy = on;
                     ShowManagement();
                 });
             }
@@ -695,6 +698,35 @@ namespace ThreeDragons.UI
                 _state.CitiesOf(faction.Id).Count));
             if (faction.CavalryDiscount)
                 AddInfoRow(content, L.Get("cavalry_discount_note"));
+
+            // 첩자 정보 보고서 (유효 기간 내)
+            AddInfoRow(content, L.Get("intel_title"));
+            bool anyIntel = false;
+            foreach (FactionState other in _state.Factions.Values)
+            {
+                if (other.Id == faction.Id || other.Id == "Neutral" ||
+                    !other.Alive) continue;
+                IntelReport report =
+                    _state.BestIntel(faction.Id, other.Id);
+                if (report == null) continue;
+                anyIntel = true;
+                AddInfoRow(content, L.F("intel_row",
+                    L.Name(other.Def),
+                    L.Get(GameState.IntelLevelKey(report.Level)),
+                    report.ExpireTurn - _state.TurnCount));
+                if (report.Level >= 4)
+                    AddInfoRow(content, L.F("intel_treasury",
+                        report.Gold, report.Rice));
+                if (report.Level >= 3)
+                    AddInfoRow(content, L.F("intel_alliances",
+                        string.IsNullOrEmpty(report.AllianceIds)
+                            ? L.Get("none")
+                            : AllianceNames(report.AllianceIds)));
+                if (report.Level >= 2)
+                    AddInfoRow(content, L.F("intel_officers",
+                        OfficerLocationNames(report.OfficerLocations)));
+            }
+            if (!anyIntel) AddInfoRow(content, L.Get("intel_none"));
 
             // 프리셋 버튼
             AddInfoRow(content, L.Get("unit_preset") + ": " +
@@ -796,6 +828,34 @@ namespace ThreeDragons.UI
                 (int)(faction.EffectiveWarshipRatio * 100f)));
             if (faction.NavalDiscount)
                 AddInfoRow(content, L.Get("naval_discount_note"));
+        }
+
+        private string AllianceNames(string allianceIds)
+        {
+            var names = new List<string>();
+            foreach (string id in allianceIds.Split(','))
+                if (!string.IsNullOrEmpty(id))
+                    names.Add(_state.FactionName(id));
+            return names.Count > 0 ? string.Join(", ", names.ToArray())
+                : L.Get("none");
+        }
+
+        private string OfficerLocationNames(string locations)
+        {
+            var names = new List<string>();
+            foreach (string part in (locations ?? "").Split(';'))
+            {
+                string[] kv = part.Split('@');
+                if (kv.Length != 2) continue;
+                Officer o;
+                City c;
+                if (_state.Data.OfficerById.TryGetValue(kv[0], out o) &&
+                    _state.Data.CityById.TryGetValue(kv[1], out c))
+                    names.Add(L.Name(o) + "@" + L.Name(c));
+                if (names.Count >= 12) break;
+            }
+            return names.Count > 0 ? string.Join(", ", names.ToArray())
+                : L.Get("none");
         }
 
         private static void AddToggleRow(RectTransform content, string label,
