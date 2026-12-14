@@ -217,6 +217,11 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLifeBonusYears =
             new Dictionary<string, int>();
+        // 주점 도박 빚 / 누적 도박 횟수(중독 단계 표시)
+        public Dictionary<string, int> OfficerGamblingDebt =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerGamblingPlays =
+            new Dictionary<string, int>();
 
         public FactionState PlayerFaction
         {
@@ -1563,6 +1568,98 @@ namespace ThreeDragons.Core
             OfficerPersonalGold[officerId] =
                 PersonalGoldOf(officerId) - amount;
             return true;
+        }
+
+        // ---------- 주점 도박 ----------
+        public int GamblingDebtOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerGamblingDebt.TryGetValue(officerId, out v)
+                ? v : 0;
+        }
+
+        public int GamblingPlaysOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerGamblingPlays.TryGetValue(officerId, out v)
+                ? v : 0;
+        }
+
+        /// <summary>도박 빚 빌리기(최대 200). 가벼운 대가로 충성도 -1.</summary>
+        public bool BorrowGamblingDebt(string officerId, int amount)
+        {
+            if (string.IsNullOrEmpty(officerId) || amount <= 0 ||
+                GamblingDebtOf(officerId) + amount > 200) return false;
+            OfficerGamblingDebt[officerId] =
+                GamblingDebtOf(officerId) + amount;
+            AddPersonalGold(officerId, amount);
+            AddLoyalty(officerId, -1);
+            return true;
+        }
+
+        /// <summary>
+        /// 주점 도박 1회 기록. net은 베팅 차감 후 지급액입니다.
+        /// 지급액은 빚 상환에 먼저 쓰이고, 5회마다 기력이 소모되며
+        /// 지력 경험치가 소량 쌓입니다. 구경꾼이 많으면 재야 인물이
+        /// 주점에 나타날 수 있습니다. 반환값은 만남 로그 또는 null.
+        /// </summary>
+        public string RecordTavernGambling(string officerId,
+            string cityId, int net, int crowd, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            Officer o;
+            if (string.IsNullOrEmpty(officerId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return null;
+            int plays = GamblingPlaysOf(officerId) + 1;
+            OfficerGamblingPlays[officerId] = plays;
+            if (net > 0)
+            {
+                int repay = Math.Min(GamblingDebtOf(officerId), net);
+                if (repay > 0)
+                    OfficerGamblingDebt[officerId] =
+                        GamblingDebtOf(officerId) - repay;
+                AddPersonalGold(officerId, net - repay);
+            }
+            else if (net < 0) AddPersonalGold(officerId, net);
+            if (plays % 5 == 0)
+                EconomyUnits.SpendStamina(this, o, 6, rng);
+            if (plays % 10 == 0) AddExp(officerId, "intelligence", 2);
+            OfficerLastActiveTurn[officerId] = TurnCount;
+            if (crowd < 35 || rng.Next(100) >= Math.Min(45, crowd / 2))
+                return null;
+            var candidates = new List<Officer>();
+            CityState cs;
+            Cities.TryGetValue(cityId, out cs);
+            foreach (Officer free in FreeOfficers())
+            {
+                string home = OfficerLife.HomeCityOf(this, free);
+                CityState homeState;
+                if (home == cityId ||
+                    (cs != null && home != null &&
+                     Cities.TryGetValue(home, out homeState) &&
+                     homeState.Def.province == cs.Def.province))
+                    candidates.Add(free);
+            }
+            if (candidates.Count == 0) return null;
+            Officer found = candidates[rng.Next(candidates.Count)];
+            OfficerVisits.RemoveAll(v => v.OfficerId == found.id);
+            OfficerVisits.Add(new OfficerVisit
+            {
+                OfficerId = found.id,
+                CityId = cityId,
+                Reason = "wander",
+                ExpireTurn = TurnCount + 1,
+            });
+            string msg = L.F("log_tavern_gambling_crowd",
+                L.Name(found), cs != null ? L.Name(cs.Def) : "-");
+            AddLog(msg);
+            string factionId;
+            if (OfficerFaction.TryGetValue(officerId, out factionId) &&
+                factionId == PlayerFactionId) Alerts.Add(msg);
+            return msg;
         }
 
         /// <summary>

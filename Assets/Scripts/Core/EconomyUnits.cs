@@ -992,7 +992,15 @@ namespace ThreeDragons.Core
         {
             foreach (string id in
                      new List<string>(state.OfficerFaction.Keys))
-                state.AddPersonalGold(id, 4 + state.RankTierOf(id) * 3);
+            {
+                int pay = 4 + state.RankTierOf(id) * 3;
+                // 도박 빚은 월급에서 먼저 상환됩니다.
+                int repay = Math.Min(state.GamblingDebtOf(id), pay);
+                if (repay > 0)
+                    state.OfficerGamblingDebt[id] =
+                        state.GamblingDebtOf(id) - repay;
+                state.AddPersonalGold(id, pay - repay);
+            }
         }
 
 

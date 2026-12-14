@@ -106,7 +106,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 14;
+        public int version = 15;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -151,6 +151,11 @@ namespace ThreeDragons.Core
         public List<SaveRelation> merchant_goodwill =
             new List<SaveRelation>();
         public List<SaveRelation> life_bonus_years =
+            new List<SaveRelation>();
+        // v15: 주점 도박 빚 / 누적 횟수
+        public List<SaveRelation> gambling_debt =
+            new List<SaveRelation>();
+        public List<SaveRelation> gambling_plays =
             new List<SaveRelation>();
     }
 
@@ -313,6 +318,14 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerLifeBonusYears)
                 d.life_bonus_years.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerGamblingDebt)
+                d.gambling_debt.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerGamblingPlays)
+                d.gambling_plays.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
@@ -687,6 +700,21 @@ namespace ThreeDragons.Core
                         if (sr != null && !string.IsNullOrEmpty(sr.pair))
                             state.OfficerLifeBonusYears[sr.pair] =
                                 Math.Max(0, Math.Min(3, sr.value));
+            }
+            state.OfficerGamblingDebt.Clear();
+            state.OfficerGamblingPlays.Clear();
+            if (d.version >= 15)
+            {
+                if (d.gambling_debt != null)
+                    foreach (SaveRelation sr in d.gambling_debt)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerGamblingDebt[sr.pair] =
+                                Math.Max(0, Math.Min(200, sr.value));
+                if (d.gambling_plays != null)
+                    foreach (SaveRelation sr in d.gambling_plays)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerGamblingPlays[sr.pair] =
+                                Math.Max(0, sr.value);
             }
             state.Relations.Clear();
             if (d.relations != null)

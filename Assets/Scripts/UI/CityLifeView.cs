@@ -240,6 +240,19 @@ namespace ThreeDragons.UI
             string talkerId = own.Count > 0 ? own[0].id : null;
             _status.text = L.Get("life_tavern_hint");
             float y = 190f;
+            // 주점 도박: 개인돈을 벌 만한 할일 (슬롯/룰렛 반복 플레이)
+            if (own.Count > 0)
+            {
+                Officer gambler = own[0];
+                AddActionButton(L.Get("life_gambling"), 190f, () =>
+                {
+                    RectTransform parent =
+                        transform.parent as RectTransform ??
+                        GetComponent<RectTransform>();
+                    TavernGamblingView.Show(parent, _state, _city,
+                        gambler, msg => Refresh());
+                });
+            }
             var people = PeopleHere();
             if (people.Count == 0)
             {
@@ -280,7 +293,7 @@ namespace ThreeDragons.UI
                     out target)) return;
             bool recruitable = people.Exists(p =>
                 p.Officer.id == _selectedId && p.Recruitable);
-            float by = 190f;
+            float by = 134f;
             AddActionButton(L.Get("life_talk"), by, () =>
             {
                 OfficerLife.AddAffinity(_state, talkerId, _selectedId, 2);

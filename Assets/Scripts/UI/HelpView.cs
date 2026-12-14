@@ -177,6 +177,12 @@ namespace ThreeDragons.UI
             "도와주면 보물·개인돈·공적·상인 호의를 얻을 수 있지만 부상할 수 있고, 그냥 지나칠 수도 있습니다. " +
             "그 밖에 화타를 만나 치료·기력 회복·드물게 수명 보너스를 받거나, 보물을 발견하거나, 재야 인물을 " +
             "만나 친해지거나, 상인행렬에 투자해 이익을 볼 수 있습니다. AI·재야 장수는 수치로 자동 처리됩니다.\n\n" +
+            "■ 주점 도박\n" +
+            "주점에서는 슬롯/룰렛 도박으로 개인돈을 벌 수 있습니다. 베팅을 골라 반복 플레이하고, " +
+            "지력이 높을수록 같은 무늬가 겹치거나 유리한 룰렛 칸이 나올 확률과 배당이 오릅니다. " +
+            "구경꾼이 모이면 재야 인물이 주점에 나타날 수 있습니다. 반복하면 기력이 소모되고, " +
+            "개인돈이 바닥나면 빚(최대 200, 충성도 -1)을 빌릴 수 있으며 딴 돈과 월급에서 상환됩니다. " +
+            "패스/그만두기는 항상 가능합니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -328,6 +334,8 @@ namespace ThreeDragons.UI
             "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, spy pinball, commerce roulette, training, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
             "■ Travel Events\n" +
             "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
+            "■ Tavern Gambling\n" +
+            "In the tavern, slot and roulette gambling can earn personal gold. Choose a bet and play repeatedly; higher intelligence improves matching symbols, favorable roulette pockets and payouts. A growing crowd may draw a free officer. Repeated play drains stamina, and if gold runs out you may borrow debt (max 200, loyalty -1), repaid from winnings and salary. Pass/Quit is always available.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +
