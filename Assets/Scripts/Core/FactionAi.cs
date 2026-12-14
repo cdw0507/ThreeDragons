@@ -6,7 +6,7 @@ namespace ThreeDragons.Core
 {
     /// <summary>
     /// 최소 AI: 매 턴 각 AI 세력이
-    /// 1) 자금으로 개발도가 낮은 도시를 개발하고,
+    /// 1) 도시 명령(개발/징병/수색/민심)으로 내정을 하고,
     /// 2) 병력이 충분한 국경 도시에서 인접한 가장 약한 적/중립 도시를 공격합니다.
     /// 공격 횟수는 도시 20개당 1회로 제한해 급격한 팽창과 교착을 함께 막습니다.
     /// </summary>
@@ -20,14 +20,47 @@ namespace ThreeDragons.Core
             List<CityState> mine = state.CitiesOf(faction.Id);
             if (mine.Count == 0) return;
 
-            // 내정: 자금이 남으면 개발도 낮은 도시부터 개발
+            // 내정: 도시 명령 (민심/징병/개발/수색). 명령 수는 세력 규모에 비례해 제한
+            int maxCommands = Math.Max(2, mine.Count / 4);
+            int officerCount = state.OfficerCountOf(faction.Id);
             mine.Sort((a, b) => a.Development.CompareTo(b.Development));
+            int commands = 0;
             foreach (CityState cs in mine)
             {
-                if (faction.Gold < DevelopCost + 500) break;
-                if (cs.Development >= 90) continue;
-                faction.Gold -= DevelopCost;
-                cs.Development = Math.Min(100, cs.Development + 5);
+                if (commands >= maxCommands) break;
+                GameState.CityCommand command;
+                if (cs.Morale < 45)
+                    command = GameState.CityCommand.Pacify;
+                else if (IsBorderCity(state, cs, faction.Id) &&
+                         cs.Troops < cs.TroopCap * 55 / 100)
+                    command = GameState.CityCommand.Conscript;
+                else if (cs.Development < 85)
+                    command = GameState.CityCommand.Develop;
+                else if (officerCount < mine.Count * 3 && rng.Next(100) < 25)
+                    command = GameState.CityCommand.Search;
+                else
+                    continue;
+                if (faction.Gold <
+                    GameState.CommandCost(command) + 1500) break;
+                if (state.ExecuteCityCommand(faction.Id, cs.Id, command, rng)
+                    != null)
+                    commands++;
+            }
+
+            // 충성도 낮은 장수 포상 (최대 2명)
+            if (faction.Gold > 1000)
+            {
+                int rewarded = 0;
+                List<string> ids = new List<string>(state.OfficerFaction.Keys);
+                foreach (string id in ids)
+                {
+                    if (rewarded >= 2) break;
+                    if (state.OfficerFaction[id] != faction.Id) continue;
+                    if (faction.RulerOfficerId == id) continue;
+                    if (state.LoyaltyOf(id) < 45 &&
+                        state.RewardOfficer(faction.Id, id) != null)
+                        rewarded++;
+                }
             }
 
             // 등용: 자금이 넉넉하면 가끔 재야 장수 등용 시도
@@ -63,6 +96,20 @@ namespace ThreeDragons.Core
             int maxAttacks = Math.Max(1, state.CitiesOf(faction.Id).Count / 20);
             for (int i = 0; i < maxAttacks; i++)
                 if (!AttackOnce(state, faction, rng)) break;
+        }
+
+        private static bool IsBorderCity(GameState state, CityState cs,
+            string factionId)
+        {
+            if (cs.Def.connections == null) return false;
+            foreach (CityConnection conn in cs.Def.connections)
+            {
+                CityState other;
+                if (state.Cities.TryGetValue(conn.to, out other) &&
+                    other.OwnerFactionId != factionId)
+                    return true;
+            }
+            return false;
         }
 
         private static bool AttackOnce(GameState state, FactionState faction, Random rng)

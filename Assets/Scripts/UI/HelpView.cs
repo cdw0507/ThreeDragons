@@ -45,7 +45,7 @@ namespace ThreeDragons.UI
             RectTransform brt = body.rectTransform;
             brt.sizeDelta = new Vector2(0f, 0f);
             LayoutElement layout = body.gameObject.AddComponent<LayoutElement>();
-            layout.preferredHeight = 1500f;
+            layout.preferredHeight = 1900f;
             ContentSizeFitter fitter = body.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             return root;
@@ -69,9 +69,17 @@ namespace ThreeDragons.UI
             "장수의 통솔·무력·지력이 높을수록, 병력이 많을수록 유리하며 " +
             "수비측은 성벽 보정을 받습니다. 이기면 도시를 점령합니다.\n\n" +
             "■ 내정\n" +
-            "도시 개발도가 높을수록 수입과 병력 상한이 늘어납니다. " +
-            "자금은 개발, 등용, 외교 선물에 쓰입니다. 병력이 많으면 유지비도 커지니 " +
+            "내 도시를 선택하면 턴당 1회 도시 명령(개발/징병/수색/민심 안정)을 " +
+            "내릴 수 있습니다. 개발도가 높을수록 수입과 병력 상한이 늘고, " +
+            "민심이 높을수록 수입이 늘어납니다. 점령과 징병은 민심을 떨어뜨립니다. " +
+            "자금은 명령, 등용, 외교 선물에 쓰입니다. 병력이 많으면 유지비도 커지니 " +
             "수입과 균형을 보세요.\n\n" +
+            "■ 장수\n" +
+            "도시 패널에서 장수를 누르면 나이와 충성도를 보고, 포상(충성도 상승)이나 " +
+            "다른 내 도시로 이동시킬 수 있습니다. 충성도가 너무 낮으면 장수가 떠납니다. " +
+            "장수는 나이가 들면 세상을 떠나고, 군주가 죽으면 후계자가 이어받습니다. " +
+            "도시를 점령하면 수비 장수가 포로가 되기도 하며, 등용을 시도하거나 " +
+            "석방할 수 있습니다.\n\n" +
             "■ 등용\n" +
             "상단 [등용]에서 재야 장수를 자금으로 등용할 수 있습니다. " +
             "군주의 매력이 높을수록, 장수 능력이 낮을수록 성공 확률이 높습니다. " +
@@ -106,9 +114,18 @@ namespace ThreeDragons.UI
             "officer. Leadership, might, intelligence and troop numbers decide the " +
             "battle, and defenders get a wall bonus. Win to capture the city.\n\n" +
             "■ Domestic Affairs\n" +
-            "Higher city development means more income and a higher troop cap. " +
-            "Gold is spent on development, recruiting and diplomatic gifts. " +
-            "Large armies cost more upkeep, so keep income in balance.\n\n" +
+            "Select one of your cities to issue one city command per turn " +
+            "(Develop/Conscript/Search/Pacify). Higher development means more " +
+            "income and a higher troop cap; higher morale means more income. " +
+            "Capturing and conscription lower morale. Gold is spent on commands, " +
+            "recruiting and diplomatic gifts. Large armies cost more upkeep, so " +
+            "keep income in balance.\n\n" +
+            "■ Officers\n" +
+            "Tap an officer in the city panel to see age and loyalty, reward them " +
+            "to raise loyalty, or move them to another of your cities. Very low " +
+            "loyalty makes officers leave. Officers die of old age, and a successor " +
+            "takes over when a ruler dies. Capturing a city may take defending " +
+            "officers prisoner; try to recruit them or release them.\n\n" +
             "■ Recruiting\n" +
             "Use [Recruit] to hire free officers with gold. A charming ruler and a " +
             "less famous officer raise the success chance. The cost is paid even " +

@@ -21,6 +21,8 @@ namespace ThreeDragons.UI
         private Button _mapTab;
         private Text _statusText;
         private MapView _mapView;
+        private OfficerListView _officerView;
+        private bool _eventPanelOpen;
         private GameState _state;
         private RectTransform _bg;
         private RectTransform _panelRoot;
@@ -98,8 +100,8 @@ namespace ThreeDragons.UI
             }
 
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
-            OfficerListView officerView = _officerRoot.gameObject.AddComponent<OfficerListView>();
-            officerView.Build(_officerRoot, data);
+            _officerView = _officerRoot.gameObject.AddComponent<OfficerListView>();
+            _officerView.Build(_officerRoot, data);
 
             _mapRoot = CreateContentRoot(bg, "MapScreen");
             MapView mapView = _mapRoot.gameObject.AddComponent<MapView>();
@@ -297,6 +299,7 @@ namespace ThreeDragons.UI
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
             _mapView.SetGameState(_state, RefreshStatus);
+            if (_officerView != null) _officerView.SetGameState(_state);
             ShowTab(false);
             RefreshStatus();
         }
@@ -357,6 +360,7 @@ namespace ThreeDragons.UI
             SoundManager.Ensure().PlayBgm("map");
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _mapView.SetGameState(_state, RefreshStatus);
+            if (_officerView != null) _officerView.SetGameState(_state);
             ShowTab(false);
             RefreshStatus();
         }
@@ -382,6 +386,7 @@ namespace ThreeDragons.UI
                 " · " + L.Get("gold") + " " + me.Gold;
             _statusText.color = UiFactory.TextMain;
             if (_state.GameOver && !_resultShown) ShowResult();
+            else CheckEventPanels();
         }
 
         // ---------- 공통 패널 ----------
@@ -418,6 +423,71 @@ namespace ThreeDragons.UI
         {
             if (_panelRoot != null) Destroy(_panelRoot.gameObject);
             _panelRoot = null;
+            _eventPanelOpen = false;
+        }
+
+        /// <summary>사망/후계 알림과 포로 처우 패널을 필요하면 띄웁니다.</summary>
+        private void CheckEventPanels()
+        {
+            if (_state == null || _state.GameOver || _eventPanelOpen) return;
+            if (_state.Alerts.Count > 0)
+            {
+                List<string> alerts = new List<string>(_state.Alerts);
+                _state.Alerts.Clear();
+                RectTransform content = OpenPanel(L.Get("alert_title"));
+                _eventPanelOpen = true;
+                foreach (string alert in alerts) AddInfoRow(content, alert);
+                if (_state.PendingPrisoners.Count > 0)
+                    AddRow(content, L.Get("prisoner_title") + " (" +
+                        _state.PendingPrisoners.Count + ")", UiFactory.Accent,
+                        ShowPrisoners, 56f);
+                AddRow(content, L.Get("close"), UiFactory.PanelLight,
+                    ClosePanel, 52f);
+            }
+            else if (_state.PendingPrisoners.Count > 0)
+            {
+                ShowPrisoners();
+            }
+        }
+
+        private void ShowPrisoners()
+        {
+            if (_state == null) return;
+            RectTransform content = OpenPanel(L.Get("prisoner_title"));
+            _eventPanelOpen = true;
+            List<string> pending = new List<string>(_state.PendingPrisoners);
+            foreach (string id in pending)
+            {
+                Officer o;
+                if (!_data.OfficerById.TryGetValue(id, out o)) continue;
+                string capturedId = id;
+                int chance = _state.PrisonerRecruitChance(
+                    _state.PlayerFactionId, o);
+                AddInfoRow(content, L.Name(o) + " (" + o.name_hanja + ") 통" +
+                    o.stats.leadership + " 무" + o.stats.might + " 지" +
+                    o.stats.intelligence + " 정" + o.stats.politics + " 매" +
+                    o.stats.charm);
+                AddRow(content, "  " + L.Get("prisoner_recruit") +
+                    " (성공 " + chance + "%)", UiFactory.Accent, () =>
+                    {
+                        _state.DecidePrisoner(capturedId, true,
+                            new System.Random());
+                        RefreshStatus();
+                        if (_state.PendingPrisoners.Count > 0) ShowPrisoners();
+                        else ClosePanel();
+                    }, 48f, o);
+                AddRow(content, "  " + L.Get("prisoner_release"),
+                    UiFactory.PanelLight, () =>
+                    {
+                        _state.DecidePrisoner(capturedId, false,
+                            new System.Random());
+                        RefreshStatus();
+                        if (_state.PendingPrisoners.Count > 0) ShowPrisoners();
+                        else ClosePanel();
+                    }, 48f);
+            }
+            if (pending.Count == 0)
+                AddInfoRow(content, L.Get("none"));
         }
 
         private static void AddRow(RectTransform content, string label, Color color,
@@ -607,6 +677,7 @@ namespace ThreeDragons.UI
                 if (_selectRoot != null) Destroy(_selectRoot.gameObject);
                 _selectRoot = null;
                 _mapView.SetGameState(_state, RefreshStatus);
+                if (_officerView != null) _officerView.SetGameState(_state);
                 ShowTab(false);
                 RefreshStatus();
             }

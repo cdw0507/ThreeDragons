@@ -21,12 +21,14 @@ namespace ThreeDragons.Core
             }
 
             ApplyMonthlyEconomy(state);
+            state.ProcessMonthlyLoyalty(rng);
 
             state.Month++;
             if (state.Month > 12)
             {
                 state.Month = 1;
                 state.Year++;
+                state.ProcessDeaths(rng); // 연초 사망/후계 처리
             }
             state.TurnCount++;
             state.UpdateFactionAlive();
@@ -42,12 +44,17 @@ namespace ThreeDragons.Core
                 FactionState owner;
                 if (state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
                     owner.Gold = Math.Max(0,
-                        owner.Gold + cs.MonthlyIncome - cs.MonthlyUpkeep);
+                        owner.Gold + cs.EffectiveIncome - cs.MonthlyUpkeep);
+
+                // 민심은 60을 향해 월 1씩 수렴
+                if (cs.Morale < 60) cs.Morale++;
+                else if (cs.Morale > 60) cs.Morale--;
 
                 int cap = cs.TroopCap;
                 if (cs.Troops < cap)
                 {
                     int recover = Math.Max(100, cap / 30); // 월 약 3.3% 회복
+                    if (cs.Morale < 30) recover /= 2; // 민심 낮으면 회복 둔화
                     cs.Troops = Math.Min(cap, cs.Troops + recover);
                 }
                 else if (cs.Troops > cap)

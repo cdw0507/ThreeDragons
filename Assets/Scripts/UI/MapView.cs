@@ -532,27 +532,90 @@ namespace ThreeDragons.UI
             if (_state != null)
             {
                 CityState cs = _state.Cities[c.id];
-                string officers = "";
-                int shown = 0;
+                Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
+                    L.Get("owner") + ": " + _state.FactionName(cs.OwnerFactionId) +
+                    " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
+                    "\n" + L.Get("development") + " " + cs.Development + " · " +
+                    L.Get("morale") + " " + cs.Morale + " · " +
+                    L.Get("monthly_income") + " " + cs.EffectiveIncome,
+                    17, UiFactory.Accent);
+                UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 52f), true);
+                y -= 60f;
+
+                // 도시 내 장수 버튼 (클릭 시 충성도/포상/이동)
+                int shownOfficers = 0;
                 foreach (Officer o in _state.OfficersIn(c.id))
                 {
                     string f;
                     if (!_state.OfficerFaction.TryGetValue(o.id, out f) ||
                         f != cs.OwnerFactionId) continue;
-                    if (shown++ >= 6) { officers += " 외"; break; }
-                    officers += (officers.Length > 0 ? ", " : "") + L.Name(o);
+                    if (shownOfficers++ >= 5) break;
+                    Officer capturedOfficer = o;
+                    City capturedCity = c;
+                    int age = _state.AgeOf(o);
+                    string label = L.Name(o) + " · " + L.Get("loyalty") + " " +
+                        _state.LoyaltyOf(o.id) +
+                        (age >= 0 ? " · " + age + "세" : "");
+                    Button ob = UiFactory.CreateButton(_detailPanel,
+                        "Officer_" + o.id, label, 16, UiFactory.PanelLight,
+                        () => ShowOfficerActions(capturedOfficer, capturedCity));
+                    UiFactory.SetRect(ob.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 32f), true);
+                    y -= 38f;
                 }
-                Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
-                    L.Get("owner") + ": " + _state.FactionName(cs.OwnerFactionId) +
-                    " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
-                    "\n" + L.Get("development") + " " + cs.Development + " · " +
-                    L.Get("monthly_income") + " " + cs.MonthlyIncome +
-                    "\n" + L.Get("officer") + ": " +
-                    (officers.Length > 0 ? officers : L.Get("none")),
-                    17, UiFactory.Accent);
-                UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
-                    new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
-                y -= 84f;
+
+                // 자기 도시 명령 버튼 (개발/징병/수색/민심, 2열)
+                if (cs.OwnerFactionId == _state.PlayerFactionId)
+                {
+                    Text cmdTitle = UiFactory.CreateText(_detailPanel, "CmdTitle",
+                        L.Get("city_commands") +
+                        (cs.LastCommandTurn == _state.TurnCount
+                            ? " — " + L.Get("cmd_done") : ""),
+                        17, UiFactory.TextMain);
+                    UiFactory.SetRect(cmdTitle.rectTransform, new Vector2(0f, 1f),
+                        new Vector2(1f, 1f), new Vector2(16f, y),
+                        new Vector2(-16f, 24f), true);
+                    y -= 30f;
+                    GameState.CityCommand[] commands =
+                    {
+                        GameState.CityCommand.Develop,
+                        GameState.CityCommand.Conscript,
+                        GameState.CityCommand.Search,
+                        GameState.CityCommand.Pacify,
+                    };
+                    string[] cmdKeys =
+                        { "cmd_develop", "cmd_conscript", "cmd_search", "cmd_pacify" };
+                    for (int i = 0; i < commands.Length; i++)
+                    {
+                        GameState.CityCommand capturedCmd = commands[i];
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId, capturedCmd);
+                        string label = L.Get(cmdKeys[i]) + " (" +
+                            GameState.CommandCost(capturedCmd) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button cb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_" + capturedCmd, label, 16, UiFactory.Accent,
+                            () =>
+                            {
+                                _state.ExecuteCityCommand(
+                                    _state.PlayerFactionId, capturedCity.id,
+                                    capturedCmd, new System.Random());
+                                RefreshColors();
+                                if (_onStateChanged != null) _onStateChanged();
+                                ShowCity(capturedCity);
+                            });
+                        RectTransform crt = cb.GetComponent<RectTransform>();
+                        crt.anchorMin = new Vector2(i % 2 == 0 ? 0f : 0.5f, 1f);
+                        crt.anchorMax = new Vector2(i % 2 == 0 ? 0.5f : 1f, 1f);
+                        crt.pivot = new Vector2(0f, 1f);
+                        crt.offsetMin = new Vector2(i % 2 == 0 ? 16f : 4f, y - 34f);
+                        crt.offsetMax = new Vector2(i % 2 == 0 ? -4f : -16f, y);
+                        if (i % 2 == 1) y -= 40f;
+                    }
+                }
             }
 
             Text connTitle = UiFactory.CreateText(_detailPanel, "ConnTitle",
@@ -644,6 +707,90 @@ namespace ThreeDragons.UI
                     y -= 40f;
                 }
             }
+        }
+
+        /// <summary>장수 상세/행동: 나이·충성도 표시, 포상, 자기 도시 간 이동.</summary>
+        private void ShowOfficerActions(Officer o, City backCity)
+        {
+            if (_detailPanel == null || _state == null) return;
+            foreach (Transform child in _detailPanel)
+                Destroy(child.gameObject);
+            float y = -20f;
+            Text title = UiFactory.CreateText(_detailPanel, "OfficerTitle",
+                L.Name(o) + "  " + o.name_hanja, 30, UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 40f), true);
+            y -= 48f;
+
+            string factionId;
+            _state.OfficerFaction.TryGetValue(o.id, out factionId);
+            string cityId;
+            _state.OfficerCity.TryGetValue(o.id, out cityId);
+            int age = _state.AgeOf(o);
+            Text body = UiFactory.CreateText(_detailPanel, "OfficerBody",
+                (age >= 0 ? L.Get("age") + " " + age + "세" : L.Get("age_unknown")) +
+                " · " + L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) + "\n" +
+                L.Get("owner") + ": " +
+                (factionId != null ? _state.FactionName(factionId) : L.Get("unaffiliated")) +
+                (cityId != null && _data.CityById.ContainsKey(cityId)
+                    ? " · " + L.Name(_data.CityById[cityId]) : "") + "\n" +
+                "통" + o.stats.leadership + " 무" + o.stats.might + " 지" +
+                o.stats.intelligence + " 정" + o.stats.politics + " 매" +
+                o.stats.charm,
+                18, UiFactory.TextSub);
+            UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
+            y -= 84f;
+
+            bool mine = factionId == _state.PlayerFactionId;
+            if (mine)
+            {
+                Button reward = UiFactory.CreateButton(_detailPanel, "Reward",
+                    L.Get("reward") + " (" + GameState.RewardCost + ", " +
+                    L.Get("loyalty") + " +12)", 17, UiFactory.Accent, () =>
+                    {
+                        _state.RewardOfficer(_state.PlayerFactionId, o.id);
+                        if (_onStateChanged != null) _onStateChanged();
+                        ShowOfficerActions(o, backCity);
+                    });
+                UiFactory.SetRect(reward.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 36f), true);
+                y -= 44f;
+
+                Text moveTitle = UiFactory.CreateText(_detailPanel, "MoveTitle",
+                    L.Get("move_officer"), 18, UiFactory.TextMain);
+                UiFactory.SetRect(moveTitle.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, y),
+                    new Vector2(-16f, 26f), true);
+                y -= 32f;
+                int shown = 0;
+                foreach (CityState dest in _state.CitiesOf(_state.PlayerFactionId))
+                {
+                    if (dest.Id == cityId) continue;
+                    if (shown++ >= 12) break;
+                    CityState capturedDest = dest;
+                    Button mb = UiFactory.CreateButton(_detailPanel,
+                        "MoveTo_" + dest.Id, L.Name(dest.Def), 16,
+                        UiFactory.PanelLight, () =>
+                        {
+                            _state.MoveOfficer(_state.PlayerFactionId, o.id,
+                                capturedDest.Id);
+                            if (_onStateChanged != null) _onStateChanged();
+                            ShowCity(_data.CityById[capturedDest.Id]);
+                        });
+                    UiFactory.SetRect(mb.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 32f), true);
+                    y -= 38f;
+                }
+            }
+
+            Button back = UiFactory.CreateButton(_detailPanel, "OfficerBack",
+                L.Get("back"), 17, UiFactory.PanelLight, () => ShowCity(backCity));
+            UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 36f), true);
         }
 
         private static string CrossingKorean(string crossing)

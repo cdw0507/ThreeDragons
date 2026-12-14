@@ -9,16 +9,31 @@ namespace ThreeDragons.Core
     // 저장 파일 DTO. JsonUtility로 직렬화하므로 Dictionary 대신 리스트를 씁니다.
 
     [Serializable]
-    public class SaveFaction { public string id; public int gold; public bool alive; }
+    public class SaveFaction
+    {
+        public string id; public int gold; public bool alive;
+        public string ruler_officer_id;
+    }
 
     [Serializable]
     public class SaveCity
     {
         public string id; public string owner; public int troops; public int development;
+        public int morale; public int last_command_turn;
     }
 
     [Serializable]
-    public class SaveOfficer { public string id; public string faction; public string city; }
+    public class SaveOfficer
+    {
+        public string id; public string faction; public string city;
+        public int loyalty; public int last_active_turn;
+    }
+
+    [Serializable]
+    public class SavePrisoner
+    {
+        public string id; public string captor; public string origin;
+    }
 
     [Serializable]
     public class SaveRelation { public string pair; public int value; }
@@ -26,7 +41,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 1;
+        public int version = 2;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -41,6 +56,9 @@ namespace ThreeDragons.Core
         public List<SaveRelation> relations = new List<SaveRelation>();
         public List<string> alliances = new List<string>();
         public List<string> log = new List<string>();
+        public List<string> dead_officers = new List<string>();
+        public List<SavePrisoner> prisoners = new List<SavePrisoner>();
+        public List<string> pending_prisoners = new List<string>();
     }
 
     /// <summary>
@@ -71,22 +89,42 @@ namespace ThreeDragons.Core
                 turn_count = state.TurnCount,
             };
             foreach (FactionState f in state.Factions.Values)
-                d.factions.Add(new SaveFaction { id = f.Id, gold = f.Gold, alive = f.Alive });
+                d.factions.Add(new SaveFaction
+                {
+                    id = f.Id, gold = f.Gold, alive = f.Alive,
+                    ruler_officer_id = f.RulerOfficerId ?? "",
+                });
             foreach (CityState cs in state.Cities.Values)
                 d.cities.Add(new SaveCity
                 {
                     id = cs.Id, owner = cs.OwnerFactionId,
                     troops = cs.Troops, development = cs.Development,
+                    morale = cs.Morale, last_command_turn = cs.LastCommandTurn,
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
                 string city;
                 state.OfficerCity.TryGetValue(kv.Key, out city);
+                int lastActive;
+                state.OfficerLastActiveTurn.TryGetValue(kv.Key, out lastActive);
                 d.officers.Add(new SaveOfficer
                 {
                     id = kv.Key, faction = kv.Value, city = city ?? "",
+                    loyalty = state.LoyaltyOf(kv.Key),
+                    last_active_turn = lastActive,
                 });
             }
+            d.dead_officers.AddRange(state.DeadOfficers);
+            foreach (KeyValuePair<string, string> kv in state.PrisonerOf)
+            {
+                string origin;
+                state.PrisonerOrigin.TryGetValue(kv.Key, out origin);
+                d.prisoners.Add(new SavePrisoner
+                {
+                    id = kv.Key, captor = kv.Value, origin = origin ?? "",
+                });
+            }
+            d.pending_prisoners.AddRange(state.PendingPrisoners);
             foreach (KeyValuePair<string, int> kv in state.Relations)
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
@@ -157,6 +195,8 @@ namespace ThreeDragons.Core
                 {
                     f.Gold = sf.gold;
                     f.Alive = sf.alive;
+                    if (!string.IsNullOrEmpty(sf.ruler_officer_id))
+                        f.RulerOfficerId = sf.ruler_officer_id;
                 }
             }
             foreach (SaveCity sc in d.cities)
@@ -167,17 +207,40 @@ namespace ThreeDragons.Core
                     cs.OwnerFactionId = sc.owner;
                     cs.Troops = sc.troops;
                     cs.Development = sc.development;
+                    cs.Morale = sc.morale > 0 ? sc.morale : 65; // 구버전 저장 호환
+                    cs.LastCommandTurn = sc.last_command_turn;
                 }
             }
             state.OfficerFaction.Clear();
             state.OfficerCity.Clear();
+            state.OfficerLoyalty.Clear();
+            state.OfficerLastActiveTurn.Clear();
             foreach (SaveOfficer so in d.officers)
             {
                 if (!data.OfficerById.ContainsKey(so.id)) continue;
                 state.OfficerFaction[so.id] = so.faction;
                 if (!string.IsNullOrEmpty(so.city) && state.Cities.ContainsKey(so.city))
                     state.OfficerCity[so.id] = so.city;
+                state.OfficerLoyalty[so.id] = so.loyalty > 0 ? so.loyalty : 70;
+                state.OfficerLastActiveTurn[so.id] = so.last_active_turn;
             }
+            state.DeadOfficers.Clear();
+            if (d.dead_officers != null)
+                foreach (string id in d.dead_officers) state.DeadOfficers.Add(id);
+            state.PrisonerOf.Clear();
+            state.PrisonerOrigin.Clear();
+            if (d.prisoners != null)
+                foreach (SavePrisoner sp in d.prisoners)
+                {
+                    if (!data.OfficerById.ContainsKey(sp.id)) continue;
+                    state.PrisonerOf[sp.id] = sp.captor;
+                    state.PrisonerOrigin[sp.id] = sp.origin;
+                }
+            state.PendingPrisoners.Clear();
+            if (d.pending_prisoners != null)
+                foreach (string id in d.pending_prisoners)
+                    if (state.PrisonerOf.ContainsKey(id))
+                        state.PendingPrisoners.Add(id);
             state.Relations.Clear();
             foreach (SaveRelation sr in d.relations)
                 state.Relations[sr.pair] = sr.value;

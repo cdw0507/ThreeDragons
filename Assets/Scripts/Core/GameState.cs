@@ -11,6 +11,7 @@ namespace ThreeDragons.Core
         public int Gold;
         public bool IsPlayer;
         public bool Alive = true;
+        public string RulerOfficerId; // 군주 사망 시 후계자로 교체됩니다
         public string Id { get { return Def.id; } }
     }
 
@@ -20,9 +21,13 @@ namespace ThreeDragons.Core
         public string OwnerFactionId;
         public int Troops;
         public int Development; // 0~100, 수입과 병력 상한에 영향
+        public int Morale = 65; // 민심 0~100, 수입에 영향 (65에서 약 0.95배)
+        public int LastCommandTurn = -1; // 도시 명령은 턴당 1회
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
+        // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
+        public int EffectiveIncome { get { return MonthlyIncome * (40 + Morale) / 110; } }
         // 병력 유지비: 병력 1,000당 월 25자금 (자금 무한 누적 방지, tools/simulate.py와 동일 수치)
         public int MonthlyUpkeep { get { return Troops * 25 / 1000; } }
     }
@@ -57,6 +62,19 @@ namespace ThreeDragons.Core
         // 외교: "세력A|세력B"(사전순) -> 우호도 -100~100, 동맹 쌍 집합
         public Dictionary<string, int> Relations = new Dictionary<string, int>();
         public HashSet<string> Alliances = new HashSet<string>();
+        // 장수 충성도 0~100, 마지막 활동 턴(장기 방치 판정), 사망 장수
+        public Dictionary<string, int> OfficerLoyalty = new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLastActiveTurn =
+            new Dictionary<string, int>();
+        public HashSet<string> DeadOfficers = new HashSet<string>();
+        // 포로: 장수 id -> 잡은 세력 id / 원래 세력 id
+        public Dictionary<string, string> PrisonerOf = new Dictionary<string, string>();
+        public Dictionary<string, string> PrisonerOrigin =
+            new Dictionary<string, string>();
+        // 플레이어가 처우를 정해야 하는 포로 목록
+        public List<string> PendingPrisoners = new List<string>();
+        // 사망/후계/이반 등 플레이어에게 알릴 사건 (UI가 소비)
+        public List<string> Alerts = new List<string>();
 
         public FactionState PlayerFaction
         {
@@ -85,6 +103,7 @@ namespace ThreeDragons.Core
                     Def = def,
                     Gold = 1000,
                     IsPlayer = def.id == playerFactionId,
+                    RulerOfficerId = def.ruler_officer_id,
                 };
             }
 
@@ -104,6 +123,7 @@ namespace ThreeDragons.Core
                     Def = c,
                     OwnerFactionId = owner,
                     Development = 30 + c.importance * 8,
+                    Morale = 55 + c.importance * 4,
                 };
                 cs.Troops = cs.TroopCap * 6 / 10;
                 s.Cities[c.id] = cs;
@@ -225,6 +245,10 @@ namespace ThreeDragons.Core
 
                 OfficerFaction[o.id] = factionId;
                 OfficerCity[o.id] = cityId;
+                OfficerLoyalty[o.id] =
+                    o.id == Factions[factionId].RulerOfficerId
+                        ? 100 : 65 + TotalStats(o) % 20;
+                OfficerLastActiveTurn[o.id] = 0;
             }
         }
 
@@ -350,7 +374,11 @@ namespace ThreeDragons.Core
             if (to.OwnerFactionId == factionId)
             {
                 to.Troops += troops;
-                if (attacker != null) OfficerCity[attacker.id] = toCityId;
+                if (attacker != null)
+                {
+                    OfficerCity[attacker.id] = toCityId;
+                    OfficerLastActiveTurn[attacker.id] = TurnCount;
+                }
                 string msg = FactionName(factionId) + " 부대가 " + from.Def.name_ko +
                              "에서 " + to.Def.name_ko + "로 이동 (병력 " + troops + ")";
                 AddLog(msg);
@@ -377,9 +405,15 @@ namespace ThreeDragons.Core
                 to.OwnerFactionId = factionId;
                 to.Troops = r.AttackerRemaining;
                 to.Development = Math.Max(10, to.Development - 10);
-                if (attacker != null) OfficerCity[attacker.id] = toCityId;
-                // 패한 쪽 장수들은 인접 아군 도시로 후퇴, 없으면 재야(배치 해제)
-                RetreatOfficers(toCityId, defenderFaction);
+                to.Morale = Math.Max(10, to.Morale - 20); // 점령으로 민심 하락
+                if (attacker != null)
+                {
+                    OfficerCity[attacker.id] = toCityId;
+                    OfficerLastActiveTurn[attacker.id] = TurnCount;
+                    AddLoyalty(attacker.id, 3); // 승리로 충성도 상승
+                }
+                // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
+                HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng);
                 result = FactionName(factionId) + "이(가) " + to.Def.name_ko +
                          " 점령! (공격 잔존 " + r.AttackerRemaining +
                          ", 수비 손실 " + r.DefenderLosses + ")";
@@ -388,6 +422,12 @@ namespace ThreeDragons.Core
             {
                 to.Troops = r.DefenderRemaining;
                 from.Troops += r.AttackerRemaining; // 잔존 병력 귀환
+                if (attacker != null)
+                {
+                    OfficerLastActiveTurn[attacker.id] = TurnCount;
+                    AddLoyalty(attacker.id, -3); // 패배로 충성도 하락
+                }
+                if (defender != null) AddLoyalty(defender.id, 2);
                 result = FactionName(factionId) + "의 " + to.Def.name_ko +
                          " 공격 실패 (공격 손실 " + r.AttackerLosses +
                          ", 수비 잔존 " + r.DefenderRemaining + ")";
@@ -398,7 +438,13 @@ namespace ThreeDragons.Core
             return result;
         }
 
-        private void RetreatOfficers(string cityId, string factionId)
+        /// <summary>
+        /// 도시 점령 시 수비 장수 처리: 각 장수 40% 확률로 포로가 되고,
+        /// 나머지는 인접 아군 도시로 후퇴(없으면 재야)합니다.
+        /// 플레이어가 잡은 포로는 처우 선택 대기 목록에, AI 포로는 즉시 판정합니다.
+        /// </summary>
+        private void HandleCapturedOfficers(string cityId, string defenderFaction,
+            string captorFaction, System.Random rng)
         {
             City city = Data.CityById[cityId];
             string retreatTo = null;
@@ -408,7 +454,7 @@ namespace ThreeDragons.Core
                 {
                     CityState cs;
                     if (Cities.TryGetValue(conn.to, out cs) &&
-                        cs.OwnerFactionId == factionId)
+                        cs.OwnerFactionId == defenderFaction)
                     {
                         retreatTo = conn.to;
                         break;
@@ -420,14 +466,140 @@ namespace ThreeDragons.Core
             {
                 string f;
                 if (kv.Value == cityId &&
-                    OfficerFaction.TryGetValue(kv.Key, out f) && f == factionId)
+                    OfficerFaction.TryGetValue(kv.Key, out f) && f == defenderFaction)
                     ids.Add(kv.Key);
             }
             foreach (string id in ids)
             {
-                if (retreatTo != null) OfficerCity[id] = retreatTo;
-                else { OfficerCity.Remove(id); OfficerFaction.Remove(id); }
+                Officer o = Data.OfficerById[id];
+                OfficerCity.Remove(id);
+                OfficerFaction.Remove(id);
+                OfficerLoyalty.Remove(id);
+                if (rng.Next(100) < 40)
+                {
+                    PrisonerOf[id] = captorFaction;
+                    PrisonerOrigin[id] = defenderFaction;
+                    string msg = o.name_ko + "이(가) " + FactionName(captorFaction) +
+                                 "의 포로가 되었습니다.";
+                    AddLog(msg);
+                    if (captorFaction == PlayerFactionId)
+                    {
+                        PendingPrisoners.Add(id);
+                        Alerts.Add(msg + " 처우를 정해주세요.");
+                    }
+                    else
+                    {
+                        DecidePrisonerAi(id, rng);
+                    }
+                    // 군주가 포로가 되면 후계자를 세웁니다
+                    FactionState df;
+                    if (Factions.TryGetValue(defenderFaction, out df) &&
+                        df.RulerOfficerId == id)
+                        ChooseSuccessor(defenderFaction, o.name_ko + " 포로");
+                }
+                else if (retreatTo != null)
+                {
+                    OfficerFaction[id] = defenderFaction;
+                    OfficerCity[id] = retreatTo;
+                    OfficerLoyalty[id] = 60;
+                    OfficerLastActiveTurn[id] = TurnCount;
+                }
+                // 후퇴할 곳이 없으면 재야가 됩니다
             }
+        }
+
+        /// <summary>AI가 잡은 포로 처우: 등용을 시도하고 실패하면 석방(재야).</summary>
+        private void DecidePrisonerAi(string officerId, System.Random rng)
+        {
+            string captor;
+            if (!PrisonerOf.TryGetValue(officerId, out captor)) return;
+            Officer o = Data.OfficerById[officerId];
+            PrisonerOf.Remove(officerId);
+            PrisonerOrigin.Remove(officerId);
+            if (rng.Next(100) < PrisonerRecruitChance(captor, o))
+            {
+                JoinFaction(officerId, captor, 45);
+                AddLog(o.name_ko + "이(가) " + FactionName(captor) +
+                       "에 귀순했습니다.");
+            }
+            else
+            {
+                AddLog(o.name_ko + "이(가) 석방되어 재야로 돌아갔습니다.");
+            }
+        }
+
+        /// <summary>포로 등용 성공 확률(%).</summary>
+        public int PrisonerRecruitChance(string captorFaction, Officer o)
+        {
+            int rulerCharm = 50;
+            Officer ruler = RulerOf(captorFaction);
+            if (ruler != null && ruler.stats != null) rulerCharm = ruler.stats.charm;
+            string origin;
+            int bonus = 0;
+            FactionState of;
+            if (PrisonerOrigin.TryGetValue(o.id, out origin) &&
+                Factions.TryGetValue(origin, out of) && !of.Alive)
+                bonus = 10; // 원래 세력이 멸망했으면 귀순하기 쉬움
+            int chance = 15 + rulerCharm / 2 - MaxStat(o) / 3 + bonus;
+            return Math.Max(5, Math.Min(85, chance));
+        }
+
+        /// <summary>
+        /// 플레이어의 포로 처우 선택. recruit=true면 등용 시도(실패 시 석방),
+        /// false면 석방(원래 세력과 우호도 +5).
+        /// </summary>
+        public string DecidePrisoner(string officerId, bool recruit, System.Random rng)
+        {
+            string captor;
+            if (!PrisonerOf.TryGetValue(officerId, out captor)) return null;
+            Officer o;
+            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            string origin;
+            PrisonerOrigin.TryGetValue(officerId, out origin);
+            int chance = PrisonerRecruitChance(captor, o);
+            PrisonerOf.Remove(officerId);
+            PrisonerOrigin.Remove(officerId);
+            PendingPrisoners.Remove(officerId);
+            string msg;
+            if (recruit && rng.Next(100) < chance)
+            {
+                JoinFaction(officerId, captor, 45);
+                msg = o.name_ko + "이(가) 귀순해 " + FactionName(captor) +
+                      "의 장수가 되었습니다!";
+            }
+            else if (recruit)
+            {
+                msg = o.name_ko + "이(가) 귀순을 거부해 석방했습니다.";
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(origin))
+                    AddRelation(captor, origin, 5);
+                msg = o.name_ko + "을(를) 석방했습니다.";
+            }
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>장수를 세력에 편입하고 수도(없으면 최대 도시)에 배치합니다.</summary>
+        public void JoinFaction(string officerId, string factionId, int loyalty)
+        {
+            FactionState f;
+            if (!Factions.TryGetValue(factionId, out f)) return;
+            string cityId = f.Def.capital_city_id;
+            CityState cap;
+            if (string.IsNullOrEmpty(cityId) ||
+                !Cities.TryGetValue(cityId, out cap) ||
+                cap.OwnerFactionId != factionId)
+            {
+                List<CityState> mine = CitiesOf(factionId);
+                if (mine.Count == 0) return;
+                cityId = mine[0].Id;
+            }
+            OfficerFaction[officerId] = factionId;
+            OfficerCity[officerId] = cityId;
+            OfficerLoyalty[officerId] = loyalty;
+            OfficerLastActiveTurn[officerId] = TurnCount;
         }
 
 
@@ -581,6 +753,8 @@ namespace ThreeDragons.Core
             foreach (Officer o in Data.Officers)
             {
                 if (OfficerFaction.ContainsKey(o.id)) continue;
+                if (DeadOfficers.Contains(o.id) || PrisonerOf.ContainsKey(o.id))
+                    continue;
                 if (!IsAliveIn(o, Year)) continue;
                 result.Add(o);
             }
@@ -614,12 +788,8 @@ namespace ThreeDragons.Core
         public int RecruitChance(string factionId, Officer o, int goldSpend)
         {
             int rulerCharm = 50;
-            FactionState f;
-            Officer ruler;
-            if (Factions.TryGetValue(factionId, out f) &&
-                !string.IsNullOrEmpty(f.Def.ruler_officer_id) &&
-                Data.OfficerById.TryGetValue(f.Def.ruler_officer_id, out ruler) &&
-                ruler.stats != null)
+            Officer ruler = RulerOf(factionId);
+            if (ruler != null && ruler.stats != null)
                 rulerCharm = ruler.stats.charm;
             int chance = 25 + rulerCharm / 2 - MaxStat(o) / 3 + goldSpend / 50;
             return Math.Max(5, Math.Min(90, chance));
@@ -638,18 +808,9 @@ namespace ThreeDragons.Core
             f.Gold -= cost;
             if (rng.Next(100) < RecruitChance(factionId, o, cost))
             {
-                string cityId = f.Def.capital_city_id;
-                CityState cap;
-                if (string.IsNullOrEmpty(cityId) ||
-                    !Cities.TryGetValue(cityId, out cap) ||
-                    cap.OwnerFactionId != factionId)
-                {
-                    List<CityState> mine = CitiesOf(factionId);
-                    if (mine.Count == 0) return null;
-                    cityId = mine[0].Id;
-                }
-                OfficerFaction[officerId] = factionId;
-                OfficerCity[officerId] = cityId;
+                if (CitiesOf(factionId).Count == 0) return null;
+                JoinFaction(officerId, factionId, 60);
+                string cityId = OfficerCity[officerId];
                 string msg = o.name_ko + "이(가) " + FactionName(factionId) +
                              "에 등용되었습니다! (" + Cities[cityId].Def.name_ko + " 배치)";
                 AddLog(msg);
@@ -660,6 +821,396 @@ namespace ThreeDragons.Core
             return fail;
         }
 
+        // ---------- 충성도 / 나이 ----------
+
+        public int LoyaltyOf(string officerId)
+        {
+            int v;
+            return OfficerLoyalty.TryGetValue(officerId, out v) ? v : 0;
+        }
+
+        public void AddLoyalty(string officerId, int delta)
+        {
+            if (!OfficerFaction.ContainsKey(officerId)) return;
+            string factionId = OfficerFaction[officerId];
+            FactionState f;
+            if (Factions.TryGetValue(factionId, out f) &&
+                f.RulerOfficerId == officerId)
+            {
+                OfficerLoyalty[officerId] = 100;
+                return;
+            }
+            OfficerLoyalty[officerId] =
+                Math.Max(0, Math.Min(100, LoyaltyOf(officerId) + delta));
+        }
+
+        /// <summary>현재 연도 기준 나이. 생년 미상이면 -1.</summary>
+        public int AgeOf(Officer o)
+        {
+            return o != null && o.birth > 0 ? Year - o.birth : -1;
+        }
+
+        public Officer RulerOf(string factionId)
+        {
+            FactionState f;
+            Officer ruler;
+            if (Factions.TryGetValue(factionId, out f) &&
+                !string.IsNullOrEmpty(f.RulerOfficerId) &&
+                Data.OfficerById.TryGetValue(f.RulerOfficerId, out ruler))
+                return ruler;
+            return null;
+        }
+
+        public const int RewardCost = 200;
+
+        /// <summary>장수에게 포상(자금 200)해 충성도 +12.</summary>
+        public string RewardOfficer(string factionId, string officerId)
+        {
+            FactionState f;
+            Officer o;
+            string owner;
+            if (!Factions.TryGetValue(factionId, out f) || f.Gold < RewardCost)
+                return null;
+            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            if (!OfficerFaction.TryGetValue(officerId, out owner) ||
+                owner != factionId) return null;
+            f.Gold -= RewardCost;
+            AddLoyalty(officerId, 12);
+            OfficerLastActiveTurn[officerId] = TurnCount;
+            string msg = o.name_ko + "에게 포상했습니다. (충성도 " +
+                         LoyaltyOf(officerId) + ")";
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>장수를 자기 세력의 다른 도시로 재배치합니다.</summary>
+        public string MoveOfficer(string factionId, string officerId, string toCityId)
+        {
+            Officer o;
+            string owner;
+            CityState to;
+            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            if (!OfficerFaction.TryGetValue(officerId, out owner) ||
+                owner != factionId) return null;
+            if (!Cities.TryGetValue(toCityId, out to) ||
+                to.OwnerFactionId != factionId) return null;
+            OfficerCity[officerId] = toCityId;
+            OfficerLastActiveTurn[officerId] = TurnCount;
+            string msg = o.name_ko + "을(를) " + to.Def.name_ko + "로 이동시켰습니다.";
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 월말 충성도 변동: 70으로 서서히 회복, 민심 낮은 도시/자금 고갈/
+        /// 장기 방치(24개월 이상 무활동) 시 하락. 35 미만이면 이반 가능.
+        /// </summary>
+        public void ProcessMonthlyLoyalty(System.Random rng)
+        {
+            List<string> ids = new List<string>(OfficerFaction.Keys);
+            foreach (string id in ids)
+            {
+                string factionId = OfficerFaction[id];
+                FactionState f;
+                if (!Factions.TryGetValue(factionId, out f)) continue;
+                if (f.RulerOfficerId == id)
+                {
+                    OfficerLoyalty[id] = 100;
+                    continue;
+                }
+                int loyalty = LoyaltyOf(id);
+                if (loyalty < 70) loyalty++;
+                else if (loyalty > 90) loyalty--;
+                string cityId;
+                CityState cs;
+                if (OfficerCity.TryGetValue(id, out cityId) &&
+                    Cities.TryGetValue(cityId, out cs) && cs.Morale < 40)
+                    loyalty--;
+                if (f.Gold <= 0) loyalty -= 2;
+                int lastActive;
+                if (!OfficerLastActiveTurn.TryGetValue(id, out lastActive))
+                    lastActive = 0;
+                if (TurnCount - lastActive > 24) loyalty--;
+                loyalty = Math.Max(0, Math.Min(100, loyalty));
+                OfficerLoyalty[id] = loyalty;
+
+                if (loyalty < 35 && rng.Next(100) < 35 - loyalty)
+                {
+                    Officer o = Data.OfficerById[id];
+                    OfficerFaction.Remove(id);
+                    OfficerCity.Remove(id);
+                    OfficerLoyalty.Remove(id);
+                    string msg = o.name_ko + "이(가) " + FactionName(factionId) +
+                                 "을(를) 떠나 재야로 돌아갔습니다. (충성도 저하)";
+                    AddLog(msg);
+                    if (factionId == PlayerFactionId) Alerts.Add(msg);
+                }
+            }
+        }
+
+        // ---------- 사망 / 후계 ----------
+
+        /// <summary>
+        /// 연초 사망 처리: 사망 연도가 지난 장수는 사망합니다.
+        /// 몰년 미상이라도 생년 기준 80세 이상이면 확률로 사망합니다.
+        /// 군주 사망 시 후계자를 세우고, 후계자가 없으면 세력이 멸망합니다.
+        /// </summary>
+        public void ProcessDeaths(System.Random rng)
+        {
+            foreach (Officer o in Data.Officers)
+            {
+                if (DeadOfficers.Contains(o.id)) continue;
+                bool died = false;
+                if (o.death > 0 && o.death < Year) died = true;
+                else if (o.death == 0 && o.birth > 0 && Year - o.birth >= 80)
+                {
+                    int chance = Math.Min(60, (Year - o.birth - 75) * 3);
+                    died = rng.Next(100) < chance;
+                }
+                if (!died) continue;
+                DeadOfficers.Add(o.id);
+
+                string factionId;
+                bool assigned = OfficerFaction.TryGetValue(o.id, out factionId);
+                bool wasPrisoner = PrisonerOf.ContainsKey(o.id);
+                if (wasPrisoner)
+                {
+                    PrisonerOf.Remove(o.id);
+                    PrisonerOrigin.Remove(o.id);
+                    PendingPrisoners.Remove(o.id);
+                }
+                if (!assigned && !wasPrisoner) continue; // 재야 장수 사망은 조용히
+
+                OfficerFaction.Remove(o.id);
+                OfficerCity.Remove(o.id);
+                OfficerLoyalty.Remove(o.id);
+                string msg = o.name_ko + "이(가) 세상을 떠났습니다." +
+                             (AgeOf(o) >= 0 ? " (향년 " + AgeOf(o) + "세)" : "");
+                AddLog(msg);
+                if (assigned && factionId == PlayerFactionId) Alerts.Add(msg);
+
+                FactionState f;
+                if (assigned && Factions.TryGetValue(factionId, out f) &&
+                    f.RulerOfficerId == o.id)
+                    ChooseSuccessor(factionId, o.name_ko + " 사망");
+            }
+            UpdateFactionAlive();
+        }
+
+        /// <summary>
+        /// 군주 공석 시 후계자 선정: 매력·통솔·정치 합이 가장 높은 장수.
+        /// 후계자가 없으면 도시가 중립이 되고 세력이 멸망합니다.
+        /// </summary>
+        public void ChooseSuccessor(string factionId, string reason)
+        {
+            FactionState f;
+            if (!Factions.TryGetValue(factionId, out f)) return;
+            Officer best = null;
+            int bestScore = -1;
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+            {
+                if (kv.Value != factionId) continue;
+                Officer o = Data.OfficerById[kv.Key];
+                if (o.stats == null) continue;
+                int score = o.stats.charm * 2 + o.stats.leadership +
+                            o.stats.politics;
+                if (score > bestScore) { bestScore = score; best = o; }
+            }
+            if (best == null)
+            {
+                // 소속 장수가 없으면 재야 장수를 추대합니다 (군주만 있던 세력 보호)
+                List<Officer> free = FreeOfficers();
+                if (free.Count > 0 && CitiesOf(factionId).Count > 0)
+                {
+                    best = free[0];
+                    JoinFaction(best.id, factionId, 100);
+                }
+            }
+            if (best == null)
+            {
+                f.RulerOfficerId = null;
+                foreach (CityState cs in Cities.Values)
+                {
+                    if (cs.OwnerFactionId == factionId)
+                    {
+                        cs.OwnerFactionId = "Neutral";
+                        cs.Morale = Math.Max(10, cs.Morale - 10);
+                    }
+                }
+                string msg = reason + "으로 " + FactionName(factionId) +
+                             "에 후계자가 없어 세력이 무너졌습니다.";
+                AddLog(msg);
+                if (factionId == PlayerFactionId) Alerts.Add(msg);
+                UpdateFactionAlive();
+                return;
+            }
+            f.RulerOfficerId = best.id;
+            OfficerLoyalty[best.id] = 100;
+            OfficerLastActiveTurn[best.id] = TurnCount;
+            // 군주 교체 충격으로 전 장수 충성도 -5
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+                if (kv.Value == factionId && kv.Key != best.id)
+                    AddLoyalty(kv.Key, -5);
+            string succession = reason + "으로 " + best.name_ko + "이(가) " +
+                                FactionName(factionId) + "의 새 군주가 되었습니다.";
+            AddLog(succession);
+            Alerts.Add(succession);
+        }
+
+        // ---------- 도시 명령 ----------
+
+        public enum CityCommand { Develop, Conscript, Search, Pacify }
+
+        public static int CommandCost(CityCommand command)
+        {
+            switch (command)
+            {
+                case CityCommand.Develop: return 300;
+                case CityCommand.Conscript: return 300;
+                case CityCommand.Search: return 300;
+                case CityCommand.Pacify: return 200;
+                default: return 300;
+            }
+        }
+
+        public static string CommandName(CityCommand command)
+        {
+            switch (command)
+            {
+                case CityCommand.Develop: return "개발";
+                case CityCommand.Conscript: return "징병";
+                case CityCommand.Search: return "수색";
+                case CityCommand.Pacify: return "민심 안정";
+                default: return "명령";
+            }
+        }
+
+        /// <summary>명령에 맞는 능력치가 가장 높은 도시 내 장수 (없으면 null).</summary>
+        public Officer BestOfficerForCommand(string cityId, string factionId,
+            CityCommand command)
+        {
+            Officer best = null;
+            int bestStat = -1;
+            foreach (Officer o in OfficersIn(cityId))
+            {
+                string f;
+                if (!OfficerFaction.TryGetValue(o.id, out f) || f != factionId)
+                    continue;
+                if (o.stats == null) continue;
+                int stat;
+                switch (command)
+                {
+                    case CityCommand.Develop: stat = o.stats.politics; break;
+                    case CityCommand.Conscript: stat = o.stats.leadership; break;
+                    case CityCommand.Search: stat = o.stats.intelligence; break;
+                    default: stat = o.stats.charm; break;
+                }
+                if (stat > bestStat) { bestStat = stat; best = o; }
+            }
+            return best;
+        }
+
+        private static int CommandStat(Officer executor, CityCommand command)
+        {
+            if (executor == null || executor.stats == null) return 40;
+            switch (command)
+            {
+                case CityCommand.Develop: return executor.stats.politics;
+                case CityCommand.Conscript: return executor.stats.leadership;
+                case CityCommand.Search: return executor.stats.intelligence;
+                default: return executor.stats.charm;
+            }
+        }
+
+        /// <summary>
+        /// 도시 명령 실행 (도시당 턴 1회). 실행 장수는 관련 능력치 최고 장수 자동 선정.
+        /// 개발: 개발도 상승 / 징병: 병력 추가(민심 소폭 하락) /
+        /// 수색: 재야 장수 발견·등용 기회 / 민심 안정: 민심 상승.
+        /// </summary>
+        public string ExecuteCityCommand(string factionId, string cityId,
+            CityCommand command, System.Random rng)
+        {
+            FactionState f;
+            CityState cs;
+            if (!Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(command);
+            if (f.Gold < cost) return null;
+            f.Gold -= cost;
+            cs.LastCommandTurn = TurnCount;
+
+            Officer executor = BestOfficerForCommand(cityId, factionId, command);
+            int stat = CommandStat(executor, command);
+            string who = executor != null ? executor.name_ko : "관리";
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+            }
+
+            string msg;
+            switch (command)
+            {
+                case CityCommand.Develop:
+                {
+                    int gain = 3 + stat / 20;
+                    cs.Development = Math.Min(100, cs.Development + gain);
+                    cs.Morale = Math.Min(100, cs.Morale + 2);
+                    msg = cs.Def.name_ko + " 개발 (" + who + "): 개발도 " +
+                          cs.Development;
+                    break;
+                }
+                case CityCommand.Conscript:
+                {
+                    int gain = 300 + stat * 8;
+                    int cap = cs.TroopCap * 13 / 10;
+                    cs.Troops = Math.Min(cap, cs.Troops + gain);
+                    cs.Morale = Math.Max(5, cs.Morale - 3);
+                    msg = cs.Def.name_ko + " 징병 (" + who + "): 병력 " + cs.Troops;
+                    break;
+                }
+                case CityCommand.Pacify:
+                {
+                    int gain = 8 + stat / 10;
+                    cs.Morale = Math.Min(100, cs.Morale + gain);
+                    msg = cs.Def.name_ko + " 민심 안정 (" + who + "): 민심 " +
+                          cs.Morale;
+                    break;
+                }
+                default: // Search
+                {
+                    List<Officer> free = FreeOfficers();
+                    if (free.Count == 0 || rng.Next(100) >= 30 + stat / 3)
+                    {
+                        msg = cs.Def.name_ko + " 수색 (" + who +
+                              "): 인재를 찾지 못했습니다.";
+                        break;
+                    }
+                    Officer found = free[rng.Next(Math.Min(50, free.Count))];
+                    if (rng.Next(100) < RecruitChance(factionId, found, 0) + 10)
+                    {
+                        OfficerFaction[found.id] = factionId;
+                        OfficerCity[found.id] = cityId;
+                        OfficerLoyalty[found.id] = 55;
+                        OfficerLastActiveTurn[found.id] = TurnCount;
+                        msg = cs.Def.name_ko + " 수색 (" + who + "): " +
+                              found.name_ko + "을(를) 발견해 등용했습니다!";
+                        if (factionId == PlayerFactionId) Alerts.Add(msg);
+                    }
+                    else
+                    {
+                        msg = cs.Def.name_ko + " 수색 (" + who + "): " +
+                              found.name_ko + "을(를) 만났으나 등용에 실패했습니다.";
+                    }
+                    break;
+                }
+            }
+            AddLog(msg);
+            return msg;
+        }
+
         public void UpdateFactionAlive()
         {
             foreach (FactionState f in Factions.Values)
@@ -668,7 +1219,30 @@ namespace ThreeDragons.Core
                 bool wasAlive = f.Alive;
                 f.Alive = CitiesOf(f.Id).Count > 0;
                 if (wasAlive && !f.Alive)
+                {
                     AddLog(f.Def.name_ko + " 세력이 멸망했습니다.");
+                    if (f.Id == PlayerFactionId)
+                        Alerts.Add(f.Def.name_ko + " 세력이 멸망했습니다.");
+                    // 멸망 세력의 장수는 재야로, 잡고 있던 포로는 석방
+                    List<string> orphaned = new List<string>();
+                    foreach (KeyValuePair<string, string> kv in OfficerFaction)
+                        if (kv.Value == f.Id) orphaned.Add(kv.Key);
+                    foreach (string id in orphaned)
+                    {
+                        OfficerFaction.Remove(id);
+                        OfficerCity.Remove(id);
+                        OfficerLoyalty.Remove(id);
+                    }
+                    List<string> held = new List<string>();
+                    foreach (KeyValuePair<string, string> kv in PrisonerOf)
+                        if (kv.Value == f.Id) held.Add(kv.Key);
+                    foreach (string id in held)
+                    {
+                        PrisonerOf.Remove(id);
+                        PrisonerOrigin.Remove(id);
+                        PendingPrisoners.Remove(id);
+                    }
+                }
             }
         }
     }

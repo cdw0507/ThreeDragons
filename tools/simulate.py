@@ -35,6 +35,8 @@ PARAMS = {
     "upkeep_per_1000": 25,      # 병력 1000당 월 유지비
     "victory_ratio": 0.8,       # GameState.VictoryCityRatio
     "ai_attacks_divisor": 20,   # 0이면 턴당 1회, N이면 도시 N개당 1회 공격
+    "prisoner_capture_rate": 40,  # 점령 시 수비 장수 포로 확률(%)
+    "command_reserve": 1500,     # 도시 명령 후 남겨둘 자금
 }
 
 
@@ -77,7 +79,8 @@ class Sim:
         self.turn = 0
         self.factions = {}
         for f in scenario["factions"]:
-            self.factions[f["id"]] = {"def": f, "gold": 1000, "alive": True}
+            self.factions[f["id"]] = {"def": f, "gold": 1000, "alive": True,
+                                      "ruler": f.get("ruler_officer_id")}
         owner = {o["city_id"]: o["faction_id"] for o in scenario["city_owners"]}
         self.cities = {}
         for c in data["cities"]:
@@ -85,11 +88,21 @@ class Sim:
             if own not in self.factions:
                 own = "Neutral"
             dev = 30 + c["importance"] * 8
-            cs = {"def": c, "owner": own, "development": dev, "troops": 0}
+            cs = {"def": c, "owner": own, "development": dev, "troops": 0,
+                  "morale": 55 + c["importance"] * 4, "last_command_turn": -1}
             cs["troops"] = self.troop_cap(cs) * 6 // 10
             self.cities[c["id"]] = cs
         self.officer_faction = {}
         self.officer_city = {}
+        self.loyalty = {}
+        self.last_active = {}
+        self.dead = set()
+        self.prisoner_of = {}
+        self.prisoner_origin = {}
+        self.deaths = 0
+        self.defections = 0
+        self.prisoners_taken = 0
+        self.successions = 0
         self.relations = {}
         self.alliances = set()
         self.attacks = 0
@@ -165,14 +178,18 @@ class Sim:
                     round_robin[faction_id] += 1
             self.officer_faction[o["id"]] = faction_id
             self.officer_city[o["id"]] = city_id
+            self.loyalty[o["id"]] = 100 if o["id"] == \
+                self.factions[faction_id]["ruler"] else 65 + total_stats(o) % 20
+            self.last_active[o["id"]] = 0
 
     # ---------- 조회 ----------
     def troop_cap(self, cs):
         return cs["def"]["importance"] * 3000 + cs["development"] * 30
 
     def monthly_income(self, cs):
-        return (cs["def"]["importance"] * self.p["income_importance"]
+        base = (cs["def"]["importance"] * self.p["income_importance"]
                 + cs["development"] * self.p["income_development"])
+        return base * (40 + cs["morale"]) // 110  # 민심 보정 (GameState.EffectiveIncome)
 
     def cities_of(self, fid):
         lst = [cs for cs in self.cities.values() if cs["owner"] == fid]
@@ -188,6 +205,19 @@ class Sim:
             if best is None or battle_power(o) > battle_power(best):
                 best = o
         return best
+
+    def add_loyalty(self, oid, delta):
+        fid = self.officer_faction.get(oid)
+        if fid is None:
+            return
+        if self.factions[fid]["ruler"] == oid:
+            self.loyalty[oid] = 100
+            return
+        self.loyalty[oid] = max(0, min(100, self.loyalty.get(oid, 0) + delta))
+
+    def ruler_of(self, fid):
+        rid = self.factions[fid]["ruler"] if fid in self.factions else None
+        return self.officers.get(rid) if rid else None
 
     def pair_key(self, a, b):
         return (a, b) if a < b else (b, a)
@@ -242,6 +272,7 @@ class Sim:
             to["troops"] += troops
             if attacker:
                 self.officer_city[attacker["id"]] = to_id
+                self.last_active[attacker["id"]] = self.turn
             return
         defender_faction = to["owner"]
         if self.allied(fid, defender_faction):
@@ -259,41 +290,129 @@ class Sim:
             to["owner"] = fid
             to["troops"] = atk_remaining
             to["development"] = max(10, to["development"] - 10)
+            to["morale"] = max(10, to["morale"] - 20)
             if attacker:
                 self.officer_city[attacker["id"]] = to_id
-            self._retreat(to_id, defender_faction)
+                self.last_active[attacker["id"]] = self.turn
+                self.add_loyalty(attacker["id"], 3)
+            self._handle_captured(to_id, defender_faction, fid)
         else:
             to["troops"] = def_remaining
             frm["troops"] += atk_remaining
+            if attacker:
+                self.last_active[attacker["id"]] = self.turn
+                self.add_loyalty(attacker["id"], -3)
+            if defender:
+                self.add_loyalty(defender["id"], 2)
         self._update_alive()
 
-    def _retreat(self, city_id, fid):
+    def _handle_captured(self, city_id, defender_faction, captor):
         retreat_to = None
         for conn in self.cities[city_id]["def"].get("connections") or []:
-            if self.cities[conn["to"]]["owner"] == fid:
+            if self.cities[conn["to"]]["owner"] == defender_faction:
                 retreat_to = conn["to"]
                 break
         for oid in [o for o, c in self.officer_city.items()
-                    if c == city_id and self.officer_faction.get(o) == fid]:
-            if retreat_to:
+                    if c == city_id and self.officer_faction.get(o) == defender_faction]:
+            del self.officer_city[oid]
+            del self.officer_faction[oid]
+            self.loyalty.pop(oid, None)
+            if self.rng.randrange(100) < self.p["prisoner_capture_rate"]:
+                self.prisoners_taken += 1
+                self.prisoner_of[oid] = captor
+                self.prisoner_origin[oid] = defender_faction
+                self._decide_prisoner_ai(oid)
+                if (defender_faction in self.factions
+                        and self.factions[defender_faction]["ruler"] == oid):
+                    self._choose_successor(defender_faction)
+            elif retreat_to:
+                self.officer_faction[oid] = defender_faction
                 self.officer_city[oid] = retreat_to
-            else:
-                del self.officer_city[oid]
-                del self.officer_faction[oid]
+                self.loyalty[oid] = 60
+                self.last_active[oid] = self.turn
+
+    def _prisoner_recruit_chance(self, captor, officer):
+        ruler = self.ruler_of(captor)
+        charm = ruler["stats"]["charm"] if ruler else 50
+        origin = self.prisoner_origin.get(officer["id"])
+        bonus = 10 if origin in self.factions and not self.factions[origin]["alive"] else 0
+        return max(5, min(85, 15 + charm // 2 - max_stat(officer) // 3 + bonus))
+
+    def _join_faction(self, oid, fid, loyalty):
+        city_id = self.factions[fid]["def"].get("capital_city_id")
+        if (not city_id or city_id not in self.cities
+                or self.cities[city_id]["owner"] != fid):
+            mine = self.cities_of(fid)
+            if not mine:
+                return
+            city_id = mine[0]["def"]["id"]
+        self.officer_faction[oid] = fid
+        self.officer_city[oid] = city_id
+        self.loyalty[oid] = loyalty
+        self.last_active[oid] = self.turn
+
+    def _decide_prisoner_ai(self, oid):
+        captor = self.prisoner_of.pop(oid, None)
+        self.prisoner_origin.pop(oid, None)
+        if captor is None:
+            return
+        if self.rng.randrange(100) < self._prisoner_recruit_chance(captor, self.officers[oid]):
+            self._join_faction(oid, captor, 45)
+
+    def _choose_successor(self, fid):
+        self.successions += 1
+        best, best_score = None, -1
+        for oid, ofid in self.officer_faction.items():
+            if ofid != fid:
+                continue
+            st = self.officers[oid]["stats"]
+            score = st["charm"] * 2 + st["leadership"] + st["politics"]
+            if score > best_score:
+                best, best_score = oid, score
+        if best is None:
+            free = self.free_officers()
+            if free and self.cities_of(fid):
+                best = free[0]["id"]
+                self._join_faction(best, fid, 100)
+        if best is None:
+            self.factions[fid]["ruler"] = None
+            for cs in self.cities.values():
+                if cs["owner"] == fid:
+                    cs["owner"] = "Neutral"
+                    cs["morale"] = max(10, cs["morale"] - 10)
+            self._update_alive()
+            return
+        self.factions[fid]["ruler"] = best
+        self.loyalty[best] = 100
+        self.last_active[best] = self.turn
+        for oid, ofid in list(self.officer_faction.items()):
+            if ofid == fid and oid != best:
+                self.add_loyalty(oid, -5)
 
     def _update_alive(self):
         for fid, f in self.factions.items():
             if fid == "Neutral":
                 continue
             alive = len(self.cities_of(fid)) > 0
-            if f["alive"] and not alive and fid not in self.extinct_turn:
-                self.extinct_turn[fid] = self.turn
+            if f["alive"] and not alive:
+                if fid not in self.extinct_turn:
+                    self.extinct_turn[fid] = self.turn
+                for oid in [o for o, x in self.officer_faction.items() if x == fid]:
+                    del self.officer_faction[oid]
+                    self.officer_city.pop(oid, None)
+                    self.loyalty.pop(oid, None)
+                for oid in [o for o, x in self.prisoner_of.items() if x == fid]:
+                    del self.prisoner_of[oid]
+                    self.prisoner_origin.pop(oid, None)
             f["alive"] = alive
 
     # ---------- 등용/외교 (GameState 재현) ----------
     def free_officers(self):
         lst = [o for o in self.officer_list
-               if o["id"] not in self.officer_faction and alive_in(o, self.year)]
+               if o["id"] not in self.officer_faction
+               and o["id"] not in self.dead
+               and o["id"] not in self.prisoner_of
+               and alive_in(o, self.year)]
         lst.sort(key=lambda o: -total_stats(o))
         return lst
 
@@ -303,22 +422,14 @@ class Sim:
         if f["gold"] < cost:
             return
         f["gold"] -= cost
-        ruler_charm = 50
-        ruler_id = f["def"].get("ruler_officer_id")
-        if ruler_id and ruler_id in self.officers:
-            ruler_charm = self.officers[ruler_id]["stats"]["charm"]
+        ruler = self.ruler_of(fid)
+        ruler_charm = ruler["stats"]["charm"] if ruler else 50
         chance = 25 + ruler_charm // 2 - max_stat(officer) // 3 + cost // 50
         chance = max(5, min(90, chance))
         if self.rng.randrange(100) < chance:
-            city_id = f["def"].get("capital_city_id")
-            if (not city_id or city_id not in self.cities
-                    or self.cities[city_id]["owner"] != fid):
-                mine = self.cities_of(fid)
-                if not mine:
-                    return
-                city_id = mine[0]["def"]["id"]
-            self.officer_faction[officer["id"]] = fid
-            self.officer_city[officer["id"]] = city_id
+            if not self.cities_of(fid):
+                return
+            self._join_faction(officer["id"], fid, 60)
 
     def propose_alliance(self, a, b):
         if self.allied(a, b) or not self.factions[b]["alive"]:
@@ -333,6 +444,124 @@ class Sim:
         else:
             self.add_relation(a, b, -5)
 
+    # ---------- 도시 명령/충성도/사망 (GameState 재현) ----------
+    COMMAND_COST = {"develop": 300, "conscript": 300, "search": 300, "pacify": 200}
+    COMMAND_STAT = {"develop": "politics", "conscript": "leadership",
+                    "search": "intelligence", "pacify": "charm"}
+
+    def best_officer_for_command(self, city_id, fid, command):
+        stat = self.COMMAND_STAT[command]
+        best, best_val = None, -1
+        for oid, cid in self.officer_city.items():
+            if cid != city_id or self.officer_faction.get(oid) != fid:
+                continue
+            o = self.officers[oid]
+            if o["stats"][stat] > best_val:
+                best, best_val = o, o["stats"][stat]
+        return best
+
+    def execute_city_command(self, fid, city_id, command):
+        f = self.factions[fid]
+        cs = self.cities[city_id]
+        if not f["alive"] or cs["owner"] != fid:
+            return False
+        if cs["last_command_turn"] == self.turn:
+            return False
+        cost = self.COMMAND_COST[command]
+        if f["gold"] < cost:
+            return False
+        f["gold"] -= cost
+        cs["last_command_turn"] = self.turn
+        executor = self.best_officer_for_command(city_id, fid, command)
+        stat = executor["stats"][self.COMMAND_STAT[command]] if executor else 40
+        if executor:
+            self.last_active[executor["id"]] = self.turn
+            self.add_loyalty(executor["id"], 1)
+        if command == "develop":
+            cs["development"] = min(100, cs["development"] + 3 + stat // 20)
+            cs["morale"] = min(100, cs["morale"] + 2)
+        elif command == "conscript":
+            cap = self.troop_cap(cs) * 13 // 10
+            cs["troops"] = min(cap, cs["troops"] + 300 + stat * 8)
+            cs["morale"] = max(5, cs["morale"] - 3)
+        elif command == "pacify":
+            cs["morale"] = min(100, cs["morale"] + 8 + stat // 10)
+        else:  # search
+            free = self.free_officers()
+            if free and self.rng.randrange(100) < 30 + stat // 3:
+                found = free[self.rng.randrange(min(50, len(free)))]
+                ruler = self.ruler_of(fid)
+                charm = ruler["stats"]["charm"] if ruler else 50
+                chance = max(5, min(90, 25 + charm // 2 - max_stat(found) // 3)) + 10
+                if self.rng.randrange(100) < chance:
+                    self.officer_faction[found["id"]] = fid
+                    self.officer_city[found["id"]] = city_id
+                    self.loyalty[found["id"]] = 55
+                    self.last_active[found["id"]] = self.turn
+        return True
+
+    def reward_officer(self, fid, oid):
+        f = self.factions[fid]
+        if f["gold"] < 200 or self.officer_faction.get(oid) != fid:
+            return False
+        f["gold"] -= 200
+        self.add_loyalty(oid, 12)
+        self.last_active[oid] = self.turn
+        return True
+
+    def process_monthly_loyalty(self):
+        for oid in list(self.officer_faction.keys()):
+            fid = self.officer_faction[oid]
+            f = self.factions[fid]
+            if f["ruler"] == oid:
+                self.loyalty[oid] = 100
+                continue
+            loyalty = self.loyalty.get(oid, 0)
+            if loyalty < 70:
+                loyalty += 1
+            elif loyalty > 90:
+                loyalty -= 1
+            cs = self.cities.get(self.officer_city.get(oid, ""))
+            if cs and cs["morale"] < 40:
+                loyalty -= 1
+            if f["gold"] <= 0:
+                loyalty -= 2
+            if self.turn - self.last_active.get(oid, 0) > 24:
+                loyalty -= 1
+            loyalty = max(0, min(100, loyalty))
+            self.loyalty[oid] = loyalty
+            if loyalty < 35 and self.rng.randrange(100) < 35 - loyalty:
+                del self.officer_faction[oid]
+                self.officer_city.pop(oid, None)
+                self.loyalty.pop(oid, None)
+                self.defections += 1
+
+    def process_deaths(self):
+        for o in self.officer_list:
+            oid = o["id"]
+            if oid in self.dead:
+                continue
+            died = False
+            if o.get("death") and o["death"] < self.year:
+                died = True
+            elif not o.get("death") and o.get("birth") and self.year - o["birth"] >= 80:
+                chance = min(60, (self.year - o["birth"] - 75) * 3)
+                died = self.rng.randrange(100) < chance
+            if not died:
+                continue
+            self.dead.add(oid)
+            fid = self.officer_faction.pop(oid, None)
+            self.officer_city.pop(oid, None)
+            self.loyalty.pop(oid, None)
+            was_prisoner = self.prisoner_of.pop(oid, None) is not None
+            self.prisoner_origin.pop(oid, None)
+            if fid is None and not was_prisoner:
+                continue
+            self.deaths += 1
+            if fid and self.factions[fid]["ruler"] == oid:
+                self._choose_successor(fid)
+        self._update_alive()
+
     # ---------- AI (FactionAi 재현) ----------
     def ai_turn(self, fid):
         f = self.factions[fid]
@@ -341,14 +570,41 @@ class Sim:
         mine = self.cities_of(fid)
         if not mine:
             return
+        max_commands = max(2, len(mine) // 4)
+        officer_count = sum(1 for x in self.officer_faction.values() if x == fid)
         mine.sort(key=lambda cs: cs["development"])
+        commands = 0
         for cs in mine:
-            if f["gold"] < self.p["develop_cost"] + self.p["develop_reserve"]:
+            if commands >= max_commands:
                 break
-            if cs["development"] >= 90:
+            border = any(self.cities[c["to"]]["owner"] != fid
+                         for c in cs["def"].get("connections") or [])
+            if cs["morale"] < 45:
+                command = "pacify"
+            elif border and cs["troops"] < self.troop_cap(cs) * 55 // 100:
+                command = "conscript"
+            elif cs["development"] < 85:
+                command = "develop"
+            elif officer_count < len(mine) * 3 and self.rng.randrange(100) < 25:
+                command = "search"
+            else:
                 continue
-            f["gold"] -= self.p["develop_cost"]
-            cs["development"] = min(100, cs["development"] + self.p["develop_gain"])
+            if f["gold"] < self.COMMAND_COST[command] + self.p["command_reserve"]:
+                break
+            if self.execute_city_command(fid, cs["def"]["id"], command):
+                commands += 1
+
+        if f["gold"] > 1000:
+            rewarded = 0
+            for oid in list(self.officer_faction.keys()):
+                if rewarded >= 2:
+                    break
+                if self.officer_faction[oid] != fid:
+                    continue
+                if f["ruler"] == oid:
+                    continue
+                if self.loyalty.get(oid, 0) < 45 and self.reward_officer(fid, oid):
+                    rewarded += 1
 
         if f["gold"] > 1500 and self.rng.randrange(100) < 30:
             free = self.free_officers()
@@ -410,16 +666,24 @@ class Sim:
             owner = self.factions[cs["owner"]]
             upkeep = cs["troops"] * int(self.p["upkeep_per_1000"]) // 1000
             owner["gold"] = max(0, owner["gold"] + self.monthly_income(cs) - upkeep)
+            if cs["morale"] < 60:
+                cs["morale"] += 1
+            elif cs["morale"] > 60:
+                cs["morale"] -= 1
             cap = self.troop_cap(cs)
             if cs["troops"] < cap:
                 recover = max(100, cap // int(self.p["recovery_divisor"]))
+                if cs["morale"] < 30:
+                    recover //= 2
                 cs["troops"] = min(cap, cs["troops"] + recover)
             elif cs["troops"] > cap:
                 cs["troops"] = max(cap, cs["troops"] - cs["troops"] // 20)
+        self.process_monthly_loyalty()
         self.month += 1
         if self.month > 12:
             self.month = 1
             self.year += 1
+            self.process_deaths()
         self.turn += 1
         self._update_alive()
         total = len(self.cities)
@@ -458,6 +722,10 @@ def run_scenario(data, scenario, params, seeds, turns):
             "captures": sim.captures,
             "last_capture_turn": sim.last_capture_turn,
             "turns_run": sim.turn,
+            "deaths": sim.deaths,
+            "defections": sim.defections,
+            "prisoners": sim.prisoners_taken,
+            "successions": sim.successions,
         })
     return runs
 
@@ -497,6 +765,10 @@ def report(scenario, runs, turns):
           f"마지막 점령 평균 {statistics.mean(r['last_capture_turn'] for r in runs):.0f}턴")
     max_gold = max(max(r["gold"].values()) for r in runs)
     print(f"  최대 보유 자금: {max_gold:,}")
+    print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "
+          f"이반 평균 {statistics.mean(r['defections'] for r in runs):.1f}명, "
+          f"포로 평균 {statistics.mean(r['prisoners'] for r in runs):.0f}명, "
+          f"후계 교체 평균 {statistics.mean(r['successions'] for r in runs):.1f}회")
 
 
 def main():

@@ -13,6 +13,7 @@ namespace ThreeDragons.UI
     public class OfficerListView : MonoBehaviour
     {
         private GameData _data;
+        private GameState _state; // 게임 중이면 나이/충성도 표시
         private RectTransform _listContent;
         private RectTransform _detailPanel;
         private Text _countText;
@@ -44,6 +45,11 @@ namespace ThreeDragons.UI
             if (faction && (opt[0] == "Wei" || opt[0] == "Shu" || opt[0] == "Wu"))
                 return L.FactionCodeName(opt[0]);
             return L.Get(opt[1]);
+        }
+
+        public void SetGameState(GameState state)
+        {
+            _state = state;
         }
 
         public void Build(RectTransform root, GameData data)
@@ -282,13 +288,30 @@ namespace ThreeDragons.UI
                   (L.IsEnglish ? o.courtesy_en : o.courtesy_ko) + "   ";
             string years = (o.birth > 0 ? o.birth.ToString() : "?") + " ~ " +
                            (o.death > 0 ? o.death.ToString() : "?");
+            string gameLine = "";
+            if (_state != null)
+            {
+                int age = _state.AgeOf(o);
+                gameLine = "\n" + (age >= 0
+                    ? L.Get("age") + " " + age + "세" : L.Get("age_unknown"));
+                string fid;
+                if (_state.DeadOfficers.Contains(o.id))
+                    gameLine += " · " + L.Get("dead");
+                else if (_state.PrisonerOf.ContainsKey(o.id))
+                    gameLine += " · " + L.Get("prisoner");
+                else if (_state.OfficerFaction.TryGetValue(o.id, out fid))
+                    gameLine += " · " + _state.FactionName(fid) + " · " +
+                                L.Get("loyalty") + " " + _state.LoyaltyOf(o.id);
+                else
+                    gameLine += " · " + L.Get("unaffiliated");
+            }
             Text sub = UiFactory.CreateText(_detailPanel, "Sub",
                 (L.IsEnglish ? o.name_ko : o.name_en) + "\n" + courtesy +
                 L.Get("faction") + " " + L.FactionCodeName(o.faction) +
-                "   " + years, 18, UiFactory.TextSub);
+                "   " + years + gameLine, 18, UiFactory.TextSub);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, 56f), true);
-            y -= 76f;
+                new Vector2(136f, y), new Vector2(-16f, 84f), true);
+            y -= 104f;
 
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), o.stats.leadership, y); y -= 34f;
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), o.stats.might, y); y -= 34f;
