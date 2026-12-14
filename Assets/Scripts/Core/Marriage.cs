@@ -1617,6 +1617,165 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+
+        // ---------- 군주 이혼 강요 ----------
+        // 플레이어가 군주일 때 같은 세력 장수의 부인(정실/측실)을
+        // 이혼 강요해 군주의 측실로 삼을 수 있습니다. 대가로 해당
+        // 장수는 모멸감으로 충성도가 급락하고 높은 확률로 적대
+        // 세력으로 이반/망명하며, 가문 관계와 세력 평판(타 세력
+        // 관계)이 떨어지고 다른 장수 충성도도 소폭 하락합니다.
+        // 성적 묘사 없이 혼인관계 수치로만 반영합니다.
+
+        public static bool CanForceDivorce(GameState state,
+            SpouseRecord spouse)
+        {
+            if (state == null || state.Data == null ||
+                spouse == null || spouse.HeirDueTurn >= 0 ||
+                string.IsNullOrEmpty(spouse.HolderOfficerId) ||
+                !state.OfficerSpouses.Contains(spouse))
+                return false;
+            Officer ruler = state.RulerOf(state.PlayerFactionId);
+            if (ruler == null ||
+                ruler.id == spouse.HolderOfficerId ||
+                ruler.id == spouse.SpouseOfficerId ||
+                state.DeadOfficers.Contains(ruler.id) ||
+                state.PrisonerOf.ContainsKey(ruler.id) ||
+                state.DeadOfficers.Contains(spouse.HolderOfficerId) ||
+                state.PrisonerOf.ContainsKey(spouse.HolderOfficerId))
+                return false;
+            string holderFaction;
+            return state.OfficerFaction.TryGetValue(
+                       spouse.HolderOfficerId, out holderFaction) &&
+                   holderFaction == state.PlayerFactionId;
+        }
+
+        /// <summary>이혼 강요 시 해당 장수가 이반할 확률(%).</summary>
+        public static int ForceDivorceDefectChance(GameState state,
+            SpouseRecord spouse)
+        {
+            if (state == null || spouse == null) return 0;
+            int chance = 65 +
+                (spouse.Rank == "primary" ? 15 : 0) -
+                state.LoyaltyOf(spouse.HolderOfficerId) / 5;
+            return Math.Max(40, Math.Min(90, chance));
+        }
+
+        private static string HostileFactionFor(GameState state)
+        {
+            string best = null;
+            int bestRelation = int.MaxValue;
+            foreach (KeyValuePair<string, FactionState> kv in
+                     state.Factions)
+            {
+                if (kv.Key == state.PlayerFactionId ||
+                    kv.Key == "Neutral" || kv.Value == null ||
+                    !kv.Value.Alive ||
+                    state.CitiesOf(kv.Key).Count == 0)
+                    continue;
+                int relation = state.GetRelation(
+                    state.PlayerFactionId, kv.Key);
+                if (state.AreAllied(state.PlayerFactionId, kv.Key))
+                    relation += 100;
+                if (relation < bestRelation)
+                {
+                    bestRelation = relation;
+                    best = kv.Key;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 군주 이혼 강요 실행. 부인은 군주의 측실이 되고(자녀 기록
+        /// 유지), 원래 장수는 충성도 급락·원한 기록 후 높은 확률로
+        /// 적대 세력으로 이반합니다(적대 세력이 없으면 재야로).
+        /// </summary>
+        public static string TryForceDivorce(GameState state,
+            SpouseRecord spouse, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            if (!CanForceDivorce(state, spouse)) return "";
+            Officer ruler = state.RulerOf(state.PlayerFactionId);
+            string victimId = spouse.HolderOfficerId;
+            Officer victim = state.Data.OfficerById[victimId];
+            string womanName = SpouseDisplayName(state, spouse);
+            if (string.IsNullOrEmpty(womanName))
+                womanName = RankName(spouse.Rank);
+            string oldRank = spouse.Rank;
+            int defectChance = ForceDivorceDefectChance(state,
+                spouse);
+
+            // 부인을 군주의 측실로 옮깁니다(자녀 기록 유지).
+            spouse.HolderOfficerId = ruler.id;
+            spouse.Rank = "secondary";
+            spouse.ArrangedByOfficerId = ruler.id;
+
+            // 모멸감: 충성도 급락, 가문 관계·친밀도 하락, 원한 기록
+            state.AddLoyalty(victimId, -45);
+            state.OfficerFamilyBond[victimId] =
+                Math.Max(-100, Math.Min(100,
+                    SpyStakeDuel.FamilyBondOf(state, victimId) - 40));
+            OfficerLife.AddAffinity(state, ruler.id, victimId, -50);
+            state.OfficerGrudgeFaction[victimId] =
+                state.PlayerFactionId;
+            state.OfficerGrudge[victimId] = 60;
+
+            // 세력 내 평판: 다른 장수 충성도 소폭 하락, 타 세력
+            // 관계 하락
+            foreach (KeyValuePair<string, string> kv in
+                     new List<KeyValuePair<string, string>>(
+                         state.OfficerFaction))
+                if (kv.Value == state.PlayerFactionId &&
+                    kv.Key != ruler.id && kv.Key != victimId &&
+                    !state.DeadOfficers.Contains(kv.Key))
+                    state.AddLoyalty(kv.Key, -3);
+            foreach (KeyValuePair<string, FactionState> kv in
+                     state.Factions)
+                if (kv.Key != state.PlayerFactionId &&
+                    kv.Key != "Neutral" && kv.Value != null &&
+                    kv.Value.Alive)
+                    state.AddRelation(state.PlayerFactionId, kv.Key,
+                        -5);
+
+            string msg = L.F("forced_divorce_done",
+                L.Name(ruler), L.Name(victim), womanName,
+                RankName(oldRank));
+            if (rng.Next(100) < defectChance)
+            {
+                FactionState pf = state.PlayerFaction;
+                if (pf != null)
+                {
+                    if (pf.StrategistOfficerId == victimId)
+                        pf.StrategistOfficerId = "";
+                    pf.AdvisorOfficerIds.Remove(victimId);
+                }
+                string hostile = HostileFactionFor(state);
+                if (!string.IsNullOrEmpty(hostile))
+                {
+                    state.JoinFaction(victimId, hostile, 55);
+                    msg += " " + L.F("forced_divorce_defected",
+                        L.Name(victim),
+                        state.FactionName(hostile));
+                }
+                else
+                {
+                    state.OfficerFaction.Remove(victimId);
+                    state.OfficerCity.Remove(victimId);
+                    state.OfficerLoyalty.Remove(victimId);
+                    msg += " " + L.F("forced_divorce_left",
+                        L.Name(victim));
+                }
+            }
+            else
+            {
+                msg += " " + L.F("forced_divorce_stayed",
+                    L.Name(victim), state.LoyaltyOf(victimId));
+            }
+            state.AddLog(msg);
+            state.Alerts.Add(msg);
+            return msg;
+        }
+
         public static string ServantDisplayName(
             HouseholdServantRecord servant)
         {

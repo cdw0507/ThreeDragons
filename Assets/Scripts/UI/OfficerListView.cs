@@ -380,7 +380,8 @@ namespace ThreeDragons.UI
                 new Vector2(16f, y), new Vector2(-16f, 64f), true);
             y -= 72f;
             y = ShowHeirTargets(o, y);
-            ShowServantMarriageProposals(o, y);
+            y = ShowServantMarriageProposals(o, y);
+            ShowForcedDivorce(o, y);
         }
 
         /// <summary>
@@ -516,24 +517,24 @@ namespace ThreeDragons.UI
         /// 인척 관계가 생깁니다. 정실은 제안 대상에서 제외합니다.
         /// 성적 묘사 없이 선택 버튼만 제공합니다.
         /// </summary>
-        private void ShowServantMarriageProposals(Officer officer,
+        private float ShowServantMarriageProposals(Officer officer,
             float y)
         {
-            if (_state == null || officer == null) return;
+            if (_state == null || officer == null) return y;
             string factionId;
             if (!_state.OfficerFaction.TryGetValue(officer.id,
                     out factionId) ||
                 factionId != _state.PlayerFactionId ||
                 _state.DeadOfficers.Contains(officer.id) ||
                 _state.PrisonerOf.ContainsKey(officer.id))
-                return;
+                return y;
             List<HouseholdServantRecord> servants =
                 MarriageSystem.ServantsOf(_state, officer.id);
             List<SpouseRecord> concubines =
                 MarriageSystem.ProposableConcubinesOf(_state,
                     officer.id);
             if (servants.Count == 0 && concubines.Count == 0)
-                return;
+                return y;
 
             HouseholdServantRecord selected = null;
             foreach (HouseholdServantRecord sv in servants)
@@ -713,7 +714,7 @@ namespace ThreeDragons.UI
                     true);
                 y -= 36f;
             }
-            if (pages <= 1) return;
+            if (pages <= 1) return y;
             Button prev = UiFactory.CreateButton(_detailPanel,
                 "ServantMarriagePrev", "<", 16,
                 UiFactory.PanelLight, () =>
@@ -744,6 +745,70 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(next.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-60f, y), new Vector2(44f, 28f));
+            return y - 32f;
+        }
+
+        /// <summary>
+        /// 군주 이혼 강요: 플레이어 세력 장수의 부인(정실/측실)을
+        /// 이혼 강요해 군주의 측실로 삼는 선택지입니다. 대가로 해당
+        /// 장수는 모멸감으로 충성도가 급락하고 높은 확률로 적대
+        /// 세력으로 이반하며, 평판과 다른 장수 충성도가 떨어집니다.
+        /// 성적 묘사 없이 선택 버튼과 경고 문구만 제공합니다.
+        /// </summary>
+        private void ShowForcedDivorce(Officer officer, float y)
+        {
+            if (_state == null || officer == null) return;
+            var spouses = new List<SpouseRecord>();
+            foreach (SpouseRecord sp in MarriageSystem.SpousesOf(
+                         _state, officer.id))
+                if (MarriageSystem.CanForceDivorce(_state, sp))
+                    spouses.Add(sp);
+            if (spouses.Count == 0) return;
+
+            Text title = UiFactory.CreateText(_detailPanel,
+                "ForcedDivorceTitle",
+                L.Get("forced_divorce_title"), 17,
+                UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 24f), true);
+            y -= 28f;
+            Text warning = UiFactory.CreateText(_detailPanel,
+                "ForcedDivorceWarning",
+                L.Get("forced_divorce_warning"), 14,
+                UiFactory.TextSub);
+            UiFactory.SetRect(warning.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 40f), true);
+            y -= 44f;
+            int index = 0;
+            foreach (SpouseRecord sp in spouses)
+            {
+                SpouseRecord captured = sp;
+                string name = MarriageSystem.SpouseDisplayName(
+                    _state, sp);
+                if (string.IsNullOrEmpty(name))
+                    name = MarriageSystem.RankName(sp.Rank);
+                Button button = UiFactory.CreateButton(_detailPanel,
+                    "ForcedDivorce_" + index,
+                    L.F("forced_divorce_button", name,
+                        MarriageSystem.RankName(sp.Rank),
+                        MarriageSystem.ForceDivorceDefectChance(
+                            _state, sp)),
+                    15, UiFactory.PanelLight, () =>
+                    {
+                        MarriageSystem.TryForceDivorce(_state,
+                            captured, new Random());
+                        ShowDetail(officer);
+                    });
+                UiFactory.SetRect(
+                    button.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 32f),
+                    true);
+                y -= 36f;
+                index++;
+            }
         }
 
         private static string ServantKey(
