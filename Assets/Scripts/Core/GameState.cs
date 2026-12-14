@@ -46,7 +46,7 @@ namespace ThreeDragons.Core
         public int Morale = 65; // 민심 0~100, 수입에 영향 (65에서 약 0.95배)
         public int LastCommandTurn = -1; // 도시 명령은 턴당 1회
         public int Security = 50; // 치안 0~100 (자동 상한 담당 능력 비례, 수동 90)
-        public float Training = 50f; // 훈련 35~90 (자동 상한 담당 통솔 비례, 수동 90)
+        public float Training = 50f; // 훈련 35~95 (자동 상한 담당 통솔 비례 최대90, 수동 95)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
         public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 담당 정치 비례/수동 95)
         public int Commerce = 50; // 상업수치 0~100 (수입 반영, 자동 상한 담당 지력 비례/수동 룰렛 95)
@@ -1894,7 +1894,7 @@ namespace ThreeDragons.Core
 
         // ---------- 도시 명령 ----------
 
-        public enum CityCommand { Develop, Conscript, Search, Pacify, Cultivate, Commerce }
+        public enum CityCommand { Develop, Conscript, Search, Pacify, Cultivate, Commerce, Train }
 
         public static int CommandCost(CityCommand command)
         {
@@ -1906,6 +1906,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Pacify: return 200;
                 case CityCommand.Cultivate: return 150;
                 case CityCommand.Commerce: return 200;
+                case CityCommand.Train: return 200;
                 default: return 300;
             }
         }
@@ -1920,6 +1921,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Pacify: return L.Get("cmd_pacify");
                 case CityCommand.Cultivate: return L.Get("cmd_cultivate_auto");
                 case CityCommand.Commerce: return L.Get("cmd_commerce_auto");
+                case CityCommand.Train: return L.Get("cmd_train_auto");
                 default: return L.Get("cmd_generic");
             }
         }
@@ -1947,7 +1949,8 @@ namespace ThreeDragons.Core
                 {
                     case CityCommand.Develop:
                     case CityCommand.Cultivate: stat = o.stats.politics; break;
-                    case CityCommand.Conscript: stat = o.stats.leadership; break;
+                    case CityCommand.Conscript:
+                    case CityCommand.Train: stat = o.stats.leadership; break;
                     case CityCommand.Search:
                     // 상업은 지력 계열 도박: 지력 높은 장수가 유리
                     case CityCommand.Commerce: stat = o.stats.intelligence; break;
@@ -1969,7 +1972,8 @@ namespace ThreeDragons.Core
             {
                 case CityCommand.Develop:
                 case CityCommand.Cultivate: return executor.stats.politics;
-                case CityCommand.Conscript: return executor.stats.leadership;
+                case CityCommand.Conscript:
+                case CityCommand.Train: return executor.stats.leadership;
                 case CityCommand.Search:
                 case CityCommand.Commerce: return executor.stats.intelligence;
                 default: return executor.stats.charm +
@@ -2107,6 +2111,23 @@ namespace ThreeDragons.Core
                         cs.Morale);
                     break;
                 }
+                case CityCommand.Train:
+                {
+                    // 자동 훈련 명령: 미니게임 없이 담당 통솔 비례
+                    // 자동 상한(최대 90)까지만 오르고 경험치는 +1뿐.
+                    // 직접 훈련 미니게임은 상한 95와 등급 경험치를 노립니다.
+                    float beforeTraining = cs.Training;
+                    float trainCap = EconomyUnits.AutoCapForScore(stat,
+                        EconomyUnits.AutoTrainingKind);
+                    cs.Training = Math.Min(trainCap, cs.Training +
+                        3f + stat / 20f);
+                    if (executor != null)
+                        AddExp(executor.id, "leadership", 1);
+                    msg = L.F("log_cmd_train", L.Name(cs.Def), who,
+                        (int)Math.Round(beforeTraining),
+                        (int)Math.Round(cs.Training));
+                    break;
+                }
                 default: // Search
                 {
                     List<Officer> free = FreeOfficers();
@@ -2139,6 +2160,89 @@ namespace ThreeDragons.Core
             if (executor != null)
                 AddMerit(executor.id,
                     command == CityCommand.Cultivate ? 6 : 4);
+            AddLog(msg);
+            return msg;
+        }
+
+        // ---------- 미니게임 패스 원칙 ----------
+        // 미니게임은 선택 사항입니다. 시작 전에는 자동 명령으로,
+        // 도중에는 자동 성과 수준(score 하한)으로 언제든 넘길 수
+        // 있어 반복 플레이 피로를 강제하지 않습니다. 퍼펙트급
+        // 경험치·수동 상한은 직접 플레이의 보상으로만 남습니다.
+        public const float MinigamePassScore = 0.55f;
+
+        public static float PassScore(float currentScore)
+        {
+            return Math.Max(MinigamePassScore,
+                Math.Max(0f, Math.Min(1f, currentScore)));
+        }
+
+        /// <summary>미니게임을 열지 않고 자동 명령으로 패스.</summary>
+        public string PassMinigame(string factionId, string cityId,
+            CityCommand command, System.Random rng)
+        {
+            return ExecuteCityCommand(factionId, cityId, command, rng);
+        }
+
+        /// <summary>
+        /// 훈련 미니게임 결과 적용. 부대 지휘 타이밍 게임에서 빨리
+        /// 정확히 진형을 갖출수록 score가 높습니다. 자동훈련 구독/
+        /// 자동 명령은 담당 통솔 비례 상한(최대 90)만 유지하고
+        /// 경험치가 거의 오르지 않지만, 수동 훈련은 상한 95까지
+        /// 오르고 퍼펙트급에서 통솔 경험치가 크게 쌓입니다.
+        /// 비용·도시 명령 턴·장수 기력은 자동 명령과 같은 규칙입니다.
+        /// </summary>
+        public string ApplyTrainingResult(string factionId, string cityId,
+            float score01, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(CityCommand.Train);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Train);
+            f.Gold -= cost;
+            cs.LastCommandTurn = TurnCount;
+            int stat = CommandStat(executor, CityCommand.Train) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            int before = (int)Math.Round(cs.Training);
+            float gain = 3f + score * 14f + stat / 25f;
+            cs.Training = Math.Min(EconomyUnits.TrainingManualCap,
+                cs.Training + gain);
+            int after = (int)Math.Round(cs.Training);
+            int meritGain = 0;
+            int expGain = 0;
+            if (executor != null)
+            {
+                meritGain = (int)Math.Round(score * 35f);
+                AddMerit(executor.id, meritGain);
+                expGain = AddGradeExp(executor.id, "leadership", score);
+            }
+            if (score >= 0.9f)
+                cs.Morale = Math.Min(100, cs.Morale + 2);
+            string msg = L.F("log_training_result", L.Name(cs.Def), who,
+                before, after,
+                L.Get(GradeKey(GradeOf(score))), expGain, meritGain);
             AddLog(msg);
             return msg;
         }

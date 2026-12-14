@@ -116,7 +116,7 @@ namespace ThreeDragons.UI
             Place(_extraButton.GetComponent<RectTransform>(),
                 220, -190, 400, 54);
             _finishButton = UiFactory.CreateButton(root, "Finish",
-                L.Get("slot_finish"), 18, UiFactory.PanelLight, Finish);
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight, Finish);
             Place(_finishButton.GetComponent<RectTransform>(),
                 0, -268, 460, 50);
 
@@ -203,10 +203,27 @@ namespace ThreeDragons.UI
                 return;
             }
             _applied = true;
-            float score = Mathf.Clamp01(_crowd / 120f +
-                (_bestMatch >= 3 ? 0.3f : _bestMatch == 2 ? 0.15f : 0f));
-            string msg = _state.ApplySearchSlotResult(
-                _state.PlayerFactionId, _city.id, _crowd, score, _rng);
+            string msg;
+            float score;
+            if (_spinsLeft >= 3 && _totalWon == 0)
+            {
+                // 시작 전 패스: 자동 수색 명령으로 처리
+                score = GameState.MinigamePassScore;
+                msg = _state.PassMinigame(_state.PlayerFactionId,
+                    _city.id, GameState.CityCommand.Search, _rng);
+            }
+            else
+            {
+                // 도중 패스: 자동 성과 수준 하한 보장
+                _crowd = Math.Max(_crowd, 45);
+                score = GameState.PassScore(Mathf.Clamp01(
+                    _crowd / 120f +
+                    (_bestMatch >= 3 ? 0.3f
+                        : _bestMatch == 2 ? 0.15f : 0f)));
+                msg = _state.ApplySearchSlotResult(
+                    _state.PlayerFactionId, _city.id, _crowd, score,
+                    _rng);
+            }
             _status.text = (msg ?? L.Get("slot_cannot")) + " · " +
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _spinButton.gameObject.SetActive(false);

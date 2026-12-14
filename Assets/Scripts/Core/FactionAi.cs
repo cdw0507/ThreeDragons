@@ -42,6 +42,10 @@ namespace ThreeDragons.Core
                     command = GameState.CityCommand.Cultivate;
                 else if (cs.Commerce < 35)
                     command = GameState.CityCommand.Commerce;
+                else if (IsBorderCity(state, cs, faction.Id) &&
+                         cs.Training < EconomyUnits.TrainingAutoCapFor(
+                             state, cs) - 10f)
+                    command = GameState.CityCommand.Train;
                 else if (cs.Development < 85)
                     command = GameState.CityCommand.Develop;
                 else if (officerCount < mine.Count * 3 && rng.Next(100) < 25)

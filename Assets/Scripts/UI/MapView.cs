@@ -779,11 +779,12 @@ namespace ThreeDragons.UI
                         GameState.CityCommand.Pacify,
                         GameState.CityCommand.Cultivate,
                         GameState.CityCommand.Commerce,
+                        GameState.CityCommand.Train,
                     };
                     string[] cmdKeys =
                         { "cmd_develop", "cmd_conscript", "cmd_search",
                           "cmd_pacify", "cmd_cultivate_auto",
-                          "cmd_commerce_auto" };
+                          "cmd_commerce_auto", "cmd_train_auto" };
                     for (int i = 0; i < commands.Length; i++)
                     {
                         GameState.CityCommand capturedCmd = commands[i];
@@ -1039,6 +1040,53 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(rb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
+                    // 직접 훈련: 부대 지휘 타이밍 미니게임
+                    // (자동훈련은 담당 통솔 비례 상한만 유지)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Train);
+                        string label = L.Get("cmd_train_manual") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Train) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button trb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Training", label, 16,
+                            new Color(0.28f, 0.42f, 0.50f),
+                            () =>
+                            {
+                                CityState trainState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out trainState) ||
+                                    trainState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Train))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                TrainingMinigameView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(trb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 34f),
                             true);

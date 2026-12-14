@@ -358,6 +358,10 @@ namespace ThreeDragons.UI
                 () => PlayerSpecial());
             BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 210,
                 120, () => { _duelAuto = !_duelAuto; });
+            // 일기토/후퇴전 도중에도 패스해 자동 판정으로 넘길 수 있음
+            BarButton(_duelBar, "PassAuto",
+                L.Get("minigame_pass_auto"), 405, 210,
+                () => FinishByAuto());
         }
 
         private void TouchMove(int dir)

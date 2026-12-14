@@ -174,7 +174,7 @@ namespace ThreeDragons.UI
             Place(_spinButton.GetComponent<RectTransform>(),
                 -220, -300, 400, 50);
             _finishButton = UiFactory.CreateButton(root, "Finish",
-                L.Get("roulette_finish"), 18, UiFactory.PanelLight,
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
                 Finish);
             Place(_finishButton.GetComponent<RectTransform>(),
                 220, -300, 400, 50);
@@ -327,13 +327,24 @@ namespace ThreeDragons.UI
             _applied = true;
             float ratio = _totalWagered > 0
                 ? _totalPayout / (float)_totalWagered : 0f;
-            float score = _totalWagered > 0
-                ? Mathf.Clamp01(0.15f + ratio * 0.45f +
-                                _bestMultiplier / 25f)
-                : 0.3f;
-            string msg = _state.ApplyCommerceRouletteResult(
-                _state.PlayerFactionId, _city.id, score,
-                _factionNet, _personalNet, _rng);
+            string msg;
+            float score;
+            if (_totalWagered <= 0)
+            {
+                // 시작 전 패스: 자동 상업 명령으로 처리
+                score = GameState.MinigamePassScore;
+                msg = _state.PassMinigame(_state.PlayerFactionId,
+                    _city.id, GameState.CityCommand.Commerce, _rng);
+            }
+            else
+            {
+                // 도중 패스: 성과 하한 보장(베팅 손익은 이미 확정)
+                score = GameState.PassScore(Mathf.Clamp01(
+                    0.15f + ratio * 0.45f + _bestMultiplier / 25f));
+                msg = _state.ApplyCommerceRouletteResult(
+                    _state.PlayerFactionId, _city.id, score,
+                    _factionNet, _personalNet, _rng);
+            }
             _status.text = (msg ?? L.Get("roulette_cannot")) + " · " +
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _spinButton.gameObject.SetActive(false);

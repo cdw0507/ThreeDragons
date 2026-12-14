@@ -169,6 +169,7 @@ namespace ThreeDragons.Core
         // 유지하고, 경험치는 자동 처리로 거의 오르지 않습니다.
         public const int CultivationManualCap = 95;
         public const int CommerceManualCap = 95;
+        public const int TrainingManualCap = 95;
         public const int AutoOfficialScore = 35; // 담당 장수 없을 때 관청 수준
 
         // 자동 항목 종류 (구독 토글 순서와 동일)

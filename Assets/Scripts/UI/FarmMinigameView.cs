@@ -59,6 +59,7 @@ namespace ThreeDragons.UI
         private float _timeLeft = TimeLimit;
         private float _growTimer;
         private bool _applied;
+        private bool _passFloor;
         private string _resultMsg;
 
         private Text _stageText;
@@ -137,7 +138,7 @@ namespace ThreeDragons.UI
             }
 
             _quitButton = UiFactory.CreateButton(root, "Quit",
-                L.Get("farm_quit"), 17, UiFactory.PanelLight, OnQuit);
+                L.Get("minigame_pass_auto"), 17, UiFactory.PanelLight, OnQuit);
             Place(_quitButton.GetComponent<RectTransform>(),
                 0, -292, 420, 46);
             _quitButton.gameObject.SetActive(false);
@@ -170,10 +171,14 @@ namespace ThreeDragons.UI
                     _quitButton.gameObject.SetActive(true);
                     RefreshStageText();
                 });
-            Place(start.GetComponent<RectTransform>(), -150, -110, 280, 54);
+            Place(start.GetComponent<RectTransform>(), -255, -110, 240, 54);
+            Button pass = UiFactory.CreateButton(_introPanel, "Pass",
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
+                OnQuit);
+            Place(pass.GetComponent<RectTransform>(), 0, -110, 240, 54);
             Button back = UiFactory.CreateButton(_introPanel, "Back",
                 L.Get("back"), 18, UiFactory.PanelLight, Close);
-            Place(back.GetComponent<RectTransform>(), 150, -110, 280, 54);
+            Place(back.GetComponent<RectTransform>(), 255, -110, 240, 54);
         }
 
         private void Update()
@@ -318,7 +323,8 @@ namespace ThreeDragons.UI
             float score = complete
                 ? baseScore * 0.92f + (_timeLeft / TimeLimit) * 0.08f
                 : baseScore * 0.9f;
-            return Mathf.Clamp01(score);
+            score = Mathf.Clamp01(score);
+            return _passFloor ? GameState.PassScore(score) : score;
         }
 
         private void BeginGrow()
@@ -332,12 +338,23 @@ namespace ThreeDragons.UI
 
         private void OnQuit()
         {
-            // 아무 작업도 안 했으면 비용 없이 닫습니다.
+            // 패스 원칙: 시작 전이면 자동 개간 명령으로, 도중이면
+            // 자동 성과 수준 하한으로 즉시 넘깁니다.
             if (_actions == 0)
             {
-                Close();
+                if (_applied) return;
+                _applied = true;
+                _stage = Stage.Done;
+                _introPanel.gameObject.SetActive(false);
+                _resultMsg = _state != null && _city != null
+                    ? _state.PassMinigame(_state.PlayerFactionId,
+                        _city.id, GameState.CityCommand.Cultivate, _rng)
+                    : null;
+                _stageText.text = _resultMsg ?? "";
+                _closeButton.gameObject.SetActive(true);
                 return;
             }
+            _passFloor = true;
             BeginGrow();
         }
 

@@ -83,6 +83,7 @@ namespace ThreeDragons.UI
         private float _spawnTimer;
         private float _speedScale = 1f;
         private bool _applied;
+        private bool _passFloor;
         private string _resultMsg;
 
         private Text _statusText;
@@ -360,10 +361,10 @@ namespace ThreeDragons.UI
                 });
             Place(speed.GetComponent<RectTransform>(), 60f, -318f, 130f, 46f);
             _quitButton = UiFactory.CreateButton(root, "Quit",
-                L.Get("farm_quit"), 16, UiFactory.PanelLight, OnQuit);
+                L.Get("minigame_pass_auto"), 16, UiFactory.PanelLight, OnQuit);
             Place(_quitButton.GetComponent<RectTransform>(),
                 300f, -318f, 300f, 46f);
-            _quitButton.gameObject.SetActive(false);
+            _quitButton.gameObject.SetActive(true);
             _closeButton = UiFactory.CreateButton(root, "Close",
                 L.Get("confirm"), 18, UiFactory.Accent, Close);
             Place(_closeButton.GetComponent<RectTransform>(),
@@ -388,10 +389,14 @@ namespace ThreeDragons.UI
                     _introPanel.gameObject.SetActive(false);
                     _phase = Phase.Place;
                 });
-            Place(start.GetComponent<RectTransform>(), -150, -120, 280, 54);
+            Place(start.GetComponent<RectTransform>(), -255, -120, 240, 54);
+            Button pass = UiFactory.CreateButton(_introPanel, "Pass",
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
+                OnQuit);
+            Place(pass.GetComponent<RectTransform>(), 0, -120, 240, 54);
             Button back = UiFactory.CreateButton(_introPanel, "Back",
                 L.Get("back"), 18, UiFactory.PanelLight, Close);
-            Place(back.GetComponent<RectTransform>(), 150, -120, 280, 54);
+            Place(back.GetComponent<RectTransform>(), 255, -120, 240, 54);
         }
 
         private static int TowerCost(TowerKind kind)
@@ -574,12 +579,29 @@ namespace ThreeDragons.UI
 
         private void OnQuit()
         {
-            if (_phase == Phase.Place && _towers.Count == 0 &&
-                _personalSpent == 0)
+            // 패스 원칙: 배치 전이면 자동 민심/치안 명령으로,
+            // 도중이면 자동 성과 수준 하한으로 즉시 판정합니다.
+            if (_towers.Count == 0 && _personalSpent == 0 &&
+                _phase != Phase.Fight)
             {
-                Close();
+                if (_applied) return;
+                _applied = true;
+                _phase = Phase.Done;
+                if (_introPanel != null)
+                    _introPanel.gameObject.SetActive(false);
+                _resultMsg = _state != null && _city != null
+                    ? _state.PassMinigame(_state.PlayerFactionId,
+                        _city.id, GameState.CityCommand.Pacify, _rng)
+                    : null;
+                _statusText.text = _resultMsg ?? "";
+                _quitButton.gameObject.SetActive(false);
+                _startButton.gameObject.SetActive(false);
+                foreach (Button b in _placeButtons)
+                    b.gameObject.SetActive(false);
+                _closeButton.gameObject.SetActive(true);
                 return;
             }
+            _passFloor = true;
             Finish();
         }
 
@@ -593,6 +615,11 @@ namespace ThreeDragons.UI
                 ? (float)_kills / _banditTotal : 0f;
             float score = Mathf.Clamp01(
                 killRatio * 0.7f + (_gateHp / 100f) * 0.3f);
+            if (_passFloor)
+            {
+                score = GameState.PassScore(score);
+                damage01 = Math.Min(damage01, 0.35f);
+            }
             int before = _cs != null ? _cs.Security : 0;
             _resultMsg = _state != null && _city != null
                 ? _state.ApplySecurityDefenseResult(

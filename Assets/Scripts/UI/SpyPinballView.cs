@@ -167,7 +167,7 @@ namespace ThreeDragons.UI
             Place(_launchButton.GetComponent<RectTransform>(),
                 panelX, -250, 400, 54);
             _collectButton = UiFactory.CreateButton(root, "Collect",
-                L.Get("spy_collect"), 18, UiFactory.PanelLight, Collect);
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight, Collect);
             Place(_collectButton.GetComponent<RectTransform>(),
                 panelX, -316, 400, 50);
 
@@ -395,6 +395,10 @@ namespace ThreeDragons.UI
             }
             _applied = true;
             _ballActive = false;
+            // 패스 원칙: 자동 첩자 수준(기본~장수 위치 정보)에
+            // 해당하는 점수 하한을 보장합니다. 이미 선택한
+            // 베팅/올인 위험은 그대로 남습니다.
+            _points = Math.Max(_points, 900);
             string msg = _state.ApplySpyPinballResult(
                 _state.PlayerFactionId, _targetFactionId, _city.id,
                 _points, _betTier, _rng);
