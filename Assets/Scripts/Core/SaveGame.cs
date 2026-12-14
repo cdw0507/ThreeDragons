@@ -227,7 +227,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 27;
+        public int version = 28;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -315,6 +315,13 @@ namespace ThreeDragons.Core
         // v27: 유저 등록 신무장 정의 (구버전은 빈 값 기본)
         public List<SaveCustomOfficer> custom_officers =
             new List<SaveCustomOfficer>();
+        // v28: 사병 / 단체 술 대접·연회 쿨다운 (구버전은 빈 값 기본)
+        public List<SaveRelation> private_troops =
+            new List<SaveRelation>();
+        public List<SaveRelation> last_group_drink_turn =
+            new List<SaveRelation>();
+        public List<SaveRelation> last_banquet_turn =
+            new List<SaveRelation>();
     }
 
     /// <summary>
@@ -727,6 +734,19 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
                 d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
+                     state.OfficerPrivateTroops)
+                if (kv.Value > 0)
+                    d.private_troops.Add(new SaveRelation
+                        { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerLastGroupDrinkTurn)
+                d.last_group_drink_turn.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerLastBanquetTurn)
+                d.last_banquet_turn.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
                      state.MarriageProposalCooldownUntil)
                 d.marriage_proposal_cooldown.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
@@ -1011,6 +1031,9 @@ namespace ThreeDragons.Core
             state.OfficerMerit.Clear();
             state.OfficerItems.Clear();
             state.OfficerAffinity.Clear();
+            state.OfficerPrivateTroops.Clear();
+            state.OfficerLastGroupDrinkTurn.Clear();
+            state.OfficerLastBanquetTurn.Clear();
             state.OfficerExp.Clear();
             state.OfficerStatGrowth.Clear();
             state.OfficerVisits.Clear();
@@ -1107,6 +1130,28 @@ namespace ThreeDragons.Core
                     foreach (SaveRelation sr in d.affinity)
                         if (sr != null && !string.IsNullOrEmpty(sr.pair))
                             state.OfficerAffinity[sr.pair] = sr.value;
+                if (d.version >= 28)
+                {
+                    if (d.private_troops != null)
+                        foreach (SaveRelation sr in d.private_troops)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerPrivateTroops[sr.pair] =
+                                    Math.Max(0, sr.value);
+                    if (d.last_group_drink_turn != null)
+                        foreach (SaveRelation sr in
+                                 d.last_group_drink_turn)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerLastGroupDrinkTurn[
+                                    sr.pair] = sr.value;
+                    if (d.last_banquet_turn != null)
+                        foreach (SaveRelation sr in d.last_banquet_turn)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerLastBanquetTurn[sr.pair] =
+                                    sr.value;
+                }
                 if (d.version >= 23 &&
                     d.marriage_proposal_cooldown != null)
                     foreach (SaveRelation sr in

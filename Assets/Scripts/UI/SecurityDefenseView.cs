@@ -128,7 +128,11 @@ namespace ThreeDragons.UI
             _points = 6 + importance * 2 +
                 (_executor != null && _executor.stats != null
                     ? _executor.stats.charm / 25 +
-                      _state.EffectiveMight(_executor) / 20 : 0);
+                      _state.EffectiveMight(_executor) / 20 : 0) +
+                // 집행 장수 사병은 치안 방어 배치에 보태집니다.
+                (_executor != null
+                    ? Math.Min(4, OfficerLife.PrivateTroopsOf(
+                        _state, _executor.id) / 300) : 0);
             _mightFactor = _executor != null
                 ? 1f + Math.Max(0,
                     _state.EffectiveMight(_executor) - 50) / 200f

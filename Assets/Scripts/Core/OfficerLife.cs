@@ -55,6 +55,14 @@ namespace ThreeDragons.Core
             new ItemDef { Id="gushu", NameKo="고서", NameEn="Ancient Tome", Kind="treasure", Price=450, Stat="politics", Bonus=5 },
             new ItemDef { Id="baoyu", NameKo="보옥", NameEn="Precious Jade", Kind="treasure", Price=500, Stat="charm", Bonus=5 },
             new ItemDef { Id="mingjia", NameKo="명갑", NameEn="Famous Armor", Kind="treasure", Price=550, Stat="leadership", Bonus=5 },
+            new ItemDef { Id="guding", NameKo="고정도", NameEn="Guding Blade", Kind="weapon", Price=720, Stat="might", Bonus=5 },
+            new ItemDef { Id="sanjian", NameKo="삼첨양인창", NameEn="Three-Pointed Spear", Kind="weapon", Price=760, Stat="might", Bonus=5 },
+            new ItemDef { Id="wancheng", NameKo="완성마", NameEn="Wancheng Horse", Kind="horse", Price=820, Stat="", Bonus=0 },
+            new ItemDef { Id="baima", NameKo="백마", NameEn="White Horse", Kind="horse", Price=760, Stat="", Bonus=0 },
+            new ItemDef { Id="yuxi", NameKo="옥새 모조품", NameEn="Imperial Seal Replica", Kind="treasure", Price=650, Stat="charm", Bonus=6 },
+            new ItemDef { Id="bingfa", NameKo="병법 비급", NameEn="Secret Art of War", Kind="treasure", Price=620, Stat="leadership", Bonus=6 },
+            new ItemDef { Id="nongshu", NameKo="농서", NameEn="Book of Agriculture", Kind="treasure", Price=420, Stat="politics", Bonus=4 },
+            new ItemDef { Id="yinyang", NameKo="음양서", NameEn="Book of Yin and Yang", Kind="treasure", Price=580, Stat="intelligence", Bonus=6 },
         };
 
         public static ItemDef ItemById(string id)
@@ -130,6 +138,38 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 개인돈으로 명품을 사서 다른 장수에게 선물합니다. 받는 장수가
+        /// 소유자가 되고, 가격에 비례해 친밀도가 오르며 같은 세력이면
+        /// 충성도도 소폭 오릅니다(호감작).
+        /// </summary>
+        public static bool BuyGift(GameState s, string buyerId,
+            string recipientId, string itemId)
+        {
+            ItemDef d = ItemById(itemId);
+            if (d == null || string.IsNullOrEmpty(buyerId) ||
+                string.IsNullOrEmpty(recipientId) ||
+                buyerId == recipientId || OwnerOf(s, itemId) != null)
+                return false;
+            if (!s.SpendPersonalGold(buyerId, d.Price)) return false;
+            HashSet<string> set;
+            if (!s.OfficerItems.TryGetValue(recipientId, out set))
+            {
+                set = new HashSet<string>();
+                s.OfficerItems[recipientId] = set;
+            }
+            set.Add(itemId);
+            AddAffinity(s, buyerId, recipientId, 5 + d.Price / 150);
+            string buyerFaction, recipientFaction;
+            if (s.OfficerFaction.TryGetValue(buyerId, out buyerFaction) &&
+                s.OfficerFaction.TryGetValue(recipientId,
+                    out recipientFaction) &&
+                buyerFaction == recipientFaction)
+                s.AddLoyalty(recipientId, 2);
+            s.OfficerLastActiveTurn[buyerId] = s.TurnCount;
+            return true;
+        }
+
+        /// <summary>
         /// 명품 소유권 이전(판돈 대결 담보 몰수 등). 원래 소유자가
         /// 실제로 보유한 경우에만 이전해 유일 소유를 유지합니다.
         /// </summary>
@@ -198,6 +238,316 @@ namespace ThreeDragons.Core
             s.OfficerAffinity[k] = Math.Max(0, Affinity(s, a, b) + amount);
         }
 
+        // ---------- 개인돈 사용처: 사병/단체 술/연회 ----------
+        // 명품 구입·선물은 위 BuyItem/BuyGift, 사병은 지휘 장수를 따라
+        // 전투 병력에 보태지고 배치 도시 치안 방어에도 기여합니다.
+        // 단체 술 대접은 주점에 있는 복수 장수, 연회는 같은 세력
+        // 장수들의 친밀도/충성도를 한 번에 올리는 호감작입니다.
+        // 친밀도는 등용 성공률과 혼인 제안(100 이상)에, 충성도는
+        // 이반 판정에 기존 구조 그대로 반영됩니다.
+
+        public static readonly int[] PrivateTroopCosts = { 40, 100, 250 };
+        public static readonly int[] PrivateTroopGains = { 150, 400, 1100 };
+        public static readonly int[] BanquetBaseCosts = { 60, 150, 350 };
+        public static readonly int[] BanquetGuestCosts = { 10, 20, 40 };
+
+        public static int PrivateTroopsOf(GameState s, string officerId)
+        {
+            int v;
+            return s != null && !string.IsNullOrEmpty(officerId) &&
+                   s.OfficerPrivateTroops.TryGetValue(officerId, out v)
+                ? Math.Max(0, v) : 0;
+        }
+
+        /// <summary>사병 상한: 계급과 통솔이 높을수록 많이 거느립니다.</summary>
+        public static int PrivateTroopCap(GameState s, Officer officer)
+        {
+            if (s == null || officer == null) return 0;
+            return 400 + s.RankTierOf(officer.id) * 250 +
+                   s.EffectiveStat(officer, "leadership") * 6;
+        }
+
+        /// <summary>도시 병력/사병 합산 잔존에서 도시 병력 몫을 비율로 나눕니다.</summary>
+        public static int CitySurvivors(int cityTroops, int privateTroops,
+            int remaining)
+        {
+            int total = Math.Max(0, cityTroops) +
+                        Math.Max(0, privateTroops);
+            if (total <= 0 || remaining <= 0) return 0;
+            remaining = Math.Min(total, remaining);
+            return (int)Math.Round(remaining *
+                (double)Math.Max(0, cityTroops) / total);
+        }
+
+        /// <summary>배치 도시에서 소유 세력 장수들이 거느린 사병 합계.</summary>
+        public static int PrivateTroopsInCity(GameState s, CityState cs)
+        {
+            if (s == null || cs == null) return 0;
+            int total = 0;
+            foreach (Officer o in s.OfficersIn(cs.Id))
+            {
+                string f;
+                if (s.OfficerFaction.TryGetValue(o.id, out f) &&
+                    f == cs.OwnerFactionId)
+                    total += PrivateTroopsOf(s, o.id);
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// 개인돈으로 사병 모집(규모 0~2). 상한을 넘으면 넘친 만큼은
+        /// 모집되지 않고, 비용은 규모 기준으로 나갑니다.
+        /// </summary>
+        public static string RecruitPrivateTroops(GameState s,
+            string officerId, int tier)
+        {
+            Officer o;
+            if (s == null || tier < 0 || tier >= PrivateTroopCosts.Length ||
+                string.IsNullOrEmpty(officerId) || s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(officerId, out o) ||
+                !s.OfficerFaction.ContainsKey(officerId))
+                return null;
+            int cap = PrivateTroopCap(s, o);
+            int current = PrivateTroopsOf(s, officerId);
+            int gain = Math.Min(PrivateTroopGains[tier], cap - current);
+            if (gain <= 0) return null;
+            if (!s.SpendPersonalGold(officerId, PrivateTroopCosts[tier]))
+                return null;
+            s.OfficerPrivateTroops[officerId] = current + gain;
+            s.OfficerLastActiveTurn[officerId] = s.TurnCount;
+            string msg = L.F("log_private_troops", L.Name(o), gain,
+                current + gain, PrivateTroopCosts[tier]);
+            s.AddLog(msg);
+            return msg;
+        }
+
+        private static List<Officer> OfficersPresent(GameState s,
+            string cityId, string factionId, string excludeId)
+        {
+            var list = new List<Officer>();
+            if (s == null || string.IsNullOrEmpty(cityId)) return list;
+            foreach (Officer o in s.OfficersIn(cityId))
+            {
+                if (o.id == excludeId) continue;
+                string f;
+                bool hasFaction = s.OfficerFaction.TryGetValue(o.id,
+                    out f) && !string.IsNullOrEmpty(f);
+                if (!string.IsNullOrEmpty(factionId) &&
+                    (!hasFaction || f != factionId)) continue;
+                list.Add(o);
+            }
+            return list;
+        }
+
+        /// <summary>단체 술 대접 비용(대상 수 비례, 최소 20).</summary>
+        public static int GroupDrinkCost(int targetCount)
+        {
+            return Math.Max(20, Math.Max(0, targetCount) * 8);
+        }
+
+        public static int GroupDrinkCooldownLeft(GameState s,
+            string hostId)
+        {
+            int last;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                !s.OfficerLastGroupDrinkTurn.TryGetValue(hostId, out last))
+                return 0;
+            return Math.Max(0, last + 1 - s.TurnCount);
+        }
+
+        /// <summary>
+        /// 술집에서 복수 장수에게 한 번에 술을 삽니다. 대상은 그 도시에
+        /// 실제로 있는 장수(아군·방문객·재야 목격자는 호출측이 추림)이며
+        /// 최대 8명까지 친밀도 +4, 같은 세력이면 충성도 +1입니다.
+        /// 같은 장수는 한 달에 한 번만 주최할 수 있습니다.
+        /// </summary>
+        public static string BuyGroupDrinks(GameState s, string hostId,
+            string cityId, List<string> targetIds)
+        {
+            Officer host;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(hostId, out host) ||
+                targetIds == null || targetIds.Count == 0 ||
+                GroupDrinkCooldownLeft(s, hostId) > 0)
+                return null;
+            var targets = new List<Officer>();
+            var seen = new HashSet<string>();
+            foreach (string id in targetIds)
+            {
+                Officer o;
+                if (string.IsNullOrEmpty(id) || id == hostId ||
+                    !seen.Add(id) ||
+                    !s.Data.OfficerById.TryGetValue(id, out o))
+                    continue;
+                targets.Add(o);
+                if (targets.Count >= 8) break;
+            }
+            if (targets.Count == 0) return null;
+            int cost = GroupDrinkCost(targets.Count);
+            if (!s.SpendPersonalGold(hostId, cost)) return null;
+            string hostFaction;
+            s.OfficerFaction.TryGetValue(hostId, out hostFaction);
+            foreach (Officer target in targets)
+            {
+                AddAffinity(s, hostId, target.id, 4);
+                string targetFaction;
+                if (!string.IsNullOrEmpty(hostFaction) &&
+                    s.OfficerFaction.TryGetValue(target.id,
+                        out targetFaction) &&
+                    targetFaction == hostFaction)
+                    s.AddLoyalty(target.id, 1);
+            }
+            s.AddExp(hostId, "charm", 2);
+            s.OfficerLastGroupDrinkTurn[hostId] = s.TurnCount;
+            s.OfficerLastActiveTurn[hostId] = s.TurnCount;
+            string msg = L.F("log_group_drinks", L.Name(host),
+                targets.Count, cost);
+            s.AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>연회 비용(규모 0~2, 손님 수 비례).</summary>
+        public static int BanquetCost(int tier, int guestCount)
+        {
+            if (tier < 0 || tier >= BanquetBaseCosts.Length) return 0;
+            return BanquetBaseCosts[tier] +
+                   Math.Max(0, guestCount) * BanquetGuestCosts[tier];
+        }
+
+        public static int BanquetCooldownLeft(GameState s, string hostId)
+        {
+            int last;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                !s.OfficerLastBanquetTurn.TryGetValue(hostId, out last))
+                return 0;
+            return Math.Max(0, last + 3 - s.TurnCount);
+        }
+
+        /// <summary>연회 손님 후보: 같은 도시 같은 세력 장수(충성 낮은 순, 최대 12명).</summary>
+        public static List<Officer> BanquetGuests(GameState s,
+            string hostId, string cityId)
+        {
+            string factionId;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                !s.OfficerFaction.TryGetValue(hostId, out factionId))
+                return new List<Officer>();
+            var guests = OfficersPresent(s, cityId, factionId, hostId);
+            guests.Sort((a, b) =>
+                s.LoyaltyOf(a.id).CompareTo(s.LoyaltyOf(b.id)));
+            if (guests.Count > 12)
+                guests.RemoveRange(12, guests.Count - 12);
+            return guests;
+        }
+
+        /// <summary>
+        /// 연회 개최(규모 0~2): 같은 세력 장수들의 친밀도/충성도를
+        /// 한 번에 올립니다. 규모가 클수록 비용과 효과가 크고, 군주가
+        /// 주최하면 충성도가 1 더 오릅니다. 도시 민심과 주최자 공적·
+        /// 매력 경험치도 소폭 오릅니다. 주최 쿨다운 3개월.
+        /// </summary>
+        public static string HoldBanquet(GameState s, string hostId,
+            string cityId, int tier)
+        {
+            Officer host;
+            CityState cs;
+            string factionId;
+            if (s == null || tier < 0 || tier >= BanquetBaseCosts.Length ||
+                string.IsNullOrEmpty(hostId) || s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(hostId, out host) ||
+                !s.OfficerFaction.TryGetValue(hostId, out factionId) ||
+                !s.Cities.TryGetValue(cityId ?? "", out cs) ||
+                BanquetCooldownLeft(s, hostId) > 0)
+                return null;
+            var guests = BanquetGuests(s, hostId, cityId);
+            if (guests.Count == 0) return null;
+            int cost = BanquetCost(tier, guests.Count);
+            if (!s.SpendPersonalGold(hostId, cost)) return null;
+            int affinityGain = tier == 0 ? 6 : tier == 1 ? 10 : 16;
+            int loyaltyGain = tier == 0 ? 2 : tier == 1 ? 4 : 7;
+            FactionState faction;
+            if (s.Factions.TryGetValue(factionId, out faction) &&
+                faction.RulerOfficerId == hostId)
+                loyaltyGain += 1;
+            foreach (Officer guest in guests)
+            {
+                AddAffinity(s, hostId, guest.id, affinityGain);
+                s.AddLoyalty(guest.id, loyaltyGain);
+            }
+            cs.Morale = Math.Min(100, cs.Morale + tier + 1);
+            s.AddMerit(hostId, tier == 0 ? 2 : tier == 1 ? 5 : 10);
+            s.AddExp(hostId, "charm", tier == 0 ? 2 : tier == 1 ? 5 : 10);
+            s.OfficerLastBanquetTurn[hostId] = s.TurnCount;
+            s.OfficerLastActiveTurn[hostId] = s.TurnCount;
+            string msg = L.F("log_banquet", L.Name(host),
+                L.Name(cs.Def), guests.Count, cost, loyaltyGain);
+            s.AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 월말 개인돈 지출 수치 처리: 사병 유지비(200명당 개인돈 1,
+        /// 못 내면 일부 이탈)와 AI 장수의 사병 모집/연회/단체 술 대접.
+        /// 명품 구입은 ProcessVisits의 기존 수치 처리를 따릅니다.
+        /// </summary>
+        public static void ProcessPersonalSpending(GameState s, Random rng)
+        {
+            if (s == null) return;
+            if (rng == null) rng = new Random();
+            foreach (string officerId in
+                     new List<string>(s.OfficerPrivateTroops.Keys))
+            {
+                int troops = PrivateTroopsOf(s, officerId);
+                if (troops <= 0) continue;
+                int upkeep = Math.Max(1, troops / 200);
+                if (s.SpendPersonalGold(officerId, upkeep)) continue;
+                int paid = s.PersonalGoldOf(officerId);
+                if (paid > 0) s.SpendPersonalGold(officerId, paid);
+                int deserted = Math.Max(10, troops * 15 / 100);
+                s.OfficerPrivateTroops[officerId] =
+                    Math.Max(0, troops - deserted);
+            }
+            foreach (KeyValuePair<string, string> kv in
+                     new List<KeyValuePair<string, string>>(
+                         s.OfficerFaction))
+            {
+                FactionState f;
+                Officer o;
+                string cityId;
+                if (!s.Factions.TryGetValue(kv.Value, out f) ||
+                    f.IsPlayer || !f.Alive ||
+                    !s.Data.OfficerById.TryGetValue(kv.Key, out o) ||
+                    !s.OfficerCity.TryGetValue(kv.Key, out cityId))
+                    continue;
+                int gold = s.PersonalGoldOf(kv.Key);
+                double roll = rng.NextDouble();
+                if (gold >= 250 && roll < 0.02 &&
+                    PrivateTroopsOf(s, kv.Key) <
+                        PrivateTroopCap(s, o) / 2)
+                {
+                    RecruitPrivateTroops(s, kv.Key,
+                        gold >= 450 ? 1 : 0);
+                }
+                else if (gold >= 180 && roll < 0.035)
+                {
+                    // 연회로 같은 세력 장수 호감작 (손님 없으면 무효)
+                    HoldBanquet(s, kv.Key, cityId, gold >= 500 ? 1 : 0);
+                }
+                else if (gold >= 60 && roll < 0.05)
+                {
+                    var targets = new List<string>();
+                    foreach (Officer guest in
+                             OfficersPresent(s, cityId, kv.Value, kv.Key))
+                    {
+                        targets.Add(guest.id);
+                        if (targets.Count >= 8) break;
+                    }
+                    if (targets.Count > 0)
+                        BuyGroupDrinks(s, kv.Key, cityId, targets);
+                }
+            }
+        }
+
         // ---------- 재야 장수 연고지 ----------
         // 출생지 데이터가 없어 소속 표기(faction)로 활동 지역을 근사하고,
         // 그 지역(주) 도시 중 하나로 연고 도시를 결정적으로 정합니다.
@@ -259,6 +609,7 @@ namespace ThreeDragons.Core
         public static void ProcessVisits(GameState s, Random rng)
         {
             s.OfficerVisits.RemoveAll(v => v.ExpireTurn < s.TurnCount);
+            ProcessPersonalSpending(s, rng);
             // AI 장수 명품 구입(수치): 개인돈이 충분하면 가끔 구입
             foreach (KeyValuePair<string, string> kv in s.OfficerFaction)
             {

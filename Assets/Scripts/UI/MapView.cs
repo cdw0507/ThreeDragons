@@ -1295,6 +1295,10 @@ namespace ThreeDragons.UI
             CityState toState = _state.Cities[to.id];
             string defenderId = toState.OwnerFactionId;
             int sent = Math.Max(1, fromState.Troops * 2 / 3);
+            Officer manualAttacker = _state.BestOfficerIn(from.id,
+                _state.PlayerFactionId);
+            Officer manualDefender = _state.BestOfficerIn(to.id,
+                defenderId);
             FactionState atkFaction, defFaction;
             _state.Factions.TryGetValue(_state.PlayerFactionId,
                 out atkFaction);
@@ -1304,11 +1308,16 @@ namespace ThreeDragons.UI
                 {
                     State = _state,
                     CityName = L.Name(to),
-                    Attacker = _state.BestOfficerIn(from.id,
-                        _state.PlayerFactionId),
-                    Defender = _state.BestOfficerIn(to.id, defenderId),
-                    AttackerTroops = sent,
-                    DefenderTroops = Math.Max(1, toState.Troops),
+                    Attacker = manualAttacker,
+                    Defender = manualDefender,
+                    // 사병은 지휘 장수를 따라 수동 전투에도 보태집니다.
+                    AttackerTroops = sent + (manualAttacker != null
+                        ? OfficerLife.PrivateTroopsOf(_state,
+                            manualAttacker.id) : 0),
+                    DefenderTroops = Math.Max(1, toState.Troops) +
+                        (manualDefender != null
+                            ? OfficerLife.PrivateTroopsOf(_state,
+                                manualDefender.id) : 0),
                     AttackerComp = atkFaction != null
                         ? atkFaction.EffectiveUnitRatios : null,
                     DefenderComp = defFaction != null

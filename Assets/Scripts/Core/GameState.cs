@@ -185,6 +185,14 @@ namespace ThreeDragons.Core
             new Dictionary<string, HashSet<string>>();
         public Dictionary<string, int> OfficerAffinity =
             new Dictionary<string, int>();
+        // 개인돈 사용처: 장수 사병(전투·치안 보탬, 개인돈 유지비)과
+        // 단체 술 대접/연회 쿨다운(호감작 반복 방지).
+        public Dictionary<string, int> OfficerPrivateTroops =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLastGroupDrinkTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLastBanquetTurn =
+            new Dictionary<string, int>();
         public List<OfficerVisit> OfficerVisits = new List<OfficerVisit>();
         public Dictionary<string, int> OfficerExp =
             new Dictionary<string, int>(); // "장수id|능력" -> 경험치
@@ -771,6 +779,14 @@ namespace ThreeDragons.Core
                         DiplomacyAdvisor.WarCount(this, factionId)));
             }
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
+            // 사병은 지휘 장수를 따라 전투에 보태집니다. 잔존 병력은
+            // 도시 병력/사병 비율대로 나눠 각 풀로 돌려보냅니다.
+            int attackerPrivate = attacker != null
+                ? OfficerLife.PrivateTroopsOf(this, attacker.id) : 0;
+            int defenderPrivate = defender != null
+                ? OfficerLife.PrivateTroopsOf(this, defender.id) : 0;
+            int effectiveAttackerTroops = troops + attackerPrivate;
+            int effectiveDefenderTroops = to.Troops + defenderPrivate;
             // 전투에 나선 장수는 이번 달 군사 직무를 볼 수 없습니다.
             // 군사가 출정하면 모사 중 공적 최고자가 대행합니다.
             MarkOfficerAway(attacker, "absence_battle");
@@ -789,11 +805,11 @@ namespace ThreeDragons.Core
             else if (naval)
             {
                 r = BattleResolver.ResolveNaval(this,
-                    attacker, troops,
+                    attacker, effectiveAttackerTroops,
                     atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
                     from.Training,
                     atkFaction != null ? atkFaction.EffectiveWarshipRatio : 0.2f,
-                    defender, to.Troops,
+                    defender, effectiveDefenderTroops,
                     defFaction != null ? defFaction.EffectiveUnitRatios : null,
                     to.Training,
                     defFaction != null ? defFaction.EffectiveWarshipRatio : 0.2f,
@@ -805,10 +821,10 @@ namespace ThreeDragons.Core
                 float gateHp = (450f + to.Def.importance * 220f +
                                 to.Development * 6f) * EconomyUnits.GateScale;
                 r = BattleResolver.ResolveSiege(this,
-                    attacker, troops,
+                    attacker, effectiveAttackerTroops,
                     atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
                     from.Training,
-                    defender, to.Troops,
+                    defender, effectiveDefenderTroops,
                     defFaction != null ? defFaction.EffectiveUnitRatios : null,
                     to.Training, gateHp, to.Def.importance, to.Development, rng);
             }
@@ -897,6 +913,20 @@ namespace ThreeDragons.Core
                 r.GeneralArrowHits);
             LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
                 ? causeText : LastSiegeDetail + " " + causeText;
+            int attackerCitySurvivors =
+                OfficerLife.CitySurvivors(troops, attackerPrivate,
+                    r.AttackerRemaining);
+            int defenderCitySurvivors =
+                OfficerLife.CitySurvivors(to.Troops, defenderPrivate,
+                    r.DefenderRemaining);
+            if (attacker != null)
+                OfficerPrivateTroops[attacker.id] = Math.Max(0,
+                    Math.Min(attackerPrivate,
+                        r.AttackerRemaining - attackerCitySurvivors));
+            if (defender != null)
+                OfficerPrivateTroops[defender.id] = Math.Max(0,
+                    Math.Min(defenderPrivate,
+                        r.DefenderRemaining - defenderCitySurvivors));
             string result;
             if (r.AttackerWon)
             {
@@ -904,7 +934,7 @@ namespace ThreeDragons.Core
                     defenderFaction != "Neutral")
                     LastConquerorOf[defenderFaction] = factionId;
                 to.OwnerFactionId = factionId;
-                to.Troops = r.AttackerRemaining;
+                to.Troops = attackerCitySurvivors;
                 to.Development = Math.Max(10, to.Development - 10);
                 to.Morale = Math.Max(10, to.Morale - 20); // 점령으로 민심 하락
                 to.Cultivation = Math.Max(10, to.Cultivation - 8); // 전란으로 논밭 황폐
@@ -922,12 +952,13 @@ namespace ThreeDragons.Core
                     r.ManualCaptureBonus && defender != null
                         ? defender.id : null);
                 result = L.F("log_capture", FactionName(factionId),
-                    L.Name(to.Def), r.AttackerRemaining, r.DefenderLosses);
+                    L.Name(to.Def), attackerCitySurvivors,
+                    r.DefenderLosses);
             }
             else
             {
-                to.Troops = r.DefenderRemaining;
-                from.Troops += r.AttackerRemaining; // 잔존 병력 귀환
+                to.Troops = defenderCitySurvivors;
+                from.Troops += attackerCitySurvivors; // 잔존 병력 귀환
                 if (attacker != null)
                 {
                     OfficerLastActiveTurn[attacker.id] = TurnCount;
@@ -935,7 +966,8 @@ namespace ThreeDragons.Core
                 }
                 if (defender != null) AddLoyalty(defender.id, 2);
                 result = L.F("log_attack_fail", FactionName(factionId),
-                    L.Name(to.Def), r.AttackerLosses, r.DefenderRemaining);
+                    L.Name(to.Def), r.AttackerLosses,
+                    defenderCitySurvivors);
             }
             // 전투 기력 소모, 심한 병+패전 시 사망 가능
             EconomyUnits.BattleStamina(this, attacker, r.AttackerWon, rng);

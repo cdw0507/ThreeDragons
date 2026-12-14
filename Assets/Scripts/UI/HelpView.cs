@@ -142,10 +142,12 @@ namespace ThreeDragons.UI
             "■ 시장과 주점, 성과 등급·경험치\n" +
             "도시 패널에서 시장을 열면 장수 개인돈으로 유명 무기·명마·보물을 " +
             "살 수 있습니다. 무기는 일기토 화면에 반영되고 능력 보너스가 붙으며, " +
-            "명마가 있으면 후퇴전에서 화살을 피하며 퇴각이 보장됩니다. 주점에서는 " +
+            "명마가 있으면 후퇴전에서 화살을 피하며 퇴각이 보장됩니다. " +
+            "시장에서는 명품을 다른 아군 장수에게 선물해 친밀도·충성도를 올릴 수도 있고, 개인돈으로 사병을 모집할 수도 있습니다. 사병은 지휘 장수를 따라 전투 병력에 보태지고 배치 도시 치안 방어와 치안 타워디펜스 배치에도 기여하며, 월 유지비를 개인돈으로 냅니다(못 내면 일부 이탈). 상한은 계급·통솔에 비례합니다. 주점에서는 " +
             "실제로 그 도시에 있는 장수만 만날 수 있습니다. 타세력 장수는 정찰이나 " +
             "명품 구입으로 실제 방문 중일 때만, 재야 장수는 연고지 근처일 때만 " +
             "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
+            "술집에서 복수 장수에게 한 번에 술을 사면(대상 수 비례 비용, 주최 쿨다운 1개월) 모두 친밀도가 오르고 같은 세력이면 충성도도 오릅니다. 연회를 열면 같은 세력 장수들의 친밀도·충성도를 규모(소·중·대)별로 한 번에 올릴 수 있고 도시 민심과 주최자 공적도 오르지만 비용이 크고 쿨다운이 3개월입니다. 친밀도는 등용 성공률과 혼인 제안에, 충성도는 이반 판정에 반영됩니다. AI 장수도 개인돈으로 사병 모집·연회·단체 술 대접을 수치로 합니다. " +
             "딸이 있는 무장과 친밀도를 100 이상 쌓으면 그 성인 딸에게 정실/측실 혼인을 제안할 수 있어 신무장·일반무장도 부인을 얻을 수 있습니다. 제안은 확률로 성립하고(친밀도 초과분·매력·가문 관계·같은 세력 보정), 실패하면 친밀도가 떨어지고 6개월 쿨다운이 붙습니다. 내 하녀나 측실(첩)을 같은 세력 장수에게 정실/측실로 혼인 제안할 수도 있습니다(장수 상세에서 하녀·측실과 대상 선택, 정실은 제외). 상대가 수락하면 그 여성이 그 장수의 배우자가 되고(측실은 자녀 기록 유지) 두 장수 사이에 인척 관계가 생겨 친밀도와 충성도가 오르고 이반이 어려워집니다. 수락 확률은 하녀·측실의 매력·가사와 두 장수 친밀도, 상대 배우자 유무로 정해지고 거절하면 친밀도가 조금 떨어지며 6개월 쿨다운이 붙습니다. 군주라면 같은 세력 장수의 부인(정실/측실)에게 이혼을 강요해 군주의 측실로 삼을 수도 있습니다(장수 상세). 다만 해당 장수는 모멸감으로 충성도가 급락하고 높은 확률로 적대 세력으로 이반하며, 가문 관계와 평판이 떨어지고 다른 장수 충성도도 소폭 하락합니다. " +
             "수동 미니게임 성과는 보통/우수/퍼펙트 등급이 매겨지고, 퍼펙트급에서만 " +
             "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔+무력, 탐색/첩자/상업=지력)가 실제로 오릅니다. " +
@@ -318,11 +320,25 @@ namespace ThreeDragons.UI
             "Open the market from the city panel to buy famous weapons, horses " +
             "and treasures with an officer personal gold. Weapons appear in " +
             "duels with a stat bonus, and a famous horse guarantees retreat " +
-            "in a retreat battle. In the tavern you only meet officers who " +
+            "in a retreat battle. In the market you can also gift luxury " +
+            "items to another officer of yours to raise affinity and loyalty, " +
+            "or recruit private troops with personal gold. Private troops " +
+            "follow their commander into battle, help city security and " +
+            "security-defense placement, and cost monthly personal-gold " +
+            "upkeep (some desert if unpaid); the cap scales with rank and " +
+            "leadership. In the tavern you only meet officers who " +
             "are actually in the city: other factions officers only while " +
             "really visiting for scouting or luxury shopping, free officers " +
             "only near their home region. Talk or buy drinks to raise " +
-            "affinity and attempt recruitment. At affinity 100+ with an officer who has an adult daughter, you may propose marriage to her as primary/secondary spouse, so new and ordinary officers can also gain a wife. The proposal succeeds by chance (bonus from excess affinity, charm, family bond and same faction); refusal lowers affinity and starts a 6-month cooldown. You may also propose your own household servant or concubine in marriage to a same-faction officer as primary/secondary spouse (choose servant/concubine and target in the officer detail; primary spouse excluded). If accepted she becomes that officer's spouse (a concubine keeps her children record) and the two officers become in-laws, raising affinity and loyalty and making defection harder. Acceptance depends on the servant's/concubine's charm/housekeeping, the officers' affinity and whether the target already has a spouse; refusal slightly lowers affinity and starts a 6-month cooldown. As ruler, you may also force a same-faction officer's wife (primary/secondary) to divorce and take her as your concubine (officer detail). The officer's loyalty will plummet from humiliation and he will likely defect to a hostile faction; family bond and reputation fall and other officers' loyalty dips. Manual mini-game results are " +
+            "affinity and attempt recruitment. Buying drinks for several " +
+            "officers at once (cost scales with targets, 1-month host " +
+            "cooldown) raises everyone's affinity and same-faction loyalty. " +
+            "Holding a banquet raises same-faction officers' affinity and " +
+            "loyalty by scale (small/medium/large), plus city morale and " +
+            "host merit, at higher cost with a 3-month cooldown. Affinity " +
+            "feeds recruitment chance and marriage proposals; loyalty feeds " +
+            "defection checks. AI officers also spend personal gold on " +
+            "private troops, banquets and group drinks numerically. At affinity 100+ with an officer who has an adult daughter, you may propose marriage to her as primary/secondary spouse, so new and ordinary officers can also gain a wife. The proposal succeeds by chance (bonus from excess affinity, charm, family bond and same faction); refusal lowers affinity and starts a 6-month cooldown. You may also propose your own household servant or concubine in marriage to a same-faction officer as primary/secondary spouse (choose servant/concubine and target in the officer detail; primary spouse excluded). If accepted she becomes that officer's spouse (a concubine keeps her children record) and the two officers become in-laws, raising affinity and loyalty and making defection harder. Acceptance depends on the servant's/concubine's charm/housekeeping, the officers' affinity and whether the target already has a spouse; refusal slightly lowers affinity and starts a 6-month cooldown. As ruler, you may also force a same-faction officer's wife (primary/secondary) to divorce and take her as your concubine (officer detail). The officer's loyalty will plummet from humiliation and he will likely defect to a hostile faction; family bond and reputation fall and other officers' loyalty dips. Manual mini-game results are " +
             "graded Normal/Great/Perfect; only Perfect gives large experience " +
             "that raises the related stat (cultivation=politics, " +
             "security=leadership+might, search/spy/commerce=intelligence). Auto handling gives almost no experience. " +

@@ -23,6 +23,7 @@ namespace ThreeDragons.UI
         private Action<string> _onClose;
         private bool _tavern;
         private string _buyerId;
+        private string _giftRecipientId; // null이면 본인 구입
         private string _selectedId;
         private readonly System.Random _rng = new System.Random();
 
@@ -132,7 +133,12 @@ namespace ThreeDragons.UI
                 ? L.F("life_buyer", L.Name(buyer),
                     _state.PersonalGoldOf(buyer.id),
                     string.Join(", ", OfficerLife.ItemsOf(_state,
-                        buyer.id).ConvertAll(i => i.Name).ToArray()))
+                        buyer.id).ConvertAll(i => i.Name).ToArray())) +
+                  " · " + L.F("life_private_troops",
+                    OfficerLife.PrivateTroopsOf(_state, buyer.id),
+                    OfficerLife.PrivateTroopCap(_state, buyer),
+                    Math.Max(1, OfficerLife.PrivateTroopsOf(
+                        _state, buyer.id) / 200))
                 : L.Get("life_no_officer");
 
             float y = 190f;
@@ -144,10 +150,36 @@ namespace ThreeDragons.UI
                     {
                         int i = own.FindIndex(o => o.id == _buyerId);
                         _buyerId = own[(i + 1) % own.Count].id;
+                        if (_giftRecipientId == _buyerId)
+                            _giftRecipientId = null;
                         Refresh();
                     });
-                Place(cycle.GetComponent<RectTransform>(), 0, y, 420, 40);
+                Place(cycle.GetComponent<RectTransform>(), -260, y,
+                    500, 40);
                 _rows.Add(cycle.gameObject);
+                Officer giftRecipient = null;
+                if (_giftRecipientId != null)
+                    _state.Data.OfficerById.TryGetValue(
+                        _giftRecipientId, out giftRecipient);
+                Button giftCycle = UiFactory.CreateButton(_listRoot,
+                    "GiftCycle",
+                    L.F("life_gift_recipient", giftRecipient != null
+                        ? L.Name(giftRecipient)
+                        : L.Get("life_gift_self")),
+                    16, UiFactory.PanelLight, () =>
+                    {
+                        // 본인 구입 -> 다른 아군 장수 순환(명품 선물 호감작)
+                        var options = new List<string> { null };
+                        foreach (Officer o in own)
+                            if (o.id != _buyerId) options.Add(o.id);
+                        int i = options.IndexOf(_giftRecipientId);
+                        _giftRecipientId =
+                            options[(i + 1) % options.Count];
+                        Refresh();
+                    });
+                Place(giftCycle.GetComponent<RectTransform>(), 260, y,
+                    500, 40);
+                _rows.Add(giftCycle.gameObject);
                 y -= 52f;
             }
             foreach (ItemDef item in OfficerLife.MarketStock(_state, _cs))
@@ -165,17 +197,54 @@ namespace ThreeDragons.UI
                     new Color(0.20f, 0.17f, 0.12f), () =>
                     {
                         if (_buyerId == null) return;
-                        if (OfficerLife.BuyItem(_state, _buyerId,
-                                captured.Id))
-                            _status.text = L.F("life_bought",
-                                captured.Name);
-                        else
-                            _status.text = L.Get("life_cannot_buy");
+                        Officer recipient = null;
+                        bool gift = _giftRecipientId != null &&
+                            _giftRecipientId != _buyerId &&
+                            _state.Data.OfficerById.TryGetValue(
+                                _giftRecipientId, out recipient);
+                        bool bought = gift
+                            ? OfficerLife.BuyGift(_state, _buyerId,
+                                _giftRecipientId, captured.Id)
+                            : OfficerLife.BuyItem(_state, _buyerId,
+                                captured.Id);
+                        string buyMsg = bought
+                            ? gift
+                                ? L.F("life_gifted", L.Name(recipient),
+                                    captured.Name)
+                                : L.F("life_bought", captured.Name)
+                            : L.Get("life_cannot_buy");
                         Refresh();
+                        _status.text = buyMsg;
                     });
                 Place(row.GetComponent<RectTransform>(), 0, y, 980, 44);
                 _rows.Add(row.gameObject);
                 y -= 52f;
+            }
+            // 사병 모집: 개인돈으로 모아 전투·치안에 보탭니다.
+            if (_buyerId != null)
+            {
+                for (int tier = 0; tier < 3; tier++)
+                {
+                    int capturedTier = tier;
+                    Button recruit = UiFactory.CreateButton(_listRoot,
+                        "PrivateTroops_" + tier,
+                        L.F("life_recruit_private",
+                            OfficerLife.PrivateTroopGains[tier],
+                            OfficerLife.PrivateTroopCosts[tier]),
+                        16, UiFactory.PanelLight, () =>
+                        {
+                            string recruitMsg = OfficerLife
+                                .RecruitPrivateTroops(_state, _buyerId,
+                                    capturedTier) != null
+                                ? L.Get("life_private_done")
+                                : L.Get("life_private_cannot");
+                            Refresh();
+                            _status.text = recruitMsg;
+                        });
+                    Place(recruit.GetComponent<RectTransform>(),
+                        -340f + tier * 340f, y - 6f, 320, 42);
+                    _rows.Add(recruit.gameObject);
+                }
             }
         }
 
@@ -240,6 +309,7 @@ namespace ThreeDragons.UI
             string talkerId = own.Count > 0 ? own[0].id : null;
             _status.text = L.Get("life_tavern_hint");
             float y = 190f;
+            var people = PeopleHere();
             // 주점 도박: 개인돈을 벌 만한 할일 (슬롯/룰렛 반복 플레이)
             if (own.Count > 0)
             {
@@ -252,8 +322,62 @@ namespace ThreeDragons.UI
                     TavernGamblingView.Show(parent, _state, _city,
                         gambler, msg => Refresh());
                 });
+                // 단체 술 사기: 주점에 있는 복수 장수 호감작
+                var drinkTargets = new List<string>();
+                foreach (PersonRow person in people)
+                {
+                    if (person.Officer.id == gambler.id) continue;
+                    drinkTargets.Add(person.Officer.id);
+                    if (drinkTargets.Count >= 8) break;
+                }
+                int drinkCooldown = OfficerLife
+                    .GroupDrinkCooldownLeft(_state, gambler.id);
+                AddActionButton(drinkCooldown > 0
+                    ? L.F("life_group_drink_cooldown", drinkCooldown)
+                    : L.F("life_group_drink", drinkTargets.Count,
+                        OfficerLife.GroupDrinkCost(drinkTargets.Count)),
+                    140f, () =>
+                    {
+                        string drinkMsg = OfficerLife.BuyGroupDrinks(
+                            _state, gambler.id, _city.id,
+                            drinkTargets) != null
+                            ? L.Get("life_group_drink_done")
+                            : L.Get("life_group_drink_cannot");
+                        Refresh();
+                        _status.text = drinkMsg;
+                    });
+                // 연회: 같은 세력 장수 호감작 (규모별 비용/효과)
+                var guests = OfficerLife.BanquetGuests(_state,
+                    gambler.id, _city.id);
+                int banquetCooldown = OfficerLife
+                    .BanquetCooldownLeft(_state, gambler.id);
+                string[] tierKeys =
+                {
+                    "life_banquet_small", "life_banquet_medium",
+                    "life_banquet_large",
+                };
+                for (int tier = 0; tier < 3; tier++)
+                {
+                    int capturedTier = tier;
+                    AddActionButton(banquetCooldown > 0
+                        ? L.F("life_banquet_cooldown",
+                            banquetCooldown)
+                        : L.F("life_banquet", L.Get(tierKeys[tier]),
+                            guests.Count,
+                            OfficerLife.BanquetCost(tier,
+                                guests.Count)),
+                        90f - tier * 50f, () =>
+                        {
+                            string banquetMsg = OfficerLife
+                                .HoldBanquet(_state, gambler.id,
+                                    _city.id, capturedTier) != null
+                                ? L.Get("life_banquet_done")
+                                : L.Get("life_banquet_cannot");
+                            Refresh();
+                            _status.text = banquetMsg;
+                        });
+                }
             }
-            var people = PeopleHere();
             if (people.Count == 0)
             {
                 Text empty = UiFactory.CreateText(_listRoot, "Empty",
@@ -293,14 +417,14 @@ namespace ThreeDragons.UI
                     out target)) return;
             bool recruitable = people.Exists(p =>
                 p.Officer.id == _selectedId && p.Recruitable);
-            float by = 134f;
+            float by = -62f;
             AddActionButton(L.Get("life_talk"), by, () =>
             {
                 OfficerLife.AddAffinity(_state, talkerId, _selectedId, 2);
                 _status.text = L.F("life_talked", L.Name(target));
                 Refresh();
             });
-            by -= 56f;
+            by -= 48f;
             AddActionButton(L.Get("life_drink"), by, () =>
             {
                 if (_state.SpendPersonalGold(talkerId, 10))
@@ -312,7 +436,7 @@ namespace ThreeDragons.UI
                 else _status.text = L.Get("life_no_personal_gold");
                 Refresh();
             });
-            by -= 56f;
+            by -= 48f;
             if (recruitable)
             {
                 AddActionButton(L.F("life_recruit",
@@ -324,7 +448,7 @@ namespace ThreeDragons.UI
                     _status.text = msg ?? L.Get("life_cannot_recruit");
                     Refresh();
                 });
-                by -= 56f;
+                by -= 48f;
             }
             // 친밀도 혼인 제안: 딸이 있는 무장과 친밀도 100 이상이면
             // 성인 딸에게 혼인을 제안할 수 있습니다(확률 성립).
@@ -354,7 +478,7 @@ namespace ThreeDragons.UI
                                 _selectedId, "primary", _rng);
                         Refresh();
                     });
-                    by -= 56f;
+                    by -= 48f;
                     AddActionButton(L.F(
                         "affinity_marriage_propose_secondary",
                         daughter, chance), by, () =>

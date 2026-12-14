@@ -854,6 +854,9 @@ namespace ThreeDragons.Core
                 bool isPlayer = cs.OwnerFactionId == state.PlayerFactionId;
 
                 int cityMight = BestMightInCity(state, cs);
+                // 배치 장수들의 사병은 치안 순찰/도적 방어에 보태집니다.
+                int privateTroops =
+                    OfficerLife.PrivateTroopsInCity(state, cs);
                 // 자동 상한은 담당 장수 관련 능력치에 비례합니다.
                 // 담당관이 바뀌면 상한도 바뀌고, 상한 초과분은 월 -1씩
                 // 서서히 내려갑니다(수동 성과가 즉시 사라지지 않음).
@@ -862,7 +865,8 @@ namespace ThreeDragons.Core
                 {
                     if (cs.Security < securityCap)
                         cs.Security = Math.Min(securityCap,
-                            cs.Security + 4 + cityMight / 34);
+                            cs.Security + 4 + cityMight / 34 +
+                            Math.Min(2, privateTroops / 500));
                     else if (cs.Security > securityCap)
                         cs.Security--;
                 }
@@ -922,7 +926,8 @@ namespace ThreeDragons.Core
                 {
                     float defend = 0.35f +
                         cs.Troops / (float)Math.Max(1, cs.TroopCap) * 0.5f +
-                        cs.Security / 200f + cityMight / 500f;
+                        cs.Security / 200f + cityMight / 500f +
+                        Math.Min(0.15f, privateTroops / 10000f);
                     if (rng.NextDouble() > defend)
                     {
                         int goldLoss = Math.Min(owner.Gold,

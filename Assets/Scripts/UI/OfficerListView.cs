@@ -324,6 +324,9 @@ namespace ThreeDragons.UI
                                     _state.RankNameOf(o.id),
                                     _state.MeritOf(o.id),
                                     _state.PersonalGoldOf(o.id)) +
+                                " · " + L.F("officer_private_troops",
+                                    OfficerLife.PrivateTroopsOf(
+                                        _state, o.id)) +
                                 "\n" + L.F("officer_items",
                                     string.Join(", ", OfficerLife
                                         .ItemsOf(_state, o.id)
