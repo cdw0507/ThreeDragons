@@ -1,0 +1,130 @@
+using System;
+using ThreeDragons.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>도움말/튜토리얼 패널. 언어 설정에 따라 한국어/영어로 표시.</summary>
+    public static class HelpView
+    {
+        public static RectTransform Show(RectTransform parent, Action onClose)
+        {
+            RectTransform root = UiFactory.CreateFullPanel(parent, "HelpPanel",
+                new Color(0.07f, 0.07f, 0.09f, 0.97f));
+
+            Text title = UiFactory.CreateText(root, "HelpTitle",
+                L.Get("help_title"), 32, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(700f, 46f));
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+
+            Button close = UiFactory.CreateButton(root, "HelpClose",
+                L.Get("close"), 18, UiFactory.PanelLight,
+                () =>
+                {
+                    UnityEngine.Object.Destroy(root.gameObject);
+                    if (onClose != null) onClose();
+                });
+            UiFactory.SetRect(close.GetComponent<RectTransform>(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
+                new Vector2(90f, 42f));
+
+            RectTransform content = UiFactory.CreateScrollList(root, "HelpList");
+            RectTransform listRoot = content.parent.parent.GetComponent<RectTransform>();
+            listRoot.anchorMin = new Vector2(0.5f, 0f);
+            listRoot.anchorMax = new Vector2(0.5f, 1f);
+            listRoot.pivot = new Vector2(0.5f, 0.5f);
+            listRoot.offsetMin = new Vector2(-440f, 30f);
+            listRoot.offsetMax = new Vector2(440f, -110f);
+
+            Text body = UiFactory.CreateText(content, "HelpBody",
+                L.IsEnglish ? EnglishText : KoreanText, 19, UiFactory.TextMain);
+            body.alignment = TextAnchor.UpperLeft;
+            RectTransform brt = body.rectTransform;
+            brt.sizeDelta = new Vector2(0f, 0f);
+            LayoutElement layout = body.gameObject.AddComponent<LayoutElement>();
+            layout.preferredHeight = 1500f;
+            ContentSizeFitter fitter = body.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return root;
+        }
+
+        private const string KoreanText =
+            "■ 목표\n" +
+            "도시 120개 중 80% 이상을 점령하면 승리합니다. 전부 점령하면 천하통일입니다. " +
+            "내 세력이 멸망하거나 다른 세력이 80% 이상을 장악하면 패배합니다.\n\n" +
+            "■ 시작하기\n" +
+            "새 게임에서 시나리오(190/200/208/220년)와 세력을 고릅니다. " +
+            "작은 세력은 어렵지만 중립 도시를 흡수하며 키울 수 있습니다.\n\n" +
+            "■ 턴 진행\n" +
+            "한 턴은 한 달입니다. 내 행동을 마치고 상단의 [턴 종료]를 누르면 " +
+            "AI 세력이 움직이고, 월말에 도시 수입에서 병력 유지비를 뺀 자금이 들어오며 " +
+            "병력이 조금씩 회복됩니다.\n\n" +
+            "■ 이동과 공격\n" +
+            "지도에서 내 도시를 선택하면 연결된 도시 목록이 뜹니다. " +
+            "내 도시면 [이동], 남의 도시면 [공격], 동맹 도시면 공격할 수 없습니다. " +
+            "출병 병력은 도시 병력의 2/3이고, 도시에서 가장 뛰어난 장수가 지휘합니다. " +
+            "장수의 통솔·무력·지력이 높을수록, 병력이 많을수록 유리하며 " +
+            "수비측은 성벽 보정을 받습니다. 이기면 도시를 점령합니다.\n\n" +
+            "■ 내정\n" +
+            "도시 개발도가 높을수록 수입과 병력 상한이 늘어납니다. " +
+            "자금은 개발, 등용, 외교 선물에 쓰입니다. 병력이 많으면 유지비도 커지니 " +
+            "수입과 균형을 보세요.\n\n" +
+            "■ 등용\n" +
+            "상단 [등용]에서 재야 장수를 자금으로 등용할 수 있습니다. " +
+            "군주의 매력이 높을수록, 장수 능력이 낮을수록 성공 확률이 높습니다. " +
+            "실패해도 비용은 나갑니다.\n\n" +
+            "■ 외교\n" +
+            "상단 [외교]에서 선물을 보내 우호도를 올리고, 우호도 40 이상이면 " +
+            "동맹을 제안할 수 있습니다. 동맹 중에는 서로 공격할 수 없습니다. " +
+            "공격하면 우호도가 떨어집니다.\n\n" +
+            "■ 저장\n" +
+            "상단 [저장]/[불러오기]에서 슬롯 3개에 저장할 수 있습니다.\n\n" +
+            "■ 조작\n" +
+            "지도: 드래그로 이동, 마우스 휠 또는 두 손가락 핀치로 줌, 도시를 눌러 정보 확인.\n" +
+            "ESC 또는 안드로이드 뒤로가기: 열린 패널 닫기, 게임 중이면 타이틀로 돌아가기.\n" +
+            "설정에서 볼륨, 언어(한국어/English), 해상도(PC)를 바꿀 수 있습니다.";
+
+        private const string EnglishText =
+            "■ Goal\n" +
+            "Capture at least 80% of the 120 cities to win. Capture them all for " +
+            "complete unification. You lose if your faction is destroyed or another " +
+            "faction takes 80%.\n\n" +
+            "■ Getting Started\n" +
+            "Start a new game, pick a scenario (190/200/208/220) and a faction. " +
+            "Small factions are harder but can grow by absorbing neutral cities.\n\n" +
+            "■ Turns\n" +
+            "One turn is one month. Press [End Turn] when you are done: AI factions " +
+            "act, then city income minus troop upkeep is paid and troops recover " +
+            "a little.\n\n" +
+            "■ Moving and Attacking\n" +
+            "Select one of your cities on the map to see connected cities. " +
+            "[Move] to your own city, [Attack] an enemy city; allied cities cannot " +
+            "be attacked. Two thirds of the city's troops march, led by its best " +
+            "officer. Leadership, might, intelligence and troop numbers decide the " +
+            "battle, and defenders get a wall bonus. Win to capture the city.\n\n" +
+            "■ Domestic Affairs\n" +
+            "Higher city development means more income and a higher troop cap. " +
+            "Gold is spent on development, recruiting and diplomatic gifts. " +
+            "Large armies cost more upkeep, so keep income in balance.\n\n" +
+            "■ Recruiting\n" +
+            "Use [Recruit] to hire free officers with gold. A charming ruler and a " +
+            "less famous officer raise the success chance. The cost is paid even " +
+            "on failure.\n\n" +
+            "■ Diplomacy\n" +
+            "Use [Diplomacy] to send gifts and raise relations. At 40 or higher you " +
+            "can propose an alliance; allies cannot attack each other. Attacking " +
+            "lowers relations.\n\n" +
+            "■ Saving\n" +
+            "Save and load in three slots from the top menu.\n\n" +
+            "■ Controls\n" +
+            "Map: drag to pan, mouse wheel or two-finger pinch to zoom, tap a city " +
+            "for details.\n" +
+            "ESC or Android Back: close the open panel, or return to the title " +
+            "during a game.\n" +
+            "Settings let you change volume, language (한국어/English) and " +
+            "resolution (PC).";
+    }
+}

@@ -38,7 +38,7 @@ namespace ThreeDragons.UI
 
     /// <summary>
     /// 지도 화면: 도시 좌표(위도/경도)를 평면으로 투영해 점·이름·연결선을 표시합니다.
-    /// 드래그로 이동, 마우스 휠/핀치 대신 휠로 줌, 도시 클릭 시 오른쪽 정보 패널.
+    /// 드래그로 이동, 마우스 휠/두 손가락 핀치로 줌, 도시 클릭 시 오른쪽 정보 패널.
     /// </summary>
     public class MapView : MonoBehaviour, IPointerDownHandler, IDragHandler, IScrollHandler
     {
@@ -114,18 +114,18 @@ namespace ThreeDragons.UI
                     .CompareTo(_state.CitiesOf(a.Id).Count));
                 foreach (FactionState f in alive)
                 {
-                    rows.Add(new[] { f.Def.name_ko + " " +
+                    rows.Add(new[] { L.Name(f.Def) + " " +
                         _state.CitiesOf(f.Id).Count });
                     colors.Add(_state.FactionColor(f.Id));
                 }
             }
             else
             {
-                rows.Add(new[] { "★ 수도" }); colors.Add(UiFactory.Accent);
-                rows.Add(new[] { "장강 도하" }); colors.Add(CrossingColor("yangtze"));
-                rows.Add(new[] { "황하 도하" }); colors.Add(CrossingColor("yellow_river"));
-                rows.Add(new[] { "산길" }); colors.Add(CrossingColor("mountain"));
-                rows.Add(new[] { "해로" }); colors.Add(CrossingColor("sea"));
+                rows.Add(new[] { L.Get("capital") }); colors.Add(UiFactory.Accent);
+                rows.Add(new[] { L.Get("crossing_yangtze") }); colors.Add(CrossingColor("yangtze"));
+                rows.Add(new[] { L.Get("crossing_yellow") }); colors.Add(CrossingColor("yellow_river"));
+                rows.Add(new[] { L.Get("crossing_mountain") }); colors.Add(CrossingColor("mountain"));
+                rows.Add(new[] { L.Get("crossing_sea") }); colors.Add(CrossingColor("sea"));
             }
 
             int columns = rows.Count > 8 ? 2 : 1;
@@ -188,7 +188,7 @@ namespace ThreeDragons.UI
             DrawCities(handler);
 
             Text hint = UiFactory.CreateText(root, "MapHint",
-                "드래그: 이동 · 휠: 줌 · 도시 클릭: 정보", 15, UiFactory.TextSub);
+                L.Get("map_hint"), 15, UiFactory.TextSub);
             UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(20f, -16f), new Vector2(400f, 22f));
 
@@ -389,7 +389,7 @@ namespace ThreeDragons.UI
                 if (c.importance >= 4)
                 {
                     Text label = UiFactory.CreateText(_mapRoot, "Label_" + c.id,
-                        c.name_ko, 17, UiFactory.TextMain, TextAnchor.MiddleCenter);
+                        L.Name(c), 17, UiFactory.TextMain, TextAnchor.MiddleCenter);
                     label.raycastTarget = false;
                     RectTransform lrt = label.rectTransform;
                     lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -441,6 +441,9 @@ namespace ThreeDragons.UI
 
         // --- 도시 정보 패널 ---
 
+        private float _pinchStartDistance;
+        private float _pinchStartZoom;
+
         private void Update()
         {
             if (_highlight != null && _highlight.gameObject.activeSelf)
@@ -448,6 +451,32 @@ namespace ThreeDragons.UI
                 float pulse = 1f + Mathf.Sin(Time.time * 4f) * 0.12f;
                 _highlight.localScale = Vector3.one * pulse;
             }
+            HandlePinchZoom();
+        }
+
+        /// <summary>모바일 두 손가락 핀치 줌. 지도 중심 기준 확대/축소.</summary>
+        private void HandlePinchZoom()
+        {
+            if (_mapRoot == null || Input.touchCount != 2) return;
+            Touch a = Input.GetTouch(0);
+            Touch b = Input.GetTouch(1);
+            float distance = Vector2.Distance(a.position, b.position);
+            if (a.phase == TouchPhase.Began || b.phase == TouchPhase.Began ||
+                _pinchStartDistance <= 0f)
+            {
+                _pinchStartDistance = distance;
+                _pinchStartZoom = _zoom;
+                return;
+            }
+            if (_pinchStartDistance > 0f)
+            {
+                _zoom = Mathf.Clamp(_pinchStartZoom * distance / _pinchStartDistance,
+                    0.25f, 3.5f);
+                _mapRoot.localScale = Vector3.one * _zoom;
+            }
+            if (a.phase == TouchPhase.Ended || b.phase == TouchPhase.Ended ||
+                a.phase == TouchPhase.Canceled || b.phase == TouchPhase.Canceled)
+                _pinchStartDistance = 0f;
         }
 
         private void ShowCity(City c)
@@ -467,7 +496,7 @@ namespace ThreeDragons.UI
             if (c == null)
             {
                 Text hint = UiFactory.CreateText(_detailPanel, "Hint",
-                    "지도에서 도시를 선택하세요.", 18, UiFactory.TextSub,
+                    L.Get("select_city_hint"), 18, UiFactory.TextSub,
                     TextAnchor.MiddleCenter);
                 UiFactory.Stretch(hint.rectTransform);
                 return;
@@ -476,23 +505,25 @@ namespace ThreeDragons.UI
             Province province;
             _data.ProvinceById.TryGetValue(c.province, out province);
             string provinceName = province != null
-                ? province.name_ko + " (" + province.name_hanja + ")" : c.province;
+                ? L.Name(province) + " (" + province.name_hanja + ")" : c.province;
 
             float y = -20f;
             Text title = UiFactory.CreateText(_detailPanel, "Title",
-                c.name_ko + "  " + c.name_hanja, 32, UiFactory.TextMain);
+                L.Name(c) + "  " + c.name_hanja, 32, UiFactory.TextMain);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 42f), true);
             y -= 50f;
 
             string terrain = c.terrain != null ? string.Join(", ", c.terrain.ToArray()) : "";
             Text body = UiFactory.CreateText(_detailPanel, "Body",
-                c.name_en + "\n" +
-                "소속: " + provinceName + "\n" +
-                "현대 지명: " + c.modern_name_ko + " (" + c.modern_name_en + ")\n" +
-                "중요도: " + new string('★', c.importance) + "\n" +
-                "지형: " + terrain + "\n" +
-                "좌표: " + c.latitude.ToString("F2") + ", " + c.longitude.ToString("F2"),
+                (L.IsEnglish ? c.name_ko : c.name_en) + "\n" +
+                L.Get("province") + ": " + provinceName + "\n" +
+                L.Get("modern_name") + ": " +
+                (L.IsEnglish ? c.modern_name_en : c.modern_name_ko) + "\n" +
+                L.Get("importance") + ": " + new string('★', c.importance) + "\n" +
+                L.Get("terrain") + ": " + terrain + "\n" +
+                L.Get("coordinates") + ": " + c.latitude.ToString("F2") + ", " +
+                c.longitude.ToString("F2"),
                 18, UiFactory.TextSub);
             UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 180f), true);
@@ -509,13 +540,15 @@ namespace ThreeDragons.UI
                     if (!_state.OfficerFaction.TryGetValue(o.id, out f) ||
                         f != cs.OwnerFactionId) continue;
                     if (shown++ >= 6) { officers += " 외"; break; }
-                    officers += (officers.Length > 0 ? ", " : "") + o.name_ko;
+                    officers += (officers.Length > 0 ? ", " : "") + L.Name(o);
                 }
                 Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
-                    "소유: " + _state.FactionName(cs.OwnerFactionId) +
-                    " · 병력 " + cs.Troops + " / " + cs.TroopCap +
-                    "\n개발도 " + cs.Development + " · 월수입 " + cs.MonthlyIncome +
-                    "\n장수: " + (officers.Length > 0 ? officers : "없음"),
+                    L.Get("owner") + ": " + _state.FactionName(cs.OwnerFactionId) +
+                    " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
+                    "\n" + L.Get("development") + " " + cs.Development + " · " +
+                    L.Get("monthly_income") + " " + cs.MonthlyIncome +
+                    "\n" + L.Get("officer") + ": " +
+                    (officers.Length > 0 ? officers : L.Get("none")),
                     17, UiFactory.Accent);
                 UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
                     new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
@@ -523,7 +556,7 @@ namespace ThreeDragons.UI
             }
 
             Text connTitle = UiFactory.CreateText(_detailPanel, "ConnTitle",
-                "연결된 도시", 19, UiFactory.TextMain);
+                L.Get("connected_cities"), 19, UiFactory.TextMain);
             UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 26f), true);
             y -= 32f;
@@ -538,13 +571,14 @@ namespace ThreeDragons.UI
                         ? "" : "  (" + CrossingKorean(conn.crossing) + ")";
                     bool canOrder = _state != null &&
                         _state.Cities[c.id].OwnerFactionId == _state.PlayerFactionId;
-                    string label = other.name_ko + crossing;
+                    string label = L.Name(other) + crossing;
                     if (canOrder)
                     {
                         string ownerId = _state.Cities[other.id].OwnerFactionId;
-                        label += ownerId == _state.PlayerFactionId ? "  [이동]"
+                        label += "  " + (ownerId == _state.PlayerFactionId
+                            ? L.Get("move")
                             : _state.AreAllied(_state.PlayerFactionId, ownerId)
-                                ? "  [동맹]" : "  [공격]";
+                                ? L.Get("allied") : L.Get("attack"));
                     }
                     City capturedFrom = c;
                     City capturedTo = other;
@@ -580,7 +614,7 @@ namespace ThreeDragons.UI
                                         _state.PlayerFactionId;
                                     OnBattleReport(new BattleReport
                                     {
-                                        CityName = capturedTo.name_ko,
+                                        CityName = L.Name(capturedTo),
                                         AttackerOfficer = atkOfficer,
                                         DefenderOfficer = defOfficer,
                                         AttackerFactionName =
@@ -616,11 +650,11 @@ namespace ThreeDragons.UI
         {
             switch (crossing)
             {
-                case "yangtze": return "장강 도하";
-                case "yellow_river": return "황하 도하";
-                case "huai_river": return "회수 도하";
-                case "mountain": return "산길";
-                case "sea": return "해로";
+                case "yangtze": return L.Get("crossing_yangtze");
+                case "yellow_river": return L.Get("crossing_yellow");
+                case "huai_river": return L.Get("crossing_huai");
+                case "mountain": return L.Get("crossing_mountain");
+                case "sea": return L.Get("crossing_sea");
                 default: return crossing;
             }
         }

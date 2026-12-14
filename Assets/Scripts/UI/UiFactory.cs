@@ -162,6 +162,75 @@ namespace ThreeDragons.UI
             return field;
         }
 
+        /// <summary>가로 슬라이더 (설정 화면 볼륨 등). 값 0~1.</summary>
+        public static Slider CreateSlider(Transform parent, string name, float value,
+            UnityAction<float> onChanged)
+        {
+            RectTransform rt = CreatePanel(parent, name, PanelLight);
+            Slider slider = rt.gameObject.AddComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = Mathf.Clamp01(value);
+
+            RectTransform fillArea = CreatePanel(rt, "Fill Area", PanelLight);
+            Stretch(fillArea);
+            fillArea.offsetMin = new Vector2(6f, 6f);
+            fillArea.offsetMax = new Vector2(-6f, -6f);
+            RectTransform fill = CreatePanel(fillArea, "Fill", Accent);
+            Stretch(fill);
+            slider.fillRect = fill;
+
+            RectTransform handleArea = CreatePanel(rt, "Handle Slide Area",
+                new Color(0f, 0f, 0f, 0f));
+            Stretch(handleArea);
+            handleArea.offsetMin = new Vector2(10f, 0f);
+            handleArea.offsetMax = new Vector2(-10f, 0f);
+            RectTransform handle = CreatePanel(handleArea, "Handle", TextMain);
+            handle.anchorMin = handle.anchorMax = new Vector2(0f, 0.5f);
+            handle.pivot = new Vector2(0.5f, 0.5f);
+            handle.sizeDelta = new Vector2(18f, 26f);
+            handle.GetComponent<Image>().sprite = CircleSprite();
+            slider.handleRect = handle;
+            slider.targetGraphic = handle.GetComponent<Image>();
+
+            if (onChanged != null) slider.onValueChanged.AddListener(onChanged);
+            return slider;
+        }
+
+        /// <summary>체크박스 토글 (음소거/전체화면 등). 라벨 포함.</summary>
+        public static Toggle CreateToggle(Transform parent, string name, string label,
+            bool isOn, UnityAction<bool> onChanged)
+        {
+            RectTransform rt = CreatePanel(parent, name, new Color(0f, 0f, 0f, 0f));
+            rt.GetComponent<Image>().raycastTarget = false;
+            Toggle toggle = rt.gameObject.AddComponent<Toggle>();
+            toggle.isOn = isOn;
+
+            RectTransform box = CreatePanel(rt, "Box", PanelLight);
+            box.anchorMin = box.anchorMax = new Vector2(0f, 0.5f);
+            box.pivot = new Vector2(0f, 0.5f);
+            box.anchoredPosition = Vector2.zero;
+            box.sizeDelta = new Vector2(28f, 28f);
+            toggle.targetGraphic = box.GetComponent<Image>();
+
+            Text check = CreateText(box, "Check", "✓", 22, Accent,
+                TextAnchor.MiddleCenter);
+            Stretch(check.rectTransform);
+            check.raycastTarget = false;
+            toggle.graphic = check;
+
+            Text text = CreateText(rt, "Label", label, 19, TextMain);
+            text.rectTransform.anchorMin = text.rectTransform.anchorMax =
+                new Vector2(0f, 0.5f);
+            text.rectTransform.pivot = new Vector2(0f, 0.5f);
+            text.rectTransform.anchoredPosition = new Vector2(38f, 0f);
+            text.rectTransform.sizeDelta = new Vector2(420f, 32f);
+            text.raycastTarget = false;
+
+            if (onChanged != null) toggle.onValueChanged.AddListener(onChanged);
+            return toggle;
+        }
+
         /// <summary>세로 스크롤 리스트. content RectTransform을 돌려줍니다.</summary>
         public static RectTransform CreateScrollList(Transform parent, string name)
         {

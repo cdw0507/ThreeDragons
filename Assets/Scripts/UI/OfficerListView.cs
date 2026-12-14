@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ThreeDragons.Core;
 using ThreeDragons.Data;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,18 +24,27 @@ namespace ThreeDragons.UI
         private readonly List<Button> _filterButtons = new List<Button>();
         private readonly List<Button> _sortButtons = new List<Button>();
 
+        // 두 번째 값은 세력 코드는 그대로, 나머지는 L 키
         private static readonly string[][] FactionOptions =
         {
-            new[] { "", "전체" }, new[] { "Wei", "위" }, new[] { "Shu", "촉" },
-            new[] { "Wu", "오" }, new[] { "Other", "기타" },
+            new[] { "", "filter_all" }, new[] { "Wei", "Wei" },
+            new[] { "Shu", "Shu" }, new[] { "Wu", "Wu" },
+            new[] { "Other", "filter_other" },
         };
 
         private static readonly string[][] SortOptions =
         {
-            new[] { "might", "무력" }, new[] { "intelligence", "지력" },
-            new[] { "leadership", "통솔" }, new[] { "politics", "정치" },
-            new[] { "charm", "매력" }, new[] { "name", "이름" },
+            new[] { "might", "stat_might" }, new[] { "intelligence", "stat_intelligence" },
+            new[] { "leadership", "stat_leadership" }, new[] { "politics", "stat_politics" },
+            new[] { "charm", "stat_charm" }, new[] { "name", "stat_name" },
         };
+
+        private static string OptionLabel(string[] opt, bool faction)
+        {
+            if (faction && (opt[0] == "Wei" || opt[0] == "Shu" || opt[0] == "Wu"))
+                return L.FactionCodeName(opt[0]);
+            return L.Get(opt[1]);
+        }
 
         public void Build(RectTransform root, GameData data)
         {
@@ -46,7 +56,7 @@ namespace ThreeDragons.UI
             {
                 string key = opt[0];
                 Button b = UiFactory.CreateButton(root, "Filter_" + (key == "" ? "All" : key),
-                    opt[1], 18, UiFactory.PanelLight, () =>
+                    OptionLabel(opt, true), 18, UiFactory.PanelLight, () =>
                     {
                         _factionFilter = key;
                         Refresh();
@@ -59,7 +69,7 @@ namespace ThreeDragons.UI
             }
 
             // 검색창
-            _searchField = UiFactory.CreateInputField(root, "Search", "이름 검색 (한글/영문/한자)");
+            _searchField = UiFactory.CreateInputField(root, "Search", L.Get("search_placeholder"));
             UiFactory.SetRect(_searchField.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x + 8f, -10f),
                 new Vector2(280f, 40f));
@@ -73,7 +83,7 @@ namespace ThreeDragons.UI
 
             // 정렬 버튼
             x = 12f;
-            Text sortLabel = UiFactory.CreateText(root, "SortLabel", "정렬:", 17, UiFactory.TextSub);
+            Text sortLabel = UiFactory.CreateText(root, "SortLabel", L.Get("sort"), 17, UiFactory.TextSub);
             UiFactory.SetRect(sortLabel.rectTransform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -58f),
                 new Vector2(52f, 24f));
@@ -81,7 +91,8 @@ namespace ThreeDragons.UI
             foreach (string[] opt in SortOptions)
             {
                 string key = opt[0];
-                Button b = UiFactory.CreateButton(root, "Sort_" + key, opt[1], 16,
+                Button b = UiFactory.CreateButton(root, "Sort_" + key,
+                    OptionLabel(opt, false), 16,
                     UiFactory.PanelLight, () =>
                     {
                         _sortKey = key;
@@ -170,7 +181,7 @@ namespace ThreeDragons.UI
             HighlightButtons(_sortButtons, SortOptions, _sortKey);
 
             List<Officer> list = Filtered();
-            _countText.text = list.Count + "명";
+            _countText.text = list.Count + (L.IsEnglish ? " officers" : "명");
 
             for (int i = 0; i < list.Count; i++)
             {
@@ -188,7 +199,7 @@ namespace ThreeDragons.UI
                 }
                 Text label = row.GetComponentInChildren<Text>();
                 label.text = string.Format("{0}  {1}  [{2}]   통{3} 무{4} 지{5} 정{6} 매{7}",
-                    o.name_ko, o.name_hanja, FactionNames.ToKorean(o.faction),
+                    L.Name(o), o.name_hanja, L.FactionCodeName(o.faction),
                     o.stats.leadership, o.stats.might, o.stats.intelligence,
                     o.stats.politics, o.stats.charm);
                 Button button = row.GetComponent<Button>();
@@ -246,7 +257,7 @@ namespace ThreeDragons.UI
             if (o == null)
             {
                 Text hint = UiFactory.CreateText(_detailPanel, "Hint",
-                    "왼쪽 목록에서 장수를 선택하세요.", 18, UiFactory.TextSub,
+                    L.Get("select_officer_hint"), 18, UiFactory.TextSub,
                     TextAnchor.MiddleCenter);
                 UiFactory.Stretch(hint.rectTransform);
                 return;
@@ -261,27 +272,29 @@ namespace ThreeDragons.UI
 
             float y = -20f;
             Text title = UiFactory.CreateText(_detailPanel, "Title",
-                o.name_ko + "  " + o.name_hanja, 34, UiFactory.TextMain);
+                L.Name(o) + "  " + o.name_hanja, 34, UiFactory.TextMain);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(136f, y), new Vector2(-16f, 44f), true);
             y -= 48f;
 
             string courtesy = string.IsNullOrEmpty(o.courtesy_ko)
-                ? "" : "자 " + o.courtesy_ko + " (" + o.courtesy_en + ")   ";
+                ? "" : L.Get("courtesy") + " " +
+                  (L.IsEnglish ? o.courtesy_en : o.courtesy_ko) + "   ";
             string years = (o.birth > 0 ? o.birth.ToString() : "?") + " ~ " +
                            (o.death > 0 ? o.death.ToString() : "?");
             Text sub = UiFactory.CreateText(_detailPanel, "Sub",
-                o.name_en + "\n" + courtesy + "세력 " + FactionNames.ToKorean(o.faction) +
+                (L.IsEnglish ? o.name_ko : o.name_en) + "\n" + courtesy +
+                L.Get("faction") + " " + L.FactionCodeName(o.faction) +
                 "   " + years, 18, UiFactory.TextSub);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(136f, y), new Vector2(-16f, 56f), true);
             y -= 76f;
 
-            UiFactory.CreateStatBar(_detailPanel, "통솔", o.stats.leadership, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, "무력", o.stats.might, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, "지력", o.stats.intelligence, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, "정치", o.stats.politics, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, "매력", o.stats.charm, y);
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), o.stats.leadership, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), o.stats.might, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), o.stats.intelligence, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), o.stats.politics, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), o.stats.charm, y);
         }
     }
 }

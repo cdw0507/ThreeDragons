@@ -25,45 +25,57 @@ namespace ThreeDragons.UI
         private RectTransform _bg;
         private RectTransform _panelRoot;
         private bool _resultShown;
+        private GameObject _canvasRoot;
+        private RectTransform _overlayRoot; // 설정/도움말 패널 (ESC 처리용)
 
         public void Build(GameData data)
         {
             _data = data;
+            GameSettings.Load();
+            GameSettings.ApplyDisplay();
             SoundManager.Ensure();
             Canvas canvas = UiFactory.CreateCanvas();
+            _canvasRoot = canvas.gameObject;
             RectTransform bg = UiFactory.CreateFullPanel(canvas.transform, "Background",
                 UiFactory.Bg);
+            _bg = bg;
 
             Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 26,
                 UiFactory.Accent);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, -8f), new Vector2(220f, 40f));
 
-            _officerTab = UiFactory.CreateButton(bg, "TabOfficers", "장수", 20,
+            _officerTab = UiFactory.CreateButton(bg, "TabOfficers", L.Get("tab_officers"), 20,
                 UiFactory.PanelLight, () => ShowTab(true));
             UiFactory.SetRect(_officerTab.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(244f, -8f),
                 new Vector2(100f, 44f));
 
-            _mapTab = UiFactory.CreateButton(bg, "TabMap", "지도", 20,
+            _mapTab = UiFactory.CreateButton(bg, "TabMap", L.Get("tab_map"), 20,
                 UiFactory.PanelLight, () => ShowTab(false));
             UiFactory.SetRect(_mapTab.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(352f, -8f),
                 new Vector2(100f, 44f));
 
             _statusText = UiFactory.CreateText(bg, "Status",
-                "장수 " + data.Officers.Count + "명 · 도시 " + data.Cities.Count + "개",
+                L.Get("officer") + " " + data.Officers.Count +
+                " · " + L.Get("city") + " " + data.Cities.Count,
                 16, UiFactory.TextSub, TextAnchor.MiddleRight);
             UiFactory.SetRect(_statusText.rectTransform, new Vector2(1f, 1f),
                 new Vector2(1f, 1f), new Vector2(-170f, -14f), new Vector2(560f, 32f));
 
-            Button endTurn = UiFactory.CreateButton(bg, "EndTurn", "턴 종료", 19,
+            Button endTurn = UiFactory.CreateButton(bg, "EndTurn", L.Get("end_turn"), 19,
                 UiFactory.Accent, EndTurn);
             UiFactory.SetRect(endTurn.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -8f),
                 new Vector2(130f, 44f));
 
-            string[] menuLabels = { "저장", "불러오기", "등용", "외교", "기록", "타이틀" };
+            string[] menuLabels =
+            {
+                L.Get("menu_save"), L.Get("menu_load"), L.Get("menu_recruit"),
+                L.Get("menu_diplomacy"), L.Get("menu_log"), L.Get("menu_settings"),
+                L.Get("menu_help"), L.Get("menu_title"),
+            };
             Action[] menuActions =
             {
                 () => ShowSaveLoad(true),
@@ -71,6 +83,8 @@ namespace ThreeDragons.UI
                 ShowRecruit,
                 ShowDiplomacy,
                 ShowLog,
+                ShowSettings,
+                ShowHelp,
                 () => ShowTitle(_bg),
             };
             for (int i = 0; i < menuLabels.Length; i++)
@@ -145,8 +159,8 @@ namespace ThreeDragons.UI
                 circle.GetComponent<Image>().raycastTarget = false;
                 circle.anchorMin = circle.anchorMax = new Vector2(0.5f, 1f);
                 circle.pivot = new Vector2(0.5f, 1f);
-                circle.anchoredPosition = new Vector2((i - 1) * 150f, -70f);
-                circle.sizeDelta = new Vector2(110f, 110f);
+                circle.anchoredPosition = new Vector2((i - 1) * 140f, -46f);
+                circle.sizeDelta = new Vector2(96f, 96f);
                 Text label = UiFactory.CreateText(circle, "Label", dragonLabels[i],
                     44, Color.white, TextAnchor.MiddleCenter);
                 UiFactory.Stretch(label.rectTransform);
@@ -158,19 +172,23 @@ namespace ThreeDragons.UI
             title.rectTransform.anchorMin = title.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
-            title.rectTransform.anchoredPosition = new Vector2(0f, -200f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -156f);
             title.rectTransform.sizeDelta = new Vector2(1000f, 90f);
 
             Text subtitle = UiFactory.CreateText(_selectRoot, "Subtitle",
-                "삼 국 지 — 장수 1,000명과 도시 120개의 천하 쟁패", 24,
+                L.Get("subtitle"), 24,
                 UiFactory.TextSub, TextAnchor.MiddleCenter);
             subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -296f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -248f);
             subtitle.rectTransform.sizeDelta = new Vector2(1000f, 36f);
 
-            string[] labels = { "새 게임", "불러오기", "장수 도감", "지도 보기" };
+            string[] labels =
+            {
+                L.Get("new_game"), L.Get("menu_load"), L.Get("officer_codex"),
+                L.Get("view_map"), L.Get("menu_settings"), L.Get("menu_help"),
+            };
             Action[] actions =
             {
                 () => ShowScenarioSelect(_bg),
@@ -179,8 +197,10 @@ namespace ThreeDragons.UI
                         ShowTab(true); },
                 () => { Destroy(_selectRoot.gameObject); _selectRoot = null;
                         ShowTab(false); },
+                ShowSettings,
+                ShowHelp,
             };
-            float y = -380f;
+            float y = -300f;
             for (int i = 0; i < labels.Length; i++)
             {
                 Action captured = actions[i];
@@ -191,8 +211,8 @@ namespace ThreeDragons.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
                 rt.pivot = new Vector2(0.5f, 1f);
                 rt.anchoredPosition = new Vector2(0f, y);
-                rt.sizeDelta = new Vector2(420f, 62f);
-                y -= 78f;
+                rt.sizeDelta = new Vector2(420f, 56f);
+                y -= 66f;
             }
         }
 
@@ -202,7 +222,7 @@ namespace ThreeDragons.UI
             _selectRoot = UiFactory.CreateFullPanel(bg, "LoadSelect",
                 new Color(0.07f, 0.07f, 0.09f, 0.97f));
             Text title = UiFactory.CreateText(_selectRoot, "LoadTitle",
-                "저장 데이터 불러오기", 34, UiFactory.TextMain,
+                L.Get("load_title"), 34, UiFactory.TextMain,
                 TextAnchor.MiddleCenter);
             title.rectTransform.anchorMin = title.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);
@@ -229,7 +249,7 @@ namespace ThreeDragons.UI
 
         private void AddBackButton(Action onClick)
         {
-            Button back = UiFactory.CreateButton(_selectRoot, "Back", "← 뒤로",
+            Button back = UiFactory.CreateButton(_selectRoot, "Back", L.Get("back"),
                 18, UiFactory.PanelLight, () => onClick());
             UiFactory.SetRect(back.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f),
@@ -244,7 +264,7 @@ namespace ThreeDragons.UI
             AddBackButton(() => ShowTitle(_bg));
 
             Text title = UiFactory.CreateText(_selectRoot, "SelectTitle",
-                "시나리오를 선택하세요", 34, UiFactory.TextMain, TextAnchor.MiddleCenter);
+                L.Get("select_scenario"), 34, UiFactory.TextMain, TextAnchor.MiddleCenter);
             UiFactory.SetRect(title.rectTransform, new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(700f, 50f));
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -254,7 +274,8 @@ namespace ThreeDragons.UI
             {
                 Scenario captured = scenario;
                 Button b = UiFactory.CreateButton(_selectRoot, "Scenario_" + scenario.id,
-                    scenario.year + "년 " + scenario.name_ko + "\n" + scenario.description_ko,
+                    L.YearText(scenario.year) + " " + L.Name(scenario) + "\n" +
+                    scenario.description_ko,
                     20, UiFactory.PanelLight, () => ShowFactionSelect(captured));
                 RectTransform rt = b.GetComponent<RectTransform>();
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
@@ -287,7 +308,8 @@ namespace ThreeDragons.UI
             AddBackButton(() => ShowScenarioSelect(_bg));
 
             Text title = UiFactory.CreateText(_selectRoot, "SelectTitle",
-                scenario.year + "년 " + scenario.name_ko + " — 세력을 선택하세요",
+                L.YearText(scenario.year) + " " + L.Name(scenario) + " — " +
+                L.Get("select_faction"),
                 30, UiFactory.TextMain, TextAnchor.MiddleCenter);
             UiFactory.SetRect(title.rectTransform, new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(900f, 46f));
@@ -311,7 +333,7 @@ namespace ThreeDragons.UI
                 Officer ruler;
                 string rulerName = !string.IsNullOrEmpty(def.ruler_officer_id) &&
                     _data.OfficerById.TryGetValue(def.ruler_officer_id, out ruler)
-                    ? ruler.name_ko : "군주 미정";
+                    ? L.Name(ruler) : L.Get("ruler_unknown");
                 Color color;
                 if (!ColorUtility.TryParseHtmlString(def.color, out color))
                     color = UiFactory.PanelLight;
@@ -319,7 +341,8 @@ namespace ThreeDragons.UI
 
                 ScenarioFaction captured = def;
                 Button b = UiFactory.CreateButton(content, "Faction_" + def.id,
-                    def.name_ko + " (" + rulerName + ") · 도시 " + cityCount + "개",
+                    L.Name(def) + " (" + rulerName + ") · " + L.Get("city") +
+                    " " + cityCount,
                     20, color, () => StartGame(scenario, captured.id));
                 b.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
                 LayoutElement layout = b.gameObject.AddComponent<LayoutElement>();
@@ -352,11 +375,11 @@ namespace ThreeDragons.UI
             if (_state == null) return;
             FactionState me = _state.PlayerFaction;
             _statusText.text =
-                _state.Year + "년 " + _state.Month + "월 · " + me.Def.name_ko +
-                " · 도시 " + _state.CitiesOf(me.Id).Count +
-                " · 장수 " + _state.OfficerCountOf(me.Id) +
-                " · 병력 " + _state.TotalTroopsOf(me.Id) +
-                " · 자금 " + me.Gold;
+                L.YearMonthText(_state.Year, _state.Month) + " · " + L.Name(me.Def) +
+                " · " + L.Get("city") + " " + _state.CitiesOf(me.Id).Count +
+                " · " + L.Get("officer") + " " + _state.OfficerCountOf(me.Id) +
+                " · " + L.Get("troops") + " " + _state.TotalTroopsOf(me.Id) +
+                " · " + L.Get("gold") + " " + me.Gold;
             _statusText.color = UiFactory.TextMain;
             if (_state.GameOver && !_resultShown) ShowResult();
         }
@@ -374,7 +397,8 @@ namespace ThreeDragons.UI
                 new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(900f, 44f));
             t.rectTransform.pivot = new Vector2(0.5f, 1f);
 
-            Button close = UiFactory.CreateButton(_panelRoot, "PanelClose", "닫기",
+            Button close = UiFactory.CreateButton(_panelRoot, "PanelClose",
+                L.Get("close"),
                 18, UiFactory.PanelLight, ClosePanel);
             UiFactory.SetRect(close.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
@@ -428,7 +452,7 @@ namespace ThreeDragons.UI
         private void ShowSaveLoad(bool saveMode)
         {
             if (saveMode && _state == null) return;
-            RectTransform content = OpenPanel(saveMode ? "저장하기" : "불러오기");
+            RectTransform content = OpenPanel(saveMode ? L.Get("save_title") : L.Get("load_title"));
             for (int slot = 0; slot < SaveGame.SlotCount; slot++)
             {
                 int captured = slot;
@@ -449,8 +473,8 @@ namespace ThreeDragons.UI
         private void ShowRecruit()
         {
             if (_state == null) return;
-            RectTransform content = OpenPanel("재야 장수 등용 (자금 " +
-                _state.PlayerFaction.Gold + ")");
+            RectTransform content = OpenPanel(L.Get("recruit_title") + " (" +
+                L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
             List<Officer> free = _state.FreeOfficers();
             int shown = 0;
             foreach (Officer o in free)
@@ -459,7 +483,7 @@ namespace ThreeDragons.UI
                 Officer captured = o;
                 int cost = _state.RecruitCost(o);
                 int chance = _state.RecruitChance(_state.PlayerFactionId, o, cost);
-                string label = o.name_ko + " (" + o.name_hanja + ") 통" +
+                string label = L.Name(o) + " (" + o.name_hanja + ") 통" +
                     o.stats.leadership + " 무" + o.stats.might + " 지" +
                     o.stats.intelligence + " 정" + o.stats.politics + " 매" +
                     o.stats.charm + " · 비용 " + cost + " · 성공 " + chance + "%";
@@ -483,15 +507,15 @@ namespace ThreeDragons.UI
         private void ShowDiplomacy()
         {
             if (_state == null) return;
-            RectTransform content = OpenPanel("외교 (자금 " +
-                _state.PlayerFaction.Gold + ")");
+            RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
+                L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
             foreach (FactionState other in _state.Factions.Values)
             {
                 if (other.Id == _state.PlayerFactionId || other.Id == "Neutral" ||
                     !other.Alive) continue;
                 FactionState captured = other;
                 int relation = _state.GetRelation(_state.PlayerFactionId, other.Id);
-                string label = other.Def.name_ko + " · 도시 " +
+                string label = L.Name(other.Def) + " · " + L.Get("city") + " " +
                     _state.CitiesOf(other.Id).Count + "개 · 관계 " +
                     _state.RelationLabel(_state.PlayerFactionId, other.Id) +
                     " (" + relation + ")";
@@ -530,7 +554,7 @@ namespace ThreeDragons.UI
         private void ShowLog()
         {
             if (_state == null) return;
-            RectTransform content = OpenPanel("이벤트 기록");
+            RectTransform content = OpenPanel(L.Get("log_title"));
             for (int i = _state.Log.Count - 1; i >= 0; i--)
                 AddInfoRow(content, _state.Log[i]);
         }
@@ -540,7 +564,7 @@ namespace ThreeDragons.UI
         private void ShowResult()
         {
             _resultShown = true;
-            RectTransform content = OpenPanel(_state.PlayerWon ? "승리!" : "패배");
+            RectTransform content = OpenPanel(_state.PlayerWon ? L.Get("victory") : L.Get("defeat"));
             AddInfoRow(content, _state.ResultText);
             AddInfoRow(content, "소요 기간: " + _state.ElapsedText() +
                 " (" + _state.TurnCount + "턴)");
@@ -548,12 +572,58 @@ namespace ThreeDragons.UI
                 _state.CitiesOf(_state.PlayerFactionId).Count + "개 · 장수 " +
                 _state.OfficerCountOf(_state.PlayerFactionId) + "명 · 병력 " +
                 _state.TotalTroopsOf(_state.PlayerFactionId));
-            AddRow(content, "처음부터 다시 시작", UiFactory.Accent, () =>
+            AddRow(content, L.Get("restart"), UiFactory.Accent, () =>
             {
                 ClosePanel();
                 _state = null;
                 ShowTitle(_bg);
             }, 60f);
+        }
+
+        // ---------- 설정 / 도움말 / 뒤로가기 ----------
+
+        private void ShowSettings()
+        {
+            _overlayRoot = SettingsView.Show(_bg, () => _overlayRoot = null,
+                RebuildForLanguage);
+        }
+
+        private void ShowHelp()
+        {
+            _overlayRoot = HelpView.Show(_bg, () => _overlayRoot = null);
+        }
+
+        /// <summary>언어 변경 시 화면 전체를 새 언어로 다시 만듭니다. 게임 상태는 유지.</summary>
+        private void RebuildForLanguage()
+        {
+            _overlayRoot = null;
+            if (_canvasRoot != null) Destroy(_canvasRoot);
+            _canvasRoot = null;
+            _panelRoot = null;
+            _selectRoot = null;
+            Build(_data);
+            if (_state != null)
+            {
+                if (_selectRoot != null) Destroy(_selectRoot.gameObject);
+                _selectRoot = null;
+                _mapView.SetGameState(_state, RefreshStatus);
+                ShowTab(false);
+                RefreshStatus();
+            }
+        }
+
+        private void Update()
+        {
+            // ESC(PC)와 안드로이드 뒤로가기는 같은 키로 들어옵니다.
+            if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            if (_overlayRoot != null)
+            {
+                Destroy(_overlayRoot.gameObject);
+                _overlayRoot = null;
+                return;
+            }
+            if (_panelRoot != null) { ClosePanel(); return; }
+            if (_selectRoot == null && _state != null) ShowTitle(_bg);
         }
 
         public static void ShowMessage(string message)

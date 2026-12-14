@@ -12,6 +12,8 @@ namespace ThreeDragons.Core
     {
         private void Start()
         {
+            GameSettings.Load();
+            GameSettings.ApplyDisplay();
             Debug.Log("[ThreeDragons] Game started. 데이터 로드 중...");
             StartCoroutine(GameDataLoader.LoadAll(
                 data =>

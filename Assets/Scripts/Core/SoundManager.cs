@@ -34,11 +34,23 @@ namespace ThreeDragons.Core
         public static SoundManager Ensure()
         {
             if (Instance != null) return Instance;
+            GameSettings.Load();
             GameObject go = new GameObject("SoundManager");
             DontDestroyOnLoad(go);
             Instance = go.AddComponent<SoundManager>();
+            Instance.BgmVolume = GameSettings.BgmVolume;
+            Instance.SfxVolume = GameSettings.SfxVolume;
+            Instance.Muted = GameSettings.Muted;
             Instance.Init();
             return Instance;
+        }
+
+        /// <summary>설정 화면 슬라이더에서 호출. 재생 중인 BGM에도 즉시 반영.</summary>
+        public void SetVolumes(float bgm, float sfx)
+        {
+            BgmVolume = Mathf.Clamp01(bgm);
+            SfxVolume = Mathf.Clamp01(sfx);
+            if (_bgm != null) _bgm.volume = Muted ? 0f : BgmVolume;
         }
 
         private void Init()
