@@ -1384,6 +1384,239 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+
+        // ---------- 측실 혼인 제안 ----------
+        // 내 측실(첩)도 하녀와 같은 방식으로 같은 세력 장수에게
+        // 혼인 제안할 수 있습니다. 정실은 한 명 원칙을 지키기 위해
+        // 제안 대상에서 제외합니다. 성립하면 측실 기록이 상대
+        // 장수의 정실/측실 배우자로 옮겨가고, 원래 장수와의 자녀
+        // 기록(Children)은 그대로 유지되며 인척 관계가 생깁니다.
+
+        private static string ConcubineProposalKey(string proposerId,
+            string recipientId, SpouseRecord spouse)
+        {
+            return "concubine|" + proposerId + "|" + recipientId +
+                "|" + (spouse != null
+                    ? (spouse.SpouseOfficerId ?? "") + "|" +
+                      (spouse.SpouseNameKo ?? "") + "|" +
+                      spouse.SinceTurn
+                    : "");
+        }
+
+        public static int ConcubineProposalCooldownLeft(
+            GameState state, string proposerId, string recipientId,
+            SpouseRecord spouse)
+        {
+            int until;
+            if (state == null || !state.MarriageProposalCooldownUntil
+                    .TryGetValue(ConcubineProposalKey(proposerId,
+                        recipientId, spouse), out until))
+                return 0;
+            return Math.Max(0, until - state.TurnCount);
+        }
+
+        /// <summary>제안 대상이 되는 내 측실 목록(정실 제외).</summary>
+        public static List<SpouseRecord> ProposableConcubinesOf(
+            GameState state, string holderOfficerId)
+        {
+            var result = new List<SpouseRecord>();
+            foreach (SpouseRecord r in SpousesOf(state,
+                         holderOfficerId))
+                if (r.Rank != "primary" && r.HeirDueTurn < 0)
+                    result.Add(r);
+            return result;
+        }
+
+        /// <summary>
+        /// 측실의 유효 매력. 일반 여성은 랜덤 능력치, 유명 여성
+        /// 장수는 장수 데이터의 매력을 씁니다(없으면 기본 50).
+        /// </summary>
+        public static int ConcubineCharm(GameState state,
+            SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (spouse.Charm > 0) return spouse.Charm;
+            Officer o;
+            if (state != null && state.Data != null &&
+                !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    spouse.SpouseOfficerId, out o) &&
+                o.stats != null)
+                return o.stats.charm;
+            return 50;
+        }
+
+        /// <summary>측실의 유효 가사(없으면 정치, 그것도 없으면 50).</summary>
+        public static int ConcubineHousekeeping(GameState state,
+            SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (spouse.Housekeeping > 0) return spouse.Housekeeping;
+            if (spouse.Politics > 0) return spouse.Politics;
+            Officer o;
+            if (state != null && state.Data != null &&
+                !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    spouse.SpouseOfficerId, out o) &&
+                o.stats != null)
+                return o.stats.politics;
+            return 50;
+        }
+
+        public static bool CanProposeConcubineMarriage(
+            GameState state, SpouseRecord spouse, string recipientId)
+        {
+            if (state == null || state.Data == null ||
+                spouse == null || spouse.Rank == "primary" ||
+                spouse.HeirDueTurn >= 0 ||
+                string.IsNullOrEmpty(spouse.HolderOfficerId) ||
+                string.IsNullOrEmpty(recipientId) ||
+                spouse.HolderOfficerId == recipientId ||
+                spouse.SpouseOfficerId == recipientId ||
+                IsFemaleOfficer(recipientId) ||
+                !state.OfficerSpouses.Contains(spouse) ||
+                state.DeadOfficers.Contains(spouse.HolderOfficerId) ||
+                state.DeadOfficers.Contains(recipientId) ||
+                state.PrisonerOf.ContainsKey(spouse.HolderOfficerId) ||
+                state.PrisonerOf.ContainsKey(recipientId))
+                return false;
+            string proposerFaction;
+            string recipientFaction;
+            if (!state.OfficerFaction.TryGetValue(
+                    spouse.HolderOfficerId, out proposerFaction) ||
+                !state.OfficerFaction.TryGetValue(recipientId,
+                    out recipientFaction) ||
+                string.IsNullOrEmpty(proposerFaction) ||
+                proposerFaction != recipientFaction)
+                return false;
+            return ConcubineProposalCooldownLeft(state,
+                spouse.HolderOfficerId, recipientId, spouse) <= 0;
+        }
+
+        /// <summary>
+        /// 측실 혼인 제안 수락 확률(%). 하녀 제안과 같은 구조에
+        /// 측실 매력·가사를 반영하고, 자녀가 있으면 혈연이 더
+        /// 단단해져 소폭 오릅니다.
+        /// </summary>
+        public static int ConcubineProposalChance(GameState state,
+            SpouseRecord spouse, string recipientId, string rank)
+        {
+            if (state == null || spouse == null ||
+                state.Data == null)
+                return 0;
+            Officer proposer;
+            state.Data.OfficerById.TryGetValue(
+                spouse.HolderOfficerId ?? "", out proposer);
+            int affinity = OfficerLife.Affinity(state,
+                spouse.HolderOfficerId, recipientId);
+            int chance = 30 + ConcubineCharm(state, spouse) / 5 +
+                ConcubineHousekeeping(state, spouse) / 10 +
+                Math.Min(25, affinity / 4) +
+                Math.Min(10, Math.Max(0, spouse.Children) * 5) +
+                (proposer != null && proposer.stats != null
+                    ? proposer.stats.charm / 10 : 0);
+            if (SpousesOf(state, recipientId).Count == 0)
+                chance += 15;
+            if (rank == "primary" &&
+                HasPrimary(state, recipientId))
+                chance -= 20;
+            if (IsInLaw(state, spouse.HolderOfficerId, recipientId))
+                chance += 5;
+            return Math.Max(5, Math.Min(90, chance));
+        }
+
+        /// <summary>
+        /// 측실 혼인 제안 실행. 수락하면 측실 기록이 상대 장수의
+        /// 정실/측실 배우자로 옮겨가고(자녀 기록 유지) 두 장수
+        /// 사이에 인척 관계가 생깁니다. 거절하면 친밀도가 가볍게
+        /// 떨어지고 6개월 쿨다운이 붙습니다.
+        /// </summary>
+        public static string TryProposeConcubineMarriage(
+            GameState state, SpouseRecord spouse,
+            string recipientId, string rank, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            if (!CanProposeConcubineMarriage(state, spouse,
+                    recipientId))
+                return "";
+            if (rank != "primary") rank = "secondary";
+            string proposerId = spouse.HolderOfficerId;
+            Officer proposer = state.Data.OfficerById[proposerId];
+            Officer recipient = state.Data.OfficerById[recipientId];
+            string womanName = SpouseDisplayName(state, spouse);
+            if (string.IsNullOrEmpty(womanName))
+                womanName = RankName("secondary");
+            string factionId;
+            state.OfficerFaction.TryGetValue(proposerId,
+                out factionId);
+            string msg;
+            if (rng.Next(100) < ConcubineProposalChance(state,
+                    spouse, recipientId, rank))
+            {
+                string note = ReplacePrimaryIfNeeded(state,
+                    recipientId, rank);
+                // 기록 자체를 옮겨 자녀 수·얼굴·능력치를 유지합니다.
+                spouse.HolderOfficerId = recipientId;
+                spouse.Rank = rank;
+                spouse.ArrangedByOfficerId = proposerId;
+                string nameKo = spouse.SpouseNameKo ?? "";
+                string nameEn = spouse.SpouseNameEn ?? "";
+                Officer spouseOfficer;
+                if (string.IsNullOrEmpty(nameKo) &&
+                    !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                    state.Data.OfficerById.TryGetValue(
+                        spouse.SpouseOfficerId, out spouseOfficer))
+                {
+                    nameKo = spouseOfficer.name_ko ?? "";
+                    nameEn = spouseOfficer.name_en ?? "";
+                }
+                bool alreadyInLaw = false;
+                foreach (InLawRelationRecord rel in
+                         state.OfficerInLawRelations)
+                    if (rel != null &&
+                        ((rel.OfficerAId == proposerId &&
+                          rel.OfficerBId == recipientId) ||
+                         (rel.OfficerAId == recipientId &&
+                          rel.OfficerBId == proposerId)) &&
+                        rel.WomanNameKo == nameKo)
+                        alreadyInLaw = true;
+                if (!alreadyInLaw)
+                    state.OfficerInLawRelations.Add(
+                        new InLawRelationRecord
+                        {
+                            OfficerAId = proposerId,
+                            OfficerBId = recipientId,
+                            WomanNameKo = nameKo,
+                            WomanNameEn = nameEn,
+                            Rank = rank,
+                            SinceTurn = state.TurnCount,
+                        });
+                OfficerLife.AddAffinity(state, proposerId,
+                    recipientId, 20);
+                state.AddLoyalty(recipientId, 4);
+                state.AddLoyalty(proposerId, 2);
+                msg = L.F("concubine_marriage_accepted",
+                    L.Name(proposer), womanName, L.Name(recipient),
+                    RankName(rank)) + note;
+            }
+            else
+            {
+                OfficerLife.AddAffinity(state, proposerId,
+                    recipientId, -5);
+                state.MarriageProposalCooldownUntil[
+                    ConcubineProposalKey(proposerId, recipientId,
+                        spouse)] =
+                    state.TurnCount + MarriageProposalCooldownMonths;
+                msg = L.F("concubine_marriage_rejected",
+                    L.Name(recipient), L.Name(proposer), womanName,
+                    MarriageProposalCooldownMonths);
+            }
+            state.AddLog(msg);
+            if (factionId == state.PlayerFactionId)
+                state.Alerts.Add(msg);
+            return msg;
+        }
+
         public static string ServantDisplayName(
             HouseholdServantRecord servant)
         {
@@ -1559,6 +1792,26 @@ namespace ThreeDragons.Core
                 if (candidates.Count == 0) continue;
                 Officer target = candidates[0];
                 TryProposeServantMarriage(state, sv, target.id,
+                    HasPrimary(state, target.id)
+                        ? "secondary" : "primary", rng);
+            }
+
+
+            // AI 장수도 드물게 자기 측실을 같은 세력 장수에게 혼인
+            // 제안해 인척 관계를 만듭니다(정실은 제외).
+            foreach (SpouseRecord sp in
+                     new List<SpouseRecord>(state.OfficerSpouses))
+            {
+                if (sp == null || sp.Rank == "primary" ||
+                    IsPlayerHolder(state, sp.HolderOfficerId) ||
+                    rng.Next(100) >= 2)
+                    continue;
+                List<Officer> candidates =
+                    ServantMarriageCandidates(state,
+                        sp.HolderOfficerId);
+                if (candidates.Count == 0) continue;
+                Officer target = candidates[0];
+                TryProposeConcubineMarriage(state, sp, target.id,
                     HasPrimary(state, target.id)
                         ? "secondary" : "primary", rng);
             }

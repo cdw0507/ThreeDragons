@@ -510,10 +510,11 @@ namespace ThreeDragons.UI
         }
 
         /// <summary>
-        /// 내 하녀를 같은 세력 장수에게 혼인 제안합니다. 하녀를 고른 뒤
-        /// 정실/측실 등급을 전환하고 대상 장수를 골라 제안하면, 수락 시
-        /// 하녀가 그 장수의 배우자가 되고 두 장수 사이에 인척 관계가
-        /// 생깁니다. 성적 묘사 없이 선택 버튼만 제공합니다.
+        /// 내 하녀·측실을 같은 세력 장수에게 혼인 제안합니다. 대상
+        /// 여성을 고른 뒤 정실/측실 등급을 전환하고 대상 장수를 골라
+        /// 제안하면, 수락 시 그 장수의 배우자가 되고 두 장수 사이에
+        /// 인척 관계가 생깁니다. 정실은 제안 대상에서 제외합니다.
+        /// 성적 묘사 없이 선택 버튼만 제공합니다.
         /// </summary>
         private void ShowServantMarriageProposals(Officer officer,
             float y)
@@ -528,12 +529,20 @@ namespace ThreeDragons.UI
                 return;
             List<HouseholdServantRecord> servants =
                 MarriageSystem.ServantsOf(_state, officer.id);
-            if (servants.Count == 0) return;
+            List<SpouseRecord> concubines =
+                MarriageSystem.ProposableConcubinesOf(_state,
+                    officer.id);
+            if (servants.Count == 0 && concubines.Count == 0)
+                return;
 
             HouseholdServantRecord selected = null;
             foreach (HouseholdServantRecord sv in servants)
                 if (ServantKey(sv) == _proposalServantKey)
                     selected = sv;
+            SpouseRecord selectedConcubine = null;
+            foreach (SpouseRecord sp in concubines)
+                if (ConcubineKey(sp) == _proposalServantKey)
+                    selectedConcubine = sp;
 
             Text title = UiFactory.CreateText(_detailPanel,
                 "ServantMarriageTitle",
@@ -547,7 +556,7 @@ namespace ThreeDragons.UI
             var labels = new List<string>();
             var enabled = new List<bool>();
             var actions = new List<Action>();
-            if (selected == null)
+            if (selected == null && selectedConcubine == null)
             {
                 foreach (HouseholdServantRecord sv in servants)
                 {
@@ -563,10 +572,34 @@ namespace ThreeDragons.UI
                         ShowDetail(officer);
                     });
                 }
+                foreach (SpouseRecord sp in concubines)
+                {
+                    SpouseRecord captured = sp;
+                    string cname = MarriageSystem
+                        .SpouseDisplayName(_state, sp);
+                    if (string.IsNullOrEmpty(cname))
+                        cname = MarriageSystem.RankName(sp.Rank);
+                    labels.Add(L.F("concubine_marriage_pick",
+                        cname,
+                        MarriageSystem.ConcubineCharm(_state, sp),
+                        MarriageSystem.ConcubineHousekeeping(
+                            _state, sp),
+                        Math.Max(0, sp.Children)));
+                    enabled.Add(true);
+                    actions.Add(() =>
+                    {
+                        _proposalServantKey =
+                            ConcubineKey(captured);
+                        _proposalPage = 0;
+                        ShowDetail(officer);
+                    });
+                }
             }
             else
             {
                 HouseholdServantRecord capturedServant = selected;
+                SpouseRecord capturedConcubine =
+                    selectedConcubine;
                 labels.Add(L.Get("servant_marriage_back"));
                 enabled.Add(true);
                 actions.Add(() =>
@@ -597,31 +630,62 @@ namespace ThreeDragons.UI
                 foreach (Officer candidate in candidates)
                 {
                     Officer capturedCandidate = candidate;
-                    int cooldown = MarriageSystem
-                        .ServantProposalCooldownLeft(_state,
-                            officer.id, candidate.id, selected);
-                    bool can = MarriageSystem
-                        .CanProposeServantMarriage(_state, selected,
-                            candidate.id);
+                    int cooldown = capturedConcubine != null
+                        ? MarriageSystem
+                            .ConcubineProposalCooldownLeft(_state,
+                                officer.id, candidate.id,
+                                capturedConcubine)
+                        : MarriageSystem
+                            .ServantProposalCooldownLeft(_state,
+                                officer.id, candidate.id, selected);
+                    bool can = capturedConcubine != null
+                        ? MarriageSystem
+                            .CanProposeConcubineMarriage(_state,
+                                capturedConcubine, candidate.id)
+                        : MarriageSystem
+                            .CanProposeServantMarriage(_state,
+                                selected, candidate.id);
                     labels.Add(cooldown > 0
                         ? L.F("servant_marriage_cooldown",
                             L.Name(candidate), cooldown)
                         : L.F("servant_marriage_propose_to",
                             L.Name(candidate),
                             MarriageSystem.RankName(_proposalRank),
-                            MarriageSystem.ServantProposalChance(
-                                _state, selected, candidate.id,
-                                _proposalRank)));
+                            capturedConcubine != null
+                                ? MarriageSystem
+                                    .ConcubineProposalChance(_state,
+                                        capturedConcubine,
+                                        candidate.id, _proposalRank)
+                                : MarriageSystem
+                                    .ServantProposalChance(_state,
+                                        selected, candidate.id,
+                                        _proposalRank)));
                     enabled.Add(can);
                     actions.Add(() =>
                     {
                         string rank = _proposalRank;
-                        MarriageSystem.TryProposeServantMarriage(
-                            _state, capturedServant,
-                            capturedCandidate.id, rank, new Random());
-                        if (!_state.OfficerServants.Contains(
-                                capturedServant))
-                            _proposalServantKey = "";
+                        if (capturedConcubine != null)
+                        {
+                            MarriageSystem
+                                .TryProposeConcubineMarriage(
+                                    _state, capturedConcubine,
+                                    capturedCandidate.id, rank,
+                                    new Random());
+                            if (capturedConcubine
+                                    .HolderOfficerId != officer.id)
+                                _proposalServantKey = "";
+                        }
+                        else
+                        {
+                            MarriageSystem
+                                .TryProposeServantMarriage(_state,
+                                    capturedServant,
+                                    capturedCandidate.id, rank,
+                                    new Random());
+                            if (!_state.OfficerServants.Contains(
+                                    capturedServant))
+                                _proposalServantKey = "";
+                        }
                         ShowDetail(officer);
                     });
                 }
@@ -688,6 +752,15 @@ namespace ThreeDragons.UI
             return servant == null ? "" :
                 (servant.HolderOfficerId ?? "") + "|" +
                 (servant.NameKo ?? "") + "|" + servant.SinceTurn;
+        }
+
+        private static string ConcubineKey(SpouseRecord spouse)
+        {
+            return spouse == null ? "" :
+                "concubine|" + (spouse.HolderOfficerId ?? "") +
+                "|" + (spouse.SpouseOfficerId ?? "") + "|" +
+                (spouse.SpouseNameKo ?? "") + "|" +
+                spouse.SinceTurn;
         }
     }
 }
