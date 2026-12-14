@@ -210,8 +210,9 @@ namespace ThreeDragons.UI
                     // Base64 저장 초상화까지 읽는 로더를 써야 그림이 뜹니다.
                     Sprite sprite = ArtLoader.LoadSprite(
                         "Commercial/Portraits/" + o.id);
+                    // 등급·실루엣을 먼저 맞추고 그림이 있으면 얹습니다.
+                    portrait.SetOfficer(o, null);
                     if (sprite != null) portrait.SetSprite(sprite);
-                    else portrait.SetOfficer(o, null);
                 }
                 Text label = i < _rowLabels.Count ? _rowLabels[i] : null;
                 if (label == null) continue;

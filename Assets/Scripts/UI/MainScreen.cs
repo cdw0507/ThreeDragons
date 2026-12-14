@@ -1000,7 +1000,13 @@ namespace ThreeDragons.UI
             {
                 Text text = b.GetComponentInChildren<Text>();
                 text.alignment = TextAnchor.MiddleLeft;
-                text.rectTransform.offsetMin = new Vector2(height + 8f, 0f);
+                // 오른쪽 여백을 넉넉히 두고 자동 축소를 꺼서
+                // 긴 라벨이 오른쪽 끝에서 잘리지 않게 줄바꿈합니다.
+                text.rectTransform.offsetMin = new Vector2(height + 8f, 2f);
+                text.rectTransform.offsetMax = new Vector2(-14f, -2f);
+                text.resizeTextForBestFit = false;
+                text.fontSize = 17;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 OfficerPortraitView portrait = OfficerPortraits.Create(
                     b.transform, portraitOfficer, height - 8f);
                 RectTransform prt = portrait.Rect;

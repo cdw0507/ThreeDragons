@@ -34,13 +34,15 @@ namespace ThreeDragons.UI
                 "Commercial/Portraits/" + officer.id);
             if (sprite == null) return false;
             view = OfficerPortraitView.Create(parent, size);
+            // 등급 배지·테두리 색을 먼저 맞추고 그림을 얹습니다.
+            view.SetOfficer(officer, null);
             view.SetSprite(sprite);
             return true;
         }
     }
 
     /// <summary>
-    /// 그림 없이 만드는 절차적 초상화: 세력 색 배경 + 이름 첫 글자 + 능력치 등급.
+    /// 그림 없이 만드는 절차적 초상화: 세력 색 배경 + 얼굴 실루엣 + 능력치 등급.
     /// </summary>
     public class ProceduralPortraitProvider : IOfficerPortraitProvider
     {
@@ -126,6 +128,17 @@ namespace ThreeDragons.UI
         private Text _initial;
         private Text _grade;
         private float _size;
+        // 생성 초상화가 없을 때 쓰는 얼굴 실루엣 부품들
+        private RectTransform _silhouette;
+        private Image _robe;
+        private Image _collar;
+        private Image _hairBack;
+        private Image _face;
+        private Image _hairTop;
+        private Image _topknot;
+        private Image _beard;
+        private Image _helmet;
+        private Image _ornament;
 
         public static OfficerPortraitView Create(Transform parent, float size)
         {
@@ -160,6 +173,8 @@ namespace ThreeDragons.UI
             _spriteImage.raycastTarget = false;
             _spriteImage.gameObject.SetActive(false);
 
+            BuildSilhouette(inner, size);
+
             _initial = UiFactory.CreateText(inner, "Initial", "?",
                 Mathf.RoundToInt(size * 0.52f), Color.white, TextAnchor.MiddleCenter);
             UiFactory.Stretch(_initial.rectTransform);
@@ -167,6 +182,7 @@ namespace ThreeDragons.UI
             Shadow shadow = _initial.gameObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.7f);
             shadow.effectDistance = new Vector2(1f, -1f);
+            _initial.gameObject.SetActive(false);
 
             // 등급 배지 (오른쪽 아래)
             RectTransform badge = UiFactory.CreatePanel(transform, "GradeBadge",
@@ -184,6 +200,138 @@ namespace ThreeDragons.UI
             _grade.raycastTarget = false;
         }
 
+        private Image Part(Transform parent, string name, Color color,
+            float x, float y, float w, float h, bool circle)
+        {
+            RectTransform rt = UiFactory.CreatePanel(parent, name, color);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+            Image img = rt.GetComponent<Image>();
+            img.raycastTarget = false;
+            if (circle) img.sprite = UiFactory.CircleSprite();
+            return img;
+        }
+
+        /// <summary>
+        /// 생성 초상화가 없는 장수용 얼굴 실루엣.
+        /// 첫 글자 상자 대신 흉상(얼굴·머리·옷깃)이 보이게 코드 도형으로 그립니다.
+        /// 색·장식은 SetOfficer에서 장수 id 해시로 바꿉니다.
+        /// </summary>
+        private void BuildSilhouette(RectTransform inner, float size)
+        {
+            GameObject go = new GameObject("Silhouette",
+                typeof(RectTransform));
+            go.transform.SetParent(inner, false);
+            _silhouette = go.GetComponent<RectTransform>();
+            UiFactory.Stretch(_silhouette);
+            float s = size;
+            Color skin = new Color(0.90f, 0.72f, 0.56f);
+            Color hair = new Color(0.10f, 0.08f, 0.07f);
+            // 어깨/옷깃
+            _robe = Part(_silhouette, "Robe",
+                new Color(0.35f, 0.35f, 0.40f),
+                0f, -s * 0.40f, s * 0.96f, s * 0.44f, true);
+            _collar = Part(_silhouette, "Collar",
+                new Color(0.85f, 0.80f, 0.70f),
+                0f, -s * 0.26f, s * 0.34f, s * 0.20f, true);
+            // 긴 머리(여성/문관)는 얼굴 뒤
+            _hairBack = Part(_silhouette, "HairBack", hair,
+                0f, -s * 0.02f, s * 0.66f, s * 0.92f, true);
+            // 얼굴
+            _face = Part(_silhouette, "Face", skin,
+                0f, s * 0.10f, s * 0.46f, s * 0.58f, true);
+            // 수염(연장자/무장 일부)
+            _beard = Part(_silhouette, "Beard", hair,
+                0f, -s * 0.14f, s * 0.34f, s * 0.34f, true);
+            // 앞머리
+            _hairTop = Part(_silhouette, "HairTop", hair,
+                0f, s * 0.34f, s * 0.50f, s * 0.22f, true);
+            // 상투/쪽머리
+            _topknot = Part(_silhouette, "Topknot", hair,
+                0f, s * 0.47f, s * 0.20f, s * 0.20f, true);
+            // 투구(무력 높은 장수)
+            _helmet = Part(_silhouette, "Helmet",
+                new Color(0.55f, 0.48f, 0.35f),
+                0f, s * 0.36f, s * 0.58f, s * 0.30f, true);
+            // 비녀/장식(여성)
+            _ornament = Part(_silhouette, "Ornament", UiFactory.Accent,
+                s * 0.20f, s * 0.46f, s * 0.30f, s * 0.045f, false);
+            // 눈썹/눈/입 — 작은 크기에서도 얼굴로 읽히게
+            Color dark = new Color(0.10f, 0.08f, 0.08f);
+            Part(_silhouette, "BrowL", dark, -s * 0.11f, s * 0.17f,
+                s * 0.11f, s * 0.022f, false);
+            Part(_silhouette, "BrowR", dark, s * 0.11f, s * 0.17f,
+                s * 0.11f, s * 0.022f, false);
+            Part(_silhouette, "EyeL", dark, -s * 0.11f, s * 0.115f,
+                s * 0.045f, s * 0.055f, true);
+            Part(_silhouette, "EyeR", dark, s * 0.11f, s * 0.115f,
+                s * 0.045f, s * 0.055f, true);
+            Part(_silhouette, "Mouth",
+                new Color(0.55f, 0.30f, 0.28f), 0f, -s * 0.055f,
+                s * 0.11f, s * 0.028f, true);
+        }
+
+        private static int StableHash(string text)
+        {
+            int hash = 5381;
+            if (text != null)
+                foreach (char c in text) hash = hash * 33 + c;
+            return hash & 0x7fffffff;
+        }
+
+        private void ConfigureSilhouette(Officer officer, Color baseColor)
+        {
+            if (_silhouette == null) return;
+            _silhouette.gameObject.SetActive(officer != null);
+            if (officer == null) return;
+            int hash = StableHash(officer.id);
+            bool female = MarriageSystem.IsFemaleOfficer(officer.id);
+            int might = officer.stats != null ? officer.stats.might : 0;
+            int intel = officer.stats != null
+                ? officer.stats.intelligence : 0;
+            Color[] skins =
+            {
+                new Color(0.94f, 0.76f, 0.60f),
+                new Color(0.90f, 0.70f, 0.54f),
+                new Color(0.96f, 0.82f, 0.68f),
+                new Color(0.84f, 0.64f, 0.48f),
+            };
+            Color[] hairs =
+            {
+                new Color(0.09f, 0.07f, 0.07f),
+                new Color(0.16f, 0.11f, 0.08f),
+                new Color(0.24f, 0.17f, 0.11f),
+                new Color(0.42f, 0.42f, 0.45f), // 백발(일부)
+            };
+            Color skin = skins[hash % skins.Length];
+            // 백발은 해시 일부만 (연장자 느낌)
+            Color hair = hash % 7 == 0 ? hairs[3] : hairs[hash % 3];
+            _face.color = skin;
+            _hairBack.color = hair;
+            _hairTop.color = hair;
+            _topknot.color = hair;
+            _beard.color = hair;
+            // 옷은 세력 색을 어둡게, 깃은 밝게
+            _robe.color = Color.Lerp(baseColor, Color.black, 0.35f);
+            _collar.color = Color.Lerp(baseColor, Color.white, 0.55f);
+            // 여성: 긴 머리 + 쪽머리 + 비녀, 수염·투구 없음
+            // 무장(무력 85+): 투구, 문관(지력 85+): 긴 머리 없이 상투
+            _hairBack.gameObject.SetActive(female);
+            _ornament.gameObject.SetActive(female);
+            _helmet.gameObject.SetActive(!female && might >= 85);
+            _hairTop.gameObject.SetActive(female || might < 85);
+            _topknot.gameObject.SetActive(female || might < 85);
+            // 수염: 남성 중 해시 절반 정도, 지력형은 적게
+            _beard.gameObject.SetActive(!female &&
+                (hash % 2 == 0 || (might >= 80 && hash % 3 != 0)) &&
+                intel < 92);
+            if (_helmet.gameObject.activeSelf)
+                _helmet.color = Color.Lerp(baseColor,
+                    new Color(0.65f, 0.58f, 0.40f), 0.55f);
+        }
+
         /// <summary>factionColor가 있으면 그 색(시나리오 세력 색)을 배경으로 씁니다.</summary>
         public void SetOfficer(Officer officer, Color? factionColor)
         {
@@ -191,10 +339,14 @@ namespace ThreeDragons.UI
                 _spriteImage == null || _border == null) return;
             HasSprite = false;
             _spriteImage.gameObject.SetActive(false);
-            _initial.gameObject.SetActive(true);
+            // 첫 글자 상자 대신 얼굴 실루엣을 보여줍니다.
+            _initial.gameObject.SetActive(false);
             if (officer == null)
             {
                 _initial.text = "?";
+                _initial.gameObject.SetActive(true);
+                if (_silhouette != null)
+                    _silhouette.gameObject.SetActive(false);
                 _grade.text = "-";
                 _bg.color = new Color(0.30f, 0.30f, 0.33f);
                 return;
@@ -203,9 +355,7 @@ namespace ThreeDragons.UI
                 ? factionColor.Value
                 : OfficerPortraits.FactionColorOf(officer.faction);
             _bg.color = Color.Lerp(baseColor, Color.black, 0.25f);
-            string name = !string.IsNullOrEmpty(officer.name_ko)
-                ? officer.name_ko : officer.name_en;
-            _initial.text = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1);
+            ConfigureSilhouette(officer, baseColor);
             _grade.text = OfficerPortraits.GradeOf(officer);
             _border.color = _grade.text == "S" || _grade.text == "A"
                 ? UiFactory.Accent
@@ -217,6 +367,8 @@ namespace ThreeDragons.UI
             if (_initial == null || _spriteImage == null) return;
             HasSprite = true;
             _initial.gameObject.SetActive(false);
+            if (_silhouette != null)
+                _silhouette.gameObject.SetActive(false);
             _spriteImage.gameObject.SetActive(true);
             _spriteImage.sprite = sprite;
             _spriteImage.preserveAspect = true;

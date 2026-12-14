@@ -300,9 +300,15 @@ namespace ThreeDragons.UI
             scroll.horizontal = false;
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 30f;
+            // 휠 한 칸에 행 하나 이상 움직이게 (30이면 56px 행 기준
+            // 반 행도 못 움직여 스크롤이 덜 되는 느낌이었습니다).
+            scroll.scrollSensitivity = 120f;
+            scroll.inertia = true;
+            scroll.decelerationRate = 0.08f;
 
             RectTransform viewport = CreateFullPanel(root, "Viewport", Panel);
+            // 오른쪽 스크롤바 자리만큼 뷰포트를 줄입니다.
+            viewport.offsetMax = new Vector2(-16f, 0f);
             viewport.gameObject.AddComponent<RectMask2D>();
 
             GameObject contentGo = new GameObject("Content", typeof(RectTransform));
@@ -318,15 +324,44 @@ namespace ThreeDragons.UI
             layout.spacing = 5f;
             layout.padding = new RectOffset(8, 8, 8, 8);
             layout.childControlWidth = true;
-            layout.childControlHeight = false;
+            // 행 높이를 LayoutElement preferredHeight로 강제해
+            // 콘텐츠 높이가 실제 행 합과 어긋나지 않게 합니다.
+            // (false면 기본 RectTransform 높이 100인 행이 섞여
+            //  아래쪽 행에 닿지 않거나 겹쳐 보일 수 있습니다.)
+            layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
             ContentSizeFitter fitter = contentGo.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            // 보이는 세로 스크롤바 (드래그로도 이동 가능)
+            RectTransform barRoot = CreatePanel(root, "Scrollbar",
+                new Color(0.10f, 0.10f, 0.13f, 0.9f));
+            barRoot.anchorMin = new Vector2(1f, 0f);
+            barRoot.anchorMax = new Vector2(1f, 1f);
+            barRoot.pivot = new Vector2(1f, 0.5f);
+            barRoot.offsetMin = new Vector2(-14f, 4f);
+            barRoot.offsetMax = new Vector2(-2f, -4f);
+            Scrollbar scrollbar = barRoot.gameObject
+                .AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            RectTransform sliding = CreatePanel(barRoot, "SlidingArea",
+                new Color(0f, 0f, 0f, 0f));
+            sliding.GetComponent<Image>().raycastTarget = false;
+            Stretch(sliding);
+            sliding.offsetMin = new Vector2(2f, 2f);
+            sliding.offsetMax = new Vector2(-2f, -2f);
+            RectTransform handle = CreatePanel(sliding, "Handle", Accent);
+            Stretch(handle);
+            scrollbar.handleRect = handle;
+            scrollbar.targetGraphic = handle.GetComponent<Image>();
+
             scroll.viewport = viewport;
             scroll.content = content;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.Permanent;
             return content;
         }
 
