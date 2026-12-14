@@ -615,6 +615,10 @@ namespace ThreeDragons.UI
         private Image _portrait;
         private Text _label;
         private Color _labelOrigin;
+        // 호버로 라벨 색을 실제로 바꿨을 때만 복원합니다. 비활성
+        // 버튼은 OnPointerEnter에서 일찍 반환해 _labelOrigin이 기본값
+        // (투명 검정)인 채로 남는데, 그대로 복원하면 글자가 사라집니다.
+        private bool _labelColorChanged;
         private bool _hover;
         private bool _down;
         private bool _selected;
@@ -671,6 +675,7 @@ namespace ThreeDragons.UI
                 _iconOrigin = _iconRt.anchoredPosition;
             }
             _label = GetComponentInChildren<Text>();
+            if (_label != null) _labelOrigin = _label.color;
             // 초상화(행 버튼): 아이콘/라벨이 아닌 첫 스프라이트 이미지
             Image[] images = GetComponentsInChildren<Image>(true);
             foreach (Image img in images)
@@ -698,6 +703,7 @@ namespace ThreeDragons.UI
             {
                 _labelOrigin = _label.color;
                 _label.color = UiTheme.GoldBright;
+                _labelColorChanged = true;
             }
             // 샤인 스윕
             if (_shine != null && _rt != null)
@@ -725,7 +731,7 @@ namespace ThreeDragons.UI
             _hover = false;
             _down = false;
             UiPolish.SetPointerCursor(false);
-            if (_label != null) _label.color = _labelOrigin;
+            RestoreLabelColor();
             if (_tooltipRoutine != null)
             {
                 StopCoroutine(_tooltipRoutine);
@@ -763,10 +769,18 @@ namespace ThreeDragons.UI
             _down = false;
         }
 
+        private void RestoreLabelColor()
+        {
+            if (_label != null && _labelColorChanged)
+                _label.color = _labelOrigin;
+            _labelColorChanged = false;
+        }
+
         private void OnDisable()
         {
             _hover = false;
             _down = false;
+            RestoreLabelColor();
             UiPolish.SetPointerCursor(false);
             UiTooltip.Hide();
             if (_rt != null && _posCaptured)
