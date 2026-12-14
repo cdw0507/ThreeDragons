@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다. 왕위·유반·장윤·한숭·부손·등희·이적 7명을 보충해 총 1,075명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다. 왕위·유반·장윤·한숭·부손·등희·이적 7명을 보충해 총 1,075명입니다. 전해·추단·선경·왕문·유위·범방 6명을 보충해 총 1,081명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -19349,6 +19349,114 @@
     "leadership": 60,
     "might": 45,
     "politics": 76
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "GongsunZan",
+   "id": "tian_kai",
+   "name_en": "Tian Kai",
+   "name_hanja": "田楷",
+   "name_ko": "전해",
+   "stats": {
+    "charm": 68,
+    "intelligence": 66,
+    "leadership": 74,
+    "might": 68,
+    "politics": 70
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": 192,
+   "faction": "GongsunZan",
+   "id": "zou_dan",
+   "name_en": "Zou Dan",
+   "name_hanja": "鄒丹",
+   "name_ko": "추단",
+   "stats": {
+    "charm": 60,
+    "intelligence": 55,
+    "leadership": 72,
+    "might": 76,
+    "politics": 48
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "YuanShao",
+   "id": "shan_jing",
+   "name_en": "Shan Jing",
+   "name_hanja": "單經",
+   "name_ko": "선경",
+   "stats": {
+    "charm": 58,
+    "intelligence": 58,
+    "leadership": 70,
+    "might": 72,
+    "politics": 52
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "GongsunZan",
+   "id": "wang_men",
+   "name_en": "Wang Men",
+   "name_hanja": "王門",
+   "name_ko": "왕문",
+   "stats": {
+    "charm": 55,
+    "intelligence": 52,
+    "leadership": 68,
+    "might": 74,
+    "politics": 45
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "GongsunZan",
+   "id": "liu_wei",
+   "name_en": "Liu Wei",
+   "name_hanja": "劉緯",
+   "name_ko": "유위",
+   "stats": {
+    "charm": 62,
+    "intelligence": 60,
+    "leadership": 66,
+    "might": 70,
+    "politics": 58
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "GongsunZan",
+   "id": "fan_fang",
+   "name_en": "Fan Fang",
+   "name_hanja": "范方",
+   "name_ko": "범방",
+   "stats": {
+    "charm": 54,
+    "intelligence": 50,
+    "leadership": 64,
+    "might": 72,
+    "politics": 44
    }
   }
  ],
