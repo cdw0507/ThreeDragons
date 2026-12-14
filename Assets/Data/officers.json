@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다.",
  "officers": [
   {
    "birth": 161,
@@ -19007,6 +19007,114 @@
     "leadership": 66,
     "might": 55,
     "politics": 78
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": 195,
+   "faction": "Han",
+   "id": "zhao_yan",
+   "name_en": "Zhao Yan",
+   "name_hanja": "趙彥",
+   "name_ko": "조언",
+   "stats": {
+    "charm": 66,
+    "intelligence": 78,
+    "leadership": 58,
+    "might": 45,
+    "politics": 72
+   }
+  },
+  {
+   "birth": 140,
+   "courtesy_en": "Wengshu",
+   "courtesy_ko": "옹숙",
+   "death": 194,
+   "faction": "Han",
+   "id": "ma_ridi",
+   "name_en": "Ma Ridi",
+   "name_hanja": "馬日磾",
+   "name_ko": "마일제",
+   "stats": {
+    "charm": 72,
+    "intelligence": 80,
+    "leadership": 60,
+    "might": 40,
+    "politics": 82
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Junying",
+   "courtesy_ko": "군영",
+   "death": 195,
+   "faction": "Han",
+   "id": "shi_sunrui",
+   "name_en": "Shi Sunrui",
+   "name_hanja": "士孫瑞",
+   "name_ko": "사손서",
+   "stats": {
+    "charm": 68,
+    "intelligence": 82,
+    "leadership": 62,
+    "might": 44,
+    "politics": 76
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Jianyang",
+   "courtesy_ko": "건양",
+   "death": 189,
+   "faction": "Han",
+   "id": "ding_yuan",
+   "name_en": "Ding Yuan",
+   "name_hanja": "丁原",
+   "name_ko": "정원",
+   "stats": {
+    "charm": 64,
+    "intelligence": 58,
+    "leadership": 78,
+    "might": 72,
+    "politics": 60
+   }
+  },
+  {
+   "birth": 152,
+   "courtesy_en": "Yuncheng",
+   "courtesy_ko": "윤성",
+   "death": 192,
+   "faction": "Other",
+   "id": "bao_xin",
+   "name_en": "Bao Xin",
+   "name_hanja": "鮑信",
+   "name_ko": "포신",
+   "stats": {
+    "charm": 74,
+    "intelligence": 72,
+    "leadership": 80,
+    "might": 76,
+    "politics": 66
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Yuanwei",
+   "courtesy_ko": "원위",
+   "death": 190,
+   "faction": "Other",
+   "id": "qiao_mao",
+   "name_en": "Qiao Mao",
+   "name_hanja": "喬瑁",
+   "name_ko": "교모",
+   "stats": {
+    "charm": 62,
+    "intelligence": 66,
+    "leadership": 70,
+    "might": 64,
+    "politics": 68
    }
   }
  ],
