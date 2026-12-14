@@ -447,9 +447,18 @@ namespace ThreeDragons.UI
             bool mole = rng.Next(100) < 25;
 
             RectTransform root = GetComponent<RectTransform>();
-            Image bg = gameObject.AddComponent<Image>();
-            bg.color = bgColors[rng.Next(bgColors.Length)];
-            bg.raycastTarget = false;
+            // 금테 프레임: 바깥은 금색, 안쪽 패널에 얼굴을 그립니다.
+            Image frame = gameObject.AddComponent<Image>();
+            frame.color = UiFactory.Accent;
+            frame.raycastTarget = false;
+            RectTransform inner = UiFactory.CreatePanel(root,
+                "Inner", bgColors[rng.Next(bgColors.Length)]);
+            UiFactory.Stretch(inner);
+            float pad = Mathf.Max(3f, size * 0.035f);
+            inner.offsetMin = new Vector2(pad, pad);
+            inner.offsetMax = new Vector2(-pad, -pad);
+            inner.GetComponent<Image>().raycastTarget = false;
+            root = inner;
 
             // 옷깃(어깨)
             Panel(root, "Robe", robeColors[rng.Next(robeColors.Length)],

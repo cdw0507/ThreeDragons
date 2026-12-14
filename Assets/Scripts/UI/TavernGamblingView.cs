@@ -56,7 +56,9 @@ namespace ThreeDragons.UI
         private Button[] _decisionButtons;
         // 처우 선택 전용 카드: 도박 컨트롤/심볼을 숨기고 카드만 표시
         private GameObject _decisionCard;
+        private RectTransform _decisionCardInner;
         private Text _decisionDesc;
+        private Text _womanNameText;
         private readonly System.Collections.Generic.List<GameObject>
             _gamblingControls =
                 new System.Collections.Generic.List<GameObject>();
@@ -222,6 +224,7 @@ namespace ThreeDragons.UI
             _decisionCard = dim.gameObject;
             RectTransform card = UiFactory.CreatePanel(dim,
                 "DecisionCard", new Color(0.16f, 0.11f, 0.18f, 1f));
+            _decisionCardInner = card;
             Place(card, 0, -15, 1060, 600);
             Text cardTitle = UiFactory.CreateText(card, "CardTitle",
                 L.F("gambling_title",
@@ -237,6 +240,11 @@ namespace ThreeDragons.UI
                 "", 21, UiFactory.TextMain, TextAnchor.MiddleLeft);
             Place(_womanStatsText.rectTransform, 145, 35, 620, 230);
             _womanStatsText.gameObject.SetActive(false);
+            // 초상화 아래 이름표 (금테 프레임과 함께 크게 표시)
+            _womanNameText = UiFactory.CreateText(card, "WomanName",
+                "", 24, UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(_womanNameText.rectTransform, -370, -105, 300, 40);
+            _womanNameText.gameObject.SetActive(false);
 
             _decisionButtons = new Button[4];
             for (int i = 0; i < 4; i++)
@@ -580,21 +588,35 @@ namespace ThreeDragons.UI
         {
             HideWomanProfile();
             if (_guestWomanProfile == null) return;
-            RectTransform card = _decisionCard != null
-                ? _decisionCard.transform.GetChild(0)
-                    as RectTransform
+            // 카드가 활성화된 뒤에 만들어야 팝인/슬라이드 애니메이션이
+            // 비활성 오브젝트에서 멈추지 않습니다.
+            if (_decisionCard != null)
+                _decisionCard.SetActive(true);
+            RectTransform card = _decisionCardInner != null
+                ? _decisionCardInner
                 : GetComponent<RectTransform>();
             CommonWomanPortraitView view =
-                CommonWomanPortraitView.Create(card, 220,
+                CommonWomanPortraitView.Create(card, 260,
                     _guestWomanProfile);
             _womanPortrait = view.gameObject;
-            Place(view.GetComponent<RectTransform>(), -365, 35,
-                220, 220);
+            _womanPortrait.SetActive(true);
             RectTransform portraitRt =
                 view.GetComponent<RectTransform>();
+            Place(portraitRt, -370, 55, 260, 260);
+            portraitRt.SetAsLastSibling();
+            portraitRt.localScale = Vector3.one;
             RealFx.SlideFrom(portraitRt, new Vector2(-90f, 0f),
                 0.50f);
             RealFx.PopIn(portraitRt, 0f, 0.45f);
+            if (_womanNameText != null)
+            {
+                _womanNameText.text =
+                    GuestWomanName(_guestPledgedKind) + " (" +
+                    SpyStakeDuel.FamilyKindName(_guestPledgedKind) +
+                    ")";
+                _womanNameText.gameObject.SetActive(true);
+                _womanNameText.rectTransform.SetAsLastSibling();
+            }
             if (_womanStatsText != null)
             {
                 _womanStatsText.text = L.F("common_woman_profile",
@@ -621,6 +643,8 @@ namespace ThreeDragons.UI
             }
             if (_womanStatsText != null)
                 _womanStatsText.gameObject.SetActive(false);
+            if (_womanNameText != null)
+                _womanNameText.gameObject.SetActive(false);
         }
 
         private int GuestLoss()
@@ -725,7 +749,6 @@ namespace ThreeDragons.UI
                 if (_guestWomanProfile == null)
                     _guestWomanProfile =
                         CommonWomanProfile.Roll(_rng);
-                ShowWomanProfile();
                 ShowDecisionButtons(
                     L.Get(MarriageSystem.HasPrimary(_state, _gambler.id)
                         ? "stake_family_marry_replace"
@@ -733,6 +756,7 @@ namespace ThreeDragons.UI
                     L.Get("stake_family_marry_secondary"),
                     L.Get("gambling_guest_servant_btn"),
                     L.Get("gambling_guest_release_btn"));
+                ShowWomanProfile();
                 return L.F("gambling_guest_bust", GuestName(),
                     SpyStakeDuel.FamilyKindName(_guestPledgedKind),
                     GuestWomanName(_guestPledgedKind));

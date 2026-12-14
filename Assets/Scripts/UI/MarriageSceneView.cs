@@ -49,10 +49,11 @@ namespace ThreeDragons.UI
             bg.color = new Color(0.04f, 0.04f, 0.07f, 0.99f);
 
             Officer spouse = null;
+            bool spouseIsOfficer = false;
             if (state != null && state.Data != null &&
                 !string.IsNullOrEmpty(scene.SpouseOfficerId))
-                state.Data.OfficerById.TryGetValue(
-                    scene.SpouseOfficerId, out spouse);
+                spouseIsOfficer = state.Data.OfficerById
+                    .TryGetValue(scene.SpouseOfficerId, out spouse);
             string spouseName =
                 MarriageSystem.SceneSpouseName(state, scene);
             if (spouse == null)
@@ -81,11 +82,36 @@ namespace ThreeDragons.UI
 
             // 초상화 왼쪽, 이름/대사/설명 오른쪽 카드 배치
             _portraitSize = 300f;
-            OfficerPortraitView portrait = OfficerPortraits.Create(
-                root, spouse, _portraitSize);
-            Place(portrait.Rect, -320f, 45f, _portraitSize,
+            RectTransform portraitRt;
+            if (spouseIsOfficer)
+            {
+                // 장수 데이터에 있는 인물: 생성 초상화 우선,
+                // 없으면 얼굴 실루엣 (OfficerPortraits 내부 처리)
+                OfficerPortraitView portrait =
+                    OfficerPortraits.Create(root, spouse,
+                        _portraitSize);
+                portraitRt = portrait.Rect;
+            }
+            else
+            {
+                // 장수 데이터에 없는 인물(두씨 등): 이름 해시 시드의
+                // 여성 얼굴 절차 초상화 + 금테 프레임
+                int seed = 5381;
+                foreach (char c in spouseName ?? "")
+                    seed = seed * 33 + c;
+                CommonWomanPortraitView portrait =
+                    CommonWomanPortraitView.Create(root,
+                        _portraitSize, new CommonWomanProfile
+                        {
+                            FaceSeed = seed & 0x7fffffff,
+                        });
+                portraitRt =
+                    portrait.GetComponent<RectTransform>();
+            }
+            Place(portraitRt, -320f, 45f, _portraitSize,
                 _portraitSize);
-            AddTearOverlay(portrait.Rect);
+            portraitRt.gameObject.SetActive(true);
+            AddTearOverlay(portraitRt);
 
             Text name = UiFactory.CreateText(root, "Name",
                 spouseName, 28, UiFactory.TextMain,
