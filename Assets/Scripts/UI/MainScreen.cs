@@ -1389,6 +1389,107 @@ namespace ThreeDragons.UI
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
                 L.Get("gold") + " " + faction.Gold + ")");
 
+            // 칭왕/칭제와 왕의 혼인 조정 권한
+            AddInfoRow(content, L.F("title_status_row",
+                _state.TitleName(faction.Id),
+                _state.ProvinceCountOf(faction.Id),
+                _state.CitiesOf(faction.Id).Count,
+                _state.HasSealOrAbdication(faction.Id)
+                    ? L.Get("title_seal_yes")
+                    : L.Get("title_seal_no"),
+                faction.DiplomaticTrust));
+            if (_state.CanClaimKing(faction.Id))
+                AddRow(content, L.Get("claim_king_button"),
+                    UiFactory.Accent, () =>
+                    {
+                        _state.ClaimKing(faction.Id);
+                        RefreshStatus();
+                        ShowDiplomacy();
+                    }, 44f);
+            if (_state.CanClaimEmperor(faction.Id))
+                AddRow(content, L.Get("claim_emperor_button"),
+                    UiFactory.Accent, () =>
+                    {
+                        _state.ClaimEmperor(faction.Id);
+                        RefreshStatus();
+                        ShowDiplomacy();
+                    }, 44f);
+            if (faction.TitleRank >= 1)
+            {
+                AddInfoRow(content, L.Get("king_marriage_title"));
+                Officer ruler = _state.RulerOf(faction.Id);
+                foreach (Officer woman in
+                         MarriageSystem.UnmarriedFemaleOfficers(
+                             _state, faction.Id))
+                {
+                    Officer capturedWoman = woman;
+                    AddRow(content, L.F("king_concubine_button",
+                        L.Name(woman)), UiFactory.PanelLight, () =>
+                        {
+                            MarriageSystem.KingArrangeMarriage(
+                                _state, capturedWoman.id, ruler.id,
+                                "secondary", new System.Random());
+                            ShowDiplomacy();
+                        }, 40f, capturedWoman);
+                    // 가장 공적 높은 미혼 남성 장수와 혼인
+                    Officer groom = null;
+                    foreach (KeyValuePair<string, string> kv in
+                             _state.OfficerFaction)
+                    {
+                        if (kv.Value != faction.Id ||
+                            MarriageSystem.IsFemaleOfficer(kv.Key) ||
+                            kv.Key == ruler.id) continue;
+                        if (groom == null ||
+                            _state.MeritOf(kv.Key) >
+                            _state.MeritOf(groom.id))
+                        {
+                            Officer cand;
+                            if (_state.Data.OfficerById.TryGetValue(
+                                    kv.Key, out cand))
+                                groom = cand;
+                        }
+                    }
+                    if (groom != null)
+                    {
+                        Officer capturedGroom = groom;
+                        AddRow(content, L.F("king_marriage_button",
+                            L.Name(woman), L.Name(groom)),
+                            UiFactory.PanelLight, () =>
+                            {
+                                MarriageSystem.KingArrangeMarriage(
+                                    _state, capturedWoman.id,
+                                    capturedGroom.id, "primary",
+                                    new System.Random());
+                                ShowDiplomacy();
+                            }, 40f, capturedWoman);
+                    }
+                }
+                foreach (SpouseRecord spouse in
+                         new System.Collections.Generic.List<
+                             SpouseRecord>(_state.OfficerSpouses))
+                {
+                    string holderFaction;
+                    if (!_state.OfficerFaction.TryGetValue(
+                            spouse.HolderOfficerId,
+                            out holderFaction) ||
+                        holderFaction != faction.Id)
+                        continue;
+                    SpouseRecord capturedSpouse = spouse;
+                    Officer holder;
+                    _state.Data.OfficerById.TryGetValue(
+                        spouse.HolderOfficerId, out holder);
+                    AddRow(content, L.F("king_divorce_button",
+                        holder != null ? L.Name(holder) : "",
+                        MarriageSystem.SpouseDisplayName(
+                            _state, spouse)),
+                        UiFactory.PanelLight, () =>
+                        {
+                            MarriageSystem.KingDivorce(_state,
+                                capturedSpouse, new System.Random());
+                            ShowDiplomacy();
+                        }, 40f);
+                }
+            }
             // 군사/모사 등록: 지력 높은 장수를 등록하면 자동 운영과
             // 외교 상황 관리가 편해집니다.
             AddInfoRow(content, L.Get("strategist_title"));
@@ -1595,6 +1696,53 @@ namespace ThreeDragons.UI
                         f.CommonEnemy, f.TheirMultiFront, f.OurMultiFront,
                         f.Goodwill, f.PowerBalance, f.Border, f.Trust,
                         f.Conflict));
+                }
+                if (!_state.AreAllied(_state.PlayerFactionId,
+                        other.Id) &&
+                    !DiplomacyAdvisor.AtWar(_state, faction.Id,
+                        other.Id) &&
+                    MarriageSystem.UnmarriedFemaleOfficers(
+                        _state, faction.Id).Count > 0)
+                {
+                    AddRow(content, L.F(
+                        "propose_marriage_alliance_button",
+                        L.Name(MarriageSystem
+                            .UnmarriedFemaleOfficers(
+                                _state, faction.Id)[0])),
+                        UiFactory.PanelLight, () =>
+                        {
+                            MarriageSystem.ProposeMarriageAlliance(
+                                _state, faction.Id, captured.Id,
+                                new System.Random());
+                            RefreshStatus();
+                            ShowDiplomacy();
+                        }, 44f);
+                }
+                // 계략 이혼: 상대 세력의 혼인(혼인동맹 포함)을
+                // 거짓 정보로 파탄 냅니다.
+                foreach (SpouseRecord spouse in
+                         new System.Collections.Generic.List<
+                             SpouseRecord>(_state.OfficerSpouses))
+                {
+                    string holderFaction;
+                    if (!_state.OfficerFaction.TryGetValue(
+                            spouse.HolderOfficerId,
+                            out holderFaction) ||
+                        holderFaction != other.Id)
+                        continue;
+                    SpouseRecord capturedSpouse = spouse;
+                    AddRow(content, L.F("plot_divorce_button",
+                        MarriageSystem.SpouseDisplayName(
+                            _state, spouse)),
+                        UiFactory.PanelLight, () =>
+                        {
+                            MarriageSystem.PlotDivorce(_state,
+                                faction.Id, capturedSpouse,
+                                new System.Random());
+                            RefreshStatus();
+                            ShowDiplomacy();
+                        }, 40f);
+                    break;
                 }
                 AddRow(content, L.F("gift_button", GameState.GiftCost),
                     UiFactory.PanelLight, () =>

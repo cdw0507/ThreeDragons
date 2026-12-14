@@ -34,6 +34,13 @@ namespace ThreeDragons.Core
         // 외교 상황 관리가 편해집니다 (DiplomacyAdvisor 참고)
         public string StrategistOfficerId = "";
         public List<string> AdvisorOfficerIds = new List<string>();
+        // 칭왕/칭제: 0=제후, 1=왕, 2=황제
+        public int TitleRank;
+        // 전구옥새 보유 / 선양(황위 양위) 명분
+        public bool HasImperialSeal;
+        public bool AbdicationGranted;
+        // 외교 신뢰도: 동맹 배신 등으로 하락(음수), 외교 성공률에 반영
+        public int DiplomaticTrust;
         public string Id { get { return Def.id; } }
     }
 
@@ -138,6 +145,12 @@ namespace ThreeDragons.Core
         // 외교: "세력A|세력B"(사전순) -> 우호도 -100~100, 동맹 쌍 집합
         public Dictionary<string, int> Relations = new Dictionary<string, int>();
         public HashSet<string> Alliances = new HashSet<string>();
+        // 혼인동맹 쌍 (동맹의 하위: 파기/배신 반발이 더 큼)
+        public HashSet<string> MarriageAlliances =
+            new HashSet<string>();
+        // 동맹 파기 기록 pair -> "파기자세력|턴" (파기 후 공격 배신 판정)
+        public Dictionary<string, string> BrokenAllianceRecord =
+            new Dictionary<string, string>();
         // 외교 상황: 전쟁/불가침 만료 턴, 선물 호의 누적, 제안 쿨다운
         public Dictionary<string, int> WarUntilTurn =
             new Dictionary<string, int>();
@@ -383,6 +396,10 @@ namespace ThreeDragons.Core
                 factionIndex++;
             }
 
+            // 전구옥새: 원술이 보유한 것으로 시작합니다(칭제 명분).
+            FactionState yuanShu;
+            if (s.Factions.TryGetValue("YuanShu", out yuanShu))
+                yuanShu.HasImperialSeal = true;
             s.AssignOfficers();
             // AI 세력은 군사/모사를 자동 등록합니다. 플레이어는 외교
             // 패널에서 직접 등록해야 보너스가 붙습니다.
@@ -931,6 +948,7 @@ namespace ThreeDragons.Core
             }
             if (defenderFaction != "Neutral")
             {
+                ApplyAllianceBetrayalIfAny(factionId, defenderFaction);
                 // 불가침 파기 공격은 신뢰를 크게 잃습니다.
                 if (DiplomacyAdvisor.HasNonAggression(this, factionId,
                         defenderFaction))
@@ -1727,13 +1745,205 @@ namespace ThreeDragons.Core
 
         public string BreakAlliance(string fromId, string toId)
         {
-            if (!Alliances.Remove(PairKey(fromId, toId))) return null;
-            AddRelation(fromId, toId, -30);
-            DiplomaticGoodwill.Remove(PairKey(fromId, toId));
-            string msg = L.F("log_alliance_broken", FactionName(fromId),
-                FactionName(toId));
+            string key = PairKey(fromId, toId);
+            if (!Alliances.Remove(key)) return null;
+            bool marriage = MarriageAlliances.Remove(key);
+            AddRelation(fromId, toId, marriage ? -45 : -30);
+            DiplomaticGoodwill.Remove(key);
+            // 파기 기록: 12개월 안에 공격하면 동맹 배신으로
+            // 전 세력 적대감과 신뢰도 하락이 발생합니다.
+            BrokenAllianceRecord[key] = fromId + "|" + TurnCount +
+                (marriage ? "|m" : "");
+            string msg = L.F(marriage
+                    ? "log_marriage_alliance_broken"
+                    : "log_alliance_broken",
+                FactionName(fromId), FactionName(toId));
             AddLog(msg);
+            Alerts.Add(msg);
             return msg;
+        }
+
+        public bool IsMarriageAlliance(string a, string b)
+        {
+            return MarriageAlliances.Contains(PairKey(a, b));
+        }
+
+        /// <summary>
+        /// 동맹 배신 처벌: 동맹(혼인동맹 포함)을 파기한 뒤 12개월
+        /// 안에 옛 동맹을 공격하면 모든 군웅에게 적대감이 생기고
+        /// 외교 신뢰도가 크게 떨어집니다.
+        /// </summary>
+        public void ApplyAllianceBetrayalIfAny(string attackerId,
+            string defenderId)
+        {
+            string key = PairKey(attackerId, defenderId);
+            string record;
+            if (!BrokenAllianceRecord.TryGetValue(key, out record))
+                return;
+            string[] parts = (record ?? "").Split('|');
+            int brokenTurn;
+            if (parts.Length < 2 || parts[0] != attackerId ||
+                !int.TryParse(parts[1], out brokenTurn) ||
+                TurnCount - brokenTurn > 12)
+                return;
+            bool marriage = parts.Length > 2 && parts[2] == "m";
+            BrokenAllianceRecord.Remove(key);
+            FactionState attacker;
+            if (Factions.TryGetValue(attackerId, out attacker))
+                attacker.DiplomaticTrust = Math.Max(-100,
+                    attacker.DiplomaticTrust - (marriage ? 40 : 30));
+            foreach (FactionState other in Factions.Values)
+            {
+                if (other.Id == attackerId || other.Id == "Neutral" ||
+                    !other.Alive) continue;
+                AddRelation(attackerId, other.Id,
+                    other.Id == defenderId
+                        ? (marriage ? -50 : -40)
+                        : (marriage ? -20 : -15));
+            }
+            string msg = L.F("log_alliance_betrayal",
+                FactionName(attackerId), FactionName(defenderId));
+            AddLog(msg);
+            Alerts.Add(msg);
+        }
+
+        // ---------- 칭왕 / 칭제 ----------
+
+        public int ProvinceCountOf(string factionId)
+        {
+            var provinces = new HashSet<string>();
+            foreach (CityState cs in CitiesOf(factionId))
+                if (cs.Def != null &&
+                    !string.IsNullOrEmpty(cs.Def.province))
+                    provinces.Add(cs.Def.province);
+            return provinces.Count;
+        }
+
+        /// <summary>칭왕 조건: 군현(주) 두 개 이상 + 도시 4개 이상.</summary>
+        public bool CanClaimKing(string factionId)
+        {
+            FactionState f;
+            return Factions.TryGetValue(factionId, out f) && f.Alive &&
+                   f.TitleRank < 1 &&
+                   ProvinceCountOf(factionId) >= 2 &&
+                   CitiesOf(factionId).Count >= 4;
+        }
+
+        public bool HasSealOrAbdication(string factionId)
+        {
+            FactionState f;
+            if (!Factions.TryGetValue(factionId, out f)) return false;
+            if (f.HasImperialSeal || f.AbdicationGranted) return true;
+            Officer ruler = RulerOf(factionId);
+            return ruler != null &&
+                   OfficerLife.Owns(this, ruler.id, "chuanguo_yuxi");
+        }
+
+        /// <summary>
+        /// 칭제 조건: 전구옥새 보유 또는 선양 이벤트 명분이 있어야
+        /// 하며, 군현 두 개 이상을 보유해야 합니다.
+        /// </summary>
+        public bool CanClaimEmperor(string factionId)
+        {
+            FactionState f;
+            return Factions.TryGetValue(factionId, out f) && f.Alive &&
+                   f.TitleRank < 2 &&
+                   ProvinceCountOf(factionId) >= 2 &&
+                   CitiesOf(factionId).Count >= 4 &&
+                   HasSealOrAbdication(factionId);
+        }
+
+        public string TitleName(string factionId)
+        {
+            FactionState f;
+            int rank = Factions.TryGetValue(factionId, out f)
+                ? f.TitleRank : 0;
+            return L.Get(rank >= 2 ? "title_emperor"
+                : rank == 1 ? "title_king" : "title_warlord");
+        }
+
+        public string ClaimKing(string factionId)
+        {
+            if (!CanClaimKing(factionId)) return null;
+            FactionState f = Factions[factionId];
+            f.TitleRank = 1;
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+                if (kv.Value == factionId &&
+                    !DeadOfficers.Contains(kv.Key))
+                    AddLoyalty(kv.Key, 5);
+            foreach (CityState cs in CitiesOf(factionId))
+                cs.Morale = Math.Min(100, cs.Morale + 3);
+            // 반발: 다른 제후들과 관계 하락 (왕·황제는 더 크게)
+            foreach (FactionState other in Factions.Values)
+            {
+                if (other.Id == factionId || other.Id == "Neutral" ||
+                    !other.Alive) continue;
+                AddRelation(factionId, other.Id,
+                    other.TitleRank >= 1 ? -15 : -8);
+            }
+            Officer ruler = RulerOf(factionId);
+            string msg = L.F("log_claim_king",
+                ruler != null ? L.Name(ruler) : FactionName(factionId),
+                FactionName(factionId), ProvinceCountOf(factionId));
+            AddLog(msg);
+            Alerts.Add(msg);
+            return msg;
+        }
+
+        public string ClaimEmperor(string factionId)
+        {
+            if (!CanClaimEmperor(factionId)) return null;
+            FactionState f = Factions[factionId];
+            bool bySeal = f.HasImperialSeal ||
+                (RulerOf(factionId) != null &&
+                 OfficerLife.Owns(this, RulerOf(factionId).id,
+                     "chuanguo_yuxi"));
+            f.TitleRank = 2;
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+                if (kv.Value == factionId &&
+                    !DeadOfficers.Contains(kv.Key))
+                    AddLoyalty(kv.Key, 8);
+            foreach (CityState cs in CitiesOf(factionId))
+                cs.Morale = Math.Min(100, cs.Morale + 5);
+            // 반발: 명분 없는 칭제는 전 세력 적대와 전쟁 명분 제공
+            f.DiplomaticTrust = Math.Max(-100,
+                f.DiplomaticTrust - (bySeal && !f.AbdicationGranted
+                    ? 15 : 5));
+            foreach (FactionState other in Factions.Values)
+            {
+                if (other.Id == factionId || other.Id == "Neutral" ||
+                    !other.Alive) continue;
+                AddRelation(factionId, other.Id,
+                    other.TitleRank >= 2 ? -30
+                    : other.TitleRank == 1 ? -20 : -15);
+            }
+            Officer ruler = RulerOf(factionId);
+            string msg = L.F(bySeal && !f.AbdicationGranted
+                    ? "log_claim_emperor_seal"
+                    : "log_claim_emperor_abdication",
+                ruler != null ? L.Name(ruler) : FactionName(factionId),
+                FactionName(factionId));
+            AddLog(msg);
+            Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>AI 칭왕/칭제 월말 판정.</summary>
+        public void ProcessAiTitles(System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            foreach (FactionState f in
+                     new List<FactionState>(Factions.Values))
+            {
+                if (!f.Alive || f.IsPlayer || f.Id == "Neutral")
+                    continue;
+                if (CanClaimEmperor(f.Id) &&
+                    rng.NextDouble() < 0.20)
+                    ClaimEmperor(f.Id);
+                else if (CanClaimKing(f.Id) &&
+                         rng.NextDouble() < 0.10)
+                    ClaimKing(f.Id);
+            }
         }
 
         // ---------- 등용 ----------

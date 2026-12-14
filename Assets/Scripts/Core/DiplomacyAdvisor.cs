@@ -652,6 +652,10 @@ namespace ThreeDragons.Core
 
             // 신뢰/갈등 요인
             int trust = 0;
+            FactionState fromFaction;
+            if (state.Factions.TryGetValue(fromId, out fromFaction))
+                trust += Math.Max(-30,
+                    Math.Min(0, fromFaction.DiplomaticTrust / 2));
             if (nonAgg && kind == DiplomacyKind.Alliance) trust += 10;
             if (allied && kind != DiplomacyKind.Alliance) trust += 5;
             int conflict = 0;

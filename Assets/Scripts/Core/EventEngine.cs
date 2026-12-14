@@ -268,6 +268,46 @@ namespace ThreeDragons.Core
                         }
                         break;
                     }
+                    case "seal":
+                        if (faction != null)
+                            faction.HasImperialSeal = true;
+                        break;
+                    case "abdication":
+                        if (faction != null)
+                            faction.AbdicationGranted = true;
+                        break;
+                    case "title_king":
+                        if (faction != null && fid != null)
+                        {
+                            if (!state.CanClaimKing(fid) &&
+                                faction.TitleRank < 1)
+                                faction.TitleRank = 1;
+                            else state.ClaimKing(fid);
+                        }
+                        break;
+                    case "title_emperor":
+                        if (faction != null && fid != null)
+                        {
+                            if (!state.CanClaimEmperor(fid) &&
+                                faction.TitleRank < 2)
+                                faction.TitleRank = 2;
+                            else state.ClaimEmperor(fid);
+                        }
+                        break;
+                    case "marriage_alliance":
+                    {
+                        string target = ResolveActor(state,
+                            ef.target_faction_id, actor);
+                        if (fid != null && target != null)
+                        {
+                            string pair = GameState.PairKey(fid, target);
+                            state.Alliances.Add(pair);
+                            state.MarriageAlliances.Add(pair);
+                            state.WarUntilTurn.Remove(pair);
+                            state.AddRelation(fid, target, 25);
+                        }
+                        break;
+                    }
                     case "join_officer":
                     {
                         // 재야 장수만 합류. 이미 같은 세력이면 충성도 상승,

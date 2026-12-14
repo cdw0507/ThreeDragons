@@ -28,6 +28,7 @@ namespace ThreeDragons.Core
             EconomyUnits.ProcessMonthly(state, rng);
             // 외교 상황: 호의 감쇠, AI 군사/모사 등록, 다면전 압박
             DiplomacyAdvisor.ProcessMonthly(state, rng);
+            state.ProcessAiTitles(rng);
             // 혼인관계 자식 이벤트 (화면 밖 처리, 후계 후보)
             MarriageSystem.ProcessMonthly(state, rng);
 

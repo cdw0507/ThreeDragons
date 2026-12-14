@@ -36,6 +36,9 @@ namespace ThreeDragons.Core
         // v29: 거병으로 생긴 동적 세력 정의 (구버전은 빈 값)
         public string name_ko; public string name_en;
         public string color; public string capital_city_id;
+        // v30: 칭왕/칭제, 옥새/선양, 외교 신뢰도
+        public int title_rank; public bool has_imperial_seal;
+        public bool abdication_granted; public int diplomatic_trust;
     }
 
     [Serializable]
@@ -230,7 +233,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 29;
+        public int version = 30;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -244,6 +247,10 @@ namespace ThreeDragons.Core
         public List<SaveOfficer> officers = new List<SaveOfficer>();
         public List<SaveRelation> relations = new List<SaveRelation>();
         public List<string> alliances = new List<string>();
+        // v30: 혼인동맹 / 동맹 파기 기록 (구버전은 빈 값)
+        public List<string> marriage_alliances = new List<string>();
+        public List<SaveRelation> broken_alliances =
+            new List<SaveRelation>();
         public List<string> log = new List<string>();
         public List<string> dead_officers = new List<string>();
         public List<SavePrisoner> prisoners = new List<SavePrisoner>();
@@ -379,6 +386,10 @@ namespace ThreeDragons.Core
                     color = f.Def != null ? f.Def.color ?? "" : "",
                     capital_city_id = f.Def != null
                         ? f.Def.capital_city_id ?? "" : "",
+                    title_rank = f.TitleRank,
+                    has_imperial_seal = f.HasImperialSeal,
+                    abdication_granted = f.AbdicationGranted,
+                    diplomatic_trust = f.DiplomaticTrust,
                 };
                 if (f.AdvisorOfficerIds != null)
                     sf.advisor_officer_ids.AddRange(f.AdvisorOfficerIds);
@@ -449,6 +460,16 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in state.Relations)
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
+            d.marriage_alliances.AddRange(state.MarriageAlliances);
+            foreach (KeyValuePair<string, string> kv in
+                     state.BrokenAllianceRecord)
+            {
+                int turn = 0;
+                string[] parts = (kv.Value ?? "").Split('|');
+                if (parts.Length > 1) int.TryParse(parts[1], out turn);
+                d.broken_alliances.Add(new SaveRelation
+                    { pair = kv.Key + "#" + kv.Value, value = turn });
+            }
             foreach (KeyValuePair<string, int> kv in state.WarUntilTurn)
                 d.war_until.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
@@ -1025,6 +1046,15 @@ namespace ThreeDragons.Core
                             ? new List<string>(sf.advisor_officer_ids)
                             : new List<string>();
                     }
+                    if (d.version >= 30)
+                    {
+                        f.TitleRank = Math.Max(0,
+                            Math.Min(2, sf.title_rank));
+                        f.HasImperialSeal = sf.has_imperial_seal;
+                        f.AbdicationGranted = sf.abdication_granted;
+                        f.DiplomaticTrust = Math.Max(-100,
+                            Math.Min(100, sf.diplomatic_trust));
+                    }
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
@@ -1303,6 +1333,26 @@ namespace ThreeDragons.Core
             if (d.alliances != null)
                 foreach (string pair in d.alliances)
                     if (!string.IsNullOrEmpty(pair)) state.Alliances.Add(pair);
+            state.MarriageAlliances.Clear();
+            state.BrokenAllianceRecord.Clear();
+            if (d.version >= 30)
+            {
+                if (d.marriage_alliances != null)
+                    foreach (string pair in d.marriage_alliances)
+                        if (!string.IsNullOrEmpty(pair))
+                            state.MarriageAlliances.Add(pair);
+                if (d.broken_alliances != null)
+                    foreach (SaveRelation sr in d.broken_alliances)
+                    {
+                        if (sr == null || string.IsNullOrEmpty(sr.pair))
+                            continue;
+                        int hash = sr.pair.IndexOf('#');
+                        if (hash > 0)
+                            state.BrokenAllianceRecord[
+                                sr.pair.Substring(0, hash)] =
+                                sr.pair.Substring(hash + 1);
+                    }
+            }
             state.WarUntilTurn.Clear();
             state.NonAggressionUntilTurn.Clear();
             state.DiplomaticGoodwill.Clear();

@@ -3223,6 +3223,357 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+        // ---------- 왕의 혼인 조정 권한 / 혼인동맹 ----------
+
+        public static bool IsMarriedFemaleOfficer(GameState state,
+            string officerId)
+        {
+            foreach (SpouseRecord sp in state.OfficerSpouses)
+                if (sp != null && sp.SpouseOfficerId == officerId)
+                    return true;
+            return false;
+        }
+
+        /// <summary>세력 내 미혼 여성 장수 목록.</summary>
+        public static List<Officer> UnmarriedFemaleOfficers(
+            GameState state, string factionId)
+        {
+            var result = new List<Officer>();
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (kv.Value != factionId ||
+                    !IsFemaleOfficer(kv.Key) ||
+                    state.DeadOfficers.Contains(kv.Key) ||
+                    IsMarriedFemaleOfficer(state, kv.Key))
+                    continue;
+                Officer o;
+                if (state.Data.OfficerById.TryGetValue(kv.Key, out o))
+                    result.Add(o);
+            }
+            return result;
+        }
+
+        private static SpouseRecord AddOfficerSpouseRecord(
+            GameState state, string holderId, string femaleOfficerId,
+            string originFactionId, string rank, string arrangedBy)
+        {
+            if (rank != "primary") rank = "secondary";
+            ReplacePrimaryIfNeeded(state, holderId, rank);
+            var record = new SpouseRecord
+            {
+                HolderOfficerId = holderId,
+                OriginOfficerId = femaleOfficerId,
+                SpouseOfficerId = femaleOfficerId,
+                OriginFactionId = originFactionId ?? "",
+                Kind = "daughter",
+                Rank = rank,
+                SinceTurn = state.TurnCount,
+                ArrangedByOfficerId = arrangedBy ?? "",
+            };
+            record.Charm = EffectiveSpouseCharm(state, record);
+            record.Intelligence =
+                EffectiveSpouseIntelligence(state, record);
+            record.Politics = EffectiveSpousePolitics(state, record);
+            record.Housekeeping =
+                EffectiveSpouseHousekeeping(state, record);
+            state.OfficerSpouses.Add(record);
+            return record;
+        }
+
+        /// <summary>
+        /// 칭왕 이후 군주 권한: 세력 내 미혼 여성 장수를 왕의
+        /// 측실로 들이거나 다른 장수와 혼인시킵니다. 반발로
+        /// 여성 장수·상대 장수 충성도와 친밀도가 변동합니다.
+        /// 성적 묘사 없이 혼인관계 수치로만 반영합니다.
+        /// </summary>
+        public static string KingArrangeMarriage(GameState state,
+            string femaleOfficerId, string targetOfficerId,
+            string rank, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            FactionState pf = state.PlayerFaction;
+            Officer ruler = state.RulerOf(state.PlayerFactionId);
+            if (pf == null || pf.TitleRank < 1 || ruler == null)
+                return "";
+            string femaleFaction, targetFaction;
+            if (!state.OfficerFaction.TryGetValue(femaleOfficerId,
+                    out femaleFaction) ||
+                femaleFaction != state.PlayerFactionId ||
+                !IsFemaleOfficer(femaleOfficerId) ||
+                IsMarriedFemaleOfficer(state, femaleOfficerId) ||
+                !state.OfficerFaction.TryGetValue(targetOfficerId,
+                    out targetFaction) ||
+                targetFaction != state.PlayerFactionId ||
+                femaleOfficerId == targetOfficerId)
+                return "";
+            Officer female = state.Data.OfficerById[femaleOfficerId];
+            Officer target = state.Data.OfficerById[targetOfficerId];
+            bool toKing = targetOfficerId == ruler.id;
+            AddOfficerSpouseRecord(state, targetOfficerId,
+                femaleOfficerId, state.PlayerFactionId,
+                toKing ? "secondary" : rank, ruler.id);
+            // 반발/호의: 왕의 측실이면 원한이, 장수와의 혼인이면
+            // 대체로 호의가 생깁니다.
+            if (toKing)
+            {
+                state.AddLoyalty(femaleOfficerId, -12);
+                OfficerLife.AddAffinity(state, ruler.id,
+                    femaleOfficerId, -20);
+                state.OfficerGrudgeFaction[femaleOfficerId] =
+                    state.PlayerFactionId;
+                state.OfficerGrudge[femaleOfficerId] = 25;
+            }
+            else
+            {
+                state.AddLoyalty(femaleOfficerId, 4);
+                state.AddLoyalty(targetOfficerId, 6);
+                OfficerLife.AddAffinity(state, femaleOfficerId,
+                    targetOfficerId, 25);
+            }
+            string msg = L.F(toKing
+                    ? "king_concubine_done" : "king_marriage_done",
+                L.Name(ruler), L.Name(female), L.Name(target));
+            state.AddLog(msg);
+            state.Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 칭왕 이후 군주 권한: 세력 내 기존 혼인을 이혼시킵니다.
+        /// 양쪽 충성도 하락과 원한이 남습니다.
+        /// </summary>
+        public static string KingDivorce(GameState state,
+            SpouseRecord spouse, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            FactionState pf = state.PlayerFaction;
+            Officer ruler = state.RulerOf(state.PlayerFactionId);
+            if (pf == null || pf.TitleRank < 1 || ruler == null ||
+                spouse == null ||
+                !state.OfficerSpouses.Contains(spouse))
+                return "";
+            string holderFaction;
+            if (!state.OfficerFaction.TryGetValue(
+                    spouse.HolderOfficerId, out holderFaction) ||
+                holderFaction != state.PlayerFactionId)
+                return "";
+            string womanName = SpouseDisplayName(state, spouse);
+            Officer holder;
+            state.Data.OfficerById.TryGetValue(
+                spouse.HolderOfficerId, out holder);
+            state.OfficerSpouses.Remove(spouse);
+            state.AddLoyalty(spouse.HolderOfficerId, -20);
+            OfficerLife.AddAffinity(state, ruler.id,
+                spouse.HolderOfficerId, -30);
+            state.OfficerGrudgeFaction[spouse.HolderOfficerId] =
+                state.PlayerFactionId;
+            state.OfficerGrudge[spouse.HolderOfficerId] = 35;
+            if (!string.IsNullOrEmpty(spouse.SpouseOfficerId))
+            {
+                state.AddLoyalty(spouse.SpouseOfficerId, -10);
+                state.OfficerGrudgeFaction[spouse.SpouseOfficerId] =
+                    state.PlayerFactionId;
+                state.OfficerGrudge[spouse.SpouseOfficerId] = 20;
+            }
+            string msg = L.F("king_divorce_done", L.Name(ruler),
+                holder != null ? L.Name(holder) : "",
+                womanName);
+            state.AddLog(msg);
+            state.Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 혼인동맹 제안: 아군 미혼 여성 장수를 상대 군주와
+        /// 혼인시켜 동맹을 맺습니다. 성공 시 동맹+관계 대폭 상승,
+        /// 파기 시 반발이 일반 동맹보다 큽니다.
+        /// </summary>
+        public static string ProposeMarriageAlliance(GameState state,
+            string fromId, string toId, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            FactionState from, to;
+            if (!state.Factions.TryGetValue(fromId, out from) ||
+                !state.Factions.TryGetValue(toId, out to) ||
+                !to.Alive || state.AreAllied(fromId, toId) ||
+                DiplomacyAdvisor.AtWar(state, fromId, toId))
+                return null;
+            List<Officer> women =
+                UnmarriedFemaleOfficers(state, fromId);
+            Officer targetRuler = state.RulerOf(toId);
+            if (women.Count == 0 || targetRuler == null) return null;
+            Officer bride = women[0];
+            int relation = state.GetRelation(fromId, toId);
+            int chance = Math.Max(5, Math.Min(95,
+                35 + relation / 2 +
+                state.EffectiveStat(bride, "charm") / 5 +
+                from.TitleRank * 8 - to.TitleRank * 5 +
+                Math.Max(-30, from.DiplomaticTrust / 2)));
+            if (rng.Next(100) >= chance)
+            {
+                state.AddRelation(fromId, toId, -5);
+                string rejected = L.F(
+                    "log_marriage_alliance_rejected",
+                    state.FactionName(toId), L.Name(bride), chance);
+                state.AddLog(rejected);
+                return rejected;
+            }
+            AddOfficerSpouseRecord(state, targetRuler.id, bride.id,
+                fromId, "secondary",
+                state.RulerOf(fromId) != null
+                    ? state.RulerOf(fromId).id : "");
+            // 여성 장수는 상대 세력으로 옮겨갑니다.
+            string targetCity;
+            if (!state.OfficerCity.TryGetValue(targetRuler.id,
+                    out targetCity) ||
+                string.IsNullOrEmpty(targetCity))
+            {
+                var cities = state.CitiesOf(toId);
+                targetCity = cities.Count > 0 ? cities[0].Id : "";
+            }
+            state.OfficerFaction[bride.id] = toId;
+            if (!string.IsNullOrEmpty(targetCity))
+                state.OfficerCity[bride.id] = targetCity;
+            state.OfficerLoyalty[bride.id] = 70;
+            string key = GameState.PairKey(fromId, toId);
+            state.Alliances.Add(key);
+            state.MarriageAlliances.Add(key);
+            state.WarUntilTurn.Remove(key);
+            state.AddRelation(fromId, toId, 30);
+            string msg = L.F("log_marriage_alliance",
+                state.FactionName(fromId), L.Name(bride),
+                state.FactionName(toId), L.Name(targetRuler), chance);
+            state.AddLog(msg);
+            state.Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 계략 이혼: 손부인 사례처럼 거짓 정보(어머니가 오늘내일
+        /// 한다는 등)를 흘려 혼인을 파탄 냅니다. 지력 기반 성공/
+        /// 발각 확률. 성공하면 혼인동맹이 파탄 나지만, 발각되지
+        /// 않으면 동맹 파기 적대감이 줄고 발각되면 크게 늘어납니다.
+        /// </summary>
+        public static string PlotDivorce(GameState state,
+            string plotterFactionId, SpouseRecord spouse, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            if (state == null || spouse == null ||
+                !state.OfficerSpouses.Contains(spouse))
+                return "";
+            Officer executor = null;
+            int bestInt = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (kv.Value != plotterFactionId) continue;
+                Officer o;
+                if (!state.Data.OfficerById.TryGetValue(kv.Key, out o))
+                    continue;
+                int intel = state.EffectiveIntelligence(o);
+                if (intel > bestInt) { bestInt = intel; executor = o; }
+            }
+            if (executor == null) return "";
+            Officer holder;
+            state.Data.OfficerById.TryGetValue(
+                spouse.HolderOfficerId, out holder);
+            int holderInt = holder != null
+                ? state.EffectiveIntelligence(holder) : 50;
+            int wifeInt = EffectiveSpouseIntelligence(state, spouse);
+            int successChance = Math.Max(5, Math.Min(90,
+                40 + (bestInt - (holderInt + wifeInt) / 2)));
+            int detectChance = Math.Max(5, Math.Min(85,
+                45 - (bestInt - holderInt) / 2));
+            string womanName = SpouseDisplayName(state, spouse);
+            string holderFaction;
+            state.OfficerFaction.TryGetValue(spouse.HolderOfficerId,
+                out holderFaction);
+            string originFaction = spouse.OriginFactionId;
+            bool detected = rng.Next(100) < detectChance;
+            bool success = rng.Next(100) < successChance;
+            if (!success)
+            {
+                string fail = L.F(detected
+                        ? "plot_divorce_detected_fail"
+                        : "plot_divorce_fail",
+                    L.Name(executor), womanName, successChance);
+                if (detected && !string.IsNullOrEmpty(holderFaction))
+                {
+                    state.AddRelation(plotterFactionId,
+                        holderFaction, -25);
+                    FactionState pf;
+                    if (state.Factions.TryGetValue(plotterFactionId,
+                            out pf))
+                        pf.DiplomaticTrust = Math.Max(-100,
+                            pf.DiplomaticTrust - 20);
+                }
+                state.AddLog(fail);
+                state.Alerts.Add(fail);
+                return fail;
+            }
+            state.OfficerSpouses.Remove(spouse);
+            // 여성 장수는 원래 세력으로 돌아갑니다.
+            if (!string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                !string.IsNullOrEmpty(originFaction) &&
+                state.Factions.ContainsKey(originFaction))
+            {
+                state.OfficerFaction[spouse.SpouseOfficerId] =
+                    originFaction;
+                var cities = state.CitiesOf(originFaction);
+                if (cities.Count > 0)
+                    state.OfficerCity[spouse.SpouseOfficerId] =
+                        cities[0].Id;
+            }
+            // 혼인동맹 파탄 처리
+            bool marriageAllianceBroken = false;
+            if (!string.IsNullOrEmpty(holderFaction) &&
+                !string.IsNullOrEmpty(originFaction) &&
+                holderFaction != originFaction)
+            {
+                string key = GameState.PairKey(holderFaction,
+                    originFaction);
+                if (state.MarriageAlliances.Remove(key))
+                {
+                    marriageAllianceBroken = true;
+                    state.Alliances.Remove(key);
+                    if (detected)
+                    {
+                        // 발각: 계략자 세력에 전 세력 적대감
+                        state.AddRelation(holderFaction,
+                            originFaction, -40);
+                        FactionState pf;
+                        if (state.Factions.TryGetValue(
+                                plotterFactionId, out pf))
+                            pf.DiplomaticTrust = Math.Max(-100,
+                                pf.DiplomaticTrust - 35);
+                        foreach (FactionState other in
+                                 state.Factions.Values)
+                            if (other.Id != plotterFactionId &&
+                                other.Id != "Neutral" && other.Alive)
+                                state.AddRelation(plotterFactionId,
+                                    other.Id, -15);
+                    }
+                    else
+                    {
+                        // 미발각: 파기 적대감이 크게 줄어듦
+                        state.AddRelation(holderFaction,
+                            originFaction, -10);
+                    }
+                }
+            }
+            string msg = L.F(detected
+                    ? "plot_divorce_detected"
+                    : "plot_divorce_done",
+                L.Name(executor), womanName,
+                holder != null ? L.Name(holder) : "",
+                marriageAllianceBroken
+                    ? L.Get("plot_divorce_alliance_broken") : "");
+            state.AddLog(msg);
+            state.Alerts.Add(msg);
+            return msg;
+        }
+
         public static string ServantDisplayName(
             HouseholdServantRecord servant)
         {

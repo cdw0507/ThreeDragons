@@ -59,6 +59,7 @@ namespace ThreeDragons.Core
             new ItemDef { Id="sanjian", NameKo="삼첨양인창", NameEn="Three-Pointed Spear", Kind="weapon", Price=760, Stat="might", Bonus=5 },
             new ItemDef { Id="wancheng", NameKo="완성마", NameEn="Wancheng Horse", Kind="horse", Price=820, Stat="", Bonus=0 },
             new ItemDef { Id="baima", NameKo="백마", NameEn="White Horse", Kind="horse", Price=760, Stat="", Bonus=0 },
+            new ItemDef { Id="chuanguo_yuxi", NameKo="전구옥새", NameEn="Imperial Seal of Transmission", Kind="treasure", Price=99999, Stat="charm", Bonus=10 },
             new ItemDef { Id="yuxi", NameKo="옥새 모조품", NameEn="Imperial Seal Replica", Kind="treasure", Price=650, Stat="charm", Bonus=6 },
             new ItemDef { Id="bingfa", NameKo="병법 비급", NameEn="Secret Art of War", Kind="treasure", Price=620, Stat="leadership", Bonus=6 },
             new ItemDef { Id="nongshu", NameKo="농서", NameEn="Book of Agriculture", Kind="treasure", Price=420, Stat="politics", Bonus=4 },
