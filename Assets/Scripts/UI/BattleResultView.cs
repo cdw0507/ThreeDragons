@@ -163,7 +163,7 @@ namespace ThreeDragons.UI
 
         private IEnumerator AnimateTroops()
         {
-            const float duration = 0.9f;
+            const float duration = 2.6f;
             float t = 0f;
             SetTroops(0f);
             while (t < duration)

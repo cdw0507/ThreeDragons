@@ -541,7 +541,6 @@ namespace ThreeDragons.UI
                 // alphaIsTransparency — 아니면 Unity가 경고를 냅니다
                 _cursorTexture = new Texture2D(s, s,
                     TextureFormat.RGBA32, false);
-                _cursorTexture.alphaIsTransparency = true;
                 _cursorTexture.filterMode = FilterMode.Bilinear;
                 _cursorTexture.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < s; y++)

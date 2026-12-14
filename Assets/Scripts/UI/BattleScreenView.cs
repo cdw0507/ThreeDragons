@@ -788,7 +788,8 @@ namespace ThreeDragons.UI
                     s.Troops + s.Marching + s.Reserve > 1f);
             }
 
-            // 피해: 자동전투와 같은 병종 DPS (라운드≈2초로 환산)
+            // 피해: 병력 규모가 커도 전투 화면에서 교전 장면을 볼 수
+            // 있도록 자동전투 라운드보다 느린 실시간 계수를 씁니다.
             ApplySquadDamage(true, dt);
             ApplySquadDamage(false, dt);
 
@@ -827,8 +828,8 @@ namespace ThreeDragons.UI
                                   chargeBonus;
             }
             float morale = attackerSide ? _atkMorale : _defMorale;
-            float troopDamage = troopDps * morale * dt * 0.5f;
-            float generalDamage = generalDps * morale * dt * 0.5f;
+            float troopDamage = troopDps * morale * dt * 0.32f;
+            float generalDamage = generalDps * morale * dt * 0.32f;
 
             // 수비 부대에 분배 (충원 이동 중 병력은 1.6배 취약)
             float totalTarget = 0f;

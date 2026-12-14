@@ -1094,6 +1094,23 @@ namespace ThreeDragons.UI
                     y -= 40f;
                 }
 
+                // 군주가 새로 점령한 도시에서도 바로 장수 배치를 찾도록
+                // 장수 목록 바로 아래에 이동 메뉴를 둡니다.
+                if (isMine && _state.PlayerCanDecideNation)
+                {
+                    City capturedCity = c;
+                    Button officerMove = UiFactory.CreateIconButton(panel,
+                        "Cmd_MoveOfficer", MenuIcon.Officers,
+                        L.IsEnglish ? "Officer placement" : "장수 이동 · 배치",
+                        15, UiFactory.PanelLight,
+                        () => ShowOfficerTransferMenu(capturedCity));
+                    UiFactory.SetRect(
+                        officerMove.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 40f), true);
+                    y -= 46f;
+                }
+
                 // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간/상업 자동, 2열)
                 // 자동개간/자동상업 구독이 켜져 있으면 미니게임 없이 자동
                 // 유지되고, 직접 고를 때만 미니게임이 열립니다.
@@ -1618,7 +1635,6 @@ namespace ThreeDragons.UI
                     new Vector2(16f, y), new Vector2(-16f, 46f), true);
                 y -= 52f;
             }
-
             Text connTitle = UiFactory.CreateText(panel, "ConnTitle",
                 L.Get("connected_cities"), 19, UiFactory.TextMain);
             UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -1811,10 +1827,10 @@ namespace ThreeDragons.UI
                     new System.Random());
             RefreshColors();
             if (_onStateChanged != null) _onStateChanged();
-            ShowCity(capturedFrom);
+            bool won = to.OwnerFactionId == _state.PlayerFactionId;
+            ShowCity(won ? capturedTo : capturedFrom);
             if (isAttack && message != null && OnBattleReport != null)
             {
-                bool won = to.OwnerFactionId == _state.PlayerFactionId;
                 OnBattleReport(new BattleReport
                 {
                     CityName = L.Name(capturedTo),
@@ -1837,6 +1853,134 @@ namespace ThreeDragons.UI
                     SiegeDetail = _state.LastSiegeDetail,
                 });
             }
+        }
+
+        /// <summary>군주가 장수를 고르고 배치할 도시를 선택하는 메뉴.</summary>
+        private void ShowOfficerTransferMenu(City backCity,
+            Officer selectedOfficer = null)
+        {
+            if (_detailPanel == null || _state == null || backCity == null ||
+                !_state.PlayerCanDecideNation) return;
+            RectTransform panel = _detailContent != null
+                ? _detailContent : _detailPanel;
+            foreach (Transform child in panel)
+                Destroy(child.gameObject);
+
+            float y = -20f;
+            Text title = UiFactory.CreateText(panel, "OfficerTransferTitle",
+                L.IsEnglish ? "Officer placement" : "장수 배치",
+                24, UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y),
+                new Vector2(-16f, 36f), true);
+            y -= 44f;
+
+            if (selectedOfficer == null)
+            {
+                Text hint = UiFactory.CreateText(panel, "OfficerTransferHint",
+                    L.IsEnglish ? "Choose an officer to relocate." :
+                        "이동할 장수를 선택하세요.",
+                    16, UiFactory.TextSub);
+                UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, y),
+                    new Vector2(-16f, 30f), true);
+                y -= 38f;
+                int shown = 0;
+                foreach (Officer officer in _data.Officers)
+                {
+                    string factionId;
+                    if (!_state.OfficerFaction.TryGetValue(officer.id,
+                            out factionId) ||
+                        factionId != _state.PlayerFactionId) continue;
+                    string cityId;
+                    CityState currentCity;
+                    _state.OfficerCity.TryGetValue(officer.id, out cityId);
+                    string location = !string.IsNullOrEmpty(cityId) &&
+                        _state.Cities.TryGetValue(cityId, out currentCity)
+                            ? L.Name(currentCity.Def) : L.Get("none");
+                    Officer capturedOfficer = officer;
+                    Button select = UiFactory.CreateButton(panel,
+                        "TransferOfficer_" + officer.id,
+                        L.Name(officer) + " · " + location,
+                        16, UiFactory.PanelLight,
+                        () => ShowOfficerTransferMenu(backCity,
+                            capturedOfficer));
+                    UiFactory.SetRect(select.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 36f), true);
+                    y -= 42f;
+                    shown++;
+                }
+                if (shown == 0)
+                {
+                    Text empty = UiFactory.CreateText(panel, "NoOfficers",
+                        L.IsEnglish ? "No officers to place." :
+                            "배치할 장수가 없습니다.",
+                        16, UiFactory.TextSub);
+                    UiFactory.SetRect(empty.rectTransform,
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 30f), true);
+                    y -= 38f;
+                }
+            }
+            else
+            {
+                Text hint = UiFactory.CreateText(panel, "CityTransferHint",
+                    L.IsEnglish
+                        ? "Choose a destination for " + L.Name(selectedOfficer) + "."
+                        : L.Name(selectedOfficer) + " 장수를 보낼 도시를 선택하세요.",
+                    16, UiFactory.TextSub);
+                UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, y),
+                    new Vector2(-16f, 42f), true);
+                y -= 50f;
+                string currentCityId;
+                _state.OfficerCity.TryGetValue(selectedOfficer.id,
+                    out currentCityId);
+                foreach (CityState destination in
+                         _state.CitiesOf(_state.PlayerFactionId))
+                {
+                    if (destination.Id == currentCityId) continue;
+                    CityState capturedDestination = destination;
+                    Officer officer = selectedOfficer;
+                    Button move = UiFactory.CreateButton(panel,
+                        "TransferTo_" + destination.Id,
+                        L.Name(destination.Def), 16, UiFactory.PanelLight,
+                        () =>
+                        {
+                            string moved = _state.MoveOfficer(
+                                _state.PlayerFactionId, officer.id,
+                                capturedDestination.Id);
+                            if (moved == null) return;
+                            if (_onStateChanged != null) _onStateChanged();
+                            RefreshColors();
+                            ShowCity(capturedDestination.Def);
+                        });
+                    UiFactory.SetRect(move.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 36f), true);
+                    y -= 42f;
+                }
+                Button changeOfficer = UiFactory.CreateButton(panel,
+                    "ChooseAnotherOfficer",
+                    L.IsEnglish ? "Choose another officer" : "장수 다시 선택",
+                    15, UiFactory.PanelLight,
+                    () => ShowOfficerTransferMenu(backCity));
+                UiFactory.SetRect(changeOfficer.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 36f), true);
+                y -= 42f;
+            }
+
+            Button back = UiFactory.CreateButton(panel, "OfficerTransferBack",
+                L.Get("back"), 16, UiFactory.PanelLight,
+                () => ShowCity(backCity));
+            UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 36f), true);
+            if (_detailContent != null)
+                _detailContent.sizeDelta =
+                    new Vector2(0f, Mathf.Max(600f, -y + 56f));
         }
 
         /// <summary>장수 상세/행동: 나이·충성도 표시, 포상, 자기 도시 간 이동.</summary>

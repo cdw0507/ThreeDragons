@@ -706,6 +706,21 @@ namespace ThreeDragons.UI
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
 
+            RefreshPersonalFunds();
+            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
+            RefreshMenuVisibility();
+            if (_state.GameOver && !_resultShown) ShowResult();
+            else CheckEventPanels();
+        }
+
+        /// <summary>개인돈 잔액이 변했을 때 상단 칩만 갱신합니다.</summary>
+        public void RefreshPersonalFunds()
+        {
+            if (_state == null || _personalChip == null ||
+                _personalText == null) return;
+            FactionState me = _state.PlayerFaction;
+            if (me == null) return;
+            Officer playerOfficer = _state.PlayerOfficer;
             // 개인돈: 장수제면 플레이어 장수, 군주 모드면 군주 본인.
             string personalOwnerId = playerOfficer != null
                 ? playerOfficer.id : me.RulerOfficerId;
@@ -731,10 +746,6 @@ namespace ThreeDragons.UI
                 UiPolish.SetTooltip(_personalChip, _fundsTooltip);
             }
             _personalNums = personalNums;
-            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
-            RefreshMenuVisibility();
-            if (_state.GameOver && !_resultShown) ShowResult();
-            else CheckEventPanels();
         }
 
         // ---------- 역할별 메뉴 / 국가 메뉴 ----------
