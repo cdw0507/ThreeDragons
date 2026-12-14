@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다. 왕위·유반·장윤·한숭·부손·등희·이적 7명을 보충해 총 1,075명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -19223,6 +19223,132 @@
     "leadership": 64,
     "might": 70,
     "politics": 48
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "wang_wei",
+   "name_en": "Wang Wei",
+   "name_hanja": "王威",
+   "name_ko": "왕위",
+   "stats": {
+    "charm": 64,
+    "intelligence": 58,
+    "leadership": 72,
+    "might": 76,
+    "politics": 52
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "liu_pan",
+   "name_en": "Liu Pan",
+   "name_hanja": "劉磐",
+   "name_ko": "유반",
+   "stats": {
+    "charm": 62,
+    "intelligence": 55,
+    "leadership": 74,
+    "might": 78,
+    "politics": 48
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "zhang_yun",
+   "name_en": "Zhang Yun",
+   "name_hanja": "張允",
+   "name_ko": "장윤",
+   "stats": {
+    "charm": 58,
+    "intelligence": 60,
+    "leadership": 70,
+    "might": 68,
+    "politics": 55
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Degao",
+   "courtesy_ko": "덕고",
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "han_song",
+   "name_en": "Han Song",
+   "name_hanja": "韓嵩",
+   "name_ko": "한숭",
+   "stats": {
+    "charm": 70,
+    "intelligence": 78,
+    "leadership": 58,
+    "might": 42,
+    "politics": 76
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Gongti",
+   "courtesy_ko": "공제",
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "fu_xun",
+   "name_en": "Fu Xun",
+   "name_hanja": "傅巽",
+   "name_ko": "부손",
+   "stats": {
+    "charm": 68,
+    "intelligence": 80,
+    "leadership": 56,
+    "might": 40,
+    "politics": 74
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Zixiao",
+   "courtesy_ko": "자효",
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "deng_xi",
+   "name_en": "Deng Xi",
+   "name_hanja": "鄧羲",
+   "name_ko": "등희",
+   "stats": {
+    "charm": 66,
+    "intelligence": 76,
+    "leadership": 54,
+    "might": 38,
+    "politics": 72
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Jibo",
+   "courtesy_ko": "기백",
+   "death": null,
+   "faction": "LiuBiao",
+   "id": "yi_ji",
+   "name_en": "Yi Ji",
+   "name_hanja": "伊籍",
+   "name_ko": "이적",
+   "stats": {
+    "charm": 74,
+    "intelligence": 78,
+    "leadership": 60,
+    "might": 45,
+    "politics": 76
    }
   }
  ],
