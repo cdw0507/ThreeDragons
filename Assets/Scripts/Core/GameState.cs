@@ -779,14 +779,21 @@ namespace ThreeDragons.Core
                         DiplomacyAdvisor.WarCount(this, factionId)));
             }
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
-            // 사병은 지휘 장수를 따라 전투에 보태집니다. 잔존 병력은
-            // 도시 병력/사병 비율대로 나눠 각 풀로 돌려보냅니다.
+            // 정예 사병(체력 2)은 기본 부대 편성 총원 안에서
+            // 사병 수만큼 일반 병사를 대체합니다. 편성 총원은
+            // 늘지 않고, 편성을 넘는 사병은 출전하지 않습니다.
             int attackerPrivate = attacker != null
                 ? OfficerLife.PrivateTroopsOf(this, attacker.id) : 0;
             int defenderPrivate = defender != null
                 ? OfficerLife.PrivateTroopsOf(this, defender.id) : 0;
-            int effectiveAttackerTroops = troops + attackerPrivate;
-            int effectiveDefenderTroops = to.Troops + defenderPrivate;
+            int attackerPrivateInFormation =
+                OfficerLife.PrivateTroopsInFormation(
+                    attackerPrivate, troops);
+            int defenderPrivateInFormation =
+                OfficerLife.PrivateTroopsInFormation(
+                    defenderPrivate, to.Troops);
+            int effectiveAttackerTroops = troops;
+            int effectiveDefenderTroops = to.Troops;
             // 전투에 나선 장수는 이번 달 군사 직무를 볼 수 없습니다.
             // 군사가 출정하면 모사 중 공적 최고자가 대행합니다.
             MarkOfficerAway(attacker, "absence_battle");
@@ -813,7 +820,8 @@ namespace ThreeDragons.Core
                     defFaction != null ? defFaction.EffectiveUnitRatios : null,
                     to.Training,
                     defFaction != null ? defFaction.EffectiveWarshipRatio : 0.2f,
-                    rng);
+                    rng, attackerPrivateInFormation,
+                    defenderPrivateInFormation);
             }
             else
             {
@@ -826,7 +834,10 @@ namespace ThreeDragons.Core
                     from.Training,
                     defender, effectiveDefenderTroops,
                     defFaction != null ? defFaction.EffectiveUnitRatios : null,
-                    to.Training, gateHp, to.Def.importance, to.Development, rng);
+                    to.Training, gateHp, to.Def.importance, to.Development, rng,
+                    FireArrowMode.Auto, null,
+                    attackerPrivateInFormation,
+                    defenderPrivateInFormation);
             }
             if (!string.IsNullOrEmpty(r.DuelLog)) AddLog(r.DuelLog);
             LastSiegeDetail = null;
@@ -913,20 +924,44 @@ namespace ThreeDragons.Core
                 r.GeneralArrowHits);
             LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
                 ? causeText : LastSiegeDetail + " " + causeText;
-            int attackerCitySurvivors =
-                OfficerLife.CitySurvivors(troops, attackerPrivate,
+            // 사병 잔존: 판정 결과의 정예 잔존을 쓰고, 편성에
+            // 들어가지 못한 사병은 그대로 풀에 남습니다.
+            int attackerPrivateRemaining = r.PrivateRemainingKnown
+                ? Math.Max(0, Math.Min(attackerPrivateInFormation,
+                    Math.Min(r.AttackerRemaining,
+                        r.AttackerPrivateRemaining)))
+                : OfficerLife.CitySurvivors(
+                    attackerPrivateInFormation,
+                    Math.Max(0, troops - attackerPrivateInFormation),
                     r.AttackerRemaining);
-            int defenderCitySurvivors =
-                OfficerLife.CitySurvivors(to.Troops, defenderPrivate,
+            int defenderPrivateRemaining = r.PrivateRemainingKnown
+                ? Math.Max(0, Math.Min(defenderPrivateInFormation,
+                    Math.Min(r.DefenderRemaining,
+                        r.DefenderPrivateRemaining)))
+                : OfficerLife.CitySurvivors(
+                    defenderPrivateInFormation,
+                    Math.Max(0, to.Troops - defenderPrivateInFormation),
                     r.DefenderRemaining);
+            if (attackerPrivateInFormation > 0 ||
+                defenderPrivateInFormation > 0)
+            {
+                string eliteText = L.F("elite_private_detail",
+                    attackerPrivateInFormation, attackerPrivateRemaining,
+                    defenderPrivateInFormation, defenderPrivateRemaining);
+                LastSiegeDetail += " " + eliteText;
+            }
+            int attackerCitySurvivors = Math.Max(0,
+                r.AttackerRemaining - attackerPrivateRemaining);
+            int defenderCitySurvivors = Math.Max(0,
+                r.DefenderRemaining - defenderPrivateRemaining);
             if (attacker != null)
-                OfficerPrivateTroops[attacker.id] = Math.Max(0,
-                    Math.Min(attackerPrivate,
-                        r.AttackerRemaining - attackerCitySurvivors));
+                OfficerPrivateTroops[attacker.id] =
+                    (attackerPrivate - attackerPrivateInFormation) +
+                    attackerPrivateRemaining;
             if (defender != null)
-                OfficerPrivateTroops[defender.id] = Math.Max(0,
-                    Math.Min(defenderPrivate,
-                        r.DefenderRemaining - defenderCitySurvivors));
+                OfficerPrivateTroops[defender.id] =
+                    (defenderPrivate - defenderPrivateInFormation) +
+                    defenderPrivateRemaining;
             string result;
             if (r.AttackerWon)
             {

@@ -143,7 +143,7 @@ namespace ThreeDragons.UI
             "도시 패널에서 시장을 열면 장수 개인돈으로 유명 무기·명마·보물을 " +
             "살 수 있습니다. 무기는 일기토 화면에 반영되고 능력 보너스가 붙으며, " +
             "명마가 있으면 후퇴전에서 화살을 피하며 퇴각이 보장됩니다. " +
-            "시장에서는 명품을 다른 아군 장수에게 선물해 친밀도·충성도를 올릴 수도 있고, 개인돈으로 사병을 모집할 수도 있습니다. 사병은 지휘 장수를 따라 전투 병력에 보태지고 배치 도시 치안 방어와 치안 타워디펜스 배치에도 기여하며, 월 유지비를 개인돈으로 냅니다(못 내면 일부 이탈). 상한은 계급·통솔에 비례합니다. 주점에서는 " +
+            "시장에서는 명품을 다른 아군 장수에게 선물해 친밀도·충성도를 올릴 수도 있고, 개인돈으로 사병을 모집할 수도 있습니다. 사병은 정예병으로 체력이 2라 정타 두 대를 맞아야 죽고, 기본 부대 편성 총원 안에서 사병 수만큼 일반 병사를 대체합니다(편성 총원은 늘지 않고, 편성을 넘는 사병은 출전하지 않습니다). 수동 전투에서는 금빛 장식의 정예 병졸로 표시됩니다. 배치 도시 치안 방어와 치안 타워디펜스 배치에도 기여하며, 월 유지비를 개인돈으로 냅니다(못 내면 일부 이탈). 상한은 계급·통솔에 비례합니다. 주점에서는 " +
             "실제로 그 도시에 있는 장수만 만날 수 있습니다. 타세력 장수는 정찰이나 " +
             "명품 구입으로 실제 방문 중일 때만, 재야 장수는 연고지 근처일 때만 " +
             "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
@@ -323,7 +323,12 @@ namespace ThreeDragons.UI
             "in a retreat battle. In the market you can also gift luxury " +
             "items to another officer of yours to raise affinity and loyalty, " +
             "or recruit private troops with personal gold. Private troops " +
-            "follow their commander into battle, help city security and " +
+            "are elites with HP 2, so they take two clean hits to kill, " +
+            "and they replace regular soldiers up to their number inside " +
+            "the basic formation total (the total does not grow, and " +
+            "surplus private troops stay out of the battle). In manual " +
+            "battle they appear as gold-crested elite soldiers. They also " +
+            "help city security and " +
             "security-defense placement, and cost monthly personal-gold " +
             "upkeep (some desert if unpaid); the cap scales with rank and " +
             "leadership. In the tavern you only meet officers who " +

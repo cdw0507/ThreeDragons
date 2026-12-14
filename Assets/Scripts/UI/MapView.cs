@@ -1310,14 +1310,19 @@ namespace ThreeDragons.UI
                     CityName = L.Name(to),
                     Attacker = manualAttacker,
                     Defender = manualDefender,
-                    // 사병은 지휘 장수를 따라 수동 전투에도 보태집니다.
-                    AttackerTroops = sent + (manualAttacker != null
-                        ? OfficerLife.PrivateTroopsOf(_state,
-                            manualAttacker.id) : 0),
-                    DefenderTroops = Math.Max(1, toState.Troops) +
-                        (manualDefender != null
-                            ? OfficerLife.PrivateTroopsOf(_state,
-                                manualDefender.id) : 0),
+                    // 정예 사병은 기본 편성 총원 안에서 일반
+                    // 병사를 대체합니다(총원은 늘지 않음).
+                    AttackerTroops = sent,
+                    DefenderTroops = Math.Max(1, toState.Troops),
+                    AttackerPrivateTroops = manualAttacker != null
+                        ? OfficerLife.PrivateTroopsInFormation(
+                            OfficerLife.PrivateTroopsOf(_state,
+                                manualAttacker.id), sent) : 0,
+                    DefenderPrivateTroops = manualDefender != null
+                        ? OfficerLife.PrivateTroopsInFormation(
+                            OfficerLife.PrivateTroopsOf(_state,
+                                manualDefender.id),
+                            Math.Max(1, toState.Troops)) : 0,
                     AttackerComp = atkFaction != null
                         ? atkFaction.EffectiveUnitRatios : null,
                     DefenderComp = defFaction != null

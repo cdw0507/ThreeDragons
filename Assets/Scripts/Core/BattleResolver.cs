@@ -76,6 +76,13 @@ namespace ThreeDragons.Core
         public int ManualSoldiersDefeated; // 수동 전투에서 플레이어 장수가 쓰러뜨린 병졸 수 (1:100 연출)
         public int ManualMaxCombo;         // 수동 전투 최대 연속 타격
         public bool ManualCaptureBonus;    // 적 병사 신속 처리로 적 장수 포로 기회 상승
+        // 정예 사병: 기본 편성 총원 안에서 일반 병사를 대체한 수와
+        // 전투 후 살아남은 사병 수 (체력 2, 정타 두 대에 사망)
+        public int AttackerPrivateInFormation;
+        public int DefenderPrivateInFormation;
+        public int AttackerPrivateRemaining;
+        public int DefenderPrivateRemaining;
+        public bool PrivateRemainingKnown;
     }
 
     /// <summary>
@@ -264,6 +271,30 @@ namespace ThreeDragons.Core
                    GeneralHitDamage(r, expected * (1f - share), false, rng);
         }
 
+        /// <summary>
+        /// 병력 피해(정타 명중 수)를 일반 병사(체력 1)와 정예
+        /// 사병(체력 2)에 현재 생존 비율대로 나눠 적용합니다.
+        /// 사병은 정타 두 대를 맞아야 죽으므로 같은 명중 수라도
+        /// 사망자는 절반만 나옵니다. 실제 사망자 수를 돌려줍니다.
+        /// </summary>
+        public static float ApplyTroopDamage(ref float regular,
+            ref float elite, float hitPoints)
+        {
+            if (hitPoints <= 0f) return 0f;
+            regular = Math.Max(0f, regular);
+            elite = Math.Max(0f, elite);
+            float total = regular + elite;
+            if (total <= 0f) return 0f;
+            float regularHits = hitPoints * regular / total;
+            float eliteHits = hitPoints * elite / total;
+            float regularDeaths = Math.Min(regular, regularHits);
+            float eliteDeaths = Math.Min(elite,
+                eliteHits / OfficerLife.PrivateTroopHp);
+            regular -= regularDeaths;
+            elite -= eliteDeaths;
+            return regularDeaths + eliteDeaths;
+        }
+
         /// <summary>장수 체력: 600 + 통솔×4 + 무력×3 (병/능력치 하락 반영).</summary>
         public static float GeneralHp(GameState state, Officer o)
         {
@@ -365,7 +396,9 @@ namespace ThreeDragons.Core
             float[] defComp, float defTraining, float gateHp,
             int cityImportance, int cityDevelopment, Random rng,
             FireArrowMode fireArrowMode = FireArrowMode.Auto,
-            FireArrowTiming fireArrowTiming = null)
+            FireArrowTiming fireArrowTiming = null,
+            int attackerPrivateTroops = 0,
+            int defenderPrivateTroops = 0)
         {
             if (rng == null) rng = new Random();
             BattleResult r = new BattleResult();
@@ -379,6 +412,15 @@ namespace ThreeDragons.Core
             float gate = gateHp;
             float aTroops = attackerTroops, dTroops = defenderTroops;
             float a0 = Math.Max(1f, aTroops), d0 = Math.Max(1f, dTroops);
+            // 정예 사병은 편성 총원 안에서 일반 병사를 대체합니다.
+            float aElite = OfficerLife.PrivateTroopsInFormation(
+                attackerPrivateTroops, attackerTroops);
+            float dElite = OfficerLife.PrivateTroopsInFormation(
+                defenderPrivateTroops, defenderTroops);
+            float aRegular = Math.Max(0f, aTroops - aElite);
+            float dRegular = Math.Max(0f, dTroops - dElite);
+            r.AttackerPrivateInFormation = (int)aElite;
+            r.DefenderPrivateInFormation = (int)dElite;
             float atkFac = OfficerFactor(attacker) *
                            EconomyUnits.TrainingFactor(atkTraining);
             float defFac = OfficerFactor(defender) *
@@ -584,14 +626,19 @@ namespace ThreeDragons.Core
                     catapultCrewLosses += wallLossBase * atkCatapult *
                         EconomyUnits.CatapultCrewExposure;
                     wallLoss = TroopHitDamage(r, wallLoss, true, rng);
-                    wallLosses += wallLoss;
-                    aTroops -= MixedTroopDamage(r, (dTroops / 1000f *
+                    float wallDeaths = ApplyTroopDamage(
+                        ref aRegular, ref aElite, wallLoss);
+                    wallLosses += wallDeaths;
+                    aTroops -= wallDeaths + ApplyTroopDamage(
+                        ref aRegular, ref aElite,
+                        MixedTroopDamage(r, (dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
                                0.9f * defFac * duelMoraleFactor * jitter) *
-                               (1f - atkCavalry) * atkFormTaken, defComp, rng) + wallLoss;
-                    dTroops -= TroopHitDamage(r, aTroops / 1000f *
+                               (1f - atkCavalry) * atkFormTaken, defComp, rng));
+                    dTroops -= ApplyTroopDamage(ref dRegular, ref dElite,
+                        TroopHitDamage(r, aTroops / 1000f *
                                atkRangedTroopDps * 0.5f * defFormTaken *
-                               atkFac * jitter, true, rng);
+                               atkFac * jitter, true, rng));
                     if (ladder)
                     {
                         // 사다리로 성벽 위에 올라 수비 장수/병력 직접 공격
@@ -603,10 +650,12 @@ namespace ThreeDragons.Core
                                  matchA * ladderFactor * atkFac * jitter *
                                  FormationDealt(attacker) * defFormTaken *
                                  FormationTaken(defender), false, rng);
-                        dTroops -= TroopHitDamage(r, aTroops / 1000f *
+                        dTroops -= ApplyTroopDamage(
+                            ref dRegular, ref dElite,
+                            TroopHitDamage(r, aTroops / 1000f *
                                    EconomyUnits.CompDpsSiegeEngaged(atkComp, 1) *
                                    matchA * ladderFactor * 1.2f * atkFac *
-                                   defFormTaken * jitter, false, rng);
+                                   defFormTaken * jitter, false, rng));
                     }
                 }
                 else
@@ -620,13 +669,15 @@ namespace ThreeDragons.Core
                              defFac * duelMoraleFactor * 1.15f * jitter *
                              FormationDealt(defender) * atkFormTaken *
                              FormationTaken(attacker), defComp, rng);
-                    aTroops -= MixedTroopDamage(r, dTroops / 1000f *
+                    aTroops -= ApplyTroopDamage(ref aRegular, ref aElite,
+                        MixedTroopDamage(r, dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
                                1.7f * defFac * duelMoraleFactor * atkFormTaken * jitter,
-                               defComp, rng);
-                    dTroops -= MixedTroopDamage(r, aTroops / 1000f *
+                               defComp, rng));
+                    dTroops -= ApplyTroopDamage(ref dRegular, ref dElite,
+                        MixedTroopDamage(r, aTroops / 1000f *
                                EconomyUnits.CompDps(atkComp, 1) * matchA *
-                               1.7f * atkFac * defFormTaken * jitter, atkComp, rng);
+                               1.7f * atkFac * defFormTaken * jitter, atkComp, rng));
                 }
                 atkReadiness = AdvanceFormationReadiness(atkReadiness, attacker);
                 defReadiness = AdvanceFormationReadiness(defReadiness, defender);
@@ -657,16 +708,28 @@ namespace ThreeDragons.Core
                 ? state.SkillLossReduction(attacker) : 0;
             int atkRemaining = (int)(Math.Max(0f, aTroops) +
                 (a0 - Math.Max(0f, aTroops)) * atkLossRed / 100f);
+            // 손실 감소 특기로 돌아온 병력도 일반/사병 비율 유지
+            float atkEliteRemaining = aTroops > 0f
+                ? aElite * atkRemaining / aTroops : 0f;
             if (r.AttackerWon)
             {
                 r.AttackerRemaining = Math.Max(1, atkRemaining);
                 r.DefenderRemaining = 0;
+                r.DefenderPrivateRemaining = 0;
             }
             else
             {
                 r.AttackerRemaining = Math.Max(0, atkRemaining);
                 r.DefenderRemaining = Math.Max(1, (int)dTroops);
+                r.DefenderPrivateRemaining = Math.Max(0, Math.Min(
+                    r.DefenderPrivateInFormation,
+                    Math.Min(r.DefenderRemaining, (int)Math.Round(dElite))));
             }
+            r.AttackerPrivateRemaining = Math.Max(0, Math.Min(
+                r.AttackerPrivateInFormation,
+                Math.Min(r.AttackerRemaining,
+                    (int)Math.Round(atkEliteRemaining))));
+            r.PrivateRemainingKnown = true;
             r.AttackerLosses = attackerTroops - r.AttackerRemaining;
             r.DefenderLosses = defenderTroops - r.DefenderRemaining;
             return r;
@@ -687,7 +750,9 @@ namespace ThreeDragons.Core
             Officer attacker, int attackerTroops, float[] atkComp,
             float atkTraining, float atkWarship,
             Officer defender, int defenderTroops, float[] defComp,
-            float defTraining, float defWarship, Random rng)
+            float defTraining, float defWarship, Random rng,
+            int attackerPrivateTroops = 0,
+            int defenderPrivateTroops = 0)
         {
             if (rng == null) rng = new Random();
             BattleResult r = new BattleResult { IsNaval = true };
@@ -700,6 +765,14 @@ namespace ThreeDragons.Core
             r.DefenderFormationSpeed = FormationSpeedFactor(defender);
             float aTroops = attackerTroops, dTroops = defenderTroops;
             float a0 = Math.Max(1f, aTroops), d0 = Math.Max(1f, dTroops);
+            float aElite = OfficerLife.PrivateTroopsInFormation(
+                attackerPrivateTroops, attackerTroops);
+            float dElite = OfficerLife.PrivateTroopsInFormation(
+                defenderPrivateTroops, defenderTroops);
+            float aRegular = Math.Max(0f, aTroops - aElite);
+            float dRegular = Math.Max(0f, dTroops - dElite);
+            r.AttackerPrivateInFormation = (int)aElite;
+            r.DefenderPrivateInFormation = (int)dElite;
             float atkFac = OfficerFactor(attacker) *
                            EconomyUnits.TrainingFactor(atkTraining);
             float defFac = OfficerFactor(defender) *
@@ -821,9 +894,13 @@ namespace ThreeDragons.Core
                         matchA * atkFac * atkBurnFactor * defFormTaken * jitter;
                     aLoss = TroopHitDamage(r, aLoss, true, rng);
                     dLoss = TroopHitDamage(r, dLoss, true, rng);
-                    archerLosses += aLoss + dLoss;
-                    aTroops -= aLoss;
-                    dTroops -= dLoss;
+                    float aDeaths = ApplyTroopDamage(
+                        ref aRegular, ref aElite, aLoss);
+                    float dDeaths = ApplyTroopDamage(
+                        ref dRegular, ref dElite, dLoss);
+                    archerLosses += aDeaths + dDeaths;
+                    aTroops -= aDeaths;
+                    dTroops -= dDeaths;
                     atkHp -= GeneralHitDamage(r, dTroops / 1000f *
                         EconomyUnits.CompDpsNaval(defComp, 0, defWarship, true) *
                         matchD * defFac * atkGeneralFactor *
@@ -857,8 +934,10 @@ namespace ThreeDragons.Core
                     float dLoss = aTroops / 1000f *
                         EconomyUnits.CompDpsNaval(atkComp, 1, atkWarship, false) *
                         matchA * 1.7f * atkFac * atkBurnFactor * defFormTaken * jitter;
-                    aTroops -= MixedTroopDamage(r, aLoss, defComp, rng);
-                    dTroops -= MixedTroopDamage(r, dLoss, atkComp, rng);
+                    aTroops -= ApplyTroopDamage(ref aRegular, ref aElite,
+                        MixedTroopDamage(r, aLoss, defComp, rng));
+                    dTroops -= ApplyTroopDamage(ref dRegular, ref dElite,
+                        MixedTroopDamage(r, dLoss, atkComp, rng));
                 }
                 atkReadiness = AdvanceFormationReadiness(atkReadiness, attacker);
                 defReadiness = AdvanceFormationReadiness(defReadiness, defender);
@@ -893,16 +972,27 @@ namespace ThreeDragons.Core
                 ? state.SkillLossReduction(attacker) : 0;
             int atkRemaining = (int)(Math.Max(0f, aTroops) +
                 (a0 - Math.Max(0f, aTroops)) * atkLossRed / 100f);
+            float atkEliteRemaining = aTroops > 0f
+                ? aElite * atkRemaining / aTroops : 0f;
             if (r.AttackerWon)
             {
                 r.AttackerRemaining = Math.Max(1, atkRemaining);
                 r.DefenderRemaining = 0;
+                r.DefenderPrivateRemaining = 0;
             }
             else
             {
                 r.AttackerRemaining = Math.Max(0, atkRemaining);
                 r.DefenderRemaining = Math.Max(1, (int)dTroops);
+                r.DefenderPrivateRemaining = Math.Max(0, Math.Min(
+                    r.DefenderPrivateInFormation,
+                    Math.Min(r.DefenderRemaining, (int)Math.Round(dElite))));
             }
+            r.AttackerPrivateRemaining = Math.Max(0, Math.Min(
+                r.AttackerPrivateInFormation,
+                Math.Min(r.AttackerRemaining,
+                    (int)Math.Round(atkEliteRemaining))));
+            r.PrivateRemainingKnown = true;
             r.AttackerLosses = attackerTroops - r.AttackerRemaining;
             r.DefenderLosses = defenderTroops - r.DefenderRemaining;
             return r;

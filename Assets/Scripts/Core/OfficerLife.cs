@@ -240,11 +240,17 @@ namespace ThreeDragons.Core
 
         // ---------- 개인돈 사용처: 사병/단체 술/연회 ----------
         // 명품 구입·선물은 위 BuyItem/BuyGift, 사병은 지휘 장수를 따라
-        // 전투 병력에 보태지고 배치 도시 치안 방어에도 기여합니다.
+        // 정예병(체력 2)으로 기본 편성에서 일반 병사를 대체하고
+        // 배치 도시 치안 방어에도 기여합니다.
         // 단체 술 대접은 주점에 있는 복수 장수, 연회는 같은 세력
         // 장수들의 친밀도/충성도를 한 번에 올리는 호감작입니다.
         // 친밀도는 등용 성공률과 혼인 제안(100 이상)에, 충성도는
         // 이반 판정에 기존 구조 그대로 반영됩니다.
+
+        // 사병은 정예병: 체력 2라 정타 두 대를 맞아야 죽습니다.
+        // 기본 부대 편성 총원 안에서 사병 수만큼 일반 병사를
+        // 대체하므로, 편성 총원이 사병만큼 늘어나지는 않습니다.
+        public const int PrivateTroopHp = 2;
 
         public static readonly int[] PrivateTroopCosts = { 40, 100, 250 };
         public static readonly int[] PrivateTroopGains = { 150, 400, 1100 };
@@ -265,6 +271,19 @@ namespace ThreeDragons.Core
             if (s == null || officer == null) return 0;
             return 400 + s.RankTierOf(officer.id) * 250 +
                    s.EffectiveStat(officer, "leadership") * 6;
+        }
+
+        /// <summary>
+        /// 기본 부대 편성에서 사병이 대체하는 일반 병사 수.
+        /// 편성 총원(도시에서 출정한 병력/도시 수비 병력) 안에서
+        /// 보유 사병 수만큼만 정예 사병으로 대체되고, 편성을 넘는
+        /// 사병은 출전하지 않아 그대로 남습니다.
+        /// </summary>
+        public static int PrivateTroopsInFormation(int privateTroops,
+            int formationTroops)
+        {
+            return Math.Max(0, Math.Min(Math.Max(0, privateTroops),
+                Math.Max(0, formationTroops)));
         }
 
         /// <summary>도시 병력/사병 합산 잔존에서 도시 병력 몫을 비율로 나눕니다.</summary>
