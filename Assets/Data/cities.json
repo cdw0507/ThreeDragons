@@ -1,0 +1,5012 @@
+{
+ "version": 1,
+ "note": "13주와 주요 군 치소·거점 도시 120개의 지명 데이터입니다. 지명·한자·현대 위치는 역사적 사실 정보이며 좌표는 현대 도시 위치 기준 근사값입니다(Wikidata P625 우선). importance와 connections, terrain 태그는 게임용 자체 책정입니다. 출처와 규칙은 docs/DATA_SOURCES.md 참고.",
+ "provinces": [
+  {
+   "id": "sili",
+   "name_ko": "사례",
+   "name_en": "Sili",
+   "name_hanja": "司隸",
+   "capital_city_id": "luoyang",
+   "latitude": 34.6587,
+   "longitude": 112.4245,
+   "city_ids": [
+    "luoyang",
+    "changan",
+    "hongnong",
+    "henei",
+    "hedong",
+    "tongguan"
+   ]
+  },
+  {
+   "id": "yuzhou",
+   "name_ko": "예주",
+   "name_en": "Yuzhou",
+   "name_hanja": "豫州",
+   "capital_city_id": "xuchang",
+   "latitude": 34.0244,
+   "longitude": 113.8201,
+   "city_ids": [
+    "xuchang",
+    "runan",
+    "chenliu",
+    "qiao",
+    "yingchuan",
+    "liang_guo",
+    "chen_guo",
+    "ruyin"
+   ]
+  },
+  {
+   "id": "jizhou",
+   "name_ko": "기주",
+   "name_en": "Jizhou",
+   "name_hanja": "冀州",
+   "capital_city_id": "ye",
+   "latitude": 36.6116,
+   "longitude": 114.4894,
+   "city_ids": [
+    "ye",
+    "julu",
+    "changshan",
+    "zhongshan",
+    "hejian",
+    "bohai",
+    "qinghe",
+    "zhao_guo",
+    "anping"
+   ]
+  },
+  {
+   "id": "yanzhou",
+   "name_ko": "연주",
+   "name_en": "Yanzhou",
+   "name_hanja": "兗州",
+   "capital_city_id": "puyang",
+   "latitude": 35.7639,
+   "longitude": 115.03,
+   "city_ids": [
+    "puyang",
+    "jiyin",
+    "shanyang",
+    "taishan",
+    "dongping"
+   ]
+  },
+  {
+   "id": "xuzhou",
+   "name_ko": "서주",
+   "name_en": "Xuzhou",
+   "name_hanja": "徐州",
+   "capital_city_id": "xiapi",
+   "latitude": 34.3422,
+   "longitude": 118.0097,
+   "city_ids": [
+    "xiapi",
+    "pengcheng",
+    "donghai",
+    "langya",
+    "guangling",
+    "xiaopei",
+    "huaiyin"
+   ]
+  },
+  {
+   "id": "qingzhou",
+   "name_ko": "청주",
+   "name_en": "Qingzhou",
+   "name_hanja": "青州",
+   "capital_city_id": "linzi",
+   "latitude": 36.7831,
+   "longitude": 118.0497,
+   "city_ids": [
+    "linzi",
+    "beihai",
+    "donglai",
+    "lean",
+    "jinan",
+    "pingyuan"
+   ]
+  },
+  {
+   "id": "youzhou",
+   "name_ko": "유주",
+   "name_en": "Youzhou",
+   "name_hanja": "幽州",
+   "capital_city_id": "ji",
+   "latitude": 39.904,
+   "longitude": 116.4075,
+   "city_ids": [
+    "ji",
+    "zhuo",
+    "yuyang",
+    "youbeiping",
+    "liaoxi",
+    "liaodong",
+    "xuantu",
+    "lelang",
+    "daifang",
+    "shanggu",
+    "dai"
+   ]
+  },
+  {
+   "id": "bingzhou",
+   "name_ko": "병주",
+   "name_en": "Bingzhou",
+   "name_hanja": "并州",
+   "capital_city_id": "jinyang",
+   "latitude": 37.8733,
+   "longitude": 112.5425,
+   "city_ids": [
+    "jinyang",
+    "shangdang",
+    "xihe",
+    "yanmen",
+    "yunzhong",
+    "shuofang",
+    "wuyuan"
+   ]
+  },
+  {
+   "id": "yangzhou",
+   "name_ko": "양주",
+   "name_en": "Yangzhou",
+   "name_hanja": "揚州",
+   "capital_city_id": "jianye",
+   "latitude": 32.0608,
+   "longitude": 118.7789,
+   "city_ids": [
+    "jianye",
+    "wu_jun",
+    "kuaiji",
+    "danyang",
+    "lujiang",
+    "jiujiang",
+    "yuzhang",
+    "luling",
+    "poyang",
+    "xindu",
+    "linhai",
+    "jianan",
+    "chaisang",
+    "hefei"
+   ]
+  },
+  {
+   "id": "jingzhou",
+   "name_ko": "형주",
+   "name_en": "Jingzhou",
+   "name_hanja": "荊州",
+   "capital_city_id": "xiangyang",
+   "latitude": 32.0654,
+   "longitude": 112.1531,
+   "city_ids": [
+    "xiangyang",
+    "jiangling",
+    "changsha",
+    "wuling",
+    "lingling",
+    "guiyang",
+    "nanyang",
+    "jiangxia",
+    "yiling",
+    "xinye",
+    "wuchang",
+    "gongan"
+   ]
+  },
+  {
+   "id": "yizhou",
+   "name_ko": "익주",
+   "name_en": "Yizhou",
+   "name_hanja": "益州",
+   "capital_city_id": "chengdu",
+   "latitude": 30.66,
+   "longitude": 104.0633,
+   "city_ids": [
+    "chengdu",
+    "hanzhong",
+    "zitong",
+    "guanghan",
+    "jiangzhou",
+    "qianwei",
+    "yuesui",
+    "dianchi",
+    "yongchang",
+    "jianning",
+    "zangke",
+    "wudu",
+    "yinping",
+    "langzhong",
+    "mianzhu",
+    "baidi"
+   ]
+  },
+  {
+   "id": "liangzhou",
+   "name_ko": "양주",
+   "name_en": "Liangzhou",
+   "name_hanja": "涼州",
+   "capital_city_id": "wuwei",
+   "latitude": 37.9278,
+   "longitude": 102.6329,
+   "city_ids": [
+    "wuwei",
+    "jincheng",
+    "longxi",
+    "tianshui",
+    "anding",
+    "beidi",
+    "dunhuang",
+    "jiuquan",
+    "zhangye",
+    "xiping"
+   ]
+  },
+  {
+   "id": "jiaozhou",
+   "name_ko": "교주",
+   "name_en": "Jiaozhou",
+   "name_hanja": "交州",
+   "capital_city_id": "panyu",
+   "latitude": 23.13,
+   "longitude": 113.26,
+   "city_ids": [
+    "panyu",
+    "cangwu",
+    "yulin",
+    "hepu",
+    "jiaozhi",
+    "jiuzhen",
+    "rinan",
+    "gaoliang",
+    "zhuya"
+   ]
+  }
+ ],
+ "cities": [
+  {
+   "id": "luoyang",
+   "name_ko": "낙양",
+   "name_en": "Luoyang",
+   "name_hanja": "洛陽",
+   "province": "sili",
+   "modern_name_en": "Luoyang",
+   "modern_name_ko": "뤄양",
+   "latitude": 34.6587,
+   "longitude": 112.4245,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q187136",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hedong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "henei",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hongnong",
+     "crossing": null
+    },
+    {
+     "to": "tongguan",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "changan",
+   "name_ko": "장안",
+   "name_en": "Chang'an",
+   "name_hanja": "長安",
+   "province": "sili",
+   "modern_name_en": "Xi'an",
+   "modern_name_ko": "시안",
+   "latitude": 34.2611,
+   "longitude": 108.9422,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "plain"
+   ],
+   "wikidata": "Q5826",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anding",
+     "crossing": null
+    },
+    {
+     "to": "beidi",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hanzhong",
+     "crossing": "mountain"
+    },
+    {
+     "to": "hedong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hongnong",
+     "crossing": null
+    },
+    {
+     "to": "tongguan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "hongnong",
+   "name_ko": "홍농",
+   "name_en": "Hongnong",
+   "name_hanja": "弘農",
+   "province": "sili",
+   "modern_name_en": "Sanmenxia",
+   "modern_name_ko": "싼먼샤",
+   "latitude": 34.7736,
+   "longitude": 111.195,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "pass"
+   ],
+   "wikidata": "Q404636",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changan",
+     "crossing": null
+    },
+    {
+     "to": "hedong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "henei",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "luoyang",
+     "crossing": null
+    },
+    {
+     "to": "tongguan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "henei",
+   "name_ko": "하내",
+   "name_en": "Henei",
+   "name_hanja": "河內",
+   "province": "sili",
+   "modern_name_en": "Jiaozuo",
+   "modern_name_ko": "자오쭤",
+   "latitude": 35.229,
+   "longitude": 113.2304,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q404429",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chenliu",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hedong",
+     "crossing": null
+    },
+    {
+     "to": "hongnong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "luoyang",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "shangdang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": "yellow_river"
+    }
+   ]
+  },
+  {
+   "id": "hedong",
+   "name_ko": "하동",
+   "name_en": "Hedong",
+   "name_hanja": "河東",
+   "province": "sili",
+   "modern_name_en": "Yuncheng",
+   "modern_name_ko": "윈청",
+   "latitude": 35.0304,
+   "longitude": 110.998,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q73073",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changan",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "henei",
+     "crossing": null
+    },
+    {
+     "to": "hongnong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "luoyang",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "tongguan",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "xihe",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "tongguan",
+   "name_ko": "동관",
+   "name_en": "Tongguan",
+   "name_hanja": "潼關",
+   "province": "sili",
+   "modern_name_en": "Tongguan County",
+   "modern_name_ko": "퉁관",
+   "latitude": 34.5443,
+   "longitude": 110.2408,
+   "importance": 3,
+   "terrain": [
+    "pass",
+    "river"
+   ],
+   "wikidata": "Q733141",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beidi",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "changan",
+     "crossing": null
+    },
+    {
+     "to": "hedong",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hongnong",
+     "crossing": null
+    },
+    {
+     "to": "luoyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xuchang",
+   "name_ko": "허창",
+   "name_en": "Xuchang",
+   "name_hanja": "許昌",
+   "province": "yuzhou",
+   "modern_name_en": "Xuchang",
+   "modern_name_ko": "쉬창",
+   "latitude": 34.0244,
+   "longitude": 113.8201,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "plain"
+   ],
+   "wikidata": "Q404529",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chen_guo",
+     "crossing": null
+    },
+    {
+     "to": "chenliu",
+     "crossing": null
+    },
+    {
+     "to": "nanyang",
+     "crossing": null
+    },
+    {
+     "to": "runan",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "runan",
+   "name_ko": "여남",
+   "name_en": "Runan",
+   "name_hanja": "汝南",
+   "province": "yuzhou",
+   "modern_name_en": "Runan County",
+   "modern_name_ko": "루난",
+   "latitude": 33.0039,
+   "longitude": 114.3533,
+   "importance": 4,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q925681",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chen_guo",
+     "crossing": null
+    },
+    {
+     "to": "ruyin",
+     "crossing": null
+    },
+    {
+     "to": "xinye",
+     "crossing": null
+    },
+    {
+     "to": "xuchang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "chenliu",
+   "name_ko": "진류",
+   "name_en": "Chenliu",
+   "name_hanja": "陳留",
+   "province": "yuzhou",
+   "modern_name_en": "Kaifeng",
+   "modern_name_ko": "카이펑",
+   "latitude": 34.795,
+   "longitude": 114.345,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q208471",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "henei",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "jiyin",
+     "crossing": null
+    },
+    {
+     "to": "liang_guo",
+     "crossing": null
+    },
+    {
+     "to": "xuchang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "qiao",
+   "name_ko": "초",
+   "name_en": "Qiao",
+   "name_hanja": "譙",
+   "province": "yuzhou",
+   "modern_name_en": "Bozhou",
+   "modern_name_ko": "보저우",
+   "latitude": 33.8626,
+   "longitude": 115.7742,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q360769",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chen_guo",
+     "crossing": null
+    },
+    {
+     "to": "liang_guo",
+     "crossing": null
+    },
+    {
+     "to": "pengcheng",
+     "crossing": null
+    },
+    {
+     "to": "ruyin",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yingchuan",
+   "name_ko": "영천",
+   "name_en": "Yingchuan",
+   "name_hanja": "潁川",
+   "province": "yuzhou",
+   "modern_name_en": "Yuzhou",
+   "modern_name_ko": "위저우",
+   "latitude": 34.16,
+   "longitude": 113.47,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": null,
+   "coord_source": "approx",
+   "connections": [
+    {
+     "to": "chen_guo",
+     "crossing": null
+    },
+    {
+     "to": "chenliu",
+     "crossing": null
+    },
+    {
+     "to": "henei",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "luoyang",
+     "crossing": null
+    },
+    {
+     "to": "nanyang",
+     "crossing": null
+    },
+    {
+     "to": "runan",
+     "crossing": null
+    },
+    {
+     "to": "xinye",
+     "crossing": null
+    },
+    {
+     "to": "xuchang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "liang_guo",
+   "name_ko": "양국",
+   "name_en": "Liang",
+   "name_hanja": "梁國",
+   "province": "yuzhou",
+   "modern_name_en": "Shangqiu",
+   "modern_name_ko": "상추",
+   "latitude": 34.4259,
+   "longitude": 115.6467,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q404817",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chenliu",
+     "crossing": null
+    },
+    {
+     "to": "jiyin",
+     "crossing": null
+    },
+    {
+     "to": "qiao",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "chen_guo",
+   "name_ko": "진국",
+   "name_en": "Chen",
+   "name_hanja": "陳國",
+   "province": "yuzhou",
+   "modern_name_en": "Zhoukou",
+   "modern_name_ko": "저우커우",
+   "latitude": 33.625,
+   "longitude": 114.6418,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q198061",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "qiao",
+     "crossing": null
+    },
+    {
+     "to": "runan",
+     "crossing": null
+    },
+    {
+     "to": "ruyin",
+     "crossing": null
+    },
+    {
+     "to": "xuchang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "ruyin",
+   "name_ko": "여음",
+   "name_en": "Ruyin",
+   "name_hanja": "汝陰",
+   "province": "yuzhou",
+   "modern_name_en": "Fuyang",
+   "modern_name_ko": "푸양",
+   "latitude": 32.8986,
+   "longitude": 115.8045,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q360584",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chen_guo",
+     "crossing": null
+    },
+    {
+     "to": "jiujiang",
+     "crossing": "huai_river"
+    },
+    {
+     "to": "lujiang",
+     "crossing": "huai_river"
+    },
+    {
+     "to": "qiao",
+     "crossing": null
+    },
+    {
+     "to": "runan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "ye",
+   "name_ko": "업",
+   "name_en": "Ye",
+   "name_hanja": "鄴",
+   "province": "jizhou",
+   "modern_name_en": "Handan",
+   "modern_name_ko": "한단",
+   "latitude": 36.6116,
+   "longitude": 114.4894,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "plain"
+   ],
+   "wikidata": "Q58570",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "puyang",
+     "crossing": null
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    },
+    {
+     "to": "shangdang",
+     "crossing": "mountain"
+    },
+    {
+     "to": "zhao_guo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "julu",
+   "name_ko": "거록",
+   "name_en": "Julu",
+   "name_hanja": "鉅鹿",
+   "province": "jizhou",
+   "modern_name_en": "Xingtai",
+   "modern_name_ko": "싱타이",
+   "latitude": 37.0659,
+   "longitude": 114.4753,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q58576",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changshan",
+     "crossing": null
+    },
+    {
+     "to": "jinyang",
+     "crossing": null
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    },
+    {
+     "to": "shangdang",
+     "crossing": null
+    },
+    {
+     "to": "ye",
+     "crossing": null
+    },
+    {
+     "to": "zhao_guo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "changshan",
+   "name_ko": "상산",
+   "name_en": "Changshan",
+   "name_hanja": "常山",
+   "province": "jizhou",
+   "modern_name_en": "Shijiazhuang",
+   "modern_name_ko": "스자좡",
+   "latitude": 38.0425,
+   "longitude": 114.51,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "mountain_foot"
+   ],
+   "wikidata": "Q58401",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "jinyang",
+     "crossing": "mountain"
+    },
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "zhongshan",
+   "name_ko": "중산",
+   "name_en": "Zhongshan",
+   "name_hanja": "中山",
+   "province": "jizhou",
+   "modern_name_en": "Dingzhou",
+   "modern_name_ko": "딩저우",
+   "latitude": 38.5158,
+   "longitude": 114.9845,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q645183",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "bohai",
+     "crossing": null
+    },
+    {
+     "to": "changshan",
+     "crossing": null
+    },
+    {
+     "to": "dai",
+     "crossing": null
+    },
+    {
+     "to": "shanggu",
+     "crossing": null
+    },
+    {
+     "to": "zhuo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "hejian",
+   "name_ko": "하간",
+   "name_en": "Hejian",
+   "name_hanja": "河間",
+   "province": "jizhou",
+   "modern_name_en": "Cangzhou",
+   "modern_name_ko": "창저우",
+   "latitude": 38.3037,
+   "longitude": 116.8452,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q58695",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "bohai",
+     "crossing": null
+    },
+    {
+     "to": "pingyuan",
+     "crossing": null
+    },
+    {
+     "to": "youbeiping",
+     "crossing": null
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    },
+    {
+     "to": "zhuo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "bohai",
+   "name_ko": "발해",
+   "name_en": "Bohai",
+   "name_hanja": "渤海",
+   "province": "jizhou",
+   "modern_name_en": "Nanpi County",
+   "modern_name_ko": "난피",
+   "latitude": 38.0405,
+   "longitude": 116.6965,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "coast"
+   ],
+   "wikidata": "Q175721",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "pingyuan",
+     "crossing": null
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "qinghe",
+   "name_ko": "청하",
+   "name_en": "Qinghe",
+   "name_hanja": "清河",
+   "province": "jizhou",
+   "modern_name_en": "Qinghe County",
+   "modern_name_ko": "칭허",
+   "latitude": 37.0712,
+   "longitude": 115.6659,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q1196622",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "changshan",
+     "crossing": null
+    },
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "pingyuan",
+     "crossing": null
+    },
+    {
+     "to": "ye",
+     "crossing": null
+    },
+    {
+     "to": "zhao_guo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "zhao_guo",
+   "name_ko": "조국",
+   "name_en": "Zhao",
+   "name_hanja": "趙國",
+   "province": "jizhou",
+   "modern_name_en": "Handan",
+   "modern_name_ko": "한단",
+   "latitude": 36.6116,
+   "longitude": 114.4894,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q58570",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "puyang",
+     "crossing": null
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    },
+    {
+     "to": "shangdang",
+     "crossing": null
+    },
+    {
+     "to": "ye",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "anping",
+   "name_ko": "안평",
+   "name_en": "Anping",
+   "name_hanja": "安平",
+   "province": "jizhou",
+   "modern_name_en": "Hengshui",
+   "modern_name_ko": "헝수이",
+   "latitude": 37.7348,
+   "longitude": 115.686,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q58724",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "bohai",
+     "crossing": null
+    },
+    {
+     "to": "changshan",
+     "crossing": null
+    },
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "pingyuan",
+     "crossing": null
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "puyang",
+   "name_ko": "복양",
+   "name_en": "Puyang",
+   "name_hanja": "濮陽",
+   "province": "yanzhou",
+   "modern_name_en": "Puyang",
+   "modern_name_ko": "푸양",
+   "latitude": 35.7639,
+   "longitude": 115.03,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q404484",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dongping",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "jiyin",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "ye",
+     "crossing": null
+    },
+    {
+     "to": "zhao_guo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiyin",
+   "name_ko": "제음",
+   "name_en": "Jiyin",
+   "name_hanja": "濟陰",
+   "province": "yanzhou",
+   "modern_name_en": "Heze",
+   "modern_name_ko": "허쩌",
+   "latitude": 35.2333,
+   "longitude": 115.4333,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q332753",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chenliu",
+     "crossing": null
+    },
+    {
+     "to": "dongping",
+     "crossing": null
+    },
+    {
+     "to": "liang_guo",
+     "crossing": null
+    },
+    {
+     "to": "puyang",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "shanyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "shanyang",
+   "name_ko": "산양",
+   "name_en": "Shanyang",
+   "name_hanja": "山陽",
+   "province": "yanzhou",
+   "modern_name_en": "Jining",
+   "modern_name_ko": "지닝",
+   "latitude": 35.4,
+   "longitude": 116.5667,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "lake"
+   ],
+   "wikidata": "Q372791",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dongping",
+     "crossing": null
+    },
+    {
+     "to": "jiyin",
+     "crossing": null
+    },
+    {
+     "to": "taishan",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "taishan",
+   "name_ko": "태산",
+   "name_en": "Taishan",
+   "name_hanja": "泰山",
+   "province": "yanzhou",
+   "modern_name_en": "Tai'an",
+   "modern_name_ko": "타이안",
+   "latitude": 36.2001,
+   "longitude": 117.0809,
+   "importance": 3,
+   "terrain": [
+    "mountain"
+   ],
+   "wikidata": "Q217681",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dongping",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "linzi",
+     "crossing": null
+    },
+    {
+     "to": "shanyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "dongping",
+   "name_ko": "동평",
+   "name_en": "Dongping",
+   "name_hanja": "東平",
+   "province": "yanzhou",
+   "modern_name_en": "Dongping County",
+   "modern_name_ko": "둥핑",
+   "latitude": 35.9083,
+   "longitude": 116.3,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "lake"
+   ],
+   "wikidata": "Q1198276",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "jiyin",
+     "crossing": null
+    },
+    {
+     "to": "puyang",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "shanyang",
+     "crossing": null
+    },
+    {
+     "to": "taishan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xiapi",
+   "name_ko": "하비",
+   "name_en": "Xiapi",
+   "name_hanja": "下邳",
+   "province": "xuzhou",
+   "modern_name_en": "Pizhou",
+   "modern_name_ko": "피저우",
+   "latitude": 34.3422,
+   "longitude": 118.0097,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q1342853",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donghai",
+     "crossing": null
+    },
+    {
+     "to": "huaiyin",
+     "crossing": null
+    },
+    {
+     "to": "langya",
+     "crossing": null
+    },
+    {
+     "to": "pengcheng",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "pengcheng",
+   "name_ko": "팽성",
+   "name_en": "Pengcheng",
+   "name_hanja": "彭城",
+   "province": "xuzhou",
+   "modern_name_en": "Xuzhou",
+   "modern_name_ko": "쉬저우",
+   "latitude": 34.261,
+   "longitude": 117.1859,
+   "importance": 4,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q57719",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donghai",
+     "crossing": null
+    },
+    {
+     "to": "langya",
+     "crossing": null
+    },
+    {
+     "to": "qiao",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    },
+    {
+     "to": "xiapi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "donghai",
+   "name_ko": "동해",
+   "name_en": "Donghai",
+   "name_hanja": "東海",
+   "province": "xuzhou",
+   "modern_name_en": "Tancheng County",
+   "modern_name_ko": "탄청",
+   "latitude": 34.651,
+   "longitude": 118.222,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "coast"
+   ],
+   "wikidata": "Q1198314",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "huaiyin",
+     "crossing": null
+    },
+    {
+     "to": "langya",
+     "crossing": null
+    },
+    {
+     "to": "pengcheng",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    },
+    {
+     "to": "xiapi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "langya",
+   "name_ko": "낭야",
+   "name_en": "Langya",
+   "name_hanja": "琅琊",
+   "province": "xuzhou",
+   "modern_name_en": "Linyi",
+   "modern_name_ko": "린이",
+   "latitude": 35.1041,
+   "longitude": 118.3502,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "mountain_foot"
+   ],
+   "wikidata": "Q373346",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donghai",
+     "crossing": null
+    },
+    {
+     "to": "pengcheng",
+     "crossing": null
+    },
+    {
+     "to": "xiaopei",
+     "crossing": null
+    },
+    {
+     "to": "xiapi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "guangling",
+   "name_ko": "광릉",
+   "name_en": "Guangling",
+   "name_hanja": "廣陵",
+   "province": "xuzhou",
+   "modern_name_en": "Yangzhou",
+   "modern_name_ko": "양저우",
+   "latitude": 32.3912,
+   "longitude": 119.4363,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q57906",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "danyang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "huaiyin",
+     "crossing": null
+    },
+    {
+     "to": "jianye",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wu_jun",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "xiaopei",
+   "name_ko": "소패",
+   "name_en": "Xiaopei",
+   "name_hanja": "小沛",
+   "province": "xuzhou",
+   "modern_name_en": "Pei County",
+   "modern_name_ko": "페이현",
+   "latitude": 34.7279,
+   "longitude": 116.9326,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q1361247",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donghai",
+     "crossing": null
+    },
+    {
+     "to": "langya",
+     "crossing": null
+    },
+    {
+     "to": "liang_guo",
+     "crossing": null
+    },
+    {
+     "to": "pengcheng",
+     "crossing": null
+    },
+    {
+     "to": "shanyang",
+     "crossing": null
+    },
+    {
+     "to": "xiapi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "huaiyin",
+   "name_ko": "회음",
+   "name_en": "Huaiyin",
+   "name_hanja": "淮陰",
+   "province": "xuzhou",
+   "modern_name_en": "Huai'an",
+   "modern_name_ko": "화이안",
+   "latitude": 33.5058,
+   "longitude": 119.1392,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q57818",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donghai",
+     "crossing": null
+    },
+    {
+     "to": "guangling",
+     "crossing": null
+    },
+    {
+     "to": "jianye",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "xiapi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "linzi",
+   "name_ko": "임치",
+   "name_en": "Linzi",
+   "name_hanja": "臨淄",
+   "province": "qingzhou",
+   "modern_name_en": "Zibo",
+   "modern_name_ko": "쯔보",
+   "latitude": 36.7831,
+   "longitude": 118.0497,
+   "importance": 4,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q198370",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beihai",
+     "crossing": null
+    },
+    {
+     "to": "donglai",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "lean",
+     "crossing": null
+    },
+    {
+     "to": "taishan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "beihai",
+   "name_ko": "북해",
+   "name_en": "Beihai",
+   "name_hanja": "北海",
+   "province": "qingzhou",
+   "modern_name_en": "Weifang",
+   "modern_name_ko": "웨이팡",
+   "latitude": 36.7167,
+   "longitude": 119.1,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "coast"
+   ],
+   "wikidata": "Q217698",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "donglai",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "lean",
+     "crossing": null
+    },
+    {
+     "to": "linzi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "donglai",
+   "name_ko": "동래",
+   "name_en": "Donglai",
+   "name_hanja": "東萊",
+   "province": "qingzhou",
+   "modern_name_en": "Laizhou",
+   "modern_name_ko": "라이저우",
+   "latitude": 37.1792,
+   "longitude": 119.9333,
+   "importance": 3,
+   "terrain": [
+    "coast"
+   ],
+   "wikidata": "Q666700",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beihai",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "lean",
+     "crossing": null
+    },
+    {
+     "to": "linzi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "lean",
+   "name_ko": "낙안",
+   "name_en": "Le'an",
+   "name_hanja": "樂安",
+   "province": "qingzhou",
+   "modern_name_en": "Dongying",
+   "modern_name_ko": "둥잉",
+   "latitude": 37.45,
+   "longitude": 118.4667,
+   "importance": 2,
+   "terrain": [
+    "plain",
+    "coast",
+    "river"
+   ],
+   "wikidata": "Q372414",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beihai",
+     "crossing": null
+    },
+    {
+     "to": "donglai",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": null
+    },
+    {
+     "to": "liaoxi",
+     "crossing": null
+    },
+    {
+     "to": "linzi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jinan",
+   "name_ko": "제남",
+   "name_en": "Jinan",
+   "name_hanja": "濟南",
+   "province": "qingzhou",
+   "modern_name_en": "Jinan",
+   "modern_name_ko": "지난",
+   "latitude": 36.6667,
+   "longitude": 116.9833,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "spring"
+   ],
+   "wikidata": "Q170247",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beihai",
+     "crossing": null
+    },
+    {
+     "to": "donglai",
+     "crossing": null
+    },
+    {
+     "to": "dongping",
+     "crossing": null
+    },
+    {
+     "to": "lean",
+     "crossing": null
+    },
+    {
+     "to": "linzi",
+     "crossing": null
+    },
+    {
+     "to": "pingyuan",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "taishan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "pingyuan",
+   "name_ko": "평원",
+   "name_en": "Pingyuan",
+   "name_hanja": "平原",
+   "province": "qingzhou",
+   "modern_name_en": "Dezhou",
+   "modern_name_ko": "더저우",
+   "latitude": 37.4513,
+   "longitude": 116.3105,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q162880",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anping",
+     "crossing": null
+    },
+    {
+     "to": "bohai",
+     "crossing": null
+    },
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "jinan",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "qinghe",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "ji",
+   "name_ko": "계",
+   "name_en": "Ji",
+   "name_hanja": "薊",
+   "province": "youzhou",
+   "modern_name_en": "Beijing",
+   "modern_name_ko": "베이징",
+   "latitude": 39.904,
+   "longitude": 116.4075,
+   "importance": 4,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q956",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "liaoxi",
+     "crossing": null
+    },
+    {
+     "to": "shanggu",
+     "crossing": null
+    },
+    {
+     "to": "youbeiping",
+     "crossing": null
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    },
+    {
+     "to": "zhuo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "zhuo",
+   "name_ko": "탁",
+   "name_en": "Zhuo",
+   "name_hanja": "涿",
+   "province": "youzhou",
+   "modern_name_en": "Zhuozhou",
+   "modern_name_ko": "줘저우",
+   "latitude": 39.4887,
+   "longitude": 115.9918,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q198244",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "ji",
+     "crossing": null
+    },
+    {
+     "to": "shanggu",
+     "crossing": null
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yuyang",
+   "name_ko": "어양",
+   "name_en": "Yuyang",
+   "name_hanja": "漁陽",
+   "province": "youzhou",
+   "modern_name_en": "Tianjin",
+   "modern_name_ko": "톈진",
+   "latitude": 39.1467,
+   "longitude": 117.2056,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "coast"
+   ],
+   "wikidata": "Q11736",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "bohai",
+     "crossing": null
+    },
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "ji",
+     "crossing": null
+    },
+    {
+     "to": "liaoxi",
+     "crossing": null
+    },
+    {
+     "to": "youbeiping",
+     "crossing": null
+    },
+    {
+     "to": "zhuo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "youbeiping",
+   "name_ko": "우북평",
+   "name_en": "Youbeiping",
+   "name_hanja": "右北平",
+   "province": "youzhou",
+   "modern_name_en": "Tangshan",
+   "modern_name_ko": "탕산",
+   "latitude": 39.6294,
+   "longitude": 118.1739,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "coast"
+   ],
+   "wikidata": "Q58422",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hejian",
+     "crossing": null
+    },
+    {
+     "to": "ji",
+     "crossing": null
+    },
+    {
+     "to": "liaoxi",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "liaoxi",
+   "name_ko": "요서",
+   "name_en": "Liaoxi",
+   "name_hanja": "遼西",
+   "province": "youzhou",
+   "modern_name_en": "Qinhuangdao",
+   "modern_name_ko": "친황다오",
+   "latitude": 39.9398,
+   "longitude": 119.5881,
+   "importance": 3,
+   "terrain": [
+    "coast",
+    "pass"
+   ],
+   "wikidata": "Q58560",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "ji",
+     "crossing": null
+    },
+    {
+     "to": "lean",
+     "crossing": null
+    },
+    {
+     "to": "liaodong",
+     "crossing": null
+    },
+    {
+     "to": "xuantu",
+     "crossing": null
+    },
+    {
+     "to": "youbeiping",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yuyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "liaodong",
+   "name_ko": "요동",
+   "name_en": "Liaodong",
+   "name_hanja": "遼東",
+   "province": "youzhou",
+   "modern_name_en": "Liaoyang",
+   "modern_name_ko": "랴오양",
+   "latitude": 41.2643,
+   "longitude": 123.1772,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q75203",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "lelang",
+     "crossing": null
+    },
+    {
+     "to": "liaoxi",
+     "crossing": null
+    },
+    {
+     "to": "xuantu",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xuantu",
+   "name_ko": "현도",
+   "name_en": "Xuantu",
+   "name_hanja": "玄菟",
+   "province": "youzhou",
+   "modern_name_en": "Shenyang",
+   "modern_name_ko": "선양",
+   "latitude": 41.8025,
+   "longitude": 123.4281,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q11720",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "lelang",
+     "crossing": null
+    },
+    {
+     "to": "liaodong",
+     "crossing": null
+    },
+    {
+     "to": "liaoxi",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "lelang",
+   "name_ko": "낙랑",
+   "name_en": "Lelang",
+   "name_hanja": "樂浪",
+   "province": "youzhou",
+   "modern_name_en": "Pyongyang",
+   "modern_name_ko": "평양",
+   "latitude": 39.0167,
+   "longitude": 125.7475,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "coast"
+   ],
+   "wikidata": "Q18808",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "daifang",
+     "crossing": null
+    },
+    {
+     "to": "liaodong",
+     "crossing": null
+    },
+    {
+     "to": "xuantu",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "daifang",
+   "name_ko": "대방",
+   "name_en": "Daifang",
+   "name_hanja": "帶方",
+   "province": "youzhou",
+   "modern_name_en": "Seoul",
+   "modern_name_ko": "서울",
+   "latitude": 37.56,
+   "longitude": 126.99,
+   "importance": 2,
+   "terrain": [
+    "river"
+   ],
+   "wikidata": "Q8684",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "lelang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "shanggu",
+   "name_ko": "상곡",
+   "name_en": "Shanggu",
+   "name_hanja": "上谷",
+   "province": "youzhou",
+   "modern_name_en": "Zhangjiakou",
+   "modern_name_ko": "장자커우",
+   "latitude": 40.8108,
+   "longitude": 114.8811,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q58650",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dai",
+     "crossing": "mountain"
+    },
+    {
+     "to": "ji",
+     "crossing": null
+    },
+    {
+     "to": "yunzhong",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    },
+    {
+     "to": "zhuo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "dai",
+   "name_ko": "대",
+   "name_en": "Dai",
+   "name_hanja": "代",
+   "province": "youzhou",
+   "modern_name_en": "Datong",
+   "modern_name_ko": "다퉁",
+   "latitude": 40.0936,
+   "longitude": 113.2914,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q72877",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "shanggu",
+     "crossing": "mountain"
+    },
+    {
+     "to": "wuyuan",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yunzhong",
+     "crossing": null
+    },
+    {
+     "to": "zhongshan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jinyang",
+   "name_ko": "진양",
+   "name_en": "Jinyang",
+   "name_hanja": "晉陽",
+   "province": "bingzhou",
+   "modern_name_en": "Taiyuan",
+   "modern_name_ko": "타이위안",
+   "latitude": 37.8733,
+   "longitude": 112.5425,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q72778",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changshan",
+     "crossing": "mountain"
+    },
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "xihe",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "shangdang",
+   "name_ko": "상당",
+   "name_en": "Shangdang",
+   "name_hanja": "上黨",
+   "province": "bingzhou",
+   "modern_name_en": "Changzhi",
+   "modern_name_ko": "창즈",
+   "latitude": 36.195,
+   "longitude": 113.1111,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "plateau"
+   ],
+   "wikidata": "Q72945",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "henei",
+     "crossing": null
+    },
+    {
+     "to": "julu",
+     "crossing": null
+    },
+    {
+     "to": "xihe",
+     "crossing": null
+    },
+    {
+     "to": "ye",
+     "crossing": "mountain"
+    },
+    {
+     "to": "zhao_guo",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xihe",
+   "name_ko": "서하",
+   "name_en": "Xihe",
+   "name_hanja": "西河",
+   "province": "bingzhou",
+   "modern_name_en": "Lüliang",
+   "modern_name_ko": "뤼량",
+   "latitude": 37.5203,
+   "longitude": 111.1355,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "river"
+   ],
+   "wikidata": "Q73186",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hedong",
+     "crossing": null
+    },
+    {
+     "to": "jinyang",
+     "crossing": null
+    },
+    {
+     "to": "shangdang",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yanmen",
+   "name_ko": "안문",
+   "name_en": "Yanmen",
+   "name_hanja": "雁門",
+   "province": "bingzhou",
+   "modern_name_en": "Xinzhou",
+   "modern_name_ko": "신저우",
+   "latitude": 38.4178,
+   "longitude": 112.7233,
+   "importance": 3,
+   "terrain": [
+    "pass",
+    "frontier"
+   ],
+   "wikidata": "Q73119",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changshan",
+     "crossing": null
+    },
+    {
+     "to": "dai",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jinyang",
+     "crossing": null
+    },
+    {
+     "to": "wuyuan",
+     "crossing": null
+    },
+    {
+     "to": "xihe",
+     "crossing": null
+    },
+    {
+     "to": "yunzhong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yunzhong",
+   "name_ko": "운중",
+   "name_en": "Yunzhong",
+   "name_hanja": "雲中",
+   "province": "bingzhou",
+   "modern_name_en": "Hohhot",
+   "modern_name_ko": "후허하오터",
+   "latitude": 40.8151,
+   "longitude": 111.6629,
+   "importance": 3,
+   "terrain": [
+    "steppe",
+    "river",
+    "frontier"
+   ],
+   "wikidata": "Q535534",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dai",
+     "crossing": null
+    },
+    {
+     "to": "shanggu",
+     "crossing": null
+    },
+    {
+     "to": "shuofang",
+     "crossing": null
+    },
+    {
+     "to": "wuyuan",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "shuofang",
+   "name_ko": "삭방",
+   "name_en": "Shuofang",
+   "name_hanja": "朔方",
+   "province": "bingzhou",
+   "modern_name_en": "Bayannur",
+   "modern_name_ko": "바옌나오얼",
+   "latitude": 40.7567,
+   "longitude": 107.4144,
+   "importance": 2,
+   "terrain": [
+    "steppe",
+    "river",
+    "frontier"
+   ],
+   "wikidata": "Q571126",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "wuyuan",
+     "crossing": null
+    },
+    {
+     "to": "yunzhong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "wuyuan",
+   "name_ko": "오원",
+   "name_en": "Wuyuan",
+   "name_hanja": "五原",
+   "province": "bingzhou",
+   "modern_name_en": "Baotou",
+   "modern_name_ko": "바오터우",
+   "latitude": 40.6562,
+   "longitude": 109.8345,
+   "importance": 3,
+   "terrain": [
+    "steppe",
+    "river",
+    "frontier"
+   ],
+   "wikidata": "Q569907",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dai",
+     "crossing": null
+    },
+    {
+     "to": "shuofang",
+     "crossing": null
+    },
+    {
+     "to": "yanmen",
+     "crossing": null
+    },
+    {
+     "to": "yunzhong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jianye",
+   "name_ko": "건업",
+   "name_en": "Jianye",
+   "name_hanja": "建業",
+   "province": "yangzhou",
+   "modern_name_en": "Nanjing",
+   "modern_name_ko": "난징",
+   "latitude": 32.0608,
+   "longitude": 118.7789,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "river"
+   ],
+   "wikidata": "Q16666",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "danyang",
+     "crossing": null
+    },
+    {
+     "to": "guangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "hefei",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "huaiyin",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiujiang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wu_jun",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "wu_jun",
+   "name_ko": "오군",
+   "name_en": "Wu",
+   "name_hanja": "吳郡",
+   "province": "yangzhou",
+   "modern_name_en": "Suzhou",
+   "modern_name_ko": "쑤저우",
+   "latitude": 31.3,
+   "longitude": 120.6194,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "lake",
+    "river"
+   ],
+   "wikidata": "Q42622",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "danyang",
+     "crossing": null
+    },
+    {
+     "to": "guangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jianye",
+     "crossing": null
+    },
+    {
+     "to": "kuaiji",
+     "crossing": null
+    },
+    {
+     "to": "linhai",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "kuaiji",
+   "name_ko": "회계",
+   "name_en": "Kuaiji",
+   "name_hanja": "會稽",
+   "province": "yangzhou",
+   "modern_name_en": "Shaoxing",
+   "modern_name_ko": "사오싱",
+   "latitude": 30,
+   "longitude": 120.5833,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "coast",
+    "river"
+   ],
+   "wikidata": "Q42666",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "danyang",
+     "crossing": null
+    },
+    {
+     "to": "jianan",
+     "crossing": "mountain"
+    },
+    {
+     "to": "linhai",
+     "crossing": null
+    },
+    {
+     "to": "wu_jun",
+     "crossing": null
+    },
+    {
+     "to": "xindu",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "danyang",
+   "name_ko": "단양",
+   "name_en": "Danyang",
+   "name_hanja": "丹陽",
+   "province": "yangzhou",
+   "modern_name_en": "Xuancheng",
+   "modern_name_ko": "쉬안청",
+   "latitude": 30.9475,
+   "longitude": 118.7518,
+   "importance": 3,
+   "terrain": [
+    "mountain_foot",
+    "river"
+   ],
+   "wikidata": "Q360942",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "guangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "hefei",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jianye",
+     "crossing": null
+    },
+    {
+     "to": "kuaiji",
+     "crossing": null
+    },
+    {
+     "to": "wu_jun",
+     "crossing": null
+    },
+    {
+     "to": "xindu",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "lujiang",
+   "name_ko": "여강",
+   "name_en": "Lujiang",
+   "name_hanja": "廬江",
+   "province": "yangzhou",
+   "modern_name_en": "Lu'an",
+   "modern_name_ko": "루안",
+   "latitude": 31.7542,
+   "longitude": 116.5078,
+   "importance": 3,
+   "terrain": [
+    "mountain_foot",
+    "river"
+   ],
+   "wikidata": "Q360702",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hefei",
+     "crossing": null
+    },
+    {
+     "to": "jiujiang",
+     "crossing": null
+    },
+    {
+     "to": "ruyin",
+     "crossing": "huai_river"
+    },
+    {
+     "to": "wuchang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiujiang",
+   "name_ko": "구강",
+   "name_en": "Jiujiang",
+   "name_hanja": "九江",
+   "province": "yangzhou",
+   "modern_name_en": "Huainan",
+   "modern_name_ko": "화이난",
+   "latitude": 32.4831,
+   "longitude": 117.0164,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q360178",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hefei",
+     "crossing": null
+    },
+    {
+     "to": "jianye",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "lujiang",
+     "crossing": null
+    },
+    {
+     "to": "ruyin",
+     "crossing": "huai_river"
+    }
+   ]
+  },
+  {
+   "id": "yuzhang",
+   "name_ko": "예장",
+   "name_en": "Yuzhang",
+   "name_hanja": "豫章",
+   "province": "yangzhou",
+   "modern_name_en": "Nanchang",
+   "modern_name_ko": "난창",
+   "latitude": 28.6842,
+   "longitude": 115.8872,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "river",
+    "lake"
+   ],
+   "wikidata": "Q171943",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": null
+    },
+    {
+     "to": "jianan",
+     "crossing": null
+    },
+    {
+     "to": "luling",
+     "crossing": null
+    },
+    {
+     "to": "poyang",
+     "crossing": null
+    },
+    {
+     "to": "wuchang",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "luling",
+   "name_ko": "여릉",
+   "name_en": "Luling",
+   "name_hanja": "廬陵",
+   "province": "yangzhou",
+   "modern_name_en": "Ji'an",
+   "modern_name_ko": "지안",
+   "latitude": 27.1172,
+   "longitude": 114.9793,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "mountain_foot"
+   ],
+   "wikidata": "Q363262",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": null
+    },
+    {
+     "to": "changsha",
+     "crossing": null
+    },
+    {
+     "to": "guiyang",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jianan",
+     "crossing": null
+    },
+    {
+     "to": "yuzhang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "poyang",
+   "name_ko": "파양",
+   "name_en": "Poyang",
+   "name_hanja": "鄱陽",
+   "province": "yangzhou",
+   "modern_name_en": "Shangrao",
+   "modern_name_ko": "상라오",
+   "latitude": 28.4419,
+   "longitude": 117.9633,
+   "importance": 3,
+   "terrain": [
+    "lake",
+    "river"
+   ],
+   "wikidata": "Q363479",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": null
+    },
+    {
+     "to": "jianan",
+     "crossing": null
+    },
+    {
+     "to": "linhai",
+     "crossing": null
+    },
+    {
+     "to": "xindu",
+     "crossing": null
+    },
+    {
+     "to": "yuzhang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xindu",
+   "name_ko": "신도",
+   "name_en": "Xindu",
+   "name_hanja": "新都",
+   "province": "yangzhou",
+   "modern_name_en": "Huangshan City",
+   "modern_name_ko": "황산",
+   "latitude": 29.7132,
+   "longitude": 118.3151,
+   "importance": 2,
+   "terrain": [
+    "mountain"
+   ],
+   "wikidata": "Q180470",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": null
+    },
+    {
+     "to": "danyang",
+     "crossing": null
+    },
+    {
+     "to": "jianan",
+     "crossing": null
+    },
+    {
+     "to": "kuaiji",
+     "crossing": "mountain"
+    },
+    {
+     "to": "linhai",
+     "crossing": null
+    },
+    {
+     "to": "poyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "linhai",
+   "name_ko": "임해",
+   "name_en": "Linhai",
+   "name_hanja": "臨海",
+   "province": "yangzhou",
+   "modern_name_en": "Taizhou",
+   "modern_name_ko": "타이저우",
+   "latitude": 28.6583,
+   "longitude": 121.4221,
+   "importance": 3,
+   "terrain": [
+    "coast"
+   ],
+   "wikidata": "Q58273",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jianan",
+     "crossing": null
+    },
+    {
+     "to": "kuaiji",
+     "crossing": null
+    },
+    {
+     "to": "poyang",
+     "crossing": null
+    },
+    {
+     "to": "wu_jun",
+     "crossing": null
+    },
+    {
+     "to": "xindu",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jianan",
+   "name_ko": "건안",
+   "name_en": "Jian'an",
+   "name_hanja": "建安",
+   "province": "yangzhou",
+   "modern_name_en": "Jian'ou",
+   "modern_name_ko": "젠어우",
+   "latitude": 27.0387,
+   "longitude": 118.3215,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "river"
+   ],
+   "wikidata": "Q1374860",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "kuaiji",
+     "crossing": "mountain"
+    },
+    {
+     "to": "linhai",
+     "crossing": null
+    },
+    {
+     "to": "luling",
+     "crossing": null
+    },
+    {
+     "to": "panyu",
+     "crossing": "mountain"
+    },
+    {
+     "to": "poyang",
+     "crossing": null
+    },
+    {
+     "to": "xindu",
+     "crossing": null
+    },
+    {
+     "to": "yuzhang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "chaisang",
+   "name_ko": "시상",
+   "name_en": "Chaisang",
+   "name_hanja": "柴桑",
+   "province": "yangzhou",
+   "modern_name_en": "Jiujiang",
+   "modern_name_ko": "주장",
+   "latitude": 29.7048,
+   "longitude": 116.0021,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "lake"
+   ],
+   "wikidata": "Q216077",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jiangxia",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "luling",
+     "crossing": null
+    },
+    {
+     "to": "poyang",
+     "crossing": null
+    },
+    {
+     "to": "wuchang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "xindu",
+     "crossing": null
+    },
+    {
+     "to": "yuzhang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "hefei",
+   "name_ko": "합비",
+   "name_en": "Hefei",
+   "name_hanja": "合肥",
+   "province": "yangzhou",
+   "modern_name_en": "Hefei",
+   "modern_name_ko": "허페이",
+   "latitude": 31.8639,
+   "longitude": 117.2808,
+   "importance": 4,
+   "terrain": [
+    "plain",
+    "lake"
+   ],
+   "wikidata": "Q185684",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "danyang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jianye",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiujiang",
+     "crossing": null
+    },
+    {
+     "to": "lujiang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xiangyang",
+   "name_ko": "양양",
+   "name_en": "Xiangyang",
+   "name_hanja": "襄陽",
+   "province": "jingzhou",
+   "modern_name_en": "Xiangyang",
+   "modern_name_ko": "샹양",
+   "latitude": 32.0654,
+   "longitude": 112.1531,
+   "importance": 5,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q71284",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "baidi",
+     "crossing": null
+    },
+    {
+     "to": "jiangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "nanyang",
+     "crossing": null
+    },
+    {
+     "to": "xinye",
+     "crossing": null
+    },
+    {
+     "to": "yiling",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiangling",
+   "name_ko": "강릉",
+   "name_en": "Jiangling",
+   "name_hanja": "江陵",
+   "province": "jingzhou",
+   "modern_name_en": "Jingzhou",
+   "modern_name_ko": "징저우",
+   "latitude": 30.3244,
+   "longitude": 112.2361,
+   "importance": 5,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q71247",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "baidi",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "gongan",
+     "crossing": null
+    },
+    {
+     "to": "jiangxia",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wuling",
+     "crossing": null
+    },
+    {
+     "to": "xiangyang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "yiling",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "changsha",
+   "name_ko": "장사",
+   "name_en": "Changsha",
+   "name_hanja": "長沙",
+   "province": "jingzhou",
+   "modern_name_en": "Changsha",
+   "modern_name_ko": "창사",
+   "latitude": 28.1987,
+   "longitude": 112.9709,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q174091",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "gongan",
+     "crossing": null
+    },
+    {
+     "to": "guiyang",
+     "crossing": null
+    },
+    {
+     "to": "lingling",
+     "crossing": null
+    },
+    {
+     "to": "luling",
+     "crossing": null
+    },
+    {
+     "to": "wuling",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "wuling",
+   "name_ko": "무릉",
+   "name_en": "Wuling",
+   "name_hanja": "武陵",
+   "province": "jingzhou",
+   "modern_name_en": "Changde",
+   "modern_name_ko": "창더",
+   "latitude": 29.0397,
+   "longitude": 111.6839,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "lake"
+   ],
+   "wikidata": "Q416544",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changsha",
+     "crossing": null
+    },
+    {
+     "to": "gongan",
+     "crossing": null
+    },
+    {
+     "to": "jiangling",
+     "crossing": null
+    },
+    {
+     "to": "lingling",
+     "crossing": null
+    },
+    {
+     "to": "yiling",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "lingling",
+   "name_ko": "영릉",
+   "name_en": "Lingling",
+   "name_hanja": "零陵",
+   "province": "jingzhou",
+   "modern_name_en": "Yongzhou",
+   "modern_name_ko": "융저우",
+   "latitude": 26.4515,
+   "longitude": 111.5953,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "mountain_foot"
+   ],
+   "wikidata": "Q266014",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "changsha",
+     "crossing": null
+    },
+    {
+     "to": "guiyang",
+     "crossing": "mountain"
+    },
+    {
+     "to": "wuling",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "guiyang",
+   "name_ko": "계양",
+   "name_en": "Guiyang",
+   "name_hanja": "桂陽",
+   "province": "jingzhou",
+   "modern_name_en": "Chenzhou",
+   "modern_name_ko": "천저우",
+   "latitude": 25.7989,
+   "longitude": 113.0267,
+   "importance": 3,
+   "terrain": [
+    "mountain_foot",
+    "river"
+   ],
+   "wikidata": "Q416748",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "changsha",
+     "crossing": null
+    },
+    {
+     "to": "lingling",
+     "crossing": "mountain"
+    },
+    {
+     "to": "luling",
+     "crossing": "mountain"
+    },
+    {
+     "to": "panyu",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "nanyang",
+   "name_ko": "남양",
+   "name_en": "Nanyang",
+   "name_hanja": "南陽",
+   "province": "jingzhou",
+   "modern_name_en": "Nanyang",
+   "modern_name_ko": "난양",
+   "latitude": 32.9987,
+   "longitude": 112.5292,
+   "importance": 4,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q404763",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "xiangyang",
+     "crossing": null
+    },
+    {
+     "to": "xinye",
+     "crossing": null
+    },
+    {
+     "to": "xuchang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiangxia",
+   "name_ko": "강하",
+   "name_en": "Jiangxia",
+   "name_hanja": "江夏",
+   "province": "jingzhou",
+   "modern_name_en": "Wuhan",
+   "modern_name_ko": "우한",
+   "latitude": 30.595,
+   "longitude": 114.2975,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "lake"
+   ],
+   "wikidata": "Q11746",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "gongan",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wuchang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yiling",
+   "name_ko": "이릉",
+   "name_en": "Yiling",
+   "name_hanja": "夷陵",
+   "province": "jingzhou",
+   "modern_name_en": "Yichang",
+   "modern_name_ko": "이창",
+   "latitude": 30.7083,
+   "longitude": 111.2803,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "gorge",
+    "mountain"
+   ],
+   "wikidata": "Q71266",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "baidi",
+     "crossing": "mountain"
+    },
+    {
+     "to": "gongan",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wuling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "xiangyang",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xinye",
+   "name_ko": "신야",
+   "name_en": "Xinye",
+   "name_hanja": "新野",
+   "province": "jingzhou",
+   "modern_name_en": "Xinye County",
+   "modern_name_ko": "신예",
+   "latitude": 32.5237,
+   "longitude": 112.361,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "river"
+   ],
+   "wikidata": "Q520582",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "nanyang",
+     "crossing": null
+    },
+    {
+     "to": "runan",
+     "crossing": null
+    },
+    {
+     "to": "xiangyang",
+     "crossing": null
+    },
+    {
+     "to": "yingchuan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "wuchang",
+   "name_ko": "무창",
+   "name_en": "Wuchang",
+   "name_hanja": "武昌",
+   "province": "jingzhou",
+   "modern_name_en": "Ezhou",
+   "modern_name_ko": "어저우",
+   "latitude": 30.3972,
+   "longitude": 114.8842,
+   "importance": 3,
+   "terrain": [
+    "river"
+   ],
+   "wikidata": "Q71305",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chaisang",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiangxia",
+     "crossing": null
+    },
+    {
+     "to": "lujiang",
+     "crossing": null
+    },
+    {
+     "to": "yuzhang",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "gongan",
+   "name_ko": "공안",
+   "name_en": "Gong'an",
+   "name_hanja": "公安",
+   "province": "jingzhou",
+   "modern_name_en": "Gong'an County",
+   "modern_name_ko": "궁안",
+   "latitude": 30.0632,
+   "longitude": 112.2192,
+   "importance": 2,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q1198857",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "baidi",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "changsha",
+     "crossing": null
+    },
+    {
+     "to": "jiangling",
+     "crossing": null
+    },
+    {
+     "to": "jiangxia",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "wuling",
+     "crossing": null
+    },
+    {
+     "to": "yiling",
+     "crossing": "yangtze"
+    }
+   ]
+  },
+  {
+   "id": "chengdu",
+   "name_ko": "성도",
+   "name_en": "Chengdu",
+   "name_hanja": "成都",
+   "province": "yizhou",
+   "modern_name_en": "Chengdu",
+   "modern_name_ko": "청두",
+   "latitude": 30.66,
+   "longitude": 104.0633,
+   "importance": 5,
+   "terrain": [
+    "capital",
+    "plain"
+   ],
+   "wikidata": "Q30002",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "hanzhong",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yuesui",
+     "crossing": null
+    },
+    {
+     "to": "zitong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "hanzhong",
+   "name_ko": "한중",
+   "name_en": "Hanzhong",
+   "name_hanja": "漢中",
+   "province": "yizhou",
+   "modern_name_en": "Hanzhong",
+   "modern_name_ko": "한중",
+   "latitude": 33.0794,
+   "longitude": 107.026,
+   "importance": 4,
+   "terrain": [
+    "basin",
+    "mountain",
+    "river"
+   ],
+   "wikidata": "Q515573",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "changan",
+     "crossing": "mountain"
+    },
+    {
+     "to": "chengdu",
+     "crossing": "mountain"
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "tianshui",
+     "crossing": "mountain"
+    },
+    {
+     "to": "wudu",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "zitong",
+   "name_ko": "자동",
+   "name_en": "Zitong",
+   "name_hanja": "梓潼",
+   "province": "yizhou",
+   "modern_name_en": "Mianyang",
+   "modern_name_ko": "몐양",
+   "latitude": 31.4669,
+   "longitude": 104.7385,
+   "importance": 3,
+   "terrain": [
+    "mountain_foot",
+    "river"
+   ],
+   "wikidata": "Q426130",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yinping",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "guanghan",
+   "name_ko": "광한",
+   "name_en": "Guanghan",
+   "name_hanja": "廣漢",
+   "province": "yizhou",
+   "modern_name_en": "Deyang",
+   "modern_name_ko": "더양",
+   "latitude": 31.1289,
+   "longitude": 104.395,
+   "importance": 3,
+   "terrain": [
+    "plain"
+   ],
+   "wikidata": "Q425996",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": null
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yinping",
+     "crossing": null
+    },
+    {
+     "to": "zitong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiangzhou",
+   "name_ko": "강주",
+   "name_en": "Jiangzhou",
+   "name_hanja": "江州",
+   "province": "yizhou",
+   "modern_name_en": "Chongqing",
+   "modern_name_ko": "충칭",
+   "latitude": 29.55,
+   "longitude": 106.5069,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "mountain"
+   ],
+   "wikidata": "Q11725",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "baidi",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "zangke",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "qianwei",
+   "name_ko": "건위",
+   "name_en": "Qianwei",
+   "name_hanja": "犍為",
+   "province": "yizhou",
+   "modern_name_en": "Leshan",
+   "modern_name_ko": "러산",
+   "latitude": 29.5854,
+   "longitude": 103.7575,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "mountain_foot"
+   ],
+   "wikidata": "Q426868",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": null
+    },
+    {
+     "to": "jianning",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "yuesui",
+     "crossing": null
+    },
+    {
+     "to": "zangke",
+     "crossing": null
+    },
+    {
+     "to": "zitong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yuesui",
+   "name_ko": "월수",
+   "name_en": "Yuesui",
+   "name_hanja": "越巂",
+   "province": "yizhou",
+   "modern_name_en": "Xichang",
+   "modern_name_ko": "시창",
+   "latitude": 27.8983,
+   "longitude": 102.2706,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q224603",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "dianchi",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jianning",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yongchang",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "dianchi",
+   "name_ko": "전치",
+   "name_en": "Dianchi",
+   "name_hanja": "滇池",
+   "province": "yizhou",
+   "modern_name_en": "Kunming",
+   "modern_name_ko": "쿤밍",
+   "latitude": 25.0433,
+   "longitude": 102.7061,
+   "importance": 3,
+   "terrain": [
+    "plateau",
+    "lake",
+    "frontier"
+   ],
+   "wikidata": "Q182852",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jianning",
+     "crossing": null
+    },
+    {
+     "to": "yongchang",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yuesui",
+     "crossing": "mountain"
+    },
+    {
+     "to": "zangke",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "yongchang",
+   "name_ko": "영창",
+   "name_en": "Yongchang",
+   "name_hanja": "永昌",
+   "province": "yizhou",
+   "modern_name_en": "Baoshan",
+   "modern_name_ko": "바오산",
+   "latitude": 25.1211,
+   "longitude": 99.169,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q496576",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dianchi",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jianning",
+     "crossing": null
+    },
+    {
+     "to": "yuesui",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "jianning",
+   "name_ko": "건녕",
+   "name_en": "Jianning",
+   "name_hanja": "建寧",
+   "province": "yizhou",
+   "modern_name_en": "Qujing",
+   "modern_name_ko": "취징",
+   "latitude": 25.5102,
+   "longitude": 103.8029,
+   "importance": 3,
+   "terrain": [
+    "plateau",
+    "frontier"
+   ],
+   "wikidata": "Q496405",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dianchi",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yongchang",
+     "crossing": null
+    },
+    {
+     "to": "yuesui",
+     "crossing": null
+    },
+    {
+     "to": "zangke",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "zangke",
+   "name_ko": "장가",
+   "name_en": "Zangke",
+   "name_hanja": "牂柯",
+   "province": "yizhou",
+   "modern_name_en": "Guiyang",
+   "modern_name_ko": "구이양",
+   "latitude": 26.5794,
+   "longitude": 106.7078,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q192271",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dianchi",
+     "crossing": null
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": null
+    },
+    {
+     "to": "jianning",
+     "crossing": "mountain"
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "wudu",
+   "name_ko": "무도",
+   "name_en": "Wudu",
+   "name_hanja": "武都",
+   "province": "yizhou",
+   "modern_name_en": "Longnan",
+   "modern_name_ko": "룽난",
+   "latitude": 33.535,
+   "longitude": 105.349,
+   "importance": 3,
+   "terrain": [
+    "mountain",
+    "frontier"
+   ],
+   "wikidata": "Q519810",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hanzhong",
+     "crossing": "mountain"
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "tianshui",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yinping",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "yinping",
+   "name_ko": "음평",
+   "name_en": "Yinping",
+   "name_hanja": "陰平",
+   "province": "yizhou",
+   "modern_name_en": "Pingwu County",
+   "modern_name_ko": "핑우",
+   "latitude": 32.4106,
+   "longitude": 104.5312,
+   "importance": 2,
+   "terrain": [
+    "mountain"
+   ],
+   "wikidata": "Q1339230",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "wudu",
+     "crossing": "mountain"
+    },
+    {
+     "to": "zitong",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "langzhong",
+   "name_ko": "낭중",
+   "name_en": "Langzhong",
+   "name_hanja": "閬中",
+   "province": "yizhou",
+   "modern_name_en": "Langzhong",
+   "modern_name_ko": "랑중",
+   "latitude": 31.5833,
+   "longitude": 105.972,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "mountain_foot"
+   ],
+   "wikidata": "Q1200170",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "hanzhong",
+     "crossing": null
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": null
+    },
+    {
+     "to": "mianzhu",
+     "crossing": null
+    },
+    {
+     "to": "wudu",
+     "crossing": null
+    },
+    {
+     "to": "yinping",
+     "crossing": null
+    },
+    {
+     "to": "zitong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "mianzhu",
+   "name_ko": "면죽",
+   "name_en": "Mianzhu",
+   "name_hanja": "綿竹",
+   "province": "yizhou",
+   "modern_name_en": "Mianzhu",
+   "modern_name_ko": "몐주",
+   "latitude": 31.3446,
+   "longitude": 104.1994,
+   "importance": 3,
+   "terrain": [
+    "plain",
+    "mountain_foot"
+   ],
+   "wikidata": "Q1209118",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "chengdu",
+     "crossing": null
+    },
+    {
+     "to": "guanghan",
+     "crossing": null
+    },
+    {
+     "to": "langzhong",
+     "crossing": null
+    },
+    {
+     "to": "qianwei",
+     "crossing": null
+    },
+    {
+     "to": "yinping",
+     "crossing": null
+    },
+    {
+     "to": "zitong",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "baidi",
+   "name_ko": "백제",
+   "name_en": "Baidi",
+   "name_hanja": "白帝",
+   "province": "yizhou",
+   "modern_name_en": "Fengjie County",
+   "modern_name_ko": "펑제",
+   "latitude": 31.0234,
+   "longitude": 109.4635,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "gorge",
+    "pass"
+   ],
+   "wikidata": "Q1362044",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "gongan",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiangling",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "jiangzhou",
+     "crossing": "yangtze"
+    },
+    {
+     "to": "xiangyang",
+     "crossing": null
+    },
+    {
+     "to": "yiling",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "wuwei",
+   "name_ko": "무위",
+   "name_en": "Wuwei",
+   "name_hanja": "武威",
+   "province": "liangzhou",
+   "modern_name_en": "Wuwei",
+   "modern_name_ko": "우웨이",
+   "latitude": 37.9278,
+   "longitude": 102.6329,
+   "importance": 4,
+   "terrain": [
+    "oasis",
+    "frontier",
+    "corridor"
+   ],
+   "wikidata": "Q249007",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jincheng",
+     "crossing": null
+    },
+    {
+     "to": "jiuquan",
+     "crossing": null
+    },
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "xiping",
+     "crossing": null
+    },
+    {
+     "to": "zhangye",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jincheng",
+   "name_ko": "금성",
+   "name_en": "Jincheng",
+   "name_hanja": "金城",
+   "province": "liangzhou",
+   "modern_name_en": "Lanzhou",
+   "modern_name_ko": "란저우",
+   "latitude": 36.0617,
+   "longitude": 103.8318,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "frontier"
+   ],
+   "wikidata": "Q183584",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "tianshui",
+     "crossing": null
+    },
+    {
+     "to": "wuwei",
+     "crossing": null
+    },
+    {
+     "to": "xiping",
+     "crossing": null
+    },
+    {
+     "to": "zhangye",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "longxi",
+   "name_ko": "농서",
+   "name_en": "Longxi",
+   "name_hanja": "隴西",
+   "province": "liangzhou",
+   "modern_name_en": "Dingxi",
+   "modern_name_ko": "딩시",
+   "latitude": 35.5806,
+   "longitude": 104.6263,
+   "importance": 3,
+   "terrain": [
+    "plateau"
+   ],
+   "wikidata": "Q186006",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anding",
+     "crossing": null
+    },
+    {
+     "to": "jincheng",
+     "crossing": null
+    },
+    {
+     "to": "tianshui",
+     "crossing": null
+    },
+    {
+     "to": "wudu",
+     "crossing": null
+    },
+    {
+     "to": "wuwei",
+     "crossing": null
+    },
+    {
+     "to": "xiping",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "tianshui",
+   "name_ko": "천수",
+   "name_en": "Tianshui",
+   "name_hanja": "天水",
+   "province": "liangzhou",
+   "modern_name_en": "Tianshui",
+   "modern_name_ko": "톈수이",
+   "latitude": 34.5809,
+   "longitude": 105.7311,
+   "importance": 4,
+   "terrain": [
+    "mountain_foot",
+    "river"
+   ],
+   "wikidata": "Q533157",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anding",
+     "crossing": null
+    },
+    {
+     "to": "beidi",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "hanzhong",
+     "crossing": "mountain"
+    },
+    {
+     "to": "jincheng",
+     "crossing": null
+    },
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "wudu",
+     "crossing": "mountain"
+    }
+   ]
+  },
+  {
+   "id": "anding",
+   "name_ko": "안정",
+   "name_en": "Anding",
+   "name_hanja": "安定",
+   "province": "liangzhou",
+   "modern_name_en": "Pingliang",
+   "modern_name_ko": "핑량",
+   "latitude": 35.5412,
+   "longitude": 106.6819,
+   "importance": 3,
+   "terrain": [
+    "plateau"
+   ],
+   "wikidata": "Q533985",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "beidi",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "changan",
+     "crossing": null
+    },
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "tianshui",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "beidi",
+   "name_ko": "북지",
+   "name_en": "Beidi",
+   "name_hanja": "北地",
+   "province": "liangzhou",
+   "modern_name_en": "Qingyang",
+   "modern_name_ko": "칭양",
+   "latitude": 35.7278,
+   "longitude": 107.64,
+   "importance": 3,
+   "terrain": [
+    "plateau",
+    "frontier"
+   ],
+   "wikidata": "Q533764",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "anding",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "changan",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "tianshui",
+     "crossing": "yellow_river"
+    },
+    {
+     "to": "tongguan",
+     "crossing": "yellow_river"
+    }
+   ]
+  },
+  {
+   "id": "dunhuang",
+   "name_ko": "돈황",
+   "name_en": "Dunhuang",
+   "name_hanja": "敦煌",
+   "province": "liangzhou",
+   "modern_name_en": "Dunhuang",
+   "modern_name_ko": "둔황",
+   "latitude": 40.1411,
+   "longitude": 94.6639,
+   "importance": 3,
+   "terrain": [
+    "oasis",
+    "desert",
+    "frontier"
+   ],
+   "wikidata": "Q319114",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jiuquan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiuquan",
+   "name_ko": "주천",
+   "name_en": "Jiuquan",
+   "name_hanja": "酒泉",
+   "province": "liangzhou",
+   "modern_name_en": "Jiuquan",
+   "modern_name_ko": "주취안",
+   "latitude": 39.737,
+   "longitude": 98.5049,
+   "importance": 3,
+   "terrain": [
+    "oasis",
+    "corridor",
+    "frontier"
+   ],
+   "wikidata": "Q533432",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "dunhuang",
+     "crossing": null
+    },
+    {
+     "to": "wuwei",
+     "crossing": null
+    },
+    {
+     "to": "xiping",
+     "crossing": null
+    },
+    {
+     "to": "zhangye",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "zhangye",
+   "name_ko": "장액",
+   "name_en": "Zhangye",
+   "name_hanja": "張掖",
+   "province": "liangzhou",
+   "modern_name_en": "Zhangye",
+   "modern_name_ko": "장예",
+   "latitude": 38.9355,
+   "longitude": 100.4553,
+   "importance": 3,
+   "terrain": [
+    "oasis",
+    "corridor",
+    "frontier"
+   ],
+   "wikidata": "Q197402",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jincheng",
+     "crossing": null
+    },
+    {
+     "to": "jiuquan",
+     "crossing": null
+    },
+    {
+     "to": "wuwei",
+     "crossing": null
+    },
+    {
+     "to": "xiping",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "xiping",
+   "name_ko": "서평",
+   "name_en": "Xiping",
+   "name_hanja": "西平",
+   "province": "liangzhou",
+   "modern_name_en": "Xining",
+   "modern_name_ko": "시닝",
+   "latitude": 36.6239,
+   "longitude": 101.7787,
+   "importance": 3,
+   "terrain": [
+    "plateau",
+    "frontier"
+   ],
+   "wikidata": "Q69060",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "jincheng",
+     "crossing": null
+    },
+    {
+     "to": "jiuquan",
+     "crossing": null
+    },
+    {
+     "to": "longxi",
+     "crossing": null
+    },
+    {
+     "to": "wuwei",
+     "crossing": null
+    },
+    {
+     "to": "zhangye",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "panyu",
+   "name_ko": "번우",
+   "name_en": "Panyu",
+   "name_hanja": "番禺",
+   "province": "jiaozhou",
+   "modern_name_en": "Guangzhou",
+   "modern_name_ko": "광저우",
+   "latitude": 23.13,
+   "longitude": 113.26,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "coast",
+    "plain"
+   ],
+   "wikidata": "Q16572",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "gaoliang",
+     "crossing": null
+    },
+    {
+     "to": "guiyang",
+     "crossing": null
+    },
+    {
+     "to": "jianan",
+     "crossing": "mountain"
+    },
+    {
+     "to": "yulin",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "cangwu",
+   "name_ko": "창오",
+   "name_en": "Cangwu",
+   "name_hanja": "蒼梧",
+   "province": "jiaozhou",
+   "modern_name_en": "Wuzhou",
+   "modern_name_ko": "우저우",
+   "latitude": 23.4833,
+   "longitude": 111.3167,
+   "importance": 3,
+   "terrain": [
+    "river"
+   ],
+   "wikidata": "Q571652",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "gaoliang",
+     "crossing": null
+    },
+    {
+     "to": "guiyang",
+     "crossing": null
+    },
+    {
+     "to": "hepu",
+     "crossing": null
+    },
+    {
+     "to": "lingling",
+     "crossing": null
+    },
+    {
+     "to": "panyu",
+     "crossing": null
+    },
+    {
+     "to": "yulin",
+     "crossing": null
+    },
+    {
+     "to": "zhuya",
+     "crossing": "sea"
+    }
+   ]
+  },
+  {
+   "id": "yulin",
+   "name_ko": "울림",
+   "name_en": "Yulin",
+   "name_hanja": "鬱林",
+   "province": "jiaozhou",
+   "modern_name_en": "Guigang",
+   "modern_name_ko": "구이강",
+   "latitude": 23.1144,
+   "longitude": 109.5944,
+   "importance": 3,
+   "terrain": [
+    "river",
+    "plain"
+   ],
+   "wikidata": "Q571808",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "gaoliang",
+     "crossing": null
+    },
+    {
+     "to": "hepu",
+     "crossing": null
+    },
+    {
+     "to": "jiaozhi",
+     "crossing": null
+    },
+    {
+     "to": "panyu",
+     "crossing": null
+    },
+    {
+     "to": "zhuya",
+     "crossing": "sea"
+    }
+   ]
+  },
+  {
+   "id": "hepu",
+   "name_ko": "합포",
+   "name_en": "Hepu",
+   "name_hanja": "合浦",
+   "province": "jiaozhou",
+   "modern_name_en": "Beihai",
+   "modern_name_ko": "베이하이",
+   "latitude": 21.4667,
+   "longitude": 109.1,
+   "importance": 3,
+   "terrain": [
+    "coast"
+   ],
+   "wikidata": "Q210365",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "gaoliang",
+     "crossing": null
+    },
+    {
+     "to": "jiaozhi",
+     "crossing": null
+    },
+    {
+     "to": "jiuzhen",
+     "crossing": null
+    },
+    {
+     "to": "yulin",
+     "crossing": null
+    },
+    {
+     "to": "zhuya",
+     "crossing": "sea"
+    }
+   ]
+  },
+  {
+   "id": "jiaozhi",
+   "name_ko": "교지",
+   "name_en": "Jiaozhi",
+   "name_hanja": "交趾",
+   "province": "jiaozhou",
+   "modern_name_en": "Hanoi",
+   "modern_name_ko": "하노이",
+   "latitude": 21.0245,
+   "longitude": 105.8412,
+   "importance": 4,
+   "terrain": [
+    "river",
+    "plain",
+    "frontier"
+   ],
+   "wikidata": "Q1858",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hepu",
+     "crossing": null
+    },
+    {
+     "to": "jiuzhen",
+     "crossing": null
+    },
+    {
+     "to": "yulin",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "jiuzhen",
+   "name_ko": "구진",
+   "name_en": "Jiuzhen",
+   "name_hanja": "九真",
+   "province": "jiaozhou",
+   "modern_name_en": "Thanh Hóa",
+   "modern_name_ko": "탄호아",
+   "latitude": 19.8075,
+   "longitude": 105.7764,
+   "importance": 2,
+   "terrain": [
+    "coast",
+    "plain",
+    "frontier"
+   ],
+   "wikidata": "Q36175",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "hepu",
+     "crossing": null
+    },
+    {
+     "to": "jiaozhi",
+     "crossing": null
+    },
+    {
+     "to": "rinan",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "rinan",
+   "name_ko": "일남",
+   "name_en": "Rinan",
+   "name_hanja": "日南",
+   "province": "jiaozhou",
+   "modern_name_en": "Hue",
+   "modern_name_ko": "후에",
+   "latitude": 16.46,
+   "longitude": 107.59,
+   "importance": 2,
+   "terrain": [
+    "coast",
+    "frontier"
+   ],
+   "wikidata": null,
+   "coord_source": "approx",
+   "connections": [
+    {
+     "to": "jiuzhen",
+     "crossing": null
+    }
+   ]
+  },
+  {
+   "id": "gaoliang",
+   "name_ko": "고량",
+   "name_en": "Gaoliang",
+   "name_hanja": "高涼",
+   "province": "jiaozhou",
+   "modern_name_en": "Yangjiang",
+   "modern_name_ko": "양장",
+   "latitude": 21.8556,
+   "longitude": 111.9627,
+   "importance": 2,
+   "terrain": [
+    "coast"
+   ],
+   "wikidata": "Q59209",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": null
+    },
+    {
+     "to": "hepu",
+     "crossing": null
+    },
+    {
+     "to": "panyu",
+     "crossing": null
+    },
+    {
+     "to": "yulin",
+     "crossing": null
+    },
+    {
+     "to": "zhuya",
+     "crossing": "sea"
+    }
+   ]
+  },
+  {
+   "id": "zhuya",
+   "name_ko": "주애",
+   "name_en": "Zhuya",
+   "name_hanja": "珠崖",
+   "province": "jiaozhou",
+   "modern_name_en": "Haikou",
+   "modern_name_ko": "하이커우",
+   "latitude": 20.02,
+   "longitude": 110.32,
+   "importance": 2,
+   "terrain": [
+    "island",
+    "coast",
+    "frontier"
+   ],
+   "wikidata": "Q189823",
+   "coord_source": "wikidata",
+   "connections": [
+    {
+     "to": "cangwu",
+     "crossing": "sea"
+    },
+    {
+     "to": "gaoliang",
+     "crossing": "sea"
+    },
+    {
+     "to": "hepu",
+     "crossing": "sea"
+    },
+    {
+     "to": "yulin",
+     "crossing": "sea"
+    }
+   ]
+  }
+ ]
+}
