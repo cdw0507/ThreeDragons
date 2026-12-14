@@ -715,36 +715,100 @@ namespace ThreeDragons.UI
             }
         }
 
-        /// <summary>국가 메뉴: 전쟁·외교·내정·등용을 한곳에 모읍니다.
-        /// 군주가 아니면(군사/모사 등) 열람 전용으로 열립니다.</summary>
+        /// <summary>국가 메뉴: 직급 단계에 맞는 항목만 보여줍니다.
+        /// 모사급(1): 외교·첩보·계략 열람/제안. 군사급(2): 전쟁·
+        /// 인사·외교·내정 열람/제안. 군주(3): 전부 결정.</summary>
         private void ShowNationMenu()
         {
             if (_state == null || !_state.PlayerCanViewNation) return;
-            bool decide = _state.PlayerCanDecideNation;
+            int tier = _state.PlayerNationTier;
+            bool decide = tier >= 3;
+            string tierName = decide ? T("군주", "Ruler")
+                : tier >= 2 ? T("군사급", "Strategist tier")
+                : T("모사급", "Advisor tier");
             RectTransform content = OpenPanel(T("국가", "Nation") +
-                (decide ? "" : T(" (열람)", " (view only)")));
+                " · " + tierName +
+                (decide ? "" : T(" (열람·제안)", " (view & propose)")));
             if (!decide)
-                AddInfoRow(content, T(
-                    "군주가 아니므로 국가 결정은 내릴 수 없고 현황만 열람합니다.",
-                    "You are not the ruler: nation decisions are view-only."));
-            AddRow(content, T("전쟁 — 출병·공격 대상 선택",
-                    "War — choose attack targets"),
-                UiFactory.Accent, () => ShowWarMenu(null), 60f);
+                AddInfoRow(content, tier >= 2
+                    ? T("군사는 전쟁·인사·외교를 열람하고 군주에게 제안할 수 있습니다. 결정은 군주가 내립니다.",
+                        "The strategist views war/personnel/diplomacy and proposes; the ruler decides.")
+                    : T("모사는 외교·첩보·계략을 열람하고 군주에게 제안할 수 있습니다.",
+                        "Advisors view diplomacy/intel/schemes and propose to the ruler."));
+            if (tier >= 2)
+                AddRow(content, T("전쟁 — 출병·공격 대상 선택",
+                        "War — choose attack targets") +
+                        (decide ? "" : T(" (열람·제안)", " (view & propose)")),
+                    UiFactory.Accent, () => ShowWarMenu(null), 60f);
             AddRow(content, T("외교", "Diplomacy") +
                     (decide ? "" : T(" (현황 열람)", " (view)")),
                 UiFactory.PanelLight,
                 () => { if (decide) ShowDiplomacy(); else ShowDiplomacyView(); },
                 60f);
-            AddRow(content, T("내정·병종", "Management & Units") +
-                    (decide ? "" : T(" (현황 열람)", " (view)")),
-                UiFactory.PanelLight,
-                () => { if (decide) ShowManagement(); else ShowManagementView(); },
-                60f);
-            AddRow(content, T("등용·거병", "Recruit & Rise") +
-                    (decide ? "" : T(" (현황 열람)", " (view)")),
-                UiFactory.PanelLight,
-                () => { if (decide) ShowRecruit(); else ShowRecruitView(); },
-                60f);
+            if (tier == 1 || decide)
+                AddRow(content, T("첩보·계략", "Intel & Schemes"),
+                    UiFactory.PanelLight, ShowSpySchemeMenu, 60f);
+            if (tier >= 2)
+            {
+                AddRow(content, T("내정·병종", "Management & Units") +
+                        (decide ? "" : T(" (현황 열람)", " (view)")),
+                    UiFactory.PanelLight,
+                    () => { if (decide) ShowManagement(); else ShowManagementView(); },
+                    60f);
+                AddRow(content, T("등용·거병 (인사)", "Recruit & Rise") +
+                        (decide ? "" : T(" (열람·추천)", " (view & recommend)")),
+                    UiFactory.PanelLight,
+                    () => { if (decide) ShowRecruit(); else ShowRecruitView(); },
+                    60f);
+            }
+        }
+
+        /// <summary>첩보·계략: 정보 보고서 열람과 군주에게 계략 제안.
+        /// 모사급과 군주에게만 보입니다.</summary>
+        private void ShowSpySchemeMenu()
+        {
+            if (_state == null || _state.PlayerNationTier < 1) return;
+            RectTransform content = OpenPanel(T("첩보·계략",
+                "Intel & Schemes"));
+            bool anyIntel = false;
+            foreach (FactionState other in _state.Factions.Values)
+            {
+                if (other.Id == _state.PlayerFactionId || !other.Alive)
+                    continue;
+                IntelReport report = _state.BestIntel(
+                    _state.PlayerFactionId, other.Id);
+                if (report == null) continue;
+                anyIntel = true;
+                AddInfoRow(content, FactionNameOf(other.Id) + " · " +
+                    L.Get(GameState.IntelLevelKey(report.Level)) + " · " +
+                    T("만료까지 ", "expires in ") +
+                    Math.Max(0, report.ExpireTurn - _state.TurnCount) +
+                    T("개월", " months"));
+            }
+            if (!anyIntel)
+                AddInfoRow(content, T("아직 입수한 첩보 보고서가 없습니다.",
+                    "No intel reports yet."));
+            if (!_state.PlayerCanDecideNation)
+            {
+                string[] schemes =
+                {
+                    T("이간계 제안", "Propose discord scheme"),
+                    T("동맹 제안", "Propose alliance"),
+                    T("첩자 파견 제안", "Propose sending spies"),
+                };
+                foreach (string scheme in schemes)
+                {
+                    string captured = scheme;
+                    AddRow(content, captured, UiFactory.PanelLight, () =>
+                    {
+                        Officer me = _state.PlayerOfficer;
+                        _state.AddLog((me != null ? L.Name(me) : "") +
+                            T("의 ", ": ") + captured);
+                        RefreshStatus();
+                        ShowNationMenu();
+                    }, 48f);
+                }
+            }
         }
 
         /// <summary>전쟁 메뉴: 인접한 적 도시 공격과 아군 도시 간
@@ -752,7 +816,7 @@ namespace ThreeDragons.UI
         /// 도시에서 출발하는 것만 보여줍니다(도시 패널 전쟁 버튼).</summary>
         private void ShowWarMenu(string originCityId)
         {
-            if (_state == null || !_state.PlayerCanViewNation) return;
+            if (_state == null || _state.PlayerNationTier < 2) return;
             bool decide = _state.PlayerCanDecideNation;
             RectTransform content = OpenPanel(T("전쟁", "War") +
                 (decide ? "" : T(" (열람)", " (view only)")));
@@ -789,7 +853,20 @@ namespace ThreeDragons.UI
                     City toDef = to.Def;
                     if (!decide)
                     {
-                        AddInfoRow(content, label);
+                        // 군사급: 출병/이동을 군주에게 제안
+                        string proposal = label;
+                        AddRow(content, label + T(" · 제안하기",
+                                " · propose"),
+                            UiFactory.PanelLight, () =>
+                            {
+                                Officer me = _state.PlayerOfficer;
+                                _state.AddLog((me != null
+                                    ? L.Name(me) : "") +
+                                    T("의 출병 제안: ", " proposes: ") +
+                                    proposal);
+                                RefreshStatus();
+                                ShowNationMenu();
+                            }, 52f);
                     }
                     else if (own)
                     {
@@ -869,6 +946,16 @@ namespace ThreeDragons.UI
                 _state.OfficerCountOf(_state.PlayerFactionId) +
                 T("명 · 등용 결정은 군주만 내릴 수 있습니다.",
                   " · Only the ruler can recruit."));
+            AddRow(content, T("재야 장수 등용 추천하기",
+                    "Recommend recruiting free officers"),
+                UiFactory.PanelLight, () =>
+                {
+                    Officer me = _state.PlayerOfficer;
+                    _state.AddLog((me != null ? L.Name(me) : "") +
+                        T("의 등용 추천", " recommends recruitment"));
+                    RefreshStatus();
+                    ShowNationMenu();
+                }, 48f);
         }
 
         // ---------- 공통 패널 ----------

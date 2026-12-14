@@ -2399,17 +2399,30 @@ namespace ThreeDragons.Core
             }
         }
 
-        /// <summary>국가 메뉴(전쟁·외교·내정·등용)를 볼 수 있는지.
-        /// 군주, 군사/모사, 계급 3단계 이상 장수만 해당합니다.</summary>
-        public bool PlayerCanViewNation
+        /// <summary>국가 메뉴 단계: 0=일반 장수(국가 메뉴 숨김),
+        /// 1=모사급(외교·첩보·계략 열람/제안), 2=군사급(전쟁·
+        /// 인사·외교·내정 열람/제안), 3=군주(전부 결정).
+        /// 임명이 우선하고, 임명이 없으면 계급으로 보정합니다
+        /// (계급 3~4단계=모사급, 5단계=군사급).</summary>
+        public int PlayerNationTier
         {
             get
             {
-                if (PlayerIsRuler || PlayerIsStrategist ||
-                    PlayerIsAdvisor) return true;
-                return IsOfficerMode &&
-                    RankTierOf(PlayerOfficerId) >= 3;
+                if (PlayerIsRuler) return 3;
+                if (!IsOfficerMode) return 0;
+                if (PlayerIsStrategist) return 2;
+                if (PlayerIsAdvisor) return 1;
+                int rank = RankTierOf(PlayerOfficerId);
+                if (rank >= 5) return 2;
+                if (rank >= 3) return 1;
+                return 0;
             }
+        }
+
+        /// <summary>국가 메뉴를 볼 수 있는지 (모사급 이상).</summary>
+        public bool PlayerCanViewNation
+        {
+            get { return PlayerNationTier >= 1; }
         }
 
         /// <summary>국가 결정을 직접 내릴 수 있는지 (군주만).</summary>

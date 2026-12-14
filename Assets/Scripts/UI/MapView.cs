@@ -1462,7 +1462,7 @@ namespace ThreeDragons.UI
             bool isOwnCity = _state != null &&
                 _state.Cities.TryGetValue(c.id, out ownState) &&
                 ownState.OwnerFactionId == _state.PlayerFactionId;
-            if (isOwnCity && _state.PlayerCanViewNation &&
+            if (isOwnCity && _state.PlayerNationTier >= 2 &&
                 OnWarMenuRequested != null)
             {
                 City capturedCity = c;
