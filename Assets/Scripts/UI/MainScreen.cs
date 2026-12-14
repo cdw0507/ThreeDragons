@@ -222,7 +222,10 @@ namespace ThreeDragons.UI
             title.rectTransform.sizeDelta = new Vector2(1000f, 90f);
 
             Text subtitle = UiFactory.CreateText(_selectRoot, "Subtitle",
-                L.Get("subtitle"), 24,
+                L.F("subtitle",
+                    (_data.Officers != null ? _data.Officers.Count : 0)
+                        .ToString("N0"),
+                    _data.Cities != null ? _data.Cities.Count : 0), 24,
                 UiFactory.TextSub, TextAnchor.MiddleCenter);
             subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);

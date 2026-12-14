@@ -61,8 +61,15 @@ namespace ThreeDragons.Core
             { "officer_codex", new[] { "장수 도감", "Officer Codex" } },
             { "view_map", new[] { "지도 보기", "View Map" } },
             { "subtitle", new[] {
-                "삼 국 지 — 장수 1,015명과 도시 120개의 천하 쟁패",
-                "Three Kingdoms — 1,015 officers, 120 cities, one realm" } },
+                "삼 국 지 — 장수 {0}명과 도시 {1}개의 천하 쟁패",
+                "Three Kingdoms — {0} officers, {1} cities, one realm" } },
+            { "my_city_marker", new[] {
+                "금색 링 ▼ = 내 도시", "Gold ring ▼ = your city" } },
+            { "player_officer_marker", new[] {
+                "하늘색 링 ★ = 내 장수가 있는 도시",
+                "Blue ring ★ = your officer's city" } },
+            { "faction_city_counts", new[] {
+                "세력별 도시 수", "Cities by faction" } },
             { "back", new[] { "← 뒤로", "← Back" } },
             { "close", new[] { "닫기", "Close" } },
             { "select_scenario", new[] { "시나리오를 선택하세요", "Select a Scenario" } },

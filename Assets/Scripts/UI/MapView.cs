@@ -60,9 +60,15 @@ namespace ThreeDragons.UI
         private Action _onStateChanged;
         private City _selected;
         private RectTransform _highlight;
-        private RectTransform _legendRoot;
         private readonly Dictionary<string, GameObject> _capitalMarks =
             new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, GameObject> _playerMarks =
+            new Dictionary<string, GameObject>();
+        private GameObject _officerMark;
+        private RectTransform _detailContent;
+        private readonly List<RectTransform> _zoomScaled =
+            new List<RectTransform>();
+        private float _dotScale = 1f;
         private bool _spyEncounterShowing;
 
         /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
@@ -74,8 +80,7 @@ namespace ThreeDragons.UI
             _state = state;
             _onStateChanged = onStateChanged;
             RefreshColors();
-            RefreshLegend();
-            if (_selected != null) ShowCity(_selected);
+            ShowCity(_selected);
         }
 
         public void RefreshColors()
@@ -95,67 +100,35 @@ namespace ThreeDragons.UI
                     capitals.Add(f.Def.capital_city_id);
             foreach (KeyValuePair<string, GameObject> kv in _capitalMarks)
                 kv.Value.SetActive(capitals.Contains(kv.Key));
-            RefreshLegend();
+            // 내 도시 표시: 금색 링 + ▼ + 도시 이름 (항상 표시)
+            foreach (KeyValuePair<string, GameObject> kv in _playerMarks)
+            {
+                CityState cs;
+                bool mine = _state.Cities.TryGetValue(kv.Key, out cs) &&
+                    cs.OwnerFactionId == _state.PlayerFactionId;
+                kv.Value.SetActive(mine);
+            }
+            // 플레이어 장수 현재 도시 표시 (장수제)
+            if (_officerMark != null)
+            {
+                string officerCity = null;
+                if (_state.IsOfficerMode)
+                    _state.OfficerCity.TryGetValue(
+                        _state.PlayerOfficerId, out officerCity);
+                Vector2 pos = Vector2.zero;
+                bool show = officerCity != null &&
+                    _cityPos.TryGetValue(officerCity, out pos);
+                _officerMark.SetActive(show);
+                if (show)
+                    _officerMark.GetComponent<RectTransform>()
+                        .anchoredPosition = pos;
+            }
         }
 
-        /// <summary>세력 색 범례. 게임 시작 전에는 경로/수도 범례를 보여줍니다.</summary>
+        /// <summary>범례 상자는 지도 위에서 제거했습니다.
+        /// 세력별 도시 수는 오른쪽 패널(도시 미선택 시)에 표시합니다.</summary>
         public void RefreshLegend()
         {
-            if (_legendRoot == null) return;
-            foreach (Transform child in _legendRoot)
-                Destroy(child.gameObject);
-
-            List<string[]> rows = new List<string[]>();
-            List<Color> colors = new List<Color>();
-            if (_state != null)
-            {
-                List<FactionState> alive = new List<FactionState>();
-                foreach (FactionState f in _state.Factions.Values)
-                    if (f.Alive && _state.CitiesOf(f.Id).Count > 0) alive.Add(f);
-                alive.Sort((a, b) => _state.CitiesOf(b.Id).Count
-                    .CompareTo(_state.CitiesOf(a.Id).Count));
-                foreach (FactionState f in alive)
-                {
-                    rows.Add(new[] { L.Name(f.Def) + " " +
-                        _state.CitiesOf(f.Id).Count });
-                    colors.Add(_state.FactionColor(f.Id));
-                }
-            }
-            else
-            {
-                rows.Add(new[] { L.Get("capital") }); colors.Add(UiFactory.Accent);
-                rows.Add(new[] { L.Get("crossing_yangtze") }); colors.Add(CrossingColor("yangtze"));
-                rows.Add(new[] { L.Get("crossing_yellow") }); colors.Add(CrossingColor("yellow_river"));
-                rows.Add(new[] { L.Get("crossing_mountain") }); colors.Add(CrossingColor("mountain"));
-                rows.Add(new[] { L.Get("crossing_sea") }); colors.Add(CrossingColor("sea"));
-            }
-
-            if (rows.Count == 0)
-            {
-                _legendRoot.sizeDelta = new Vector2(170f, 12f);
-                return;
-            }
-            int columns = rows.Count > 8 ? 2 : 1;
-            int perColumn = (rows.Count + columns - 1) / columns;
-            _legendRoot.sizeDelta = new Vector2(columns == 2 ? 300f : 170f,
-                perColumn * 22f + 12f);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                float x = 8f + (i / perColumn) * 150f;
-                float y = -6f - (i % perColumn) * 22f;
-                RectTransform dot = UiFactory.CreatePanel(_legendRoot, "LegendDot",
-                    colors[i]);
-                dot.GetComponent<Image>().sprite = DotSprite();
-                dot.GetComponent<Image>().raycastTarget = false;
-                UiFactory.SetRect(dot, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(x, y), new Vector2(14f, 14f));
-                Text label = UiFactory.CreateText(_legendRoot, "LegendLabel",
-                    rows[i][0], 14, UiFactory.TextMain);
-                label.raycastTarget = false;
-                UiFactory.SetRect(label.rectTransform, new Vector2(0f, 1f),
-                    new Vector2(0f, 1f), new Vector2(x + 20f, y + 2f),
-                    new Vector2(124f, 18f));
-            }
         }
 
         public MapView Build(RectTransform root, GameData data)
@@ -207,6 +180,8 @@ namespace ThreeDragons.UI
             _detailPanel.offsetMin = new Vector2(6f, 12f);
             _detailPanel.offsetMax = new Vector2(-12f, -12f);
             handler._detailPanel = _detailPanel;
+            handler._detailContent = BuildDetailScroll(_detailPanel);
+            _detailContent = handler._detailContent;
 
             handler._cityDots.Clear();
             foreach (KeyValuePair<string, Image> kv in _cityDots)
@@ -214,6 +189,10 @@ namespace ThreeDragons.UI
             handler._capitalMarks.Clear();
             foreach (KeyValuePair<string, GameObject> kv in _capitalMarks)
                 handler._capitalMarks[kv.Key] = kv.Value;
+            handler._playerMarks.Clear();
+            foreach (KeyValuePair<string, GameObject> kv in _playerMarks)
+                handler._playerMarks[kv.Key] = kv.Value;
+            handler._officerMark = CreateOfficerMark(_mapRoot);
 
             // 선택 도시 하이라이트 링
             GameObject hlGo = new GameObject("SelectionHighlight",
@@ -230,21 +209,80 @@ namespace ThreeDragons.UI
             hlGo.SetActive(false);
             handler._highlight = hl;
 
-            // 세력 색 범례 (뷰포트 왼쪽 아래, 지도와 함께 움직이지 않음)
-            _legendRoot = UiFactory.CreatePanel(root, "Legend",
-                new Color(0.10f, 0.10f, 0.12f, 0.82f));
-            _legendRoot.anchorMin = _legendRoot.anchorMax = Vector2.zero;
-            _legendRoot.pivot = Vector2.zero;
-            _legendRoot.anchoredPosition = new Vector2(20f, 44f);
-            _legendRoot.sizeDelta = new Vector2(170f, 120f);
-            _legendRoot.GetComponent<Image>().raycastTarget = false;
-            handler._legendRoot = _legendRoot;
-            handler.RefreshLegend();
-
+            handler._zoomScaled.AddRange(_zoomScaled);
+            if (handler._officerMark != null)
+                handler._zoomScaled.Add(
+                    handler._officerMark.GetComponent<RectTransform>());
             ShowCity(null);
             FitToViewport();
             handler._zoom = _zoom; // 스크롤 줌이 초기 배율에서 이어지도록 동기화
+            handler.ApplyZoomScale();
             return handler;
+        }
+
+        /// <summary>오른쪽 패널을 스크롤 가능하게 만듭니다.
+        /// 내용이 길어도 버튼이 잘리지 않고 휠/드래그로 닿습니다.</summary>
+        private static RectTransform BuildDetailScroll(RectTransform panel)
+        {
+            RectTransform viewport = UiFactory.CreatePanel(panel,
+                "DetailViewport", new Color(0f, 0f, 0f, 0f));
+            viewport.anchorMin = Vector2.zero;
+            viewport.anchorMax = Vector2.one;
+            viewport.offsetMin = Vector2.zero;
+            viewport.offsetMax = new Vector2(-14f, 0f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            GameObject contentGo = new GameObject("DetailContent",
+                typeof(RectTransform));
+            contentGo.transform.SetParent(viewport, false);
+            RectTransform content = contentGo.GetComponent<RectTransform>();
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = new Vector2(0f, 600f);
+
+            // 스크롤바 (항상 표시)
+            RectTransform track = UiFactory.CreatePanel(panel,
+                "DetailScrollbar", new Color(0.22f, 0.22f, 0.26f, 1f));
+            track.anchorMin = new Vector2(1f, 0f);
+            track.anchorMax = Vector2.one;
+            track.pivot = new Vector2(1f, 0.5f);
+            track.offsetMin = new Vector2(-12f, 4f);
+            track.offsetMax = new Vector2(-2f, -4f);
+            RectTransform handle = UiFactory.CreatePanel(track,
+                "Handle", UiFactory.Accent);
+            handle.anchorMin = Vector2.zero;
+            handle.anchorMax = Vector2.one;
+            handle.offsetMin = Vector2.zero;
+            handle.offsetMax = Vector2.zero;
+            Scrollbar scrollbar = track.gameObject.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handle;
+            scrollbar.targetGraphic = handle.GetComponent<Image>();
+
+            ScrollRect scroll = panel.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 36f;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.Permanent;
+            return content;
+        }
+
+        /// <summary>줌이 커져도 도시 점·라벨이 화면에서 과하게
+        /// 커지지 않도록 부분적으로 역스케일합니다.</summary>
+        private void ApplyZoomScale()
+        {
+            _dotScale = Mathf.Clamp(0.62f / Mathf.Max(_zoom, 0.05f),
+                0.42f, 1.15f);
+            foreach (RectTransform rt in _zoomScaled)
+                if (rt != null)
+                    rt.localScale = Vector3.one * _dotScale;
         }
 
         private void CopyStateFrom(MapView other)
@@ -348,6 +386,55 @@ namespace ThreeDragons.UI
             return _dotSprite;
         }
 
+        private static Sprite _ringSprite;
+
+        /// <summary>속이 빈 링 스프라이트 (내 도시 표시용).</summary>
+        private static Sprite RingSprite()
+        {
+            if (_ringSprite != null) return _ringSprite;
+            const int size = 96;
+            Texture2D tex = new Texture2D(size, size);
+            Vector2 center = new Vector2(size / 2f, size / 2f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), center) /
+                    (size / 2f);
+                tex.SetPixel(x, y,
+                    d <= 1f && d >= 0.78f ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            _ringSprite = Sprite.Create(tex, new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f));
+            return _ringSprite;
+        }
+
+        /// <summary>플레이어 장수 현재 도시 표시 (하늘색 링 + ★).</summary>
+        private static GameObject CreateOfficerMark(RectTransform mapRoot)
+        {
+            GameObject go = new GameObject("PlayerOfficerMark",
+                typeof(RectTransform));
+            go.transform.SetParent(mapRoot, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(64f, 64f);
+            Image ring = go.AddComponent<Image>();
+            ring.sprite = RingSprite();
+            ring.color = new Color(0.35f, 0.85f, 1f, 0.95f);
+            ring.raycastTarget = false;
+            Text star = UiFactory.CreateText(rt, "Star", "★", 26,
+                new Color(0.35f, 0.85f, 1f), TextAnchor.MiddleCenter);
+            star.raycastTarget = false;
+            star.rectTransform.anchorMin = star.rectTransform.anchorMax =
+                new Vector2(0.5f, 0.5f);
+            star.rectTransform.pivot = new Vector2(0.5f, 0f);
+            star.rectTransform.anchoredPosition = new Vector2(0f, 30f);
+            star.rectTransform.sizeDelta = new Vector2(40f, 30f);
+            go.SetActive(false);
+            return go;
+        }
+
         private void DrawCities(MapView handler)
         {
             if (_data.Cities == null) return;
@@ -369,6 +456,7 @@ namespace ThreeDragons.UI
                 ringImg.sprite = DotSprite();
                 ringImg.color = new Color(0.08f, 0.08f, 0.09f, 0.9f);
                 ringImg.raycastTarget = false;
+                _zoomScaled.Add(ringRt);
 
                 GameObject go = new GameObject("City_" + c.id, typeof(RectTransform));
                 go.transform.SetParent(_mapRoot, false);
@@ -385,6 +473,7 @@ namespace ThreeDragons.UI
                     : new Color(0.75f, 0.75f, 0.75f);
 
                 _cityDots[c.id] = img;
+                _zoomScaled.Add(rt);
                 Button button = go.AddComponent<Button>();
                 button.targetGraphic = img;
                 City captured = c;
@@ -407,22 +496,68 @@ namespace ThreeDragons.UI
                     _data.ProvinceById.TryGetValue(c.province, out prov) &&
                     prov.capital_city_id == c.id;
                 capitalMark.gameObject.SetActive(isProvinceCapital);
+                _zoomScaled.Add(cmRt);
                 _capitalMarks[c.id] = capitalMark.gameObject;
 
                 if (c.importance >= 4)
                 {
                     Text label = UiFactory.CreateText(_mapRoot, "Label_" + c.id,
-                        L.Name(c), 17, UiFactory.TextMain, TextAnchor.MiddleCenter);
+                        L.Name(c), 15, UiFactory.TextMain, TextAnchor.MiddleCenter);
                     label.raycastTarget = false;
                     RectTransform lrt = label.rectTransform;
                     lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
                     lrt.pivot = new Vector2(0.5f, 0f);
                     lrt.anchoredPosition = _cityPos[c.id] + new Vector2(0f, size * 0.5f + 2f);
                     lrt.sizeDelta = new Vector2(90f, 22f);
+                    _zoomScaled.Add(lrt);
                     Shadow shadow = label.gameObject.AddComponent<Shadow>();
                     shadow.effectColor = Color.black;
                     shadow.effectDistance = new Vector2(1f, -1f);
                 }
+
+                // 내 도시 표시 (기본 꺼짐, RefreshColors에서 켬):
+                // 금색 링 + ▼ + 이름표. 기본 줌에서도 보이게 크게.
+                GameObject markGo = new GameObject("PlayerMark_" + c.id,
+                    typeof(RectTransform));
+                markGo.transform.SetParent(_mapRoot, false);
+                RectTransform markRt = markGo.GetComponent<RectTransform>();
+                markRt.anchorMin = markRt.anchorMax = new Vector2(0.5f, 0.5f);
+                markRt.pivot = new Vector2(0.5f, 0.5f);
+                markRt.anchoredPosition = _cityPos[c.id];
+                float markSize = size + 30f;
+                markRt.sizeDelta = new Vector2(markSize, markSize);
+                Image markRing = markGo.AddComponent<Image>();
+                markRing.sprite = RingSprite();
+                markRing.color = new Color(1f, 0.78f, 0.15f, 0.95f);
+                markRing.raycastTarget = false;
+                Text arrow = UiFactory.CreateText(markRt, "Arrow", "▼", 24,
+                    new Color(1f, 0.78f, 0.15f), TextAnchor.MiddleCenter);
+                arrow.raycastTarget = false;
+                arrow.rectTransform.anchorMin =
+                    arrow.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                arrow.rectTransform.pivot = new Vector2(0.5f, 0f);
+                arrow.rectTransform.anchoredPosition =
+                    new Vector2(0f, markSize * 0.5f - 2f);
+                arrow.rectTransform.sizeDelta = new Vector2(36f, 28f);
+                Text nameLabel = UiFactory.CreateText(markRt, "Name",
+                    L.Name(c), 20, new Color(1f, 0.85f, 0.35f),
+                    TextAnchor.MiddleCenter);
+                nameLabel.raycastTarget = false;
+                nameLabel.fontStyle = FontStyle.Bold;
+                nameLabel.rectTransform.anchorMin =
+                    nameLabel.rectTransform.anchorMax =
+                    new Vector2(0.5f, 0.5f);
+                nameLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
+                nameLabel.rectTransform.anchoredPosition =
+                    new Vector2(0f, -markSize * 0.5f - 2f);
+                nameLabel.rectTransform.sizeDelta = new Vector2(110f, 26f);
+                Shadow nameShadow =
+                    nameLabel.gameObject.AddComponent<Shadow>();
+                nameShadow.effectColor = Color.black;
+                nameShadow.effectDistance = new Vector2(1f, -1f);
+                markGo.SetActive(false);
+                _playerMarks[c.id] = markGo;
+                _zoomScaled.Add(markRt);
             }
         }
 
@@ -458,8 +593,9 @@ namespace ThreeDragons.UI
         {
             if (_mapRoot == null) return;
             float factor = eventData.scrollDelta.y > 0f ? 1.12f : 1f / 1.12f;
-            _zoom = Mathf.Clamp(_zoom * factor, 0.25f, 3.5f);
+                _zoom = Mathf.Clamp(_zoom * factor, 0.25f, 3.5f);
             _mapRoot.localScale = Vector3.one * _zoom;
+            ApplyZoomScale();
         }
 
         // --- 도시 정보 패널 ---
@@ -474,6 +610,15 @@ namespace ThreeDragons.UI
                 float pulse = 1f + Mathf.Sin(Time.time * 4f) * 0.12f;
                 _highlight.localScale = Vector3.one * pulse;
             }
+            float markPulse = 1f + Mathf.Sin(Time.time * 3f) * 0.07f;
+            foreach (GameObject mark in _playerMarks.Values)
+                if (mark.activeSelf)
+                    mark.transform.localScale =
+                        Vector3.one * (_dotScale * markPulse);
+            if (_officerMark != null && _officerMark.activeSelf)
+                _officerMark.transform.localScale =
+                    Vector3.one * (_dotScale *
+                        (1f + Mathf.Sin(Time.time * 3f + 1.5f) * 0.07f));
             HandlePinchZoom();
         }
 
@@ -496,6 +641,7 @@ namespace ThreeDragons.UI
                 _zoom = Mathf.Clamp(_pinchStartZoom * distance / _pinchStartDistance,
                     0.25f, 3.5f);
                 _mapRoot.localScale = Vector3.one * _zoom;
+                ApplyZoomScale();
             }
             if (a.phase == TouchPhase.Ended || b.phase == TouchPhase.Ended ||
                 a.phase == TouchPhase.Canceled || b.phase == TouchPhase.Canceled)
@@ -513,15 +659,39 @@ namespace ThreeDragons.UI
                 if (show) _highlight.anchoredPosition = pos;
             }
             if (_detailPanel == null) return;
-            foreach (Transform child in _detailPanel)
+            RectTransform panel = _detailContent != null
+                ? _detailContent : _detailPanel;
+            foreach (Transform child in panel)
                 Destroy(child.gameObject);
 
             if (c == null)
             {
-                Text hint = UiFactory.CreateText(_detailPanel, "Hint",
-                    L.Get("select_city_hint"), 18, UiFactory.TextSub,
-                    TextAnchor.MiddleCenter);
-                UiFactory.Stretch(hint.rectTransform);
+                string text = L.Get("select_city_hint");
+                if (_state != null)
+                {
+                    text += "\n\n" + L.Get("my_city_marker") +
+                        (_state.IsOfficerMode
+                            ? "\n" + L.Get("player_officer_marker") : "") +
+                        "\n\n" + L.Get("faction_city_counts");
+                    List<FactionState> alive = new List<FactionState>();
+                    foreach (FactionState f in _state.Factions.Values)
+                        if (f.Alive && _state.CitiesOf(f.Id).Count > 0)
+                            alive.Add(f);
+                    alive.Sort((a, b) => _state.CitiesOf(b.Id).Count
+                        .CompareTo(_state.CitiesOf(a.Id).Count));
+                    foreach (FactionState f in alive)
+                        text += "\n" +
+                            (f.Id == _state.PlayerFactionId ? "▶ " : "· ") +
+                            L.Name(f.Def) + " " +
+                            _state.CitiesOf(f.Id).Count;
+                }
+                Text hint = UiFactory.CreateText(panel, "Hint",
+                    text, 17, UiFactory.TextSub);
+                UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, -20f),
+                    new Vector2(-16f, 560f), true);
+                if (_detailContent != null)
+                    _detailContent.sizeDelta = new Vector2(0f, 600f);
                 return;
             }
 
@@ -532,14 +702,14 @@ namespace ThreeDragons.UI
                 ? L.Name(province) + " (" + province.name_hanja + ")" : c.province;
 
             float y = -20f;
-            Text title = UiFactory.CreateText(_detailPanel, "Title",
+            Text title = UiFactory.CreateText(panel, "Title",
                 L.Name(c) + "  " + c.name_hanja, 32, UiFactory.TextMain);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 42f), true);
             y -= 50f;
 
             string terrain = c.terrain != null ? string.Join(", ", c.terrain.ToArray()) : "";
-            Text body = UiFactory.CreateText(_detailPanel, "Body",
+            Text body = UiFactory.CreateText(panel, "Body",
                 (L.IsEnglish ? c.name_ko : c.name_en) + "\n" +
                 L.Get("province") + ": " + provinceName + "\n" +
                 L.Get("modern_name") + ": " +
@@ -628,7 +798,7 @@ namespace ThreeDragons.UI
                         gameInfoText += "\n" + L.F("intel_treasury",
                             intel.Gold, intel.Rice);
                 }
-                Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
+                Text gameInfo = UiFactory.CreateText(panel, "GameInfo",
                     gameInfoText, 17, UiFactory.Accent);
                 UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
                     new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
@@ -641,7 +811,7 @@ namespace ThreeDragons.UI
                         EconomyUnits.DesignatedAutoOfficer(_state, cs);
                     string officerLabel = designated != null
                         ? L.Name(designated) : L.Get("auto_officer_auto");
-                    Text autoInfo = UiFactory.CreateText(_detailPanel,
+                    Text autoInfo = UiFactory.CreateText(panel,
                         "AutoOfficerInfo",
                         L.F("auto_officer_row", officerLabel,
                             EconomyUnits.SecurityAutoCapFor(_state, cs),
@@ -652,11 +822,11 @@ namespace ThreeDragons.UI
                         15, UiFactory.TextSub);
                     UiFactory.SetRect(autoInfo.rectTransform,
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
-                    y -= 48f;
+                        new Vector2(16f, y), new Vector2(-16f, 60f), true);
+                    y -= 64f;
                     City capturedCity2 = c;
                     Button assignButton = UiFactory.CreateButton(
-                        _detailPanel, "Cmd_AutoOfficer",
+                        panel, "Cmd_AutoOfficer",
                         L.F("auto_officer_button", officerLabel), 15,
                         UiFactory.PanelLight, () =>
                         {
@@ -699,7 +869,7 @@ namespace ThreeDragons.UI
                     string label = L.Get("spy_mission_button") +
                         " (" + GameState.SpyMissionCost + ")" +
                         (spy != null ? " " + L.Name(spy) : "");
-                    Button spyButton = UiFactory.CreateButton(_detailPanel,
+                    Button spyButton = UiFactory.CreateButton(panel,
                         "Cmd_Spy", label, 16,
                         new Color(0.25f, 0.35f, 0.55f),
                         () =>
@@ -749,7 +919,7 @@ namespace ThreeDragons.UI
                             ? " · " + EconomyUnits.IllnessLabel(_state, o.id)
                             : "") +
                         (age >= 0 ? " · " + L.AgeText(age) : "");
-                    Button ob = UiFactory.CreateButton(_detailPanel,
+                    Button ob = UiFactory.CreateButton(panel,
                         "Officer_" + o.id, label, 16, UiFactory.PanelLight,
                         () => ShowOfficerActions(capturedOfficer, capturedCity));
                     UiFactory.SetRect(ob.GetComponent<RectTransform>(),
@@ -763,7 +933,7 @@ namespace ThreeDragons.UI
                 // 유지되고, 직접 고를 때만 미니게임이 열립니다.
                 if (cs.OwnerFactionId == _state.PlayerFactionId)
                 {
-                    Text cmdTitle = UiFactory.CreateText(_detailPanel, "CmdTitle",
+                    Text cmdTitle = UiFactory.CreateText(panel, "CmdTitle",
                         L.Get("city_commands") +
                         (cs.LastCommandTurn == _state.TurnCount
                             ? " — " + L.Get("cmd_done") : ""),
@@ -795,7 +965,7 @@ namespace ThreeDragons.UI
                         string label = L.Get(cmdKeys[i]) + " (" +
                             GameState.CommandCost(capturedCmd) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button cb = UiFactory.CreateButton(_detailPanel,
+                        Button cb = UiFactory.CreateButton(panel,
                             "Cmd_" + capturedCmd, label, 16, UiFactory.Accent,
                             () =>
                             {
@@ -825,7 +995,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Cultivate) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button fb = UiFactory.CreateButton(_detailPanel,
+                        Button fb = UiFactory.CreateButton(panel,
                             "Cmd_Farm", label, 16,
                             new Color(0.35f, 0.55f, 0.28f),
                             () =>
@@ -871,7 +1041,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Pacify) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button tb = UiFactory.CreateButton(_detailPanel,
+                        Button tb = UiFactory.CreateButton(panel,
                             "Cmd_Defense", label, 16,
                             new Color(0.40f, 0.36f, 0.55f),
                             () =>
@@ -910,7 +1080,7 @@ namespace ThreeDragons.UI
                     // 시장(명품 구입) / 주점(장수 만남): 장수 생활
                     {
                         City capturedCity = c;
-                        Button mb = UiFactory.CreateButton(_detailPanel,
+                        Button mb = UiFactory.CreateButton(panel,
                             "Cmd_Market", L.Get("life_market"), 16,
                             new Color(0.55f, 0.42f, 0.20f),
                             () =>
@@ -930,7 +1100,7 @@ namespace ThreeDragons.UI
                             new Vector2(0f, 1f), new Vector2(0.5f, 1f),
                             new Vector2(16f, y), new Vector2(-4f, 34f),
                             true);
-                        Button vb = UiFactory.CreateButton(_detailPanel,
+                        Button vb = UiFactory.CreateButton(panel,
                             "Cmd_Tavern", L.Get("life_tavern"), 16,
                             new Color(0.45f, 0.30f, 0.35f),
                             () =>
@@ -963,7 +1133,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Search) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button sb = UiFactory.CreateButton(_detailPanel,
+                        Button sb = UiFactory.CreateButton(panel,
                             "Cmd_Slot", label, 16,
                             new Color(0.42f, 0.32f, 0.55f),
                             () =>
@@ -1010,7 +1180,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Commerce) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button rb = UiFactory.CreateButton(_detailPanel,
+                        Button rb = UiFactory.CreateButton(panel,
                             "Cmd_Roulette", label, 16,
                             new Color(0.55f, 0.30f, 0.20f),
                             () =>
@@ -1057,7 +1227,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Train) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button trb = UiFactory.CreateButton(_detailPanel,
+                        Button trb = UiFactory.CreateButton(panel,
                             "Cmd_Training", label, 16,
                             new Color(0.28f, 0.42f, 0.50f),
                             () =>
@@ -1104,7 +1274,7 @@ namespace ThreeDragons.UI
                             " (" + GameState.CommandCost(
                                 GameState.CityCommand.Train) + ")" +
                             (executor != null ? " " + L.Name(executor) : "");
-                        Button yb = UiFactory.CreateButton(_detailPanel,
+                        Button yb = UiFactory.CreateButton(panel,
                             "Cmd_Yabawi", label, 16,
                             new Color(0.50f, 0.38f, 0.22f),
                             () =>
@@ -1143,7 +1313,7 @@ namespace ThreeDragons.UI
                 }
             }
 
-            Text connTitle = UiFactory.CreateText(_detailPanel, "ConnTitle",
+            Text connTitle = UiFactory.CreateText(panel, "ConnTitle",
                 L.Get("connected_cities"), 19, UiFactory.TextMain);
             UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 26f), true);
@@ -1175,7 +1345,7 @@ namespace ThreeDragons.UI
                     }
                     City capturedFrom = c;
                     City capturedTo = other;
-                    Button b = UiFactory.CreateButton(_detailPanel, "Conn_" + other.id,
+                    Button b = UiFactory.CreateButton(panel, "Conn_" + other.id,
                         label, 17, UiFactory.PanelLight,
                         () =>
                         {
@@ -1202,6 +1372,9 @@ namespace ThreeDragons.UI
                     y -= 40f;
                 }
             }
+            if (_detailContent != null)
+                _detailContent.sizeDelta =
+                    new Vector2(0f, Mathf.Max(600f, -y + 40f));
             MaybeShowSpyEncounter(c);
         }
 
@@ -1396,10 +1569,12 @@ namespace ThreeDragons.UI
         {
             if (_detailPanel == null || _state == null || o == null ||
                 backCity == null) return;
-            foreach (Transform child in _detailPanel)
+            RectTransform panel = _detailContent != null
+                ? _detailContent : _detailPanel;
+            foreach (Transform child in panel)
                 Destroy(child.gameObject);
             float y = -20f;
-            Text title = UiFactory.CreateText(_detailPanel, "OfficerTitle",
+            Text title = UiFactory.CreateText(panel, "OfficerTitle",
                 L.Name(o) + "  " + o.name_hanja, 30, UiFactory.TextMain);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
                 new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 40f), true);
@@ -1410,7 +1585,7 @@ namespace ThreeDragons.UI
             string cityId;
             _state.OfficerCity.TryGetValue(o.id, out cityId);
             int age = _state.AgeOf(o);
-            Text body = UiFactory.CreateText(_detailPanel, "OfficerBody",
+            Text body = UiFactory.CreateText(panel, "OfficerBody",
                 (age >= 0 ? L.AgeText(age) : L.Get("age_unknown")) +
                 " · " + L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) +
                 " · " + L.Get("stamina") + " " +
@@ -1433,7 +1608,7 @@ namespace ThreeDragons.UI
             bool mine = factionId == _state.PlayerFactionId;
             if (mine)
             {
-                Button reward = UiFactory.CreateButton(_detailPanel, "Reward",
+                Button reward = UiFactory.CreateButton(panel, "Reward",
                     L.Get("reward") + " (" + GameState.RewardCost + ", " +
                     L.Get("loyalty") + " +12)", 17, UiFactory.Accent, () =>
                     {
@@ -1446,7 +1621,7 @@ namespace ThreeDragons.UI
                     new Vector2(16f, y), new Vector2(-16f, 36f), true);
                 y -= 44f;
 
-                Text moveTitle = UiFactory.CreateText(_detailPanel, "MoveTitle",
+                Text moveTitle = UiFactory.CreateText(panel, "MoveTitle",
                     L.Get("move_officer"), 18, UiFactory.TextMain);
                 UiFactory.SetRect(moveTitle.rectTransform, new Vector2(0f, 1f),
                     new Vector2(1f, 1f), new Vector2(16f, y),
@@ -1458,7 +1633,7 @@ namespace ThreeDragons.UI
                     if (dest.Id == cityId) continue;
                     if (shown++ >= 12) break;
                     CityState capturedDest = dest;
-                    Button mb = UiFactory.CreateButton(_detailPanel,
+                    Button mb = UiFactory.CreateButton(panel,
                         "MoveTo_" + dest.Id, L.Name(dest.Def), 16,
                         UiFactory.PanelLight, () =>
                         {
@@ -1474,11 +1649,14 @@ namespace ThreeDragons.UI
                 }
             }
 
-            Button back = UiFactory.CreateButton(_detailPanel, "OfficerBack",
+            Button back = UiFactory.CreateButton(panel, "OfficerBack",
                 L.Get("back"), 17, UiFactory.PanelLight, () => ShowCity(backCity));
             UiFactory.SetRect(back.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 36f), true);
+            if (_detailContent != null)
+                _detailContent.sizeDelta =
+                    new Vector2(0f, Mathf.Max(600f, -y + 60f));
         }
 
         private static string CrossingKorean(string crossing)
