@@ -730,6 +730,52 @@ namespace ThreeDragons.UI
                             true);
                         y -= 40f;
                     }
+                    // 직접 치안: 타워디펜스 (자동 치안 상한 50을 넘어 상승)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Pacify);
+                        string label = L.Get("cmd_security_manual") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Pacify) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button tb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Defense", label, 16,
+                            new Color(0.40f, 0.36f, 0.55f),
+                            () =>
+                            {
+                                CityState defenseState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out defenseState) ||
+                                    defenseState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Pacify))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                SecurityDefenseView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(tb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
                 }
             }
 

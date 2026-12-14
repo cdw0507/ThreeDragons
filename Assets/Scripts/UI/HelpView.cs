@@ -113,6 +113,16 @@ namespace ThreeDragons.UI
             "점프 등으로 측면/후방으로 돌아 붙으세요. 잡힌 쪽은 공격 " +
             "연타로 몸부림쳐 빠져나갈 수 있습니다. 던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 " +
             "주고 본인도 낙하 피해를 입습니다. 무력 차이가 클수록 잡기 성공률이 달라집니다.\n\n" +
+            "■ 치안 타워디펜스와 공적·진급\n" +
+            "도시 패널에서 치안 직접을 고르면 타워디펜스가 열립니다. 맵 크기는 " +
+            "성 크기(중요도)에 맞고 강·산 같은 지형 모양이 반영됩니다. 도적이 " +
+            "길을 따라 성문으로 몰려오면 병사 주둔지·화살탑·감시탑(인접 방어 " +
+            "사거리/화력 보너스)을 배치해 막으세요. 피해 없이 막을수록 치안이 " +
+            "크게 오르고(자동 상한 50, 수동 최대 95) 성과가 공적으로 쌓입니다. " +
+            "능력치가 부족해도 장수 개인돈으로 배치 포인트와 전체 강화를 살 수 " +
+            "있습니다. 개인돈은 월급·포상·수확 보너스로 쌓이고, 공적 구간마다 " +
+            "종사→부장→교위→중랑장→장군→대장군으로 진급해 명령 능력 보너스와 " +
+            "월급이 오릅니다. 개간 미니게임 성과도 공적에 반영됩니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -197,6 +207,17 @@ namespace ThreeDragons.UI
             "attack to break free. The thrown officer crashes " +
             "into soldier squads for collision damage and takes fall damage. A bigger " +
             "might advantage raises the grab success rate.\n\n" +
+            "■ Security Tower Defense, Merit and Promotion\n" +
+            "Choosing manual security in the city panel opens a tower defense. " +
+            "Map size follows city importance and terrain shapes such as rivers " +
+            "and mountains are reflected. Place soldier posts, arrow towers and " +
+            "watchtowers (adjacent range/fire bonus) to stop bandits on the road " +
+            "to the gate. Taking no damage raises security far more (auto cap " +
+            "50, manual up to 95) and results accumulate as merit. Even with low " +
+            "stats, spend personal gold on placement points and upgrades. " +
+            "Personal gold comes from salary, rewards and harvest bonuses; merit " +
+            "promotes officers through ranks with command bonuses and higher pay. " +
+            "Farm mini-game results also add merit.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

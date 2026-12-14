@@ -45,6 +45,8 @@ namespace ThreeDragons.Core
         // v3: 기력/병/영구 능력치 하락
         public int stamina; public int illness; public int stat_penalty;
         public int last_command_turn;
+        // v6: 개인돈/공적 (구버전 저장은 개인돈 100·공적 0 기본값)
+        public int personal_gold; public int merit;
     }
 
     [Serializable]
@@ -59,7 +61,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 5;
+        public int version = 6;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -160,6 +162,8 @@ namespace ThreeDragons.Core
                     stat_penalty =
                         EconomyUnits.StatPenaltyOf(state, kv.Key),
                     last_command_turn = lastCommand,
+                    personal_gold = state.PersonalGoldOf(kv.Key),
+                    merit = state.MeritOf(kv.Key),
                 });
             }
             d.dead_officers.AddRange(state.DeadOfficers);
@@ -332,6 +336,8 @@ namespace ThreeDragons.Core
             state.OfficerIllness.Clear();
             state.OfficerStatPenalty.Clear();
             state.OfficerLastCommandTurn.Clear();
+            state.OfficerPersonalGold.Clear();
+            state.OfficerMerit.Clear();
             if (d.officers != null)
             foreach (SaveOfficer so in d.officers)
             {
@@ -355,7 +361,13 @@ namespace ThreeDragons.Core
                     state.OfficerLastCommandTurn[so.id] =
                         so.last_command_turn;
                 }
-                // 구버전: 기력 100/건강 기본값 (딕셔너리에 없으면 기본)
+                if (d.version >= 6)
+                {
+                    state.OfficerPersonalGold[so.id] =
+                        Math.Max(0, so.personal_gold);
+                    state.OfficerMerit[so.id] = Math.Max(0, so.merit);
+                }
+                // 구버전: 기력 100/건강, 개인돈 100/공적 0 기본값
             }
             state.DeadOfficers.Clear();
             if (d.dead_officers != null)

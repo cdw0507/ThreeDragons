@@ -510,6 +510,7 @@ namespace ThreeDragons.Core
             ProcessSubscriptions(state);
             ProcessCityUpkeep(state, rng);
             ProcessStaminaRecovery(state, rng);
+            ProcessOfficerPay(state);
             ProcessUnitUpkeep(state);
         }
 
@@ -664,6 +665,16 @@ namespace ThreeDragons.Core
                 else if (ill >= 2 && rng.NextDouble() < 0.1)
                     state.OfficerIllness[id] = 1;
             }
+        }
+
+        /// <summary>장수 월급: 개인돈으로 쌓입니다. 계급이 높을수록 많습니다.
+        /// 봉록은 세력 수입에 포함된 것으로 보고 세력 자금에서 따로
+        /// 차감하지 않습니다(경제 밸런스 유지).</summary>
+        private static void ProcessOfficerPay(GameState state)
+        {
+            foreach (string id in
+                     new List<string>(state.OfficerFaction.Keys))
+                state.AddPersonalGold(id, 4 + state.RankTierOf(id) * 3);
         }
 
         private static void ProcessUnitUpkeep(GameState state)

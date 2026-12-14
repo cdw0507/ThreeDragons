@@ -308,7 +308,11 @@ namespace ThreeDragons.UI
                                 L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) +
                                 " · " + L.Get("stamina") + " " +
                                 EconomyUnits.StaminaOf(_state, o.id) + " · " +
-                                EconomyUnits.IllnessLabel(_state, o.id);
+                                EconomyUnits.IllnessLabel(_state, o.id) +
+                                "\n" + L.F("officer_career",
+                                    _state.RankNameOf(o.id),
+                                    _state.MeritOf(o.id),
+                                    _state.PersonalGoldOf(o.id));
                 else
                     gameLine += " · " + L.Get("unaffiliated");
             }

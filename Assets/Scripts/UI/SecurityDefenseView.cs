@@ -1,0 +1,648 @@
+using System;
+using System.Collections.Generic;
+using ThreeDragons.Core;
+using ThreeDragons.Data;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>
+    /// 치안 타워디펜스 미니게임. 자동 치안 구독은 상한 50까지만
+    /// 유지하고, 플레이어가 직접 치안을 선택할 때만 이 화면이 열립니다.
+    ///
+    /// 맵은 도시 중요도(성 크기/인구)에 따라 커지고, 지형 태그
+    /// (강/호수/해안=물길, 산/고원=산지, 평야=개활지 등)에 따라
+    /// 모양이 달라집니다. 도적은 왼쪽에서 랜덤 경로(길)를 따라
+    /// 오른쪽 성문으로 몰려옵니다. 병사 주둔지/화살탑/감시탑을
+    /// 배치해 막으며, 감시탑은 인접 방어건물의 사거리와 화력을
+    /// 올려줍니다(탐지 보너스). 피해 없이 막을수록 치안이 크게
+    /// 오르고 성과가 공적으로 쌓여 진급으로 이어집니다.
+    ///
+    /// 능력치가 부족해도 장수 개인돈으로 배치 포인트를 사거나 전체
+    /// 강화를 사서 성과를 좋게 할 수 있습니다. 비용·명령 턴·기력은
+    /// 민심 명령과 같은 규칙(GameState.ApplySecurityDefenseResult).
+    /// 이미지 없이 코드 생성 도형/색상만 사용합니다.
+    /// </summary>
+    public class SecurityDefenseView : MonoBehaviour
+    {
+        private enum Phase { Intro, Place, Fight, Done }
+        private enum TowerKind { Soldier, Arrow, Watch }
+
+        private class Tower
+        {
+            public TowerKind Kind;
+            public int Cell;
+            public float Cooldown;
+        }
+
+        private class Bandit
+        {
+            public float Hp;
+            public float MaxHp;
+            public float PathPos; // 경로 진행도 (칸 단위)
+            public float Speed;
+            public RectTransform Root;
+            public bool Dead;
+            public bool Reached;
+        }
+
+        private GameState _state;
+        private City _city;
+        private CityState _cs;
+        private Officer _executor;
+        private Action<string> _onComplete;
+        private Phase _phase = Phase.Intro;
+        private readonly System.Random _rng = new System.Random();
+
+        private int _cols;
+        private int _rows;
+        private float _cellSize;
+        private Vector2 _origin; // 격자 왼쪽 아래 중심 기준
+        private readonly List<int> _path = new List<int>(); // 셀 인덱스 순서
+        private readonly HashSet<int> _pathSet = new HashSet<int>();
+        private readonly HashSet<int> _blocked = new HashSet<int>();
+        private int _gateCell;
+        private Image[] _cellImages;
+        private Text[] _cellLabels;
+        private readonly Dictionary<int, Tower> _towers =
+            new Dictionary<int, Tower>();
+        private readonly List<Bandit> _bandits = new List<Bandit>();
+
+        private TowerKind _selectedKind = TowerKind.Soldier;
+        private int _points;
+        private int _personalSpent;
+        private float _upgradeFactor = 1f;
+        private int _waveTotal;
+        private int _waveSpawned;
+        private int _banditTotal;
+        private int _banditSpawned;
+        private int _kills;
+        private float _gateHp = 100f;
+        private float _spawnTimer;
+        private float _speedScale = 1f;
+        private bool _applied;
+        private string _resultMsg;
+
+        private Text _statusText;
+        private Text _pointsText;
+        private RectTransform _introPanel;
+        private Button _startButton;
+        private Button _quitButton;
+        private Button _closeButton;
+        private readonly List<Button> _placeButtons = new List<Button>();
+
+        public static SecurityDefenseView Show(RectTransform parent,
+            GameState state, City city, Action<string> onComplete)
+        {
+            GameObject go = new GameObject("SecurityDefense",
+                typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            SecurityDefenseView view =
+                go.AddComponent<SecurityDefenseView>();
+            view.Build(state, city, onComplete);
+            return view;
+        }
+
+        private void Build(GameState state, City city,
+            Action<string> onComplete)
+        {
+            _state = state;
+            _city = city;
+            _onComplete = onComplete;
+            if (_state != null && _city != null)
+            {
+                _state.Cities.TryGetValue(_city.id, out _cs);
+                _executor = _state.BestOfficerForCommand(_city.id,
+                    _state.PlayerFactionId, GameState.CityCommand.Pacify);
+            }
+            int importance = _city != null ? _city.importance : 3;
+            // 성 크기(인구/중요도)에 맞는 맵 크기
+            _cols = importance <= 2 ? 8 : importance == 3 ? 9
+                : importance == 4 ? 10 : 11;
+            _rows = importance <= 2 ? 5 : importance <= 4 ? 6 : 7;
+            _cellSize = Math.Min(1080f / _cols, 430f / _rows);
+            _points = 6 + importance * 2 +
+                (_executor != null && _executor.stats != null
+                    ? _executor.stats.charm / 25 : 0);
+            _waveTotal = 3 + importance / 2;
+            _banditTotal = _waveTotal * (5 + importance);
+
+            RectTransform root = GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = gameObject.AddComponent<Image>();
+            bg.color = new Color(0.09f, 0.10f, 0.08f, 0.98f);
+
+            Text title = UiFactory.CreateText(root, "Title",
+                L.F("td_title", _city != null ? L.Name(_city) : "",
+                    _cs != null ? _cs.Security : 0),
+                28, UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(title.rectTransform, 0, 322, 1000, 38);
+
+            _statusText = UiFactory.CreateText(root, "Status",
+                L.Get("td_place_hint"), 18, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            Place(_statusText.rectTransform, 0, 282, 1140, 30);
+
+            _pointsText = UiFactory.CreateText(root, "Points", "", 17,
+                UiFactory.TextSub, TextAnchor.MiddleCenter);
+            Place(_pointsText.rectTransform, 0, 250, 1000, 26);
+
+            BuildMap(root);
+            BuildControls(root);
+            BuildIntro(root);
+            RefreshPoints();
+        }
+
+        private void BuildMap(RectTransform root)
+        {
+            GeneratePathAndTerrain();
+            _cellImages = new Image[_cols * _rows];
+            _cellLabels = new Text[_cols * _rows];
+            float totalW = _cols * _cellSize;
+            float totalH = _rows * _cellSize;
+            _origin = new Vector2(-totalW / 2f, -totalH / 2f + 10f);
+            for (int row = 0; row < _rows; row++)
+            for (int col = 0; col < _cols; col++)
+            {
+                int cell = row * _cols + col;
+                int captured = cell;
+                bool isPath = _pathSet.Contains(cell);
+                bool isGate = cell == _gateCell;
+                bool blocked = _blocked.Contains(cell);
+                Color color = isGate
+                    ? new Color(0.55f, 0.42f, 0.20f)
+                    : isPath ? new Color(0.52f, 0.44f, 0.30f)
+                    : blocked ? BlockedColor(cell)
+                    : new Color(0.24f, 0.34f, 0.20f);
+                string label = isGate ? L.Get("td_cell_gate")
+                    : isPath ? L.Get("td_cell_road")
+                    : blocked ? BlockedLabel(cell) : "";
+                Button b = UiFactory.CreateButton(root, "Cell_" + cell,
+                    label, 14, color, () => OnCell(captured));
+                Vector2 pos = CellCenter(cell);
+                Place(b.GetComponent<RectTransform>(), pos.x, pos.y,
+                    _cellSize - 4f, _cellSize - 4f);
+                _cellImages[cell] = b.GetComponent<Image>();
+                _cellLabels[cell] = b.GetComponentInChildren<Text>();
+                if (_cellLabels[cell] != null)
+                    _cellLabels[cell].raycastTarget = false;
+            }
+        }
+
+        private readonly HashSet<int> _waterCells = new HashSet<int>();
+
+        private Color BlockedColor(int cell)
+        {
+            return _waterCells.Contains(cell)
+                ? new Color(0.16f, 0.34f, 0.48f)
+                : new Color(0.38f, 0.36f, 0.34f);
+        }
+
+        private string BlockedLabel(int cell)
+        {
+            return L.Get(_waterCells.Contains(cell)
+                ? "td_cell_river" : "td_cell_mountain");
+        }
+
+        /// <summary>지형 태그에 맞는 맵 모양과 도적 경로 생성.</summary>
+        private void GeneratePathAndTerrain()
+        {
+            List<string> terrain = _city != null && _city.terrain != null
+                ? _city.terrain : new List<string>();
+            bool hasWater = terrain.Contains("river") ||
+                terrain.Contains("lake") || terrain.Contains("coast");
+            bool hasMountain = terrain.Contains("mountain") ||
+                terrain.Contains("mountain_foot") ||
+                terrain.Contains("pass") || terrain.Contains("plateau");
+            bool open = terrain.Contains("plain") ||
+                terrain.Contains("steppe") || terrain.Contains("desert");
+
+            int gateRow = _rows / 2;
+            _gateCell = gateRow * _cols + (_cols - 1);
+            // 왼쪽에서 성문까지 랜덤 워크 경로 (항상 오른쪽으로 진행)
+            int row = _rng.Next(_rows);
+            for (int col = 0; col < _cols; col++)
+            {
+                int cell = row * _cols + col;
+                _path.Add(cell);
+                _pathSet.Add(cell);
+                if (col == _cols - 1) break;
+                int target = col >= _cols - 3 ? gateRow : row;
+                int step = _rng.Next(3) - 1;
+                if (target > row && _rng.Next(2) == 0) step = 1;
+                if (target < row && _rng.Next(2) == 0) step = -1;
+                int nextRow = Mathf.Clamp(row + step, 0, _rows - 1);
+                // 세로 이동 칸도 경로에 포함해 끊기지 않게
+                while (row != nextRow)
+                {
+                    row += nextRow > row ? 1 : -1;
+                    int vcell = row * _cols + col;
+                    if (!_pathSet.Contains(vcell))
+                    {
+                        _path.Add(vcell);
+                        _pathSet.Add(vcell);
+                    }
+                }
+            }
+            if (!_pathSet.Contains(_gateCell))
+            {
+                _path.Add(_gateCell);
+                _pathSet.Add(_gateCell);
+            }
+
+            // 물길: 세로 강 한 줄 (경로와 겹치는 칸은 다리라 길로 유지)
+            if (hasWater)
+            {
+                int riverCol = _cols / 2;
+                for (int r = 0; r < _rows; r++)
+                {
+                    int cell = r * _cols + riverCol;
+                    if (_pathSet.Contains(cell)) continue;
+                    _blocked.Add(cell);
+                    _waterCells.Add(cell);
+                }
+            }
+            // 산지: 무작위 산 덩어리 (배치 불가, 도적 경로와 겹치지 않음)
+            int mountains = hasMountain ? _cols : open ? 2 : _cols / 2;
+            for (int i = 0; i < mountains * 3 && mountains > 0; i++)
+            {
+                int cell = _rng.Next(_cols * _rows);
+                if (_pathSet.Contains(cell) || _blocked.Contains(cell) ||
+                    cell == _gateCell) continue;
+                _blocked.Add(cell);
+                mountains--;
+            }
+        }
+
+        private Vector2 CellCenter(int cell)
+        {
+            int col = cell % _cols;
+            int row = cell / _cols;
+            return new Vector2(
+                _origin.x + (col + 0.5f) * _cellSize,
+                _origin.y + (row + 0.5f) * _cellSize);
+        }
+
+        private void BuildControls(RectTransform root)
+        {
+            string[] keys = { "td_tower_soldier", "td_tower_arrow",
+                              "td_tower_watch" };
+            TowerKind[] kinds = { TowerKind.Soldier, TowerKind.Arrow,
+                                  TowerKind.Watch };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                TowerKind captured = kinds[i];
+                Button b = UiFactory.CreateButton(root, "Tower_" + i,
+                    L.Get(keys[i]), 16, UiFactory.PanelLight, () =>
+                    {
+                        _selectedKind = captured;
+                        RefreshPlaceButtons();
+                    });
+                Place(b.GetComponent<RectTransform>(),
+                    -430f + i * 215f, -262f, 205f, 44f);
+                _placeButtons.Add(b);
+            }
+            Button buyPoint = UiFactory.CreateButton(root, "BuyPoint",
+                L.Get("td_buy_point"), 15,
+                new Color(0.45f, 0.36f, 0.16f), () =>
+                {
+                    if (_phase != Phase.Place || _executor == null) return;
+                    if (_state.SpendPersonalGold(_executor.id, 30))
+                    {
+                        _personalSpent += 30;
+                        _points++;
+                        RefreshPoints();
+                    }
+                });
+            Place(buyPoint.GetComponent<RectTransform>(),
+                250f, -262f, 250f, 44f);
+            _placeButtons.Add(buyPoint);
+            Button buyUpgrade = UiFactory.CreateButton(root, "BuyUpgrade",
+                L.Get("td_buy_upgrade"), 15,
+                new Color(0.45f, 0.36f, 0.16f), () =>
+                {
+                    if (_phase != Phase.Place || _executor == null) return;
+                    if (_state.SpendPersonalGold(_executor.id, 50))
+                    {
+                        _personalSpent += 50;
+                        _upgradeFactor *= 1.25f;
+                        RefreshPoints();
+                    }
+                });
+            Place(buyUpgrade.GetComponent<RectTransform>(),
+                510f, -262f, 250f, 44f);
+            _placeButtons.Add(buyUpgrade);
+
+            _startButton = UiFactory.CreateButton(root, "StartWave",
+                L.Get("td_start_wave"), 18, UiFactory.Accent, () =>
+                {
+                    if (_phase != Phase.Place) return;
+                    _phase = Phase.Fight;
+                    _startButton.gameObject.SetActive(false);
+                    foreach (Button b in _placeButtons)
+                        b.gameObject.SetActive(false);
+                    _quitButton.gameObject.SetActive(true);
+                });
+            Place(_startButton.GetComponent<RectTransform>(),
+                -160f, -318f, 300f, 46f);
+            Button speed = UiFactory.CreateButton(root, "Speed",
+                L.Get("bs_speed") + " x1", 16, UiFactory.PanelLight, () =>
+                {
+                    _speedScale = _speedScale >= 3f ? 1f : _speedScale + 1f;
+                });
+            Place(speed.GetComponent<RectTransform>(), 60f, -318f, 130f, 46f);
+            _quitButton = UiFactory.CreateButton(root, "Quit",
+                L.Get("farm_quit"), 16, UiFactory.PanelLight, OnQuit);
+            Place(_quitButton.GetComponent<RectTransform>(),
+                300f, -318f, 300f, 46f);
+            _quitButton.gameObject.SetActive(false);
+            _closeButton = UiFactory.CreateButton(root, "Close",
+                L.Get("confirm"), 18, UiFactory.Accent, Close);
+            Place(_closeButton.GetComponent<RectTransform>(),
+                0f, -318f, 300f, 46f);
+            _closeButton.gameObject.SetActive(false);
+            RefreshPlaceButtons();
+        }
+
+        private void BuildIntro(RectTransform root)
+        {
+            _introPanel = UiFactory.CreatePanel(root, "Intro",
+                new Color(0.12f, 0.13f, 0.10f, 0.97f));
+            Place(_introPanel, 0, 0, 780, 400);
+            Text body = UiFactory.CreateText(_introPanel, "IntroBody",
+                L.F("td_intro",
+                    GameState.CommandCost(GameState.CityCommand.Pacify)),
+                19, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(body.rectTransform, 0, 80, 700, 210);
+            Button start = UiFactory.CreateButton(_introPanel, "Start",
+                L.Get("farm_start"), 20, UiFactory.Accent, () =>
+                {
+                    _introPanel.gameObject.SetActive(false);
+                    _phase = Phase.Place;
+                });
+            Place(start.GetComponent<RectTransform>(), -150, -120, 280, 54);
+            Button back = UiFactory.CreateButton(_introPanel, "Back",
+                L.Get("back"), 18, UiFactory.PanelLight, Close);
+            Place(back.GetComponent<RectTransform>(), 150, -120, 280, 54);
+        }
+
+        private static int TowerCost(TowerKind kind)
+        {
+            return kind == TowerKind.Arrow ? 3 : 2;
+        }
+
+        private void OnCell(int cell)
+        {
+            if (_phase != Phase.Place) return;
+            if (_pathSet.Contains(cell) || _blocked.Contains(cell) ||
+                cell == _gateCell || _towers.ContainsKey(cell)) return;
+            int cost = TowerCost(_selectedKind);
+            if (_points < cost) return;
+            _points -= cost;
+            _towers[cell] = new Tower { Kind = _selectedKind, Cell = cell };
+            Color color = _selectedKind == TowerKind.Soldier
+                ? new Color(0.30f, 0.42f, 0.55f)
+                : _selectedKind == TowerKind.Arrow
+                    ? new Color(0.55f, 0.34f, 0.22f)
+                    : new Color(0.45f, 0.40f, 0.55f);
+            string key = _selectedKind == TowerKind.Soldier
+                ? "td_cell_soldier"
+                : _selectedKind == TowerKind.Arrow
+                    ? "td_cell_arrow" : "td_cell_watch";
+            _cellImages[cell].color = color;
+            if (_cellLabels[cell] != null)
+                _cellLabels[cell].text = L.Get(key);
+            RefreshPoints();
+        }
+
+        private void Update()
+        {
+            if (_phase != Phase.Fight) return;
+            float dt = Time.deltaTime * _speedScale;
+            SpawnBandits(dt);
+            MoveBandits(dt);
+            TowersFire(dt);
+            RefreshStatus();
+            if (_banditSpawned >= _banditTotal &&
+                _bandits.TrueForAll(b => b.Dead || b.Reached))
+                Finish();
+            else if (_gateHp <= 0f)
+                Finish();
+        }
+
+        private void SpawnBandits(float dt)
+        {
+            if (_banditSpawned >= _banditTotal) return;
+            _spawnTimer -= dt;
+            if (_spawnTimer > 0f) return;
+            _spawnTimer = 0.9f;
+            int perWave = Math.Max(1, _banditTotal / _waveTotal);
+            _waveSpawned = Math.Min(_waveTotal,
+                _banditSpawned / perWave + 1);
+            float hp = 30f + _waveSpawned * 14f +
+                (_city != null ? _city.importance * 4f : 0f);
+            RectTransform root = GetComponent<RectTransform>();
+            RectTransform rt = UiFactory.CreatePanel(root, "Bandit",
+                new Color(0.62f, 0.20f, 0.16f));
+            Text label = UiFactory.CreateText(rt, "Label",
+                L.Get("td_cell_bandit"), 13, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            UiFactory.Stretch(label.rectTransform);
+            label.raycastTarget = false;
+            Bandit b = new Bandit
+            {
+                Hp = hp, MaxHp = hp, PathPos = 0f,
+                Speed = 0.55f + _waveSpawned * 0.05f, Root = rt,
+            };
+            _bandits.Add(b);
+            _banditSpawned++;
+            PlaceBandit(b);
+        }
+
+        private Vector2 PathPoint(float pathPos)
+        {
+            if (_path.Count == 0) return Vector2.zero;
+            int idx = Mathf.Clamp(Mathf.FloorToInt(pathPos),
+                0, _path.Count - 1);
+            int next = Math.Min(idx + 1, _path.Count - 1);
+            float frac = pathPos - idx;
+            return Vector2.Lerp(CellCenter(_path[idx]),
+                CellCenter(_path[next]), frac);
+        }
+
+        private void PlaceBandit(Bandit b)
+        {
+            Vector2 pos = PathPoint(b.PathPos);
+            Place(b.Root, pos.x, pos.y, _cellSize * 0.62f,
+                _cellSize * 0.62f);
+        }
+
+        private void MoveBandits(float dt)
+        {
+            foreach (Bandit b in _bandits)
+            {
+                if (b.Dead || b.Reached) continue;
+                b.PathPos += b.Speed * dt;
+                if (b.PathPos >= _path.Count - 1)
+                {
+                    b.Reached = true;
+                    _gateHp = Math.Max(0f, _gateHp - 10f);
+                    b.Root.gameObject.SetActive(false);
+                    continue;
+                }
+                PlaceBandit(b);
+            }
+        }
+
+        private void TowersFire(float dt)
+        {
+            foreach (Tower tower in _towers.Values)
+            {
+                tower.Cooldown -= dt;
+                if (tower.Cooldown > 0f) continue;
+                float range;
+                float damage;
+                float interval;
+                switch (tower.Kind)
+                {
+                    case TowerKind.Arrow:
+                        range = 2.6f; damage = 16f; interval = 0.9f; break;
+                    case TowerKind.Watch:
+                        range = 3.2f; damage = 5f; interval = 0.7f; break;
+                    default:
+                        range = 1.6f; damage = 11f; interval = 0.6f; break;
+                }
+                // 감시탑 탐지 보너스: 인접 감시탑이 있으면 사거리/화력 상승
+                if (tower.Kind != TowerKind.Watch &&
+                    HasAdjacentWatch(tower.Cell))
+                {
+                    range *= 1.25f;
+                    damage *= 1.25f;
+                }
+                damage *= _upgradeFactor;
+                Vector2 towerPos = CellCenter(tower.Cell);
+                Bandit target = null;
+                float bestProgress = -1f;
+                foreach (Bandit b in _bandits)
+                {
+                    if (b.Dead || b.Reached) continue;
+                    float dist = Vector2.Distance(towerPos,
+                        PathPoint(b.PathPos)) / _cellSize;
+                    if (dist <= range && b.PathPos > bestProgress)
+                    {
+                        bestProgress = b.PathPos;
+                        target = b;
+                    }
+                }
+                if (target == null) continue;
+                tower.Cooldown = interval;
+                target.Hp -= damage;
+                if (target.Hp <= 0f && !target.Dead)
+                {
+                    target.Dead = true;
+                    _kills++;
+                    target.Root.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private bool HasAdjacentWatch(int cell)
+        {
+            int col = cell % _cols;
+            int row = cell / _cols;
+            int[] dc = { 1, -1, 0, 0 };
+            int[] dr = { 0, 0, 1, -1 };
+            for (int i = 0; i < 4; i++)
+            {
+                int c = col + dc[i];
+                int r = row + dr[i];
+                if (c < 0 || r < 0 || c >= _cols || r >= _rows) continue;
+                Tower t;
+                if (_towers.TryGetValue(r * _cols + c, out t) &&
+                    t.Kind == TowerKind.Watch) return true;
+            }
+            return false;
+        }
+
+        private void OnQuit()
+        {
+            if (_phase == Phase.Place && _towers.Count == 0 &&
+                _personalSpent == 0)
+            {
+                Close();
+                return;
+            }
+            Finish();
+        }
+
+        private void Finish()
+        {
+            if (_applied) return;
+            _applied = true;
+            _phase = Phase.Done;
+            float damage01 = (100f - _gateHp) / 100f;
+            float killRatio = _banditTotal > 0
+                ? (float)_kills / _banditTotal : 0f;
+            float score = Mathf.Clamp01(
+                killRatio * 0.7f + (_gateHp / 100f) * 0.3f);
+            int before = _cs != null ? _cs.Security : 0;
+            _resultMsg = _state != null && _city != null
+                ? _state.ApplySecurityDefenseResult(
+                    _state.PlayerFactionId, _city.id, score, damage01,
+                    _personalSpent, _rng)
+                : null;
+            _statusText.text = _resultMsg ?? L.F("td_result", before,
+                _cs != null ? _cs.Security : before, 0, _personalSpent);
+            _quitButton.gameObject.SetActive(false);
+            _startButton.gameObject.SetActive(false);
+            foreach (Button b in _placeButtons)
+                b.gameObject.SetActive(false);
+            _closeButton.gameObject.SetActive(true);
+        }
+
+        private void Close()
+        {
+            string msg = _resultMsg;
+            Destroy(gameObject);
+            if (_onComplete != null) _onComplete(msg);
+        }
+
+        private void RefreshPlaceButtons()
+        {
+            for (int i = 0; i < 3 && i < _placeButtons.Count; i++)
+            {
+                Image img = _placeButtons[i].GetComponent<Image>();
+                if (img != null)
+                    img.color = (int)_selectedKind == i
+                        ? UiFactory.Accent : UiFactory.PanelLight;
+            }
+        }
+
+        private void RefreshPoints()
+        {
+            if (_pointsText == null) return;
+            int personal = _executor != null && _state != null
+                ? _state.PersonalGoldOf(_executor.id) : 0;
+            _pointsText.text = L.F("td_points", _points, personal,
+                _personalSpent);
+        }
+
+        private void RefreshStatus()
+        {
+            if (_statusText == null || _phase != Phase.Fight) return;
+            _statusText.text = L.F("td_wave", Math.Max(1, _waveSpawned),
+                _waveTotal, _kills, _banditTotal,
+                Mathf.CeilToInt(_gateHp));
+        }
+
+        private static void Place(RectTransform rt, float x, float y,
+            float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+    }
+}

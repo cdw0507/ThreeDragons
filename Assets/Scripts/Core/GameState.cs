@@ -124,6 +124,13 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastCommandTurn =
             new Dictionary<string, int>();
+        // 장수 개인돈 / 공적(누적 성과). 개인돈은 월급·포상·수확 보너스
+        // 등으로 쌓이고 미니게임 추가 배치/강화와 시장 명품 구입에 씁니다.
+        // 공적 구간마다 진급(계급 상승)해 명령 능력 보너스와 월급이 오릅니다.
+        public Dictionary<string, int> OfficerPersonalGold =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerMerit =
+            new Dictionary<string, int>();
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
 
@@ -713,6 +720,7 @@ namespace ThreeDragons.Core
                     OfficerCity[attacker.id] = toCityId;
                     OfficerLastActiveTurn[attacker.id] = TurnCount;
                     AddLoyalty(attacker.id, 3); // 승리로 충성도 상승
+                    AddMerit(attacker.id, 20); // 점령 공적
                 }
                 // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
                 HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng);
@@ -1184,6 +1192,98 @@ namespace ThreeDragons.Core
                 Math.Max(0, Math.Min(100, LoyaltyOf(officerId) + delta));
         }
 
+
+        // ---------- 개인돈 / 공적 / 진급 ----------
+
+        public const int PersonalGoldStart = 100;
+        private static readonly int[] RankMeritThresholds =
+            { 0, 50, 120, 250, 450, 750 };
+        private static readonly string[] RankKeys =
+        {
+            "rank_0", "rank_1", "rank_2", "rank_3", "rank_4", "rank_5",
+        };
+
+        public int PersonalGoldOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerPersonalGold.TryGetValue(officerId, out v)
+                ? v : PersonalGoldStart;
+        }
+
+        public int MeritOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerMerit.TryGetValue(officerId, out v) ? v : 0;
+        }
+
+        /// <summary>공적 구간에 따른 계급 단계 0~5.</summary>
+        public int RankTierOf(string officerId)
+        {
+            int merit = MeritOf(officerId);
+            int tier = 0;
+            for (int i = 0; i < RankMeritThresholds.Length; i++)
+                if (merit >= RankMeritThresholds[i]) tier = i;
+            return tier;
+        }
+
+        public string RankNameOf(string officerId)
+        {
+            return L.Get(RankKeys[RankTierOf(officerId)]);
+        }
+
+        /// <summary>다음 진급까지 남은 공적 (최고 계급이면 -1).</summary>
+        public int MeritToNextRank(string officerId)
+        {
+            int tier = RankTierOf(officerId);
+            if (tier >= RankMeritThresholds.Length - 1) return -1;
+            return RankMeritThresholds[tier + 1] - MeritOf(officerId);
+        }
+
+        public void AddPersonalGold(string officerId, int amount)
+        {
+            if (string.IsNullOrEmpty(officerId)) return;
+            OfficerPersonalGold[officerId] =
+                Math.Max(0, PersonalGoldOf(officerId) + amount);
+        }
+
+        /// <summary>개인돈 지출. 부족하면 false이고 차감하지 않습니다.</summary>
+        public bool SpendPersonalGold(string officerId, int amount)
+        {
+            if (string.IsNullOrEmpty(officerId) || amount < 0 ||
+                PersonalGoldOf(officerId) < amount) return false;
+            OfficerPersonalGold[officerId] =
+                PersonalGoldOf(officerId) - amount;
+            return true;
+        }
+
+        /// <summary>
+        /// 공적 누적. 계급 구간을 넘으면 진급 로그/알림을 남깁니다.
+        /// 진급 혜택: 명령 능력치 +계급단계, 월급 증가, 충성도 +3.
+        /// </summary>
+        public void AddMerit(string officerId, int amount)
+        {
+            if (string.IsNullOrEmpty(officerId) || amount <= 0) return;
+            int beforeTier = RankTierOf(officerId);
+            OfficerMerit[officerId] = MeritOf(officerId) + amount;
+            int afterTier = RankTierOf(officerId);
+            if (afterTier <= beforeTier) return;
+            AddLoyalty(officerId, 3);
+            Officer o;
+            if (Data != null &&
+                Data.OfficerById.TryGetValue(officerId, out o))
+            {
+                string msg = L.F("log_promotion", L.Name(o),
+                    RankNameOf(officerId), MeritOf(officerId));
+                AddLog(msg);
+                string factionId;
+                if (OfficerFaction.TryGetValue(officerId, out factionId) &&
+                    factionId == PlayerFactionId)
+                    Alerts.Add(msg);
+            }
+        }
+
         /// <summary>현재 연도 기준 나이. 생년 미상이면 -1.</summary>
         public int AgeOf(Officer o)
         {
@@ -1219,6 +1319,7 @@ namespace ThreeDragons.Core
                 owner != factionId) return null;
             f.Gold -= RewardCost;
             AddLoyalty(officerId, 12);
+            AddPersonalGold(officerId, 100); // 포상금은 개인돈으로 쌓임
             OfficerLastActiveTurn[officerId] = TurnCount;
             string msg = L.F("log_reward", L.Name(o),
                 LoyaltyOf(officerId));
@@ -1523,7 +1624,8 @@ namespace ThreeDragons.Core
 
             int stat = CommandStat(executor, command) -
                 (executor != null
-                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0);
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
             SkillEffects execEff = SkillEffectsOf(executor);
             string who = executor != null ? L.Name(executor) : L.Get("executor_official");
             if (executor != null)
@@ -1617,6 +1719,9 @@ namespace ThreeDragons.Core
                     break;
                 }
             }
+            if (executor != null)
+                AddMerit(executor.id,
+                    command == CityCommand.Cultivate ? 6 : 4);
             AddLog(msg);
             return msg;
         }
@@ -1648,7 +1753,8 @@ namespace ThreeDragons.Core
             cs.LastCommandTurn = TurnCount;
             int stat = CommandStat(executor, CityCommand.Cultivate) -
                 (executor != null
-                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0);
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
             string who = executor != null ? L.Name(executor)
                 : L.Get("executor_official");
             if (executor != null)
@@ -1666,9 +1772,77 @@ namespace ThreeDragons.Core
             int harvest = (int)Math.Round(score *
                 (cs.Def.importance * 35f + score * 260f + stat));
             f.Gold += harvest;
+            if (executor != null)
+            {
+                // 수확 보너스 일부는 장수 개인돈으로, 성과는 공적으로 누적
+                AddPersonalGold(executor.id, harvest / 5);
+                AddMerit(executor.id, (int)Math.Round(score * 30f));
+            }
             cs.Morale = Math.Min(100, cs.Morale + (score >= 0.8f ? 3 : 1));
             string msg = L.F("log_farm_result", L.Name(cs.Def), who,
                 before, cs.Cultivation, harvest);
+            AddLog(msg);
+            return msg;
+        }
+
+
+        /// <summary>
+        /// 치안 타워디펜스 결과 적용. score01은 방어 성과, damage01은
+        /// 도시 피해 비율입니다. 피해 없이 막으면 치안이 크게 오르고
+        /// 자동 상한(50)과 민심 명령 상한(90)을 넘어 95까지 갑니다.
+        /// 피해가 크면 상승폭이 줄거나 하락합니다. 성과는 공적으로
+        /// 누적되어 진급으로 이어집니다. 비용·명령 턴·기력은 민심
+        /// 명령과 같은 규칙입니다. 개인돈 지출은 미니게임 안에서
+        /// 이미 차감된 금액(personalSpent)을 기록용으로 받습니다.
+        /// </summary>
+        public string ApplySecurityDefenseResult(string factionId,
+            string cityId, float score01, float damage01,
+            int personalSpent, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(CityCommand.Pacify);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Pacify);
+            f.Gold -= cost;
+            cs.LastCommandTurn = TurnCount;
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            float damage = Math.Max(0f, Math.Min(1f, damage01));
+            int before = cs.Security;
+            int gain = (int)Math.Round(-6f + score * 34f - damage * 20f);
+            gain = Math.Max(-8, Math.Min(34, gain));
+            cs.Security = Math.Max(5, Math.Min(95, cs.Security + gain));
+            cs.Morale = Math.Min(100, cs.Morale +
+                (damage <= 0.01f ? 4 : damage > 0.5f ? -3 : 1));
+            int meritGain = 0;
+            if (executor != null)
+            {
+                meritGain = Math.Max(0,
+                    (int)Math.Round(score * 40f - damage * 12f));
+                AddMerit(executor.id, meritGain);
+                if (damage <= 0.01f)
+                    AddPersonalGold(executor.id, 50); // 무피해 방어 포상
+            }
+            string msg = L.F("log_td_result", L.Name(cs.Def), who,
+                before, cs.Security, meritGain, personalSpent);
             AddLog(msg);
             return msg;
         }
