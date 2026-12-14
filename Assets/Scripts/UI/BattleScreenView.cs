@@ -1,0 +1,1191 @@
+using System;
+using System.Collections.Generic;
+using ThreeDragons.Core;
+using ThreeDragons.Data;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>수동 전투 시작 정보. MapView가 공격 선택 시 채워 줍니다.</summary>
+    public class ManualBattleSetup
+    {
+        public GameState State;
+        public string CityName;
+        public Officer Attacker;
+        public Officer Defender;
+        public int AttackerTroops;
+        public int DefenderTroops;
+        public float[] AttackerComp;
+        public float[] DefenderComp;
+        public Color AttackerColor = Color.blue;
+        public Color DefenderColor = Color.red;
+        public bool IsNaval;
+        public Action<BattleResult> OnComplete;
+    }
+
+    /// <summary>
+    /// 와룡전 스타일 전투 화면 프로토타입.
+    ///
+    /// 1) 부대 지휘: 장수를 직접 움직이지 않고 병종 부대 단위로 조작합니다.
+    ///    명령은 진형 유지/돌격 두 가지, 부대 클릭으로 일부 선택,
+    ///    [전체 부대]로 전부 선택합니다. 양측 보충병은 후방에서
+    ///    달려와 충원되며 진형을 갖추기 전에는 더 잘 죽습니다.
+    ///    수비 진형이 무너져 보충병이 끊기고 병력이 장수당 100명
+    ///    이하로 줄면 후퇴전으로 전환됩니다.
+    /// 2) 일기토: 천지를 먹다 모드. 이동/손/발/점프/흘리기/필살기
+    ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
+    ///    부하 등장. 오토 토글 시 무력 기반 자동 진행.
+    /// 3) 후퇴전: 후퇴 장수가 퇴각로(좌측 끝)로 이동하고 뒤에서
+    ///    화살이 날아옵니다. 방향을 반대로 해 손 공격하면 튕겨낼 수
+    ///    있고, 체력 0이면 사로잡히거나 사망, 끝까지 닿으면 퇴각 성공.
+    ///    상대 장수는 체력이 나쁘면 만두를 먹으러 물러나고 여유
+    ///    병력이 더 투입됩니다.
+    ///
+    /// 장수 얼굴은 기존 초상화(ArtLoader)를 몸통 스프라이트 머리에
+    /// 얹고 체력바 옆 아이콘 + 필살기 컷인으로 반영합니다.
+    /// 유명 무기는 WeaponVisualFor의 교체 지점에서 무기 모양/색/길이가
+    /// 바뀌며, 전용 스프라이트가 생기면 그 지점에서 갈아 끼우면 됩니다.
+    /// 피해 수치는 자동전투와 같은 병종 DPS·장수 체력 공식을 씁니다.
+    /// </summary>
+    public class BattleScreenView : MonoBehaviour
+    {
+        private enum Mode { Squad, Duel, Retreat, Done }
+
+        private class Squad
+        {
+            public bool PlayerSide;
+            public int Unit;
+            public float Troops;
+            public float Reserve;      // 후방 대기 보충병
+            public float Marching;     // 충원 이동 중 (취약)
+            public bool Charge;
+            public bool Selected;
+            public Vector2 Pos;
+            public Vector2 Home;
+            public RectTransform Root;
+            public Image Body;
+            public Text Label;
+            public Image SelectRing;
+        }
+
+        private class Arrow
+        {
+            public RectTransform Root;
+            public Vector2 Pos;
+            public float Vx;
+            public bool FromPlayerSide;
+            public bool Dead;
+        }
+
+        private class Fighter
+        {
+            public Officer Officer;
+            public bool PlayerSide;
+            public float Hp;
+            public float MaxHp;
+            public Vector2 Pos;
+            public float Vy;
+            public int Facing = 1;
+            public float AttackCooldown;
+            public float Stagger;
+            public float ParryWindow;
+            public bool EatingMantou;
+            public RectTransform Root;
+            public RectTransform Weapon;
+        }
+
+        private static readonly Color[] UnitColors =
+        {
+            new Color(0.45f, 0.55f, 0.35f), // 보병
+            new Color(0.85f, 0.65f, 0.25f), // 궁병
+            new Color(0.95f, 0.45f, 0.20f), // 연노병
+            new Color(0.30f, 0.55f, 0.90f), // 기마병
+            new Color(0.55f, 0.35f, 0.85f), // 중장기마병
+            new Color(0.60f, 0.45f, 0.30f), // 투석거
+            new Color(0.75f, 0.30f, 0.30f), // 충차
+        };
+
+        private ManualBattleSetup _setup;
+        private Mode _mode = Mode.Squad;
+        private readonly List<Squad> _squads = new List<Squad>();
+        private readonly List<Arrow> _arrows = new List<Arrow>();
+        private readonly System.Random _rng = new System.Random();
+
+        private RectTransform _field;
+        private Text _title;
+        private Text _status;
+        private Text _controlsHint;
+        private RectTransform _squadBar;
+        private RectTransform _duelBar;
+        private Image _atkHpFill;
+        private Image _defHpFill;
+        private Text _atkInfo;
+        private Text _defInfo;
+        private RectTransform _cutIn;
+        private Image _cutInFace;
+        private float _cutInTimer;
+
+        private float _atkHp, _atkMaxHp, _defHp, _defMaxHp;
+        private float _elapsed;
+        private float _speed = 1f;
+        private bool _duelFought;
+        private bool _duelPlayerWon;
+        private bool _duelAuto;
+        private float _defMorale = 1f;
+        private float _atkMorale = 1f;
+        private bool _reinforceCutLogged;
+
+        private Fighter _playerFighter;
+        private Fighter _enemyFighter;
+        private float _arrowTimer;
+        private float _subordinateTimer;
+        private float _touchMoveTimer;
+        private int _touchMoveDir;
+        private bool _retreatPlayerSide; // 후퇴하는 쪽이 플레이어인지
+        private bool _retreatEscaped;
+        private bool _generalDown;
+        private float _mantouTimer;
+
+        public static BattleScreenView Show(RectTransform parent,
+            ManualBattleSetup setup)
+        {
+            GameObject go = new GameObject("BattleScreen",
+                typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            BattleScreenView view = go.AddComponent<BattleScreenView>();
+            view.Build(setup);
+            return view;
+        }
+
+        private void Build(ManualBattleSetup setup)
+        {
+            _setup = setup;
+            RectTransform root = GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = gameObject.AddComponent<Image>();
+            bg.color = new Color(0.07f, 0.08f, 0.07f, 0.98f);
+
+            _atkMaxHp = BattleResolver.GeneralHp(setup.State, setup.Attacker);
+            _defMaxHp = BattleResolver.GeneralHp(setup.State, setup.Defender);
+            _atkHp = _atkMaxHp;
+            _defHp = _defMaxHp;
+
+            _title = UiFactory.CreateText(root, "Title",
+                L.F("bs_title", setup.CityName ?? ""), 26, UiFactory.Accent,
+                TextAnchor.MiddleCenter);
+            Place(_title.rectTransform, 0, 330, 900, 36);
+
+            _atkInfo = UiFactory.CreateText(root, "AtkInfo", "", 17,
+                UiFactory.TextMain);
+            Place(_atkInfo.rectTransform, -430, 292, 400, 26);
+            _defInfo = UiFactory.CreateText(root, "DefInfo", "", 17,
+                UiFactory.TextMain, TextAnchor.MiddleRight);
+            Place(_defInfo.rectTransform, 430, 292, 400, 26);
+            _atkHpFill = MakeHpBar(root, -430, 268, setup.AttackerColor,
+                setup.Attacker);
+            _defHpFill = MakeHpBar(root, 430, 268, setup.DefenderColor,
+                setup.Defender);
+
+            _field = UiFactory.CreatePanel(root, "Field",
+                setup.IsNaval
+                    ? new Color(0.10f, 0.20f, 0.30f)
+                    : new Color(0.16f, 0.20f, 0.13f));
+            Place(_field, 0, 20, 1200, 440);
+            // 중앙선 / 퇴각로 표시
+            RectTransform mid = UiFactory.CreatePanel(_field, "Mid",
+                new Color(1f, 1f, 1f, 0.15f));
+            Place(mid, 0, 0, 3, 440);
+            RectTransform exit = UiFactory.CreatePanel(_field, "Exit",
+                new Color(0.3f, 0.9f, 0.4f, 0.35f));
+            Place(exit, -585, 0, 26, 440);
+
+            _status = UiFactory.CreateText(root, "Status", "", 18,
+                UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(_status.rectTransform, 0, -222, 1100, 30);
+            _controlsHint = UiFactory.CreateText(root, "Hint",
+                L.Get("bs_squad_controls"), 15, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            Place(_controlsHint.rectTransform, 0, -248, 1100, 26);
+
+            BuildSquadBar(root);
+            BuildDuelBar(root);
+            _duelBar.gameObject.SetActive(false);
+
+            // 필살기 컷인 (초상화 크게)
+            _cutIn = UiFactory.CreatePanel(root, "CutIn",
+                new Color(0f, 0f, 0f, 0.55f));
+            Place(_cutIn, 0, 60, 300, 300);
+            _cutInFace = _cutIn.gameObject.AddComponent<Image>();
+            _cutInFace.preserveAspect = true;
+            _cutIn.gameObject.SetActive(false);
+
+            CreateSquads(true, setup.AttackerTroops, setup.AttackerComp);
+            CreateSquads(false, setup.DefenderTroops, setup.DefenderComp);
+            SetStatus(L.Get("bs_reinforce"));
+            RefreshInfo();
+        }
+
+        private static void Place(RectTransform rt, float x, float y,
+            float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        private Image MakeHpBar(RectTransform root, float x, float y,
+            Color color, Officer officer)
+        {
+            RectTransform barBg = UiFactory.CreatePanel(root, "HpBg",
+                UiFactory.PanelLight);
+            Place(barBg, x, y, 380, 16);
+            RectTransform fill = UiFactory.CreatePanel(barBg, "HpFill", color);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            fill.offsetMin = Vector2.zero;
+            fill.offsetMax = Vector2.zero;
+            // 체력바 옆 얼굴 아이콘 (기존 초상화 재사용)
+            OfficerPortraitView portrait =
+                OfficerPortraits.Create(root, officer, 44f);
+            Place(portrait.GetComponent<RectTransform>(),
+                x + (x < 0 ? -218f : 218f), y + 8f, 44, 44);
+            return fill.GetComponent<Image>();
+        }
+
+        private Button BarButton(RectTransform bar, string name, string label,
+            float x, float w, Action onClick)
+        {
+            Button b = UiFactory.CreateButton(bar, name, label, 17,
+                UiFactory.PanelLight, () => onClick());
+            Place(b.GetComponent<RectTransform>(), x, 0, w, 44);
+            return b;
+        }
+
+        private void BuildSquadBar(RectTransform root)
+        {
+            _squadBar = UiFactory.CreatePanel(root, "SquadBar",
+                new Color(0f, 0f, 0f, 0f));
+            _squadBar.GetComponent<Image>().raycastTarget = false;
+            Place(_squadBar, 0, -305, 1200, 52);
+            BarButton(_squadBar, "SelectAll", L.Get("bs_select_all"), -520,
+                150, () =>
+                {
+                    foreach (Squad s in _squads)
+                        if (s.PlayerSide) s.Selected = true;
+                });
+            BarButton(_squadBar, "Formation", L.Get("bs_formation"), -355,
+                160, () => OrderSelected(false));
+            BarButton(_squadBar, "Charge", L.Get("bs_charge"), -185, 160,
+                () => OrderSelected(true));
+            BarButton(_squadBar, "Duel", L.Get("bs_duel_challenge"), 10,
+                190, ChallengeDuel);
+            BarButton(_squadBar, "Speed", L.Get("bs_speed") + " x1", 185,
+                130, () =>
+                {
+                    _speed = _speed >= 3f ? 1f : _speed + 1f;
+                });
+            BarButton(_squadBar, "Auto", L.Get("battle_auto"), 340, 170,
+                () => FinishByAuto());
+        }
+
+        private void BuildDuelBar(RectTransform root)
+        {
+            _duelBar = UiFactory.CreatePanel(root, "DuelBar",
+                new Color(0f, 0f, 0f, 0f));
+            _duelBar.GetComponent<Image>().raycastTarget = false;
+            Place(_duelBar, 0, -305, 1200, 52);
+            BarButton(_duelBar, "Left", "◀", -540, 80,
+                () => TouchMove(-1));
+            BarButton(_duelBar, "Right", "▶", -445, 80,
+                () => TouchMove(1));
+            BarButton(_duelBar, "Hand", L.Get("bs_hand"), -320, 110,
+                () => PlayerAttack(false));
+            BarButton(_duelBar, "Foot", L.Get("bs_foot"), -195, 110,
+                () => PlayerAttack(true));
+            BarButton(_duelBar, "Jump", L.Get("bs_jump"), -70, 110,
+                () => PlayerJump());
+            BarButton(_duelBar, "Parry", L.Get("bs_parry"), 55, 120,
+                () => PlayerParry());
+            BarButton(_duelBar, "Special", L.Get("bs_special"), 195, 130,
+                () => PlayerSpecial());
+            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 340,
+                120, () => { _duelAuto = !_duelAuto; });
+        }
+
+        private void TouchMove(int dir)
+        {
+            _touchMoveDir = dir;
+            _touchMoveTimer = 0.4f;
+        }
+
+        private void OrderSelected(bool charge)
+        {
+            foreach (Squad s in _squads)
+                if (s.PlayerSide && s.Selected) s.Charge = charge;
+        }
+
+        private void CreateSquads(bool playerSide, int troops, float[] comp)
+        {
+            if (comp == null) comp = EconomyUnits.PresetRatios("balanced");
+            int row = 0;
+            for (int i = 0; i < EconomyUnits.UnitCount; i++)
+            {
+                float ratio = i < comp.Length ? comp[i] : 0f;
+                if (ratio < 0.02f) continue;
+                float total = troops * ratio;
+                Squad s = new Squad
+                {
+                    PlayerSide = playerSide,
+                    Unit = i,
+                    Troops = total * 0.8f,
+                    Reserve = total * 0.2f,
+                    Charge = false,
+                    Selected = playerSide,
+                };
+                float x = playerSide ? -380f : 380f;
+                float y = 150f - row * 62f;
+                s.Home = new Vector2(x, y);
+                s.Pos = s.Home;
+                row++;
+
+                RectTransform rt = UiFactory.CreatePanel(_field,
+                    "Squad_" + (playerSide ? "P" : "E") + i,
+                    UnitColors[i]);
+                Place(rt, s.Pos.x, s.Pos.y, 92, 52);
+                s.Root = rt;
+                s.Body = rt.GetComponent<Image>();
+                RectTransform ring = UiFactory.CreatePanel(rt, "Ring",
+                    new Color(1f, 0.9f, 0.3f, 0.9f));
+                ring.anchorMin = new Vector2(0f, 1f);
+                ring.anchorMax = Vector2.one;
+                ring.offsetMin = new Vector2(0f, -5f);
+                ring.offsetMax = Vector2.zero;
+                s.SelectRing = ring.GetComponent<Image>();
+                Text label = UiFactory.CreateText(rt, "Label", "", 14,
+                    Color.white, TextAnchor.MiddleCenter);
+                UiFactory.Stretch(label.rectTransform);
+                label.raycastTarget = false;
+                s.Label = label;
+                if (playerSide)
+                {
+                    Button b = rt.gameObject.AddComponent<Button>();
+                    b.targetGraphic = s.Body;
+                    Squad captured = s;
+                    b.onClick.AddListener(() =>
+                    {
+                        captured.Selected = !captured.Selected;
+                    });
+                }
+                _squads.Add(s);
+            }
+        }
+
+        private float SideTroops(bool playerSide)
+        {
+            float total = 0f;
+            foreach (Squad s in _squads)
+                if (s.PlayerSide == playerSide)
+                    total += s.Troops + s.Marching + s.Reserve;
+            return total;
+        }
+
+        private float DeployedTroops(bool playerSide)
+        {
+            float total = 0f;
+            foreach (Squad s in _squads)
+                if (s.PlayerSide == playerSide) total += s.Troops;
+            return total;
+        }
+
+        private void SetStatus(string text)
+        {
+            if (_status != null) _status.text = text;
+        }
+
+        private void RefreshInfo()
+        {
+            _atkInfo.text = L.Name(_setup.Attacker) + " · " +
+                L.Get("troops") + " " + (int)SideTroops(true);
+            _defInfo.text = L.Name(_setup.Defender) + " · " +
+                L.Get("troops") + " " + (int)SideTroops(false);
+            SetHpFill(_atkHpFill, _atkHp / Math.Max(1f, _atkMaxHp), false);
+            SetHpFill(_defHpFill, _defHp / Math.Max(1f, _defMaxHp), true);
+        }
+
+        private static void SetHpFill(Image fill, float ratio, bool rightSide)
+        {
+            if (fill == null) return;
+            RectTransform rt = fill.rectTransform;
+            ratio = Mathf.Clamp01(ratio);
+            if (rightSide)
+            {
+                rt.anchorMin = new Vector2(1f - ratio, 0f);
+                rt.anchorMax = Vector2.one;
+            }
+            else
+            {
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = new Vector2(ratio, 1f);
+            }
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime * _speed;
+            if (_cutInTimer > 0f)
+            {
+                _cutInTimer -= Time.deltaTime;
+                if (_cutInTimer <= 0f) _cutIn.gameObject.SetActive(false);
+            }
+            switch (_mode)
+            {
+                case Mode.Squad: UpdateSquad(dt); break;
+                case Mode.Duel: UpdateDuel(dt); break;
+                case Mode.Retreat: UpdateRetreat(dt); break;
+            }
+            RefreshInfo();
+        }
+
+        // ---------- 부대 지휘 ----------
+        private void UpdateSquad(float dt)
+        {
+            _elapsed += dt;
+            // 보충병 충원: 후방에서 달려오며 진형 갖추기 전 취약.
+            // 수비 진형이 무너지면(병력 열세+돌격 부대 근접) 충원이 끊김.
+            bool defBroken = SideTroops(false) < SideTroops(true) * 0.45f;
+            if (defBroken && !_reinforceCutLogged)
+            {
+                _reinforceCutLogged = true;
+                SetStatus(L.Get("bs_reinforce_cut"));
+            }
+            foreach (Squad s in _squads)
+            {
+                if (s.Reserve > 0f)
+                {
+                    float rate = s.Reserve * 0.12f * dt + 2f * dt;
+                    if (!s.PlayerSide && defBroken) rate *= 0.35f; // 커트됨
+                    float move = Math.Min(s.Reserve, rate);
+                    s.Reserve -= move;
+                    s.Marching += move;
+                }
+                if (s.Marching > 0f)
+                {
+                    float arrive = Math.Min(s.Marching,
+                        s.Marching * 0.5f * dt + 3f * dt);
+                    s.Marching -= arrive;
+                    s.Troops += arrive;
+                }
+                // 이동: 돌격이면 적 진영으로, 진형이면 자리 유지
+                float targetX = s.Charge
+                    ? (s.PlayerSide ? 240f : -240f)
+                    : s.Home.x;
+                float speed = s.Unit == 3 || s.Unit == 4 ? 55f : 34f;
+                s.Pos.x = Mathf.MoveTowards(s.Pos.x, targetX, speed * dt);
+                s.Root.anchoredPosition = s.Pos;
+                s.SelectRing.enabled = s.PlayerSide && s.Selected;
+                s.Label.text = L.Get(EconomyUnits.UnitKeys[s.Unit]) +
+                    "\n" + (int)(s.Troops + s.Marching) +
+                    (s.Charge ? " ▶" : " ■");
+                s.Root.gameObject.SetActive(
+                    s.Troops + s.Marching + s.Reserve > 1f);
+            }
+
+            // 피해: 자동전투와 같은 병종 DPS (라운드≈2초로 환산)
+            ApplySquadDamage(true, dt);
+            ApplySquadDamage(false, dt);
+
+            // AI 수비: 열세면 진형, 우세하면 돌격
+            bool defCharge = SideTroops(false) > SideTroops(true) * 1.1f;
+            foreach (Squad s in _squads)
+                if (!s.PlayerSide) s.Charge = defCharge;
+
+            CheckSquadEnd();
+        }
+
+        private void ApplySquadDamage(bool attackerSide, float dt)
+        {
+            // 공격측 부대들의 화력을 수비 부대/장수에 분배
+            float troopDps = 0f;
+            float generalDps = 0f;
+            foreach (Squad s in _squads)
+            {
+                if (s.PlayerSide != attackerSide || s.Troops <= 0f) continue;
+                bool ranged = s.Unit == 1 || s.Unit == 2;
+                bool inContact = Math.Abs(s.Pos.x) > 120f || s.Charge;
+                if (!ranged && !inContact) continue;
+                float chargeBonus = s.Charge ? 1.25f : 0.8f;
+                troopDps += s.Troops / 1000f *
+                            EconomyUnits.UnitTroopDps[s.Unit] * chargeBonus;
+                // 장수 피해는 육탄전 접촉/화살 명중에서만
+                if (ranged || inContact)
+                    generalDps += s.Troops / 1000f *
+                                  EconomyUnits.UnitGeneralDps[s.Unit] *
+                                  chargeBonus;
+            }
+            float morale = attackerSide ? _atkMorale : _defMorale;
+            float troopDamage = troopDps * morale * dt * 0.5f;
+            float generalDamage = generalDps * morale * dt * 0.5f;
+
+            // 수비 부대에 분배 (충원 이동 중 병력은 1.6배 취약)
+            float totalTarget = 0f;
+            foreach (Squad s in _squads)
+                if (s.PlayerSide != attackerSide)
+                    totalTarget += s.Troops + s.Marching;
+            if (totalTarget > 0f && troopDamage > 0f)
+            {
+                foreach (Squad s in _squads)
+                {
+                    if (s.PlayerSide != attackerSide) continue;
+                    float share = (s.Troops + s.Marching) / totalTarget;
+                    float dmg = troopDamage * share;
+                    float marchingShare = s.Troops + s.Marching > 0f
+                        ? s.Marching / (s.Troops + s.Marching) : 0f;
+                    float marchingDmg = Math.Min(s.Marching,
+                        dmg * marchingShare * 1.6f);
+                    s.Marching -= marchingDmg;
+                    s.Troops = Math.Max(0f, s.Troops - (dmg - marchingDmg));
+                }
+            }
+            // 지력 진형: 지력 높을수록 장수 피해 감소
+            Officer target = attackerSide ? _setup.Defender : _setup.Attacker;
+            int intel = target != null && target.stats != null
+                ? target.stats.intelligence : 50;
+            float formation = Math.Max(0.8f,
+                Math.Min(1.2f, 1f - (intel - 50) / 250f));
+            if (attackerSide) _defHp -= generalDamage * formation;
+            else _atkHp -= generalDamage * formation;
+        }
+
+        private void CheckSquadEnd()
+        {
+            if (_mode != Mode.Squad) return;
+            float atk = SideTroops(true);
+            float def = SideTroops(false);
+            if (_defHp <= 0f || def <= 0f) { Finish(true, false); return; }
+            if (_atkHp <= 0f || atk <= 0f) { Finish(false, false); return; }
+            // 진형 붕괴 + 병력 장수당 100명 이하 → 후퇴전
+            if (def <= 100f && def < atk * 0.6f)
+            {
+                StartRetreat(false);
+                return;
+            }
+            if (atk <= 100f && atk < def * 0.6f)
+            {
+                StartRetreat(true);
+                return;
+            }
+            if (_elapsed > 240f)
+                Finish(atk * _atkHp > def * _defHp, false);
+        }
+
+        // ---------- 일기토 ----------
+        private void ChallengeDuel()
+        {
+            if (_mode != Mode.Squad) return;
+            Officer def = _setup.Defender;
+            int defIntel = def != null && def.stats != null
+                ? def.stats.intelligence : 50;
+            int defMight = def != null && def.stats != null
+                ? def.stats.might : 50;
+            // 지력 높은 장수는 거절하되 사기 하락, 무력 높으면 응함
+            if (defIntel >= 85 && defMight < 80)
+            {
+                _defMorale = Math.Max(0.7f, _defMorale - 0.08f);
+                SetStatus(L.F("bs_duel_refused", L.Name(def)));
+                return;
+            }
+            StartDuel();
+        }
+
+        private Fighter MakeFighter(Officer officer, bool playerSide,
+            float hp, float maxHp, float x)
+        {
+            RectTransform root = UiFactory.CreatePanel(_field,
+                playerSide ? "PlayerFighter" : "EnemyFighter",
+                new Color(0f, 0f, 0f, 0f));
+            root.GetComponent<Image>().raycastTarget = false;
+            Place(root, x, -120f, 90, 170);
+            Color bodyColor = playerSide
+                ? _setup.AttackerColor : _setup.DefenderColor;
+            RectTransform body = UiFactory.CreatePanel(root, "Body", bodyColor);
+            Place(body, 0, -30, 56, 100);
+            // 얼굴: 초상화를 몸통 머리 위치에 얹음
+            OfficerPortraitView portrait =
+                OfficerPortraits.Create(root, officer, 62f);
+            Place(portrait.GetComponent<RectTransform>(), 0, 48, 62, 62);
+            // 무기 (유명 무기 교체 지점)
+            WeaponVisual weapon = WeaponVisualFor(officer);
+            RectTransform weaponRt = UiFactory.CreatePanel(root, "Weapon",
+                weapon.Color);
+            Place(weaponRt, playerSide ? 48f : -48f, -10f,
+                weapon.Length, 8f);
+            weaponRt.localRotation = Quaternion.Euler(0f, 0f,
+                playerSide ? -25f : 25f);
+            Text name = UiFactory.CreateText(root, "Name",
+                L.Name(officer) + (weapon.Name != null
+                    ? " · " + weapon.Name : ""),
+                15, Color.white, TextAnchor.MiddleCenter);
+            Place(name.rectTransform, 0, 92, 180, 24);
+            return new Fighter
+            {
+                Officer = officer,
+                PlayerSide = playerSide,
+                Hp = hp,
+                MaxHp = maxHp,
+                Pos = new Vector2(x, -120f),
+                Facing = playerSide ? 1 : -1,
+                Root = root,
+                Weapon = weaponRt,
+            };
+        }
+
+        private struct WeaponVisual
+        {
+            public string Name;
+            public Color Color;
+            public float Length;
+        }
+
+        /// <summary>
+        /// 유명 무기 화면 반영 교체 지점. 전용 무기 스프라이트가
+        /// 준비되면 여기서 Sprite를 반환하도록 확장하면 됩니다.
+        /// </summary>
+        private static WeaponVisual WeaponVisualFor(Officer officer)
+        {
+            string id = officer != null ? officer.id : "";
+            switch (id)
+            {
+                case "guan_yu": return new WeaponVisual { Name = "청룡언월도", Color = new Color(0.2f, 0.8f, 0.4f), Length = 86f };
+                case "zhang_fei": return new WeaponVisual { Name = "장팔사모", Color = new Color(0.15f, 0.15f, 0.15f), Length = 92f };
+                case "lu_bu": return new WeaponVisual { Name = "방천화극", Color = new Color(0.9f, 0.25f, 0.2f), Length = 90f };
+                case "liu_bei": return new WeaponVisual { Name = "쌍고검", Color = new Color(0.9f, 0.9f, 0.95f), Length = 58f };
+                case "cao_cao": return new WeaponVisual { Name = "의천검", Color = new Color(0.85f, 0.75f, 0.3f), Length = 62f };
+                case "zhao_yun": return new WeaponVisual { Name = "용담창", Color = new Color(0.75f, 0.85f, 1f), Length = 88f };
+                case "huang_zhong": return new WeaponVisual { Name = "철태궁", Color = new Color(0.6f, 0.4f, 0.2f), Length = 70f };
+                case "ma_chao": return new WeaponVisual { Name = "호두창", Color = new Color(0.95f, 0.85f, 0.5f), Length = 86f };
+                default: return new WeaponVisual { Name = null, Color = new Color(0.8f, 0.8f, 0.85f), Length = 64f };
+            }
+        }
+
+        private void StartDuel()
+        {
+            _mode = Mode.Duel;
+            _duelFought = true;
+            _squadBar.gameObject.SetActive(false);
+            _duelBar.gameObject.SetActive(true);
+            _controlsHint.text = L.Get("bs_duel_controls");
+            SetStatus(L.F("bs_duel_start", L.Name(_setup.Attacker),
+                L.Name(_setup.Defender)));
+            _playerFighter = MakeFighter(_setup.Attacker, true,
+                _atkHp, _atkMaxHp, -260f);
+            _enemyFighter = MakeFighter(_setup.Defender, false,
+                _defHp, _defMaxHp, 260f);
+            _arrowTimer = 2.5f;
+            _subordinateTimer = 4f;
+        }
+
+        private static int MightOf(Officer o)
+        {
+            return o != null && o.stats != null ? o.stats.might : 50;
+        }
+
+        private void PlayerAttack(bool foot)
+        {
+            if (_mode == Mode.Duel && !_duelAuto)
+                FighterAttack(_playerFighter, _enemyFighter, foot, false);
+            else if (_mode == Mode.Retreat)
+                RetreatAttack();
+        }
+
+        private void PlayerJump()
+        {
+            if (_mode != Mode.Duel || _playerFighter == null) return;
+            if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
+        }
+
+        private void PlayerParry()
+        {
+            if (_mode != Mode.Duel || _playerFighter == null) return;
+            _playerFighter.ParryWindow = 0.35f;
+        }
+
+        private void PlayerSpecial()
+        {
+            if (_mode != Mode.Duel || _duelAuto) return;
+            FighterSpecial(_playerFighter, _enemyFighter);
+        }
+
+        private void FighterSpecial(Fighter self, Fighter foe)
+        {
+            if (self == null || foe == null || self.AttackCooldown > 0f)
+                return;
+            self.AttackCooldown = 0.9f;
+            // 필살기: 자기 체력 일정 소모
+            self.Hp = Math.Max(1f, self.Hp - self.MaxHp * 0.05f);
+            ShowCutIn(self.Officer);
+            if (Math.Abs(self.Pos.x - foe.Pos.x) < 190f)
+            {
+                float dmg = (30f + MightOf(self.Officer) * 0.9f);
+                DealFighterDamage(foe, dmg, self);
+            }
+        }
+
+        private void ShowCutIn(Officer officer)
+        {
+            Sprite sprite = officer != null
+                ? ArtLoader.LoadSprite("Commercial/Portraits/" + officer.id)
+                : null;
+            if (sprite == null) return;
+            _cutInFace.sprite = sprite;
+            _cutIn.gameObject.SetActive(true);
+            _cutInTimer = 0.8f;
+        }
+
+        private void FighterAttack(Fighter self, Fighter foe, bool foot,
+            bool special)
+        {
+            if (self == null || foe == null || self.AttackCooldown > 0f ||
+                self.Stagger > 0f || self.EatingMantou) return;
+            self.AttackCooldown = foot ? 0.55f : 0.38f;
+            self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * (foot ? 40f : -55f));
+            float range = foot ? 150f : 125f;
+            if (Math.Abs(self.Pos.x - foe.Pos.x) <= range &&
+                Math.Abs(self.Pos.y - foe.Pos.y) < 90f)
+            {
+                float dmg = (foot ? 14f : 10f) +
+                            MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
+                DealFighterDamage(foe, dmg, self);
+            }
+        }
+
+        private void DealFighterDamage(Fighter foe, float dmg, Fighter from)
+        {
+            if (foe.ParryWindow > 0f)
+            {
+                foe.ParryWindow = 0f;
+                if (from != null) from.Stagger = 0.8f;
+                SetStatus(L.Get("bs_parry_success"));
+                return;
+            }
+            foe.Hp -= dmg;
+        }
+
+        private void UpdateDuel(float dt)
+        {
+            Fighter p = _playerFighter;
+            Fighter e = _enemyFighter;
+            if (p == null || e == null) return;
+
+            // 플레이어 입력 (키보드) 또는 오토 AI
+            int move = 0;
+            if (_duelAuto)
+            {
+                move = AiMove(p, e, dt);
+            }
+            else
+            {
+                if (Input.GetKey(KeyCode.LeftArrow) ||
+                    Input.GetKey(KeyCode.A)) move = -1;
+                if (Input.GetKey(KeyCode.RightArrow) ||
+                    Input.GetKey(KeyCode.D)) move = 1;
+                if (_touchMoveTimer > 0f)
+                {
+                    _touchMoveTimer -= dt;
+                    move = _touchMoveDir;
+                }
+                if (Input.GetKeyDown(KeyCode.J) &&
+                    Input.GetKey(KeyCode.K))
+                    FighterSpecial(p, e);
+                else if (Input.GetKeyDown(KeyCode.J))
+                    FighterAttack(p, e, false, false);
+                else if (Input.GetKeyDown(KeyCode.K))
+                    FighterAttack(p, e, true, false);
+                if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
+                if (Input.GetKeyDown(KeyCode.L)) PlayerParry();
+            }
+            MoveFighter(p, move, dt);
+            int enemyMove = AiMove(e, p, dt);
+            MoveFighter(e, enemyMove, dt);
+
+            // 부하 등장: 병종 구성에 맞는 부하가 화살/연노/보병 공격
+            _subordinateTimer -= dt;
+            if (_subordinateTimer <= 0f)
+            {
+                _subordinateTimer = 5f;
+                SpawnSubordinateArrow(false); // 수비 부하 → 플레이어
+                SpawnSubordinateArrow(true);  // 아군 부하 → 상대
+            }
+            UpdateArrows(dt, p, e);
+
+            // 만두 회복: 체력 35% 이하 장수는 뒤로 물러나 회복
+            UpdateMantou(p, dt);
+            UpdateMantou(e, dt);
+
+            _atkHp = p.Hp;
+            _defHp = e.Hp;
+
+            // 승부 결정: 체력 25% 이하 또는 0
+            if (e.Hp <= e.MaxHp * 0.25f || p.Hp <= p.MaxHp * 0.25f)
+            {
+                _duelPlayerWon = e.Hp / e.MaxHp <= p.Hp / p.MaxHp;
+                if (_duelPlayerWon) _defMorale = Math.Max(0.7f, _defMorale - 0.12f);
+                else _atkMorale = Math.Max(0.7f, _atkMorale - 0.12f);
+                EndDuel();
+            }
+        }
+
+        private int AiMove(Fighter self, Fighter foe, float dt)
+        {
+            if (self.Stagger > 0f || self.EatingMantou) return 0;
+            float dist = foe.Pos.x - self.Pos.x;
+            // 체력 나쁘면 만두 쪽(자기 후방)으로 후퇴
+            if (self.Hp < self.MaxHp * 0.35f && !self.EatingMantou)
+                return self.PlayerSide ? -1 : 1;
+            if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
+            // 근접: 무력 기반 자동 공격, 가끔 흘리기/필살기
+            double roll = _rng.NextDouble();
+            if (roll < dt * 0.7) FighterAttack(self, foe, roll < dt * 0.25, false);
+            else if (roll < dt * 0.85) self.ParryWindow = 0.3f;
+            else if (roll < dt * 0.92 && self.Hp > self.MaxHp * 0.4f)
+                FighterSpecial(self, foe);
+            return 0;
+        }
+
+        private void MoveFighter(Fighter f, int move, float dt)
+        {
+            if (f.AttackCooldown > 0f) f.AttackCooldown -= dt;
+            if (f.Stagger > 0f) f.Stagger -= dt;
+            if (f.ParryWindow > 0f) f.ParryWindow -= dt;
+            if (move != 0 && f.Stagger <= 0f && !f.EatingMantou)
+            {
+                f.Facing = move;
+                f.Pos.x = Mathf.Clamp(f.Pos.x + move * 260f * dt,
+                    -540f, 540f);
+            }
+            if (f.Vy != 0f || f.Pos.y > -120f)
+            {
+                f.Pos.y += f.Vy * dt;
+                f.Vy -= 1100f * dt;
+                if (f.Pos.y <= -120f)
+                {
+                    f.Pos.y = -120f;
+                    f.Vy = 0f;
+                }
+            }
+            f.Root.anchoredPosition = f.Pos;
+            if (f.Weapon != null)
+            {
+                Vector2 wp = f.Weapon.anchoredPosition;
+                wp.x = f.Facing * 48f;
+                f.Weapon.anchoredPosition = wp;
+            }
+        }
+
+        private void UpdateMantou(Fighter f, float dt)
+        {
+            float mantouX = f.PlayerSide ? -500f : 500f;
+            if (!f.EatingMantou && f.Hp < f.MaxHp * 0.35f &&
+                Math.Abs(f.Pos.x - mantouX) < 40f)
+            {
+                f.EatingMantou = true;
+                SetStatus(L.Get("bs_mantou"));
+            }
+            if (f.EatingMantou)
+            {
+                f.Hp = Math.Min(f.MaxHp * 0.55f, f.Hp + f.MaxHp * 0.06f * dt);
+                if (f.Hp >= f.MaxHp * 0.55f) f.EatingMantou = false;
+            }
+        }
+
+        private void SpawnSubordinateArrow(bool fromPlayerSide)
+        {
+            // 부하 1% 등장: 병종 구성에서 궁병/연노 비율만큼 화살
+            float[] comp = fromPlayerSide
+                ? _setup.AttackerComp : _setup.DefenderComp;
+            float ranged = 0f;
+            if (comp != null && comp.Length > 2)
+                ranged = comp[1] + comp[2];
+            if (_rng.NextDouble() > 0.3 + ranged) return;
+            RectTransform rt = UiFactory.CreatePanel(_field, "Arrow",
+                new Color(0.95f, 0.85f, 0.5f));
+            float x = fromPlayerSide ? -540f : 540f;
+            Place(rt, x, -60f, 34, 5);
+            _arrows.Add(new Arrow
+            {
+                Root = rt,
+                Pos = new Vector2(x, -60f),
+                Vx = fromPlayerSide ? 520f : -520f,
+                FromPlayerSide = fromPlayerSide,
+            });
+        }
+
+        private void UpdateArrows(float dt, Fighter p, Fighter e)
+        {
+            foreach (Arrow a in _arrows)
+            {
+                if (a.Dead) continue;
+                a.Pos.x += a.Vx * dt;
+                a.Root.anchoredPosition = a.Pos;
+                Fighter target = a.FromPlayerSide ? e : p;
+                if (target != null &&
+                    Math.Abs(a.Pos.x - target.Pos.x) < 34f &&
+                    Math.Abs(a.Pos.y - (target.Pos.y + 40f)) < 70f)
+                {
+                    a.Dead = true;
+                    a.Root.gameObject.SetActive(false);
+                    DealFighterDamage(target, 16f, null);
+                }
+                if (Math.Abs(a.Pos.x) > 600f)
+                {
+                    a.Dead = true;
+                    a.Root.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void EndDuel()
+        {
+            if (_playerFighter != null)
+                Destroy(_playerFighter.Root.gameObject);
+            if (_enemyFighter != null)
+                Destroy(_enemyFighter.Root.gameObject);
+            _playerFighter = null;
+            _enemyFighter = null;
+            foreach (Arrow a in _arrows)
+                if (a.Root != null) Destroy(a.Root.gameObject);
+            _arrows.Clear();
+            _mode = Mode.Squad;
+            _duelBar.gameObject.SetActive(false);
+            _squadBar.gameObject.SetActive(true);
+            _controlsHint.text = L.Get("bs_squad_controls");
+            SetStatus(L.F("manual_duel_detail",
+                _duelPlayerWon ? L.Name(_setup.Attacker)
+                               : L.Name(_setup.Defender)));
+        }
+
+        // ---------- 후퇴전 ----------
+        private void StartRetreat(bool playerSideRetreating)
+        {
+            _mode = Mode.Retreat;
+            _retreatPlayerSide = playerSideRetreating;
+            _squadBar.gameObject.SetActive(false);
+            _duelBar.gameObject.SetActive(true);
+            _controlsHint.text = L.Get("bs_retreat_controls");
+            Officer retreating = playerSideRetreating
+                ? _setup.Attacker : _setup.Defender;
+            SetStatus(L.F("bs_retreat_start", L.Name(retreating)));
+            float hp = playerSideRetreating ? _atkHp : _defHp;
+            float maxHp = playerSideRetreating ? _atkMaxHp : _defMaxHp;
+            // 후퇴 장수는 중앙에서 좌측 퇴각로로, 추격 장수는 뒤에서
+            _playerFighter = MakeFighter(_setup.Attacker, true,
+                _atkHp, _atkMaxHp, playerSideRetreating ? 120f : 320f);
+            _enemyFighter = MakeFighter(_setup.Defender, false,
+                _defHp, _defMaxHp, playerSideRetreating ? 320f : 120f);
+            _arrowTimer = 1.2f;
+            _mantouTimer = 0f;
+        }
+
+        private void RetreatAttack()
+        {
+            // 방향 반대로 칼 휘두르기: 날아오는 화살 튕겨내기
+            Fighter self = _retreatPlayerSide ? _playerFighter : _enemyFighter;
+            if (self == null) return;
+            self.Facing = 1; // 뒤(우측)를 향해 휘두름
+            foreach (Arrow a in _arrows)
+            {
+                if (a.Dead) continue;
+                if (Math.Abs(a.Pos.x - self.Pos.x) < 110f &&
+                    a.Pos.x > self.Pos.x)
+                {
+                    a.Dead = true;
+                    a.Root.gameObject.SetActive(false);
+                    SetStatus(L.Get("bs_arrow_deflect"));
+                }
+            }
+            // 추격 중이면 상대 장수 타격도 가능
+            if (!_retreatPlayerSide && _playerFighter != null &&
+                _enemyFighter != null &&
+                Math.Abs(_playerFighter.Pos.x - _enemyFighter.Pos.x) < 130f)
+                DealFighterDamage(_enemyFighter,
+                    12f + MightOf(_setup.Attacker) * 0.3f, _playerFighter);
+        }
+
+        private void UpdateRetreat(float dt)
+        {
+            Fighter retreating = _retreatPlayerSide
+                ? _playerFighter : _enemyFighter;
+            Fighter pursuer = _retreatPlayerSide
+                ? _enemyFighter : _playerFighter;
+            if (retreating == null || pursuer == null) return;
+
+            // 상대 장수 만두 후퇴 + 여유 병력 투입
+            _mantouTimer += dt;
+            if (!_retreatPlayerSide && retreating.Hp < retreating.MaxHp * 0.3f &&
+                _mantouTimer > 6f && !retreating.EatingMantou)
+            {
+                retreating.EatingMantou = true;
+                SetStatus(L.Get("bs_mantou"));
+                foreach (Squad s in _squads)
+                    if (!s.PlayerSide) s.Reserve += 30f; // 여유 병력 투입
+            }
+            if (retreating.EatingMantou)
+            {
+                retreating.Hp = Math.Min(retreating.MaxHp * 0.5f,
+                    retreating.Hp + retreating.MaxHp * 0.05f * dt);
+                if (retreating.Hp >= retreating.MaxHp * 0.5f)
+                    retreating.EatingMantou = false;
+            }
+
+            // 후퇴 이동 (플레이어면 직접 조작, 상대면 AI)
+            int move = -1;
+            if (_retreatPlayerSide && !_duelAuto)
+            {
+                move = 0;
+                if (Input.GetKey(KeyCode.LeftArrow) ||
+                    Input.GetKey(KeyCode.A)) move = -1;
+                if (Input.GetKey(KeyCode.RightArrow) ||
+                    Input.GetKey(KeyCode.D)) move = 1;
+                if (_touchMoveTimer > 0f)
+                {
+                    _touchMoveTimer -= dt;
+                    move = _touchMoveDir;
+                }
+                if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+            }
+            if (!retreating.EatingMantou)
+                MoveFighter(retreating, move, dt);
+            else
+                MoveFighter(retreating, 0, dt);
+            // 추격자는 뒤에서 따라붙음
+            int pursueMove = pursuer.Pos.x > retreating.Pos.x + 90f ? -1 : 0;
+            if (!_retreatPlayerSide && !_duelAuto)
+            {
+                pursueMove = 0;
+                if (Input.GetKey(KeyCode.LeftArrow) ||
+                    Input.GetKey(KeyCode.A)) pursueMove = -1;
+                if (Input.GetKey(KeyCode.RightArrow) ||
+                    Input.GetKey(KeyCode.D)) pursueMove = 1;
+                if (_touchMoveTimer > 0f)
+                {
+                    _touchMoveTimer -= dt;
+                    pursueMove = _touchMoveDir;
+                }
+                if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+            }
+            MoveFighter(pursuer, pursueMove, dt);
+
+            // 뒤에서 화살: 추격측 부하가 쏨
+            _arrowTimer -= dt;
+            if (_arrowTimer <= 0f)
+            {
+                _arrowTimer = 1.6f;
+                RectTransform rt = UiFactory.CreatePanel(_field, "Arrow",
+                    new Color(0.95f, 0.85f, 0.5f));
+                float x = Math.Min(570f, retreating.Pos.x + 420f);
+                Place(rt, x, -60f, 34, 5);
+                _arrows.Add(new Arrow
+                {
+                    Root = rt,
+                    Pos = new Vector2(x, -60f),
+                    Vx = -560f,
+                    FromPlayerSide = !_retreatPlayerSide,
+                });
+            }
+            foreach (Arrow a in _arrows)
+            {
+                if (a.Dead) continue;
+                a.Pos.x += a.Vx * dt;
+                a.Root.anchoredPosition = a.Pos;
+                if (Math.Abs(a.Pos.x - retreating.Pos.x) < 34f)
+                {
+                    a.Dead = true;
+                    a.Root.gameObject.SetActive(false);
+                    retreating.Hp -= 20f;
+                }
+                if (a.Pos.x < -600f)
+                {
+                    a.Dead = true;
+                    a.Root.gameObject.SetActive(false);
+                }
+            }
+
+            if (_retreatPlayerSide) _atkHp = retreating.Hp;
+            else _defHp = retreating.Hp;
+
+            if (retreating.Hp <= 0f)
+            {
+                _generalDown = true;
+                _retreatEscaped = false;
+                SetStatus(L.Get("bs_retreat_caught"));
+                Finish(!_retreatPlayerSide, true);
+                return;
+            }
+            if (retreating.Pos.x <= -545f)
+            {
+                _retreatEscaped = true;
+                SetStatus(L.Get("bs_retreat_escape"));
+                // 퇴각 성공: 후퇴측 패배지만 장수는 살아서 본대 복귀
+                Finish(!_retreatPlayerSide, true);
+            }
+        }
+
+        // ---------- 종료 ----------
+        private void FinishByAuto()
+        {
+            // 오토 전환: 남은 전투를 자동전투 수치로 즉시 판정
+            float atkPower = SideTroops(true) *
+                BattleResolver.OfficerFactor(_setup.Attacker) *
+                (_atkHp / Math.Max(1f, _atkMaxHp));
+            float defPower = SideTroops(false) *
+                BattleResolver.OfficerFactor(_setup.Defender) *
+                BattleResolver.DefenderBonus *
+                (_defHp / Math.Max(1f, _defMaxHp));
+            Finish(atkPower > defPower, false);
+        }
+
+        private void Finish(bool attackerWon, bool viaRetreat)
+        {
+            if (_mode == Mode.Done) return;
+            _mode = Mode.Done;
+            int atkRemaining = Math.Max(attackerWon ? 1 : 0,
+                (int)SideTroops(true));
+            int defRemaining = Math.Max(attackerWon ? 0 : 1,
+                (int)SideTroops(false));
+            if (attackerWon) defRemaining = 0;
+            else atkRemaining = Math.Min(atkRemaining,
+                _setup.AttackerTroops);
+            BattleResult r = new BattleResult
+            {
+                AttackerWon = attackerWon,
+                AttackerRemaining = atkRemaining,
+                DefenderRemaining = defRemaining,
+                AttackerLosses = Math.Max(0,
+                    _setup.AttackerTroops - atkRemaining),
+                DefenderLosses = Math.Max(0,
+                    _setup.DefenderTroops - defRemaining),
+                Rounds = Math.Max(1, (int)(_elapsed / 2f)),
+                AttackerHpRatio = Mathf.Clamp01(
+                    _atkHp / Math.Max(1f, _atkMaxHp)),
+                DefenderHpRatio = Mathf.Clamp01(
+                    _defHp / Math.Max(1f, _defMaxHp)),
+                IsNaval = _setup.IsNaval,
+                ManualBattle = true,
+                DuelFought = _duelFought,
+                DuelPlayerWon = _duelPlayerWon,
+                RetreatBattle = viaRetreat,
+                RetreatEscaped = _retreatEscaped,
+                GeneralCapturedOrKilled = _generalDown,
+            };
+            Action<BattleResult> cb = _setup.OnComplete;
+            Destroy(gameObject);
+            if (cb != null) cb(r);
+        }
+    }
+}

@@ -62,6 +62,13 @@ namespace ThreeDragons.Core
         public float GeneralArrowDamage;
         public float GeneralMeleeDamage;
         public float GeneralDuelDamage;
+        // 수동 전투(와룡전식 전투 화면) 기록
+        public bool ManualBattle;    // 플레이어가 직접 지휘한 전투인지
+        public bool DuelFought;      // 일기토가 실제로 벌어졌는지
+        public bool DuelPlayerWon;   // 일기토에서 플레이어 장수가 우세했는지
+        public bool RetreatBattle;   // 후퇴전까지 갔는지
+        public bool RetreatEscaped;  // 후퇴 장수가 퇴각로 끝까지 도달했는지
+        public bool GeneralCapturedOrKilled; // 후퇴/일기토에서 장수 체력 0
     }
 
     /// <summary>

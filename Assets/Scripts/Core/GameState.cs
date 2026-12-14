@@ -527,6 +527,26 @@ namespace ThreeDragons.Core
         public string OrderMove(string factionId, string fromCityId, string toCityId,
             int troops, System.Random rng)
         {
+            return OrderMoveInternal(factionId, fromCityId, toCityId, troops,
+                rng, null);
+        }
+
+        /// <summary>
+        /// 수동 전투 화면에서 이미 판정된 결과(preset)를 적용하는 이동/공격.
+        /// 자동전투 수치 계산만 건너뛰고 점령·포로·기력·로그 적용은
+        /// 기존 OrderMove와 완전히 같은 경로를 탑니다.
+        /// </summary>
+        public string OrderMoveWithResult(string factionId, string fromCityId,
+            string toCityId, int troops, System.Random rng, BattleResult preset)
+        {
+            return OrderMoveInternal(factionId, fromCityId, toCityId, troops,
+                rng, preset);
+        }
+
+        private string OrderMoveInternal(string factionId, string fromCityId,
+            string toCityId, int troops, System.Random rng,
+            BattleResult? preset)
+        {
             if (rng == null) rng = new System.Random();
             CityState from, to;
             if (string.IsNullOrEmpty(fromCityId) ||
@@ -574,7 +594,11 @@ namespace ThreeDragons.Core
             bool naval = EconomyUnits.IsNavalCrossing(
                 ConnectionCrossing(fromCityId, toCityId));
             BattleResult r;
-            if (naval)
+            if (preset.HasValue)
+            {
+                r = preset.Value;
+            }
+            else if (naval)
             {
                 r = BattleResolver.ResolveNaval(this,
                     attacker, troops,
@@ -651,6 +675,19 @@ namespace ThreeDragons.Core
                     LastSiegeDetail));
             }
 
+            if (r.ManualBattle)
+            {
+                string manualText = L.Get("manual_battle_detail");
+                if (r.DuelFought)
+                    manualText += " " + L.F("manual_duel_detail",
+                        r.DuelPlayerWon ? L.Name(attacker) : L.Name(defender));
+                if (r.RetreatBattle)
+                    manualText += " " + L.Get(r.RetreatEscaped
+                        ? "manual_retreat_escaped" : "manual_retreat_caught");
+                LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
+                    ? manualText : LastSiegeDetail + " " + manualText;
+                AddLog(L.F("log_manual_detail", L.Name(to.Def), manualText));
+            }
             string causeText = L.F("damage_causes", r.ArrowHits,
                 r.ArrowDeaths, r.ArrowGrazes, r.MeleeDeaths,
                 r.GeneralArrowHits);

@@ -717,64 +717,168 @@ namespace ThreeDragons.UI
                         label, 17, UiFactory.PanelLight,
                         () =>
                         {
-                            if (canOrder)
+                            if (!canOrder)
                             {
-                                CityState from = _state.Cities[capturedFrom.id];
-                                CityState to = _state.Cities[capturedTo.id];
-                                string defenderId = to.OwnerFactionId;
-                                bool isAttack = defenderId != _state.PlayerFactionId &&
-                                    !_state.AreAllied(_state.PlayerFactionId, defenderId);
-                                int sent = Math.Max(1, from.Troops * 2 / 3);
-                                int fromBefore = from.Troops;
-                                int defenderBefore = to.Troops;
-                                Officer atkOfficer = _state.BestOfficerIn(
-                                    capturedFrom.id, _state.PlayerFactionId);
-                                Officer defOfficer = _state.BestOfficerIn(
-                                    capturedTo.id, defenderId);
-                                string message = _state.OrderMove(
-                                    _state.PlayerFactionId,
-                                    capturedFrom.id, capturedTo.id, sent,
-                                    new System.Random());
-                                RefreshColors();
-                                if (_onStateChanged != null) _onStateChanged();
-                                ShowCity(capturedFrom);
-                                if (isAttack && message != null &&
-                                    OnBattleReport != null)
-                                {
-                                    bool won = to.OwnerFactionId ==
-                                        _state.PlayerFactionId;
-                                    OnBattleReport(new BattleReport
-                                    {
-                                        CityName = L.Name(capturedTo),
-                                        AttackerOfficer = atkOfficer,
-                                        DefenderOfficer = defOfficer,
-                                        AttackerFactionName =
-                                            _state.FactionName(_state.PlayerFactionId),
-                                        DefenderFactionName =
-                                            _state.FactionName(defenderId),
-                                        AttackerColor = _state.FactionColor(
-                                            _state.PlayerFactionId),
-                                        DefenderColor =
-                                            _state.FactionColor(defenderId),
-                                        AttackerTroopsBefore = sent,
-                                        AttackerTroopsAfter = won
-                                            ? to.Troops
-                                            : from.Troops - (fromBefore - sent),
-                                        DefenderTroopsBefore = defenderBefore,
-                                        DefenderTroopsAfter = won ? 0 : to.Troops,
-                                        AttackerWon = won,
-                                        Message = message,
-                                        SiegeDetail = _state.LastSiegeDetail,
-                                    });
-                                }
+                                ShowCity(capturedTo);
+                                return;
                             }
-                            else ShowCity(capturedTo);
+                            CityState toState =
+                                _state.Cities[capturedTo.id];
+                            string defenderId = toState.OwnerFactionId;
+                            bool isAttack = defenderId !=
+                                    _state.PlayerFactionId &&
+                                !_state.AreAllied(
+                                    _state.PlayerFactionId, defenderId);
+                            if (isAttack)
+                                ShowBattleChoice(capturedFrom, capturedTo);
+                            else
+                                ExecuteOrder(capturedFrom, capturedTo, null);
                         });
                     UiFactory.SetRect(b.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
                         new Vector2(16f, y), new Vector2(-16f, 34f), true);
                     y -= 40f;
                 }
+            }
+        }
+
+
+        /// <summary>공격 시 자동전투/직접 지휘(와룡전식) 선택 패널.</summary>
+        private void ShowBattleChoice(City from, City to)
+        {
+            RectTransform root = GetComponent<RectTransform>();
+            RectTransform dim = UiFactory.CreateFullPanel(root,
+                "BattleChoiceDim", new Color(0f, 0f, 0f, 0.65f));
+            RectTransform panel = UiFactory.CreatePanel(dim,
+                "BattleChoice", UiFactory.Panel);
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+            panel.pivot = new Vector2(0.5f, 0.5f);
+            panel.anchoredPosition = Vector2.zero;
+            panel.sizeDelta = new Vector2(520f, 300f);
+            Text title = UiFactory.CreateText(panel, "Title",
+                L.Get("battle_choose_title") + " — " + L.Name(to), 24,
+                UiFactory.TextMain, TextAnchor.MiddleCenter);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, -24f),
+                new Vector2(-16f, 36f), true);
+            Text hint = UiFactory.CreateText(panel, "Hint",
+                L.Get("battle_manual_hint"), 16, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, -68f),
+                new Vector2(-16f, 30f), true);
+            Button auto = UiFactory.CreateButton(panel, "Auto",
+                L.Get("battle_auto"), 19, UiFactory.PanelLight, () =>
+                {
+                    Destroy(dim.gameObject);
+                    ExecuteOrder(from, to, null);
+                });
+            UiFactory.SetRect(auto.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(40f, -120f), new Vector2(-40f, 52f), true);
+            Button manual = UiFactory.CreateButton(panel, "Manual",
+                L.Get("battle_manual"), 19, UiFactory.Accent, () =>
+                {
+                    Destroy(dim.gameObject);
+                    StartManualBattle(from, to);
+                });
+            UiFactory.SetRect(manual.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(40f, -188f), new Vector2(-40f, 52f), true);
+            Button cancel = UiFactory.CreateButton(panel, "Cancel",
+                L.Get("back"), 17, UiFactory.PanelLight,
+                () => Destroy(dim.gameObject));
+            UiFactory.SetRect(cancel.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(40f, -252f), new Vector2(-40f, 40f), true);
+        }
+
+        /// <summary>와룡전식 전투 화면을 열고 결과를 기존 적용 경로로 넘깁니다.</summary>
+        private void StartManualBattle(City from, City to)
+        {
+            CityState fromState = _state.Cities[from.id];
+            CityState toState = _state.Cities[to.id];
+            string defenderId = toState.OwnerFactionId;
+            int sent = Math.Max(1, fromState.Troops * 2 / 3);
+            FactionState atkFaction, defFaction;
+            _state.Factions.TryGetValue(_state.PlayerFactionId,
+                out atkFaction);
+            _state.Factions.TryGetValue(defenderId, out defFaction);
+            BattleScreenView.Show(GetComponent<RectTransform>(),
+                new ManualBattleSetup
+                {
+                    State = _state,
+                    CityName = L.Name(to),
+                    Attacker = _state.BestOfficerIn(from.id,
+                        _state.PlayerFactionId),
+                    Defender = _state.BestOfficerIn(to.id, defenderId),
+                    AttackerTroops = sent,
+                    DefenderTroops = Math.Max(1, toState.Troops),
+                    AttackerComp = atkFaction != null
+                        ? atkFaction.EffectiveUnitRatios : null,
+                    DefenderComp = defFaction != null
+                        ? defFaction.EffectiveUnitRatios : null,
+                    AttackerColor =
+                        _state.FactionColor(_state.PlayerFactionId),
+                    DefenderColor = _state.FactionColor(defenderId),
+                    IsNaval = EconomyUnits.IsNavalCrossing(
+                        _state.ConnectionCrossing(from.id, to.id)),
+                    OnComplete = result =>
+                        ExecuteOrder(from, to, result),
+                });
+        }
+
+        /// <summary>이동/공격 실행 + 전투 결과 패널. preset이 있으면
+        /// 수동 전투 결과를, 없으면 자동전투 판정을 적용합니다.</summary>
+        private void ExecuteOrder(City capturedFrom, City capturedTo,
+            BattleResult? preset)
+        {
+            CityState from = _state.Cities[capturedFrom.id];
+            CityState to = _state.Cities[capturedTo.id];
+            string defenderId = to.OwnerFactionId;
+            bool isAttack = defenderId != _state.PlayerFactionId &&
+                !_state.AreAllied(_state.PlayerFactionId, defenderId);
+            int sent = Math.Max(1, from.Troops * 2 / 3);
+            int fromBefore = from.Troops;
+            int defenderBefore = to.Troops;
+            Officer atkOfficer = _state.BestOfficerIn(
+                capturedFrom.id, _state.PlayerFactionId);
+            Officer defOfficer = _state.BestOfficerIn(
+                capturedTo.id, defenderId);
+            string message = preset.HasValue
+                ? _state.OrderMoveWithResult(_state.PlayerFactionId,
+                    capturedFrom.id, capturedTo.id, sent,
+                    new System.Random(), preset.Value)
+                : _state.OrderMove(_state.PlayerFactionId,
+                    capturedFrom.id, capturedTo.id, sent,
+                    new System.Random());
+            RefreshColors();
+            if (_onStateChanged != null) _onStateChanged();
+            ShowCity(capturedFrom);
+            if (isAttack && message != null && OnBattleReport != null)
+            {
+                bool won = to.OwnerFactionId == _state.PlayerFactionId;
+                OnBattleReport(new BattleReport
+                {
+                    CityName = L.Name(capturedTo),
+                    AttackerOfficer = atkOfficer,
+                    DefenderOfficer = defOfficer,
+                    AttackerFactionName =
+                        _state.FactionName(_state.PlayerFactionId),
+                    DefenderFactionName = _state.FactionName(defenderId),
+                    AttackerColor =
+                        _state.FactionColor(_state.PlayerFactionId),
+                    DefenderColor = _state.FactionColor(defenderId),
+                    AttackerTroopsBefore = sent,
+                    AttackerTroopsAfter = won
+                        ? to.Troops
+                        : from.Troops - (fromBefore - sent),
+                    DefenderTroopsBefore = defenderBefore,
+                    DefenderTroopsAfter = won ? 0 : to.Troops,
+                    AttackerWon = won,
+                    Message = message,
+                    SiegeDetail = _state.LastSiegeDetail,
+                });
             }
         }
 
