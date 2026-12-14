@@ -127,6 +127,14 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveCaptureMarriage
+    {
+        public string captor; public string holder;
+        public string origin_officer; public string origin_faction;
+        public string kind; public string source; public int turn;
+    }
+
+    [Serializable]
     public class SaveOfficerAsset
     {
         public string id; public int personal_gold; public int merit;
@@ -136,7 +144,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 17;
+        public int version = 18;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -197,6 +205,9 @@ namespace ThreeDragons.Core
             new List<SaveOfficerAsset>();
         // v17: 혼인관계 (정실/측실, 자식 수)
         public List<SaveSpouse> spouses = new List<SaveSpouse>();
+        // v18: 포로/세력 멸망 혼인관계 선택 대기열
+        public List<SaveCaptureMarriage> pending_capture_marriages =
+            new List<SaveCaptureMarriage>();
     }
 
     /// <summary>
@@ -437,6 +448,20 @@ namespace ThreeDragons.Core
                         since_turn = spouse.SinceTurn,
                         children = Math.Max(0, spouse.Children),
                     });
+            foreach (PendingCaptureMarriage ev in
+                     state.PendingCaptureMarriages)
+                if (ev != null)
+                    d.pending_capture_marriages.Add(
+                        new SaveCaptureMarriage
+                        {
+                            captor = ev.CaptorFactionId ?? "",
+                            holder = ev.HolderOfficerId ?? "",
+                            origin_officer = ev.OriginOfficerId ?? "",
+                            origin_faction = ev.OriginFactionId ?? "",
+                            kind = ev.Kind ?? "",
+                            source = ev.Source ?? "",
+                            turn = ev.Turn,
+                        });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
                 d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
@@ -972,6 +997,34 @@ namespace ThreeDragons.Core
                         SinceTurn = ss.since_turn,
                         Children = Math.Max(0, ss.children),
                     });
+                }
+            state.PendingCaptureMarriages.Clear();
+            if (d.version >= 18 && d.pending_capture_marriages != null)
+                foreach (SaveCaptureMarriage ev in
+                         d.pending_capture_marriages)
+                {
+                    if (ev == null ||
+                        !state.Factions.ContainsKey(ev.captor ?? "") ||
+                        !data.OfficerById.ContainsKey(ev.holder ?? "") ||
+                        !data.OfficerById.ContainsKey(
+                            ev.origin_officer ?? "") ||
+                        (ev.kind != "wife" && ev.kind != "daughter"))
+                        continue;
+                    state.PendingCaptureMarriages.Add(
+                        new PendingCaptureMarriage
+                        {
+                            CaptorFactionId = ev.captor,
+                            HolderOfficerId = ev.holder,
+                            OriginOfficerId = ev.origin_officer,
+                            OriginFactionId =
+                                state.Factions.ContainsKey(
+                                    ev.origin_faction ?? "")
+                                    ? ev.origin_faction : "",
+                            Kind = ev.kind,
+                            Source = ev.source == "faction_fall"
+                                ? "faction_fall" : "prisoner",
+                            Turn = ev.turn,
+                        });
                 }
             // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();

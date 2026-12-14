@@ -238,6 +238,12 @@ namespace ThreeDragons.Core
         // 맞이한 기록. 가문·관계·자식 수치로만 표현합니다.
         public List<SpouseRecord> OfficerSpouses =
             new List<SpouseRecord>();
+        // 포로/세력 멸망 시 가문 혼인관계 선택 대기열 /
+        // 세력을 마지막으로 점령한 세력(멸망 시 귀속 판정용)
+        public List<PendingCaptureMarriage> PendingCaptureMarriages =
+            new List<PendingCaptureMarriage>();
+        public Dictionary<string, string> LastConquerorOf =
+            new Dictionary<string, string>();
 
         public FactionState PlayerFaction
         {
@@ -866,6 +872,9 @@ namespace ThreeDragons.Core
             string result;
             if (r.AttackerWon)
             {
+                if (!string.IsNullOrEmpty(defenderFaction) &&
+                    defenderFaction != "Neutral")
+                    LastConquerorOf[defenderFaction] = factionId;
                 to.OwnerFactionId = factionId;
                 to.Troops = r.AttackerRemaining;
                 to.Development = Math.Max(10, to.Development - 10);
@@ -961,6 +970,9 @@ namespace ThreeDragons.Core
                     string msg = L.F("log_prisoner", L.Name(o),
                         FactionName(captorFaction));
                     AddLog(msg);
+                    MarriageSystem.TryQueueCaptureEvent(this,
+                        captorFaction, id, defenderFaction,
+                        "prisoner", rng);
                     if (captorFaction == PlayerFactionId)
                     {
                         PendingPrisoners.Add(id);
@@ -1015,6 +1027,8 @@ namespace ThreeDragons.Core
             string msg = L.F("log_prisoner", L.Name(o),
                 FactionName(captorFaction));
             AddLog(msg);
+            MarriageSystem.TryQueueCaptureEvent(this, captorFaction,
+                officerId, originFaction, "prisoner", rng);
             if (captorFaction == PlayerFactionId)
             {
                 if (!PendingPrisoners.Contains(officerId))
@@ -2979,6 +2993,9 @@ namespace ThreeDragons.Core
                     PrisonerOrigin[executor.id] = factionId;
                     if (targetFactionId == PlayerFactionId)
                         PendingPrisoners.Add(executor.id);
+                    MarriageSystem.TryQueueCaptureEvent(this,
+                        targetFactionId, executor.id, factionId,
+                        "prisoner", rng);
                     msg = L.F("log_spy_caught_prisoner", who,
                         FactionName(targetFactionId), points);
                 }
@@ -3038,6 +3055,48 @@ namespace ThreeDragons.Core
                     AddLog(L.F("result_faction_destroyed", L.Name(f.Def)));
                     if (f.Id == PlayerFactionId)
                         Alerts.Add(L.F("result_faction_destroyed", L.Name(f.Def)));
+                    // 멸망시킨 세력 귀속: 마지막 점령 세력의 군주가
+                    // 멸망 세력 가문(군주 우선, 최대 2건)과 혼인관계
+                    // 이벤트를 가질 수 있습니다.
+                    string conqueror;
+                    if (LastConquerorOf.TryGetValue(f.Id, out conqueror) &&
+                        conqueror != f.Id)
+                    {
+                        var fallCandidates = new List<string>();
+                        if (!string.IsNullOrEmpty(f.RulerOfficerId))
+                            fallCandidates.Add(f.RulerOfficerId);
+                        var ranked = new List<string>();
+                        foreach (KeyValuePair<string, string> kv in
+                                 OfficerFaction)
+                            if (kv.Value == f.Id &&
+                                kv.Key != f.RulerOfficerId)
+                                ranked.Add(kv.Key);
+                        ranked.Sort((a, b) =>
+                        {
+                            Officer oa, ob;
+                            int sa = Data != null &&
+                                Data.OfficerById.TryGetValue(a, out oa) &&
+                                oa.stats != null
+                                ? oa.stats.charm + oa.stats.leadership : 0;
+                            int sb = Data != null &&
+                                Data.OfficerById.TryGetValue(b, out ob) &&
+                                ob.stats != null
+                                ? ob.stats.charm + ob.stats.leadership : 0;
+                            return sb.CompareTo(sa);
+                        });
+                        fallCandidates.AddRange(ranked);
+                        int queued = 0;
+                        var fallRng = new System.Random(
+                            TurnCount * 31 + f.Id.GetHashCode());
+                        foreach (string candidate in fallCandidates)
+                        {
+                            if (queued >= 2) break;
+                            if (MarriageSystem.TryQueueCaptureEvent(this,
+                                    conqueror, candidate, f.Id,
+                                    "faction_fall", fallRng))
+                                queued++;
+                        }
+                    }
                     // 멸망 세력의 장수는 재야로, 잡고 있던 포로는 석방
                     List<string> orphaned = new List<string>();
                     foreach (KeyValuePair<string, string> kv in OfficerFaction)

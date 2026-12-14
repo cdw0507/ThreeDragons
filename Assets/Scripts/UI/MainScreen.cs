@@ -470,6 +470,10 @@ namespace ThreeDragons.UI
             {
                 ShowTravelEvent();
             }
+            else if (_state.PendingCaptureMarriages.Count > 0)
+            {
+                ShowCaptureMarriage();
+            }
             else if (_state.Alerts.Count > 0)
             {
                 List<string> alerts = new List<string>(_state.Alerts);
@@ -477,6 +481,10 @@ namespace ThreeDragons.UI
                 RectTransform content = OpenPanel(L.Get("alert_title"));
                 _eventPanelOpen = true;
                 foreach (string alert in alerts) AddInfoRow(content, alert);
+                if (_state.PendingCaptureMarriages.Count > 0)
+                    AddRow(content, L.Get("capture_marriage_title") +
+                        " (" + _state.PendingCaptureMarriages.Count + ")",
+                        UiFactory.Accent, ShowCaptureMarriage, 56f);
                 if (_state.PendingPrisoners.Count > 0)
                     AddRow(content, L.Get("prisoner_title") + " (" +
                         _state.PendingPrisoners.Count + ")", UiFactory.Accent,
@@ -560,6 +568,52 @@ namespace ThreeDragons.UI
                         ClosePanel();
                         RefreshStatus();
                     }, 56f);
+            }
+        }
+
+        /// <summary>포로/세력 멸망 가문 혼인관계 선택 패널.</summary>
+        private void ShowCaptureMarriage()
+        {
+            if (_state == null ||
+                _state.PendingCaptureMarriages.Count == 0) return;
+            PendingCaptureMarriage ev =
+                _state.PendingCaptureMarriages[0];
+            RectTransform content = OpenPanel(
+                L.Get("capture_marriage_title"));
+            _eventPanelOpen = true;
+            AddInfoRow(content,
+                MarriageSystem.CaptureEventDescription(_state, ev));
+            string primaryLabel = MarriageSystem.HasPrimary(_state,
+                    ev.HolderOfficerId)
+                ? L.Get("stake_family_marry_replace")
+                : L.Get("stake_family_marry_primary");
+            var choices = new[]
+            {
+                new[] { "marry_primary", primaryLabel },
+                new[] { "marry_secondary",
+                    L.Get("stake_family_marry_secondary") },
+                new[] { "release", L.Get("stake_family_release") },
+                new[] { "ransom", L.F("stake_family_ransom",
+                    SpyStakeDuel.FamilyRansomAmount(ev.Kind)) },
+                new[] { "hold", L.Get("stake_family_hold") },
+            };
+            foreach (string[] choice in choices)
+            {
+                string capturedChoice = choice[0];
+                AddRow(content, choice[1],
+                    capturedChoice.StartsWith("marry")
+                        ? UiFactory.Accent : UiFactory.PanelLight,
+                    () =>
+                    {
+                        MarriageSystem.ResolveCaptureEvent(_state, ev,
+                            capturedChoice, new System.Random());
+                        RefreshStatus();
+                        if (_state.PendingCaptureMarriages.Contains(ev))
+                            ShowCaptureMarriage();
+                        else if (_state.PendingCaptureMarriages.Count > 0)
+                            ShowCaptureMarriage();
+                        else ClosePanel();
+                    }, 52f);
             }
         }
 

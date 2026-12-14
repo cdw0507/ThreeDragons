@@ -22,6 +22,23 @@ namespace ThreeDragons.Core
         public int Children;                  // 화면 밖 자식 이벤트 수
     }
 
+    /// <summary>
+    /// 적장 포로/세력 멸망 시 그 가문의 부인/성인 딸을 혼인관계로
+    /// 맞이할지 정하는 선택 대기 이벤트. 유부녀인 경우 원래 남편/
+    /// 가문의 원한이 크게 남습니다. 성적 묘사 없이 가문 관계·
+    /// 세력 관계·충성/원한 수치로만 처리합니다.
+    /// </summary>
+    public class PendingCaptureMarriage
+    {
+        public string CaptorFactionId = "";
+        public string HolderOfficerId = "";   // 맞이할 장수(잡은 세력 군주)
+        public string OriginOfficerId = "";   // 원래 가문의 장수(남편/아버지)
+        public string OriginFactionId = "";
+        public string Kind = "";              // wife / daughter
+        public string Source = "";            // prisoner / faction_fall
+        public int Turn;
+    }
+
     public static class MarriageSystem
     {
         public static List<SpouseRecord> SpousesOf(GameState state,
@@ -164,6 +181,251 @@ namespace ThreeDragons.Core
                 Children = 0,
             });
             return note;
+        }
+
+        private static bool AlreadyMarried(GameState state,
+            string originOfficerId, string kind)
+        {
+            foreach (SpouseRecord r in state.OfficerSpouses)
+                if (r != null && r.OriginOfficerId == originOfficerId &&
+                    r.Kind == kind)
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 적장을 포로로 잡았거나(source=prisoner) 세력을 멸망시켰을 때
+        /// (source=faction_fall) 그 가문의 부인/성인 딸 혼인관계 이벤트를
+        /// 확률로 발생시킵니다. 플레이어 세력이 잡았으면 선택 대기열에,
+        /// AI 세력이 잡았으면 수치로 즉시 선택합니다.
+        /// </summary>
+        public static bool TryQueueCaptureEvent(GameState state,
+            string captorFactionId, string originOfficerId,
+            string originFactionId, string source, Random rng)
+        {
+            if (state == null || rng == null ||
+                string.IsNullOrEmpty(captorFactionId) ||
+                string.IsNullOrEmpty(originOfficerId) ||
+                captorFactionId == originFactionId ||
+                captorFactionId == "Neutral")
+                return false;
+            FactionState captor;
+            if (!state.Factions.TryGetValue(captorFactionId, out captor) ||
+                !captor.Alive)
+                return false;
+            Officer holder = state.RulerOf(captorFactionId);
+            Officer origin;
+            if (holder == null || holder.id == originOfficerId ||
+                state.DeadOfficers.Contains(holder.id) ||
+                state.PrisonerOf.ContainsKey(holder.id) ||
+                state.Data == null ||
+                !state.Data.OfficerById.TryGetValue(originOfficerId,
+                    out origin) ||
+                state.OfficerFamilyHeldBy.ContainsKey(originOfficerId))
+                return false;
+            int age = state.AgeOf(origin);
+            bool wifeEligible = (age < 0 || age >= 20) &&
+                !AlreadyMarried(state, originOfficerId, "wife");
+            bool daughterEligible = age >= 36 &&
+                !AlreadyMarried(state, originOfficerId, "daughter");
+            if (!wifeEligible && !daughterEligible) return false;
+            foreach (PendingCaptureMarriage p in
+                     state.PendingCaptureMarriages)
+                if (p != null && p.OriginOfficerId == originOfficerId)
+                    return false;
+            int chance = source == "faction_fall" ? 70 : 30;
+            if (rng.Next(100) >= chance) return false;
+            string kind = wifeEligible && daughterEligible
+                ? (rng.Next(100) < 60 ? "wife" : "daughter")
+                : (wifeEligible ? "wife" : "daughter");
+            var ev = new PendingCaptureMarriage
+            {
+                CaptorFactionId = captorFactionId,
+                HolderOfficerId = holder.id,
+                OriginOfficerId = originOfficerId,
+                OriginFactionId = originFactionId ?? "",
+                Kind = kind,
+                Source = source ?? "prisoner",
+                Turn = state.TurnCount,
+            };
+            if (captorFactionId == state.PlayerFactionId)
+            {
+                state.PendingCaptureMarriages.Add(ev);
+                string msg = L.F("capture_marriage_alert",
+                    L.Name(origin),
+                    SpyStakeDuel.FamilyKindName(kind));
+                state.AddLog(msg);
+                state.Alerts.Add(msg);
+            }
+            else
+            {
+                ResolveCaptureEvent(state, ev, AiCaptureChoice(state, ev, rng),
+                    rng);
+            }
+            return true;
+        }
+
+        private static string AiCaptureChoice(GameState state,
+            PendingCaptureMarriage ev, Random rng)
+        {
+            FactionState origin;
+            bool originAlive = state.Factions.TryGetValue(
+                ev.OriginFactionId ?? "", out origin) && origin.Alive;
+            int relation = state.GetRelation(ev.CaptorFactionId,
+                ev.OriginFactionId);
+            int roll = rng.Next(100);
+            // 유부녀를 취하면 원한이 크므로 AI는 성인 딸보다 드물게 고릅니다.
+            int marryChance = ev.Kind == "wife" ? 10 : 18;
+            if (roll < marryChance)
+                return HasPrimary(state, ev.HolderOfficerId)
+                    ? "marry_secondary" : "marry_primary";
+            if (originAlive && origin.Gold >=
+                    SpyStakeDuel.FamilyRansomAmount(ev.Kind) &&
+                roll < marryChance + 28)
+                return "ransom";
+            if (originAlive && relation > -30 &&
+                roll < marryChance + 55)
+                return "release";
+            return "hold";
+        }
+
+        public static string CaptureEventDescription(GameState state,
+            PendingCaptureMarriage ev)
+        {
+            if (state == null || ev == null) return "";
+            Officer origin = null;
+            Officer holder = null;
+            if (state.Data != null)
+            {
+                state.Data.OfficerById.TryGetValue(
+                    ev.OriginOfficerId ?? "", out origin);
+                state.Data.OfficerById.TryGetValue(
+                    ev.HolderOfficerId ?? "", out holder);
+            }
+            string sourceText = L.Get(ev.Source == "faction_fall"
+                ? "capture_marriage_source_fall"
+                : "capture_marriage_source_prisoner");
+            return L.F("capture_marriage_desc", sourceText,
+                origin != null ? L.Name(origin) : "",
+                SpyStakeDuel.FamilyKindName(ev.Kind),
+                holder != null ? L.Name(holder) : "",
+                ev.Kind == "wife"
+                    ? L.Get("capture_marriage_wife_warning") : "");
+        }
+
+        /// <summary>
+        /// 포로/멸망 혼인관계 이벤트 해결:
+        /// marry_primary·marry_secondary(정실/측실 혼인관계) /
+        /// release(석방) / ransom(몸값) / hold(의탁 유지).
+        /// 몸값이 부족하면 이벤트를 대기열에 남기고 안내만 반환합니다.
+        /// </summary>
+        public static string ResolveCaptureEvent(GameState state,
+            PendingCaptureMarriage ev, string choice, Random rng)
+        {
+            if (state == null || ev == null) return "";
+            Officer origin = null;
+            Officer holder = null;
+            if (state.Data != null)
+            {
+                state.Data.OfficerById.TryGetValue(
+                    ev.OriginOfficerId ?? "", out origin);
+                state.Data.OfficerById.TryGetValue(
+                    ev.HolderOfficerId ?? "", out holder);
+            }
+            string originName = origin != null ? L.Name(origin) : "";
+            string holderName = holder != null ? L.Name(holder)
+                : state.FactionName(ev.CaptorFactionId);
+            string kindName = SpyStakeDuel.FamilyKindName(ev.Kind);
+            string msg;
+
+            if (choice == "ransom")
+            {
+                int amount = SpyStakeDuel.FamilyRansomAmount(ev.Kind);
+                FactionState originFaction;
+                FactionState captorFaction;
+                if (!state.Factions.TryGetValue(
+                        ev.OriginFactionId ?? "", out originFaction) ||
+                    !originFaction.Alive || originFaction.Gold < amount)
+                    return L.F("stake_family_ransom_no_gold",
+                        state.FactionName(ev.OriginFactionId), amount);
+                originFaction.Gold -= amount;
+                if (state.Factions.TryGetValue(ev.CaptorFactionId,
+                        out captorFaction))
+                    captorFaction.Gold += amount;
+                AdjustFamilyBond(state, ev.OriginOfficerId, 5);
+                state.AddRelation(ev.CaptorFactionId,
+                    ev.OriginFactionId, 5);
+                msg = L.F("stake_family_ransom_paid",
+                    state.FactionName(ev.OriginFactionId), amount,
+                    originName, kindName);
+            }
+            else if (choice == "marry_primary" ||
+                     choice == "marry_secondary")
+            {
+                string rank = choice == "marry_primary"
+                    ? "primary" : "secondary";
+                string note = Marry(state, ev.HolderOfficerId,
+                    ev.OriginOfficerId, ev.OriginFactionId, ev.Kind, rank);
+                bool wife = ev.Kind == "wife";
+                // 유부녀인 경우 원래 남편/가문의 원한이 크게 남고
+                // 세력 관계와 (귀순해 있으면) 충성도가 크게 나빠집니다.
+                AdjustFamilyBond(state, ev.OriginOfficerId,
+                    wife ? -25 : -10);
+                state.AddRelation(ev.CaptorFactionId,
+                    ev.OriginFactionId, wife ? -25 : -10);
+                state.OfficerGrudgeFaction[ev.OriginOfficerId] =
+                    ev.CaptorFactionId;
+                state.OfficerGrudge[ev.OriginOfficerId] = Math.Max(
+                    state.GrudgeOf(ev.OriginOfficerId), wife ? 45 : 25);
+                string originCurrentFaction;
+                if (state.OfficerFaction.TryGetValue(
+                        ev.OriginOfficerId, out originCurrentFaction) &&
+                    originCurrentFaction == ev.CaptorFactionId)
+                    state.AddLoyalty(ev.OriginOfficerId, wife ? -15 : -8);
+                state.AddLoyalty(ev.HolderOfficerId, 2);
+                msg = L.F("stake_family_married", holderName, originName,
+                    kindName, RankName(rank)) + note;
+                if (wife)
+                    msg += "\n" + L.F("capture_marriage_wife_grudge",
+                        originName);
+            }
+            else if (choice == "hold")
+            {
+                state.OfficerFamilyHeldBy[ev.OriginOfficerId] =
+                    ev.CaptorFactionId;
+                state.OfficerFamilyHostageKind[ev.OriginOfficerId] =
+                    ev.Kind;
+                state.OfficerFamilyHostageSinceTurn[ev.OriginOfficerId] =
+                    state.TurnCount;
+                AdjustFamilyBond(state, ev.OriginOfficerId, -10);
+                state.AddRelation(ev.CaptorFactionId,
+                    ev.OriginFactionId, -10);
+                msg = L.F("stake_family_held",
+                    state.FactionName(ev.CaptorFactionId), originName,
+                    kindName);
+            }
+            else // release
+            {
+                AdjustFamilyBond(state, ev.OriginOfficerId, 15);
+                state.AddRelation(ev.CaptorFactionId,
+                    ev.OriginFactionId, 10);
+                msg = L.F("stake_family_released",
+                    state.FactionName(ev.CaptorFactionId), originName,
+                    kindName);
+            }
+            state.PendingCaptureMarriages.Remove(ev);
+            state.AddLog(msg);
+            if (ev.CaptorFactionId == state.PlayerFactionId)
+                state.Alerts.Add(msg);
+            return msg;
+        }
+
+        private static void AdjustFamilyBond(GameState state,
+            string officerId, int delta)
+        {
+            state.OfficerFamilyBond[officerId] =
+                Math.Max(-100, Math.Min(100,
+                    SpyStakeDuel.FamilyBondOf(state, officerId) + delta));
         }
 
         /// <summary>

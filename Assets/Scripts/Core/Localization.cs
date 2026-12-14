@@ -699,6 +699,13 @@ namespace ThreeDragons.Core
             { "marriage_primary_replaced", new[] { "기존 정실({0}의 {1})은 측실로 내려갔습니다. 그 가문 관계와 세력 관계가 나빠졌습니다.", "The former primary spouse ({0}'s {1}) became a secondary spouse. That family's bond and faction relations worsened." } },
             { "marriage_spouse_status", new[] { "배우자: {0}의 {1} · {2} · 자녀 {3}", "Spouse: {0}'s {1} · {2} · children {3}" } },
             { "marriage_family_married_status", new[] { "가족({0}) 혼인관계: {1}의 {2}", "Family ({0}) married to {1} as {2}" } },
+            { "capture_marriage_title", new[] { "포로·멸망 가문 혼인관계", "Captured Household Marriage" } },
+            { "capture_marriage_alert", new[] { "{0} 가문의 {1} 처우를 정할 수 있습니다. 정실/측실 혼인관계, 석방, 몸값, 의탁 유지 중 선택하세요.", "You may decide the fate of {0}'s {1}: marriage as primary/secondary spouse, release, ransom, or keeping them as dependents." } },
+            { "capture_marriage_source_prisoner", new[] { "적장을 포로로 잡았습니다.", "An enemy officer has been captured." } },
+            { "capture_marriage_source_fall", new[] { "적 세력이 멸망했습니다.", "An enemy faction has fallen." } },
+            { "capture_marriage_desc", new[] { "{0} {1} 가문의 {2}을(를) {3}의 혼인관계로 맞이할 수 있습니다. {4}석방·몸값·의탁 유지도 선택할 수 있습니다.", "{0} You may take {1}'s {2} into marriage with {3}. {4}Release, ransom, or keeping them as dependents are also options." } },
+            { "capture_marriage_wife_warning", new[] { "유부녀인 경우 원래 남편과 가문의 원한이 크게 남고 세력 관계가 크게 나빠집니다. ", "As she is a married woman, her husband and family will hold a deep grudge and faction relations will worsen greatly. " } },
+            { "capture_marriage_wife_grudge", new[] { "{0}과(와) 그 가문에는 깊은 원한이 남았습니다.", "A deep grudge remains with {0} and his family." } },
             { "marriage_child_born", new[] { "{0}의 가문에 자식이 태어났습니다. ({1}, 자녀 {2}명 — 후계 후보)", "A child was born into {0}'s household. ({1}, {2} children — heir candidates)" } },
             { "log_spy_encounter", new[] { "{0} 내정 중 {1}이(가) {3}의 첩자 장수 {2}을(를) 발견했습니다.", "During domestic work in {0}, {1} spotted {2}, a spy officer of {3}." } },
             // ----- 상업 룰렛 (지력 계열 도박) -----
