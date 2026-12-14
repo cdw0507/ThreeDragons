@@ -10,7 +10,7 @@ namespace ThreeDragons.UI
     {
         None, Nation, War, Diplomacy, Recruit, Management,
         Cultivate, Commerce, Security, Search, Train, Spy,
-        Market, Tavern, Yabawi,
+        Market, Tavern, Yabawi, Residence,
     }
 
     /// <summary>
@@ -84,6 +84,7 @@ namespace ThreeDragons.UI
                 case CommandKind.Market: return MenuIcon.Market;
                 case CommandKind.Tavern: return MenuIcon.Tavern;
                 case CommandKind.Yabawi: return MenuIcon.Yabawi;
+                case CommandKind.Residence: return MenuIcon.Residence;
                 default: return MenuIcon.Nation;
             }
         }
@@ -101,6 +102,7 @@ namespace ThreeDragons.UI
                 case CommandKind.Security: return "clunk";
                 case CommandKind.Management: return "march";
                 case CommandKind.Tavern: return "chime";
+                case CommandKind.Residence: return "chime";
                 case CommandKind.Cultivate: return "splash";
                 default: return "whoosh";
             }
@@ -436,6 +438,15 @@ namespace ThreeDragons.UI
                         pos.x = Mathf.Sin(k * Mathf.PI * 3f) * 170f;
                         pos.y = Mathf.Abs(Mathf.Cos(
                             k * Mathf.PI * 3f)) * 40f;
+                        break;
+                    case CommandKind.Residence:
+                        // 자택 등불이 좌우로 흔들리며 문이 열리는 느낌
+                        rot = Mathf.Sin(k * Mathf.PI * 3f) * 10f *
+                            (1f - k * 0.45f);
+                        pos.y = Mathf.Lerp(-90f, 0f, ease);
+                        scale = new Vector3(
+                            Mathf.Lerp(0.25f, 1.08f, ease),
+                            Mathf.Lerp(0.85f, 1.08f, ease), 1f);
                         break;
                     default:
                         scale = Vector3.one * Mathf.Lerp(0.6f, 1.05f,

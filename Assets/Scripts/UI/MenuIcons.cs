@@ -10,7 +10,7 @@ namespace ThreeDragons.UI
         Settings, Help, Title, Officers, Map, EndTurn, NewGame, Codex,
         Develop, Conscript, Search, Pacify, Cultivate, Commerce, Train,
         Security, Water, Slot, Market, Tavern, Spy, Travel, Roulette,
-        Yabawi, Auto, Back, Close, Nation, War,
+        Yabawi, Auto, Back, Close, Nation, War, Residence,
     }
 
     /// <summary>
@@ -295,6 +295,13 @@ namespace ThreeDragons.UI
                     p.Rect(0.46f, 0.30f, 0.54f, 0.60f, Cream);
                     p.Rect(0.64f, 0.30f, 0.72f, 0.60f, Cream);
                     p.Rect(0.22f, 0.20f, 0.78f, 0.30f, Red);
+                    break;
+                case MenuIcon.Residence: // 자택 지붕 + 등불 + 하트
+                    p.Tri(0.14f, 0.58f, 0.86f, 0.58f, 0.50f, 0.86f, Red);
+                    p.Rect(0.26f, 0.22f, 0.74f, 0.58f, Cream);
+                    p.Rect(0.43f, 0.22f, 0.57f, 0.42f, Ink);
+                    p.Disc(0.50f, 0.50f, 0.09f, Gold);
+                    p.Disc(0.72f, 0.72f, 0.07f, Red);
                     break;
                 case MenuIcon.War: // 교차한 검 두 자루
                     p.Line(0.28f, 0.24f, 0.70f, 0.76f, 0.09f, Cream);

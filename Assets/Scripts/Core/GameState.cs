@@ -302,6 +302,15 @@ namespace ThreeDragons.Core
         // 드문 재능(부모 둘보다 나은 한 항목)을 보관합니다.
         public List<ChildRecord> OfficerChildren =
             new List<ChildRecord>();
+        // 개인 자택 상호작용: "주인장수id|구성원키" -> 호감도 0~100,
+        // 마지막 호감 상호작용 턴(구성원당 턴 1회), 담당 일 코드.
+        // 구버전 저장은 빈 값에서 기본 호감도/기본 담당으로 시작합니다.
+        public Dictionary<string, int> ResidenceAffinity =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> ResidenceLastInteractionTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> ResidenceDuty =
+            new Dictionary<string, int>();
 
         public FactionState PlayerFaction
         {

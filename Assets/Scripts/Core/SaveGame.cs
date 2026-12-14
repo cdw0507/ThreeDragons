@@ -236,7 +236,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 32;
+        public int version = 33;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -337,6 +337,14 @@ namespace ThreeDragons.Core
         public List<SaveRelation> last_group_drink_turn =
             new List<SaveRelation>();
         public List<SaveRelation> last_banquet_turn =
+            new List<SaveRelation>();
+        // v33: 개인 자택 호감도/상호작용 쿨다운/담당 일
+        // (pair="주인장수id|구성원키", 구버전은 빈 값 기본)
+        public List<SaveRelation> residence_affinity =
+            new List<SaveRelation>();
+        public List<SaveRelation> residence_last_interaction_turn =
+            new List<SaveRelation>();
+        public List<SaveRelation> residence_duty =
             new List<SaveRelation>();
     }
 
@@ -792,6 +800,18 @@ namespace ThreeDragons.Core
                 d.last_banquet_turn.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
+                     state.ResidenceAffinity)
+                d.residence_affinity.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.ResidenceLastInteractionTurn)
+                d.residence_last_interaction_turn.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.ResidenceDuty)
+                d.residence_duty.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
                      state.MarriageProposalCooldownUntil)
                 d.marriage_proposal_cooldown.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
@@ -1142,6 +1162,9 @@ namespace ThreeDragons.Core
             state.OfficerPrivateTroops.Clear();
             state.OfficerLastGroupDrinkTurn.Clear();
             state.OfficerLastBanquetTurn.Clear();
+            state.ResidenceAffinity.Clear();
+            state.ResidenceLastInteractionTurn.Clear();
+            state.ResidenceDuty.Clear();
             state.OfficerExp.Clear();
             state.OfficerStatGrowth.Clear();
             state.OfficerVisits.Clear();
@@ -1263,6 +1286,28 @@ namespace ThreeDragons.Core
                                 !string.IsNullOrEmpty(sr.pair))
                                 state.OfficerLastBanquetTurn[sr.pair] =
                                     sr.value;
+                }
+                if (d.version >= 33)
+                {
+                    if (d.residence_affinity != null)
+                        foreach (SaveRelation sr in d.residence_affinity)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.ResidenceAffinity[sr.pair] =
+                                    Math.Max(0, Math.Min(100, sr.value));
+                    if (d.residence_last_interaction_turn != null)
+                        foreach (SaveRelation sr in
+                                 d.residence_last_interaction_turn)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.ResidenceLastInteractionTurn[
+                                    sr.pair] = sr.value;
+                    if (d.residence_duty != null)
+                        foreach (SaveRelation sr in d.residence_duty)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.ResidenceDuty[sr.pair] =
+                                    Math.Max(0, sr.value);
                 }
                 if (d.version >= 23 &&
                     d.marriage_proposal_cooldown != null)

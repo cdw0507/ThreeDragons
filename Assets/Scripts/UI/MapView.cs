@@ -1316,7 +1316,8 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(mb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(0.5f, 1f),
+                            new Vector2(0f, 1f),
+                            new Vector2(0.34f, 1f),
                             new Vector2(16f, y), new Vector2(-4f, 40f),
                             true);
                         Button vb = UiFactory.CreateIconButton(panel,
@@ -1338,7 +1339,29 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(vb.GetComponent<RectTransform>(),
-                            new Vector2(0.5f, 1f), new Vector2(1f, 1f),
+                            new Vector2(0.34f, 1f),
+                            new Vector2(0.67f, 1f),
+                            new Vector2(4f, y), new Vector2(-4f, 40f),
+                            true);
+                        Button hb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Residence", MenuIcon.Residence,
+                            L.Get("life_residence"), 16,
+                            new Color(0.34f, 0.46f, 0.38f),
+                            () =>
+                            {
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                ResidenceView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(hb.GetComponent<RectTransform>(),
+                            new Vector2(0.67f, 1f), new Vector2(1f, 1f),
                             new Vector2(4f, y), new Vector2(-16f, 40f),
                             true);
                         y -= 46f;
