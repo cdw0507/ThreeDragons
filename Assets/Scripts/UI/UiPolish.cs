@@ -537,8 +537,13 @@ namespace ThreeDragons.UI
             if (_cursorTexture == null)
             {
                 const int s = 32;
-                _cursorTexture = new Texture2D(s, s);
+                // 커서 텍스처 규격: RGBA32, 밉맵 없음, 읽기 가능,
+                // alphaIsTransparency — 아니면 Unity가 경고를 냅니다
+                _cursorTexture = new Texture2D(s, s,
+                    TextureFormat.RGBA32, false);
+                _cursorTexture.alphaIsTransparency = true;
                 _cursorTexture.filterMode = FilterMode.Bilinear;
+                _cursorTexture.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < s; y++)
                 for (int x = 0; x < s; x++)
                 {
@@ -554,7 +559,7 @@ namespace ThreeDragons.UI
                         : edge ? new Color(0.12f, 0.09f, 0.03f, 1f)
                                : new Color(1f, 0.84f, 0.42f, 1f));
                 }
-                _cursorTexture.Apply();
+                _cursorTexture.Apply(false, false);
             }
             Cursor.SetCursor(_cursorTexture, new Vector2(3f, 2f),
                 CursorMode.Auto);

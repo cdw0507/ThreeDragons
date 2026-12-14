@@ -122,6 +122,11 @@ namespace ThreeDragons.Core
                 case "click": return 0.35f;
                 case "whoosh": return 0.30f;
                 case "error": return 0.30f;
+                case "tick": return 0.14f;
+                case "lever": return 0.30f;
+                case "clunk": return 0.50f;
+                case "thud": return 0.55f;
+                case "coin": return 0.45f;
                 default: return 0.55f;
             }
         }
@@ -158,6 +163,24 @@ namespace ThreeDragons.Core
                 case "battle_win":
                     clip = Tone(name,
                         new[] { 523f, 659f, 784f, 1046f }, 0.42f, 0.85f);
+                    break;
+                case "tick":
+                    clip = Tone(name, new[] { 2100f }, 0.025f, 0.45f,
+                        square: true);
+                    break;
+                case "lever":
+                    clip = NoiseSweep(name, 0.16f);
+                    break;
+                case "clunk":
+                    clip = Tone(name, new[] { 180f, 95f }, 0.14f, 0.95f,
+                        square: true);
+                    break;
+                case "thud":
+                    clip = Tone(name, new[] { 110f, 65f }, 0.18f, 1f);
+                    break;
+                case "coin":
+                    clip = Tone(name,
+                        new[] { 1318f, 1760f, 2093f }, 0.30f, 0.8f);
                     break;
                 case "battle_lose":
                 case "lose":
