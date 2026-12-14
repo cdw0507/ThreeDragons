@@ -130,6 +130,32 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 명품 소유권 이전(판돈 대결 담보 몰수 등). 원래 소유자가
+        /// 실제로 보유한 경우에만 이전해 유일 소유를 유지합니다.
+        /// </summary>
+        public static bool TransferItem(GameState s, string fromOfficerId,
+            string toOfficerId, string itemId)
+        {
+            if (s == null || string.IsNullOrEmpty(fromOfficerId) ||
+                string.IsNullOrEmpty(toOfficerId) ||
+                fromOfficerId == toOfficerId ||
+                ItemById(itemId) == null ||
+                !Owns(s, fromOfficerId, itemId))
+                return false;
+            HashSet<string> fromSet;
+            if (s.OfficerItems.TryGetValue(fromOfficerId, out fromSet))
+                fromSet.Remove(itemId);
+            HashSet<string> toSet;
+            if (!s.OfficerItems.TryGetValue(toOfficerId, out toSet))
+            {
+                toSet = new HashSet<string>();
+                s.OfficerItems[toOfficerId] = toSet;
+            }
+            toSet.Add(itemId);
+            return true;
+        }
+
+        /// <summary>
         /// 도시 시장 진열품: 미소유 명품 중 도시 중요도와 턴으로
         /// 결정적으로 일부만 진열됩니다(큰 도시일수록 많음).
         /// </summary>

@@ -104,9 +104,31 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveSpyEncounter
+    {
+        public string city; public string executor;
+        public string spy; public string spy_faction;
+        public string command; public int turn;
+    }
+
+    [Serializable]
+    public class SaveFamilyHostage
+    {
+        public string officer; public string holder;
+        public string kind; public int since_turn; public int bond;
+    }
+
+    [Serializable]
+    public class SaveOfficerAsset
+    {
+        public string id; public int personal_gold; public int merit;
+        public string items;
+    }
+
+    [Serializable]
     public class SaveData
     {
-        public int version = 15;
+        public int version = 16;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -157,6 +179,14 @@ namespace ThreeDragons.Core
             new List<SaveRelation>();
         public List<SaveRelation> gambling_plays =
             new List<SaveRelation>();
+        // v16: 적국 첩자 조우 대기열 / 가족 인질·의탁·가문 관계 /
+        // 소속 없는 장수(포로 등)의 개인돈·공적·명품
+        public List<SaveSpyEncounter> pending_spy_encounters =
+            new List<SaveSpyEncounter>();
+        public List<SaveFamilyHostage> family_hostages =
+            new List<SaveFamilyHostage>();
+        public List<SaveOfficerAsset> officer_assets =
+            new List<SaveOfficerAsset>();
     }
 
     /// <summary>
@@ -327,6 +357,64 @@ namespace ThreeDragons.Core
                      state.OfficerGamblingPlays)
                 d.gambling_plays.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach (PendingSpyEncounter e in
+                     state.PendingSpyEncounters)
+                d.pending_spy_encounters.Add(new SaveSpyEncounter
+                {
+                    city = e.CityId ?? "",
+                    executor = e.ExecutorOfficerId ?? "",
+                    spy = e.SpyOfficerId ?? "",
+                    spy_faction = e.SpyFactionId ?? "",
+                    command = e.Command ?? "",
+                    turn = e.Turn,
+                });
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFamilyHeldBy)
+            {
+                string kind;
+                state.OfficerFamilyHostageKind.TryGetValue(kv.Key,
+                    out kind);
+                int since;
+                state.OfficerFamilyHostageSinceTurn.TryGetValue(kv.Key,
+                    out since);
+                d.family_hostages.Add(new SaveFamilyHostage
+                {
+                    officer = kv.Key,
+                    holder = kv.Value ?? "",
+                    kind = kind ?? "",
+                    since_turn = since,
+                    bond = SpyStakeDuel.FamilyBondOf(state, kv.Key),
+                });
+            }
+            // 가문 관계 수치는 인질 해제 후에도 남을 수 있어 따로 저장
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerFamilyBond)
+                if (!state.OfficerFamilyHeldBy.ContainsKey(kv.Key))
+                    d.family_hostages.Add(new SaveFamilyHostage
+                    {
+                        officer = kv.Key,
+                        holder = "",
+                        kind = "",
+                        since_turn = 0,
+                        bond = kv.Value,
+                    });
+            var assetIds = new HashSet<string>();
+            foreach (string id in state.OfficerPersonalGold.Keys)
+                assetIds.Add(id);
+            foreach (string id in state.OfficerMerit.Keys)
+                assetIds.Add(id);
+            foreach (string id in state.OfficerItems.Keys)
+                assetIds.Add(id);
+            foreach (string id in assetIds)
+                d.officer_assets.Add(new SaveOfficerAsset
+                {
+                    id = id,
+                    personal_gold = state.PersonalGoldOf(id),
+                    merit = state.MeritOf(id),
+                    items = string.Join(",",
+                        OfficerLife.ItemsOf(state, id)
+                            .ConvertAll(i => i.Id).ToArray()),
+                });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
                 d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
@@ -767,6 +855,75 @@ namespace ThreeDragons.Core
                         data.OfficerById.ContainsKey(sr.pair))
                         state.OfficerFreeAgentSinceTurn[sr.pair] =
                             sr.value;
+            state.PendingSpyEncounters.Clear();
+            state.OfficerFamilyHeldBy.Clear();
+            state.OfficerFamilyHostageKind.Clear();
+            state.OfficerFamilyHostageSinceTurn.Clear();
+            state.OfficerFamilyBond.Clear();
+            if (d.version >= 16)
+            {
+                if (d.pending_spy_encounters != null)
+                    foreach (SaveSpyEncounter se in
+                             d.pending_spy_encounters)
+                        if (se != null &&
+                            state.Cities.ContainsKey(se.city ?? "") &&
+                            data.OfficerById.ContainsKey(
+                                se.executor ?? "") &&
+                            data.OfficerById.ContainsKey(se.spy ?? "") &&
+                            state.Factions.ContainsKey(
+                                se.spy_faction ?? ""))
+                            state.PendingSpyEncounters.Add(
+                                new PendingSpyEncounter
+                                {
+                                    CityId = se.city,
+                                    ExecutorOfficerId = se.executor,
+                                    SpyOfficerId = se.spy,
+                                    SpyFactionId = se.spy_faction,
+                                    Command = se.command ?? "",
+                                    Turn = se.turn,
+                                });
+                if (d.family_hostages != null)
+                    foreach (SaveFamilyHostage fh in d.family_hostages)
+                    {
+                        if (fh == null ||
+                            !data.OfficerById.ContainsKey(
+                                fh.officer ?? ""))
+                            continue;
+                        state.OfficerFamilyBond[fh.officer] =
+                            Math.Max(-100, Math.Min(100, fh.bond));
+                        if (!string.IsNullOrEmpty(fh.holder) &&
+                            state.Factions.ContainsKey(fh.holder) &&
+                            (fh.kind == "daughter" ||
+                             fh.kind == "wife" ||
+                             fh.kind == "daughter_wife"))
+                        {
+                            state.OfficerFamilyHeldBy[fh.officer] =
+                                fh.holder;
+                            state.OfficerFamilyHostageKind[fh.officer] =
+                                fh.kind;
+                            state.OfficerFamilyHostageSinceTurn[
+                                fh.officer] = fh.since_turn;
+                        }
+                    }
+                if (d.officer_assets != null)
+                    foreach (SaveOfficerAsset asset in d.officer_assets)
+                    {
+                        if (asset == null ||
+                            !data.OfficerById.ContainsKey(asset.id ?? ""))
+                            continue;
+                        state.OfficerPersonalGold[asset.id] =
+                            Math.Max(0, asset.personal_gold);
+                        state.OfficerMerit[asset.id] =
+                            Math.Max(0, asset.merit);
+                        var items = new HashSet<string>();
+                        if (!string.IsNullOrEmpty(asset.items))
+                            foreach (string itemId in
+                                     asset.items.Split(','))
+                                if (OfficerLife.ItemById(itemId) != null)
+                                    items.Add(itemId);
+                        state.OfficerItems[asset.id] = items;
+                    }
+            }
             // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();
             if (d.log != null) state.Log.AddRange(d.log);

@@ -45,7 +45,7 @@ namespace ThreeDragons.UI
             RectTransform brt = body.rectTransform;
             brt.sizeDelta = new Vector2(0f, 0f);
             LayoutElement layout = body.gameObject.AddComponent<LayoutElement>();
-            layout.preferredHeight = 1900f;
+            layout.preferredHeight = 2300f;
             ContentSizeFitter fitter = body.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             return root;
@@ -200,6 +200,15 @@ namespace ThreeDragons.UI
             "구경꾼이 모이면 재야 인물이 주점에 나타날 수 있습니다. 반복하면 기력이 소모되고, " +
             "개인돈이 바닥나면 빚(최대 200, 충성도 -1)을 빌릴 수 있으며 딴 돈과 월급에서 상환됩니다. " +
             "패스/그만두기는 항상 가능합니다.\n\n" +
+            "■ 적국 첩자 조우와 판돈 대결\n" +
+            "치안 등 내정을 수행하다 드물게 적국 첩자 장수와 조우할 수 있습니다. " +
+            "첩자 임무를 막거나, 개인돈을 걸고 오링 날 때까지 슬롯식 판돈 대결을 하거나, 패스해 놓아줄 수 있습니다. " +
+            "지력 90 초과 장수는 판돈이 커지기 전 잔액이 작으면 기본적으로 판을 떠나 손실을 끊고, " +
+            "판돈이 커진 뒤에는 떠나는 데 위약금과 담보 정산 조건이 붙습니다. " +
+            "개인돈이 부족하면 보유 보물을 담보로 걸고, 그래도 부족하면 가족(딸/아내) 담보 단계까지 진행합니다. " +
+            "오링나면 진 쪽 장수는 포로가 되고 담보 보물은 승자에게 이전됩니다. " +
+            "가족 담보는 인질/의탁/가문 관계 수치로만 처리되며, 후속 선택지는 석방·몸값·혼인 동맹·인질 유지 같은 비성적 처리만 있습니다. " +
+            "플레이어 장수가 져도 같은 규칙이 적용됩니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -353,6 +362,14 @@ namespace ThreeDragons.UI
             "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
             "■ Tavern Gambling\n" +
             "In the tavern, slot and roulette gambling can earn personal gold. Choose a bet and play repeatedly; higher intelligence improves matching symbols, favorable roulette pockets and payouts. A growing crowd may draw a free officer. Repeated play drains stamina, and if gold runs out you may borrow debt (max 200, loyalty -1), repaid from winnings and salary. Pass/Quit is always available.\n\n" +
+            "■ Enemy Spy Encounters and Stake Duels\n" +
+            "During security and other domestic work, you may rarely encounter an enemy spy officer. " +
+            "Block the mission, stake personal gold in a slot-style duel until one side is broke, or pass and let them go. " +
+            "Officers with INT over 90 normally leave before the pot grows while their balance is small; after the pot grows, leaving requires an exit fee and collateral settlement. " +
+            "If personal gold runs short, treasures are pledged first, then family (daughter/wife) collateral. " +
+            "Going broke makes the loser a prisoner and transfers pledged treasures to the winner. " +
+            "Family collateral is handled only as hostage/dependence/family-bond values, with non-sexual follow-ups: release, ransom, marriage alliance, or keeping them as hostage/dependents. " +
+            "The same rules apply when your officer loses.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

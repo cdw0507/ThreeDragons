@@ -63,6 +63,7 @@ namespace ThreeDragons.UI
         private RectTransform _legendRoot;
         private readonly Dictionary<string, GameObject> _capitalMarks =
             new Dictionary<string, GameObject>();
+        private bool _spyEncounterShowing;
 
         /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
         public Action<BattleReport> OnBattleReport;
@@ -1201,8 +1202,41 @@ namespace ThreeDragons.UI
                     y -= 40f;
                 }
             }
+            MaybeShowSpyEncounter(c);
         }
 
+
+        /// <summary>
+        /// 내정 수행으로 발생한 적국 첩자 조우 대기열을 도시 패널
+        /// 위에 띄웁니다. ShowCity 재호출로 중복 표시되지 않게
+        /// 플래그로 막고, 조우 항목은 화면이 소비합니다.
+        /// </summary>
+        private void MaybeShowSpyEncounter(City c)
+        {
+            if (_spyEncounterShowing || _state == null || c == null)
+                return;
+            PendingSpyEncounter encounter = null;
+            foreach (PendingSpyEncounter pending in
+                     _state.PendingSpyEncounters)
+                if (pending.CityId == c.id)
+                {
+                    encounter = pending;
+                    break;
+                }
+            if (encounter == null) return;
+            _spyEncounterShowing = true;
+            City capturedCity = c;
+            RectTransform parent =
+                transform.parent as RectTransform ??
+                GetComponent<RectTransform>();
+            SpyStakeDuelView.Show(parent, _state, encounter, msg =>
+            {
+                _spyEncounterShowing = false;
+                RefreshColors();
+                if (_onStateChanged != null) _onStateChanged();
+                ShowCity(capturedCity);
+            });
+        }
 
         /// <summary>공격 시 자동전투/직접 지휘(와룡전식) 선택 패널.</summary>
         private void ShowBattleChoice(City from, City to)

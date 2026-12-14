@@ -222,6 +222,18 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerGamblingPlays =
             new Dictionary<string, int>();
+        // 적국 첩자 조우 대기열 / 가족 담보 이행 상태.
+        // 가족은 인질/의탁/가문 관계 수치로만 표현합니다.
+        public List<PendingSpyEncounter> PendingSpyEncounters =
+            new List<PendingSpyEncounter>();
+        public Dictionary<string, string> OfficerFamilyHeldBy =
+            new Dictionary<string, string>(); // 장수 id -> 보유 세력 id
+        public Dictionary<string, string> OfficerFamilyHostageKind =
+            new Dictionary<string, string>(); // daughter/wife/daughter_wife
+        public Dictionary<string, int> OfficerFamilyHostageSinceTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerFamilyBond =
+            new Dictionary<string, int>(); // 가문 관계 수치 -100~100
 
         public FactionState PlayerFaction
         {
@@ -971,6 +983,53 @@ namespace ThreeDragons.Core
             }
         }
 
+        /// <summary>
+        /// 판돈 대결/첩자 차단으로 장수를 포로로 잡습니다. 군주가
+        /// 잡히면 후계자를 세웁니다. 플레이어 세력이 잡으면 처우
+        /// 대기열에, AI 세력이 잡으면 즉시 등용/석방을 판정합니다.
+        /// 플레이어 장수가 져도 같은 규칙입니다.
+        /// </summary>
+        public string CaptureOfficerForStakeDuel(string officerId,
+            string originFaction, string captorFaction, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            Officer o;
+            if (string.IsNullOrEmpty(officerId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o) ||
+                string.IsNullOrEmpty(captorFaction) ||
+                originFaction == captorFaction)
+                return null;
+            if (string.IsNullOrEmpty(originFaction))
+                OfficerFaction.TryGetValue(officerId, out originFaction);
+            OfficerFaction.Remove(officerId);
+            OfficerCity.Remove(officerId);
+            OfficerLoyalty.Remove(officerId);
+            OfficerFreeAgentSinceTurn.Remove(officerId);
+            OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
+            PrisonerOf[officerId] = captorFaction;
+            PrisonerOrigin[officerId] = originFaction ?? "";
+            string msg = L.F("log_prisoner", L.Name(o),
+                FactionName(captorFaction));
+            AddLog(msg);
+            if (captorFaction == PlayerFactionId)
+            {
+                if (!PendingPrisoners.Contains(officerId))
+                    PendingPrisoners.Add(officerId);
+                Alerts.Add(msg + L.Get("alert_prisoner_decide"));
+            }
+            else
+            {
+                DecidePrisonerAi(officerId, rng);
+            }
+            FactionState originState;
+            if (!string.IsNullOrEmpty(originFaction) &&
+                Factions.TryGetValue(originFaction, out originState) &&
+                originState.RulerOfficerId == officerId)
+                ChooseSuccessor(originFaction,
+                    L.F("reason_prisoner", L.Name(o)));
+            return msg;
+        }
+
         /// <summary>AI가 잡은 포로 처우: 등용을 시도하고 실패하면 석방(재야).</summary>
         private void DecidePrisonerAi(string officerId, System.Random rng)
         {
@@ -984,12 +1043,25 @@ namespace ThreeDragons.Core
             PrisonerOrigin.Remove(officerId);
             if (rng.Next(100) < PrisonerRecruitChance(captor, o))
             {
-                JoinFaction(officerId, captor, 45);
+                // 가족이 잡은 세력에 의탁 중이면 의탁 관계로 충성이
+                // 더 붙습니다(가문 관계 수치).
+                string familyHolder;
+                int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
+                    out familyHolder) && familyHolder == captor ? 65 : 45;
+                JoinFaction(officerId, captor, loyalty);
                 AddLog(L.F("log_prisoner_join", L.Name(o),
                     FactionName(captor)));
             }
             else
             {
+                string familyHolder;
+                if (OfficerFamilyHeldBy.TryGetValue(officerId,
+                        out familyHolder) && familyHolder == captor)
+                {
+                    OfficerGrudgeFaction[officerId] = captor;
+                    OfficerGrudge[officerId] = Math.Max(
+                        GrudgeOf(officerId), 30);
+                }
                 AddLog(L.F("log_prisoner_released_free", L.Name(o)));
             }
         }
@@ -1008,6 +1080,11 @@ namespace ThreeDragons.Core
                 Factions.TryGetValue(origin, out of) && !of.Alive)
                 bonus = 10; // 원래 세력이 멸망했으면 귀순하기 쉬움
             int chance = 15 + rulerCharm / 2 - MaxStat(o) / 3 + bonus;
+            // 가족 인질/의탁과 가문 관계 수치는 등용 판단에 반영됩니다.
+            string familyHolder;
+            if (OfficerFamilyHeldBy.TryGetValue(o.id, out familyHolder) &&
+                familyHolder == captorFaction)
+                chance += 15 + SpyStakeDuel.FamilyBondOf(this, o.id) / 5;
             // 방출 원한이 있는 세력에는 쉽게 다시 귀순하지 않습니다.
             if (GrudgeFactionOf(o.id) == captorFaction)
                 chance -= Math.Min(25, GrudgeOf(o.id) / 2);
@@ -1040,12 +1117,23 @@ namespace ThreeDragons.Core
             string msg;
             if (recruit && rng.Next(100) < chance)
             {
-                JoinFaction(officerId, captor, 45);
+                string familyHolder;
+                int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
+                    out familyHolder) && familyHolder == captor ? 65 : 45;
+                JoinFaction(officerId, captor, loyalty);
                 msg = L.F("log_prisoner_join_player", L.Name(o),
                     FactionName(captor));
             }
             else if (recruit)
             {
+                string familyHolder;
+                if (OfficerFamilyHeldBy.TryGetValue(officerId,
+                        out familyHolder) && familyHolder == captor)
+                {
+                    OfficerGrudgeFaction[officerId] = captor;
+                    OfficerGrudge[officerId] = Math.Max(
+                        GrudgeOf(officerId), 30);
+                }
                 msg = L.F("log_prisoner_refused", L.Name(o));
             }
             else
@@ -2282,6 +2370,9 @@ namespace ThreeDragons.Core
                 AddMerit(executor.id,
                     command == CityCommand.Cultivate ? 6 : 4);
             AddLog(msg);
+            // 내정 수행 중 드물게 적국 첩자 조우 (플레이어만)
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, command, rng);
             return msg;
         }
 
@@ -2365,6 +2456,8 @@ namespace ThreeDragons.Core
                 before, after,
                 L.Get(GradeKey(GradeOf(score))), expGain, meritGain);
             AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Train, rng);
             return msg;
         }
 
@@ -2425,6 +2518,8 @@ namespace ThreeDragons.Core
             string msg = L.F("log_farm_result", L.Name(cs.Def), who,
                 before, cs.Cultivation, harvest);
             AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Cultivate, rng);
             return msg;
         }
 
@@ -2493,6 +2588,8 @@ namespace ThreeDragons.Core
             string msg = L.F("log_roulette_result", L.Name(cs.Def), who,
                 before, cs.Commerce, factionNet + personalNet);
             AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Commerce, rng);
             return msg;
         }
 
@@ -2557,6 +2654,8 @@ namespace ThreeDragons.Core
             string msg = L.F("log_td_result", L.Name(cs.Def), who,
                 before, cs.Security, meritGain, personalSpent);
             AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Pacify, rng);
             return msg;
         }
 
@@ -2665,6 +2764,8 @@ namespace ThreeDragons.Core
                 }
             }
             AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Search, rng);
             return msg;
         }
 

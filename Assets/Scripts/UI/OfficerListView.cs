@@ -326,6 +326,16 @@ namespace ThreeDragons.UI
                                     _state.GrowthOf(o.id, "charm"));
                 else
                     gameLine += " · " + L.Get("unaffiliated");
+                string familyHolder;
+                string familyKind;
+                if (_state.OfficerFamilyHeldBy.TryGetValue(o.id,
+                        out familyHolder) &&
+                    _state.OfficerFamilyHostageKind.TryGetValue(o.id,
+                        out familyKind))
+                    gameLine += "\n" + L.F("stake_family_status",
+                        SpyStakeDuel.FamilyKindName(familyKind),
+                        _state.FactionName(familyHolder),
+                        SpyStakeDuel.FamilyBondOf(_state, o.id));
             }
             Text sub = UiFactory.CreateText(_detailPanel, "Sub",
                 (L.IsEnglish ? o.name_ko : o.name_en) + "\n" + courtesy +
