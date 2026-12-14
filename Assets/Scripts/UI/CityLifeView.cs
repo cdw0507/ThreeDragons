@@ -84,12 +84,12 @@ namespace ThreeDragons.UI
                 UiFactory.Accent, TextAnchor.MiddleCenter);
             Place(_title.rectTransform, 0, 322, 1000, 38);
 
-            Button marketTab = UiFactory.CreateButton(root, "MarketTab",
-                L.Get("life_market"), 18, UiFactory.PanelLight, () =>
+            Button marketTab = UiFactory.CreateIconButton(root, "MarketTab",
+                MenuIcon.Market, L.Get("life_market"), 18, UiFactory.PanelLight, () =>
                 { _tavern = false; Refresh(); });
             Place(marketTab.GetComponent<RectTransform>(), -160, 272, 300, 44);
-            Button tavernTab = UiFactory.CreateButton(root, "TavernTab",
-                L.Get("life_tavern"), 18, UiFactory.PanelLight, () =>
+            Button tavernTab = UiFactory.CreateIconButton(root, "TavernTab",
+                MenuIcon.Tavern, L.Get("life_tavern"), 18, UiFactory.PanelLight, () =>
                 { _tavern = true; Refresh(); });
             Place(tavernTab.GetComponent<RectTransform>(), 160, 272, 300, 44);
 
@@ -101,8 +101,8 @@ namespace ThreeDragons.UI
                 new Color(0f, 0f, 0f, 0f));
             Place(_listRoot, 0, -20, 1140, 450);
 
-            Button close = UiFactory.CreateButton(root, "Close",
-                L.Get("back"), 18, UiFactory.Accent, Close);
+            Button close = UiFactory.CreateIconButton(root, "Close",
+                MenuIcon.Back, L.Get("back"), 18, UiFactory.Accent, Close);
             Place(close.GetComponent<RectTransform>(), 0, -312, 300, 46);
             UiFactory.CreateBackButton(root, Close);
 

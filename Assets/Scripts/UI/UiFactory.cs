@@ -206,6 +206,48 @@ namespace ThreeDragons.UI
         }
 
 
+        /// <summary>
+        /// 그림이 메인인 메뉴 버튼: 왼쪽에 큰 아이콘 메달리온,
+        /// 오른쪽에 작은 라벨. 글자만 있는 메뉴가 어설퍼 보인다는
+        /// 피드백으로 상단 메뉴/도시 명령/타이틀 메뉴에 씁니다.
+        /// iconSize 0이면 버튼 높이에 맞춰 자동(호출부에서 크기 지정 후
+        /// FitIconButton으로 다시 맞출 수도 있습니다).
+        /// </summary>
+        public static Button CreateIconButton(Transform parent, string name,
+            MenuIcon icon, string label, int fontSize, Color bgColor,
+            UnityAction onClick, float iconSize = 36f)
+        {
+            Button button = CreateButton(parent, name, label, fontSize,
+                bgColor, onClick);
+            RectTransform rt = button.GetComponent<RectTransform>();
+
+            GameObject iconGo = new GameObject("Icon", typeof(RectTransform));
+            iconGo.transform.SetParent(rt, false);
+            RectTransform iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = iconRt.anchorMax = new Vector2(0f, 0.5f);
+            iconRt.pivot = new Vector2(0f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(4f, 0f);
+            iconRt.sizeDelta = new Vector2(iconSize, iconSize);
+            Image iconImg = iconGo.AddComponent<Image>();
+            iconImg.sprite = MenuIcons.Get(icon);
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+            // 비활성일 때 아이콘도 함께 어두워지게
+            IconDimmer dimmer = iconGo.AddComponent<IconDimmer>();
+            dimmer.Button = button;
+            dimmer.Image = iconImg;
+
+            Text text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                // 라벨은 아이콘 오른쪽 영역에서 가운데 정렬
+                text.rectTransform.offsetMin =
+                    new Vector2(iconSize + 6f, 2f);
+                text.rectTransform.offsetMax = new Vector2(-4f, -2f);
+            }
+            return button;
+        }
+
         // ---------- 모달 뒤로가기 (공통) ----------
 
         private static readonly List<ModalBackHandler> _modalBacks =
@@ -241,8 +283,9 @@ namespace ThreeDragons.UI
         /// </summary>
         public static Button CreateBackButton(Transform parent, Action onBack)
         {
-            Button back = CreateButton(parent, "BackButton", L.Get("back"),
-                18, PanelLight, () => { if (onBack != null) onBack(); });
+            Button back = CreateIconButton(parent, "BackButton",
+                MenuIcon.Back, L.Get("back"),
+                18, PanelLight, () => { if (onBack != null) onBack(); }, 34f);
             RectTransform rt = back.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
@@ -478,6 +521,24 @@ namespace ThreeDragons.UI
             {
                 rt.sizeDelta = size;
             }
+        }
+    }
+
+    /// <summary>버튼 비활성 시 아이콘도 어둡게 (Button 색은 바탕만 바꿉니다).</summary>
+    public class IconDimmer : MonoBehaviour
+    {
+        public Button Button;
+        public Image Image;
+        private bool _last = true;
+
+        private void Update()
+        {
+            if (Button == null || Image == null) return;
+            bool on = Button.interactable;
+            if (on == _last) return;
+            _last = on;
+            Image.color = on ? Color.white
+                : new Color(0.55f, 0.55f, 0.55f, 0.75f);
         }
     }
 

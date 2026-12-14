@@ -859,8 +859,8 @@ namespace ThreeDragons.UI
                         new Vector2(16f, y), new Vector2(-16f, 60f), true);
                     y -= 64f;
                     City capturedCity2 = c;
-                    Button assignButton = UiFactory.CreateButton(
-                        panel, "Cmd_AutoOfficer",
+                    Button assignButton = UiFactory.CreateIconButton(
+                        panel, "Cmd_AutoOfficer", MenuIcon.Auto,
                         L.F("auto_officer_button", officerLabel), 15,
                         UiFactory.PanelLight, () =>
                         {
@@ -903,8 +903,8 @@ namespace ThreeDragons.UI
                     string label = CommandLabel(
                         L.Get("spy_mission_button"),
                         GameState.SpyMissionCost, spy);
-                    Button spyButton = UiFactory.CreateButton(panel,
-                        "Cmd_Spy", label, 16,
+                    Button spyButton = UiFactory.CreateIconButton(panel,
+                        "Cmd_Spy", MenuIcon.Spy, label, 16,
                         new Color(0.25f, 0.35f, 0.55f),
                         () =>
                         {
@@ -991,6 +991,13 @@ namespace ThreeDragons.UI
                         { "cmd_develop", "cmd_conscript", "cmd_search",
                           "cmd_pacify", "cmd_cultivate_auto",
                           "cmd_commerce_auto", "cmd_train_auto" };
+                    MenuIcon[] cmdIcons =
+                    {
+                        MenuIcon.Develop, MenuIcon.Conscript,
+                        MenuIcon.Search, MenuIcon.Pacify,
+                        MenuIcon.Cultivate, MenuIcon.Commerce,
+                        MenuIcon.Train,
+                    };
                     for (int i = 0; i < commands.Length; i++)
                     {
                         GameState.CityCommand capturedCmd = commands[i];
@@ -999,8 +1006,9 @@ namespace ThreeDragons.UI
                             c.id, _state.PlayerFactionId, capturedCmd);
                         string label = CommandLabel(L.Get(cmdKeys[i]),
                             GameState.CommandCost(capturedCmd), executor);
-                        Button cb = UiFactory.CreateButton(panel,
-                            "Cmd_" + capturedCmd, label, 15, UiFactory.Accent,
+                        Button cb = UiFactory.CreateIconButton(panel,
+                            "Cmd_" + capturedCmd, cmdIcons[i], label, 15,
+                            UiFactory.Accent,
                             () =>
                             {
                                 _state.ExecuteCityCommand(
@@ -1009,7 +1017,7 @@ namespace ThreeDragons.UI
                                 RefreshColors();
                                 if (_onStateChanged != null) _onStateChanged();
                                 ShowCity(capturedCity);
-                            });
+                            }, 40f);
                         RectTransform crt = cb.GetComponent<RectTransform>();
                         crt.anchorMin = new Vector2(i % 2 == 0 ? 0f : 0.5f, 1f);
                         crt.anchorMax = new Vector2(i % 2 == 0 ? 0.5f : 1f, 1f);
@@ -1028,8 +1036,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_cultivate_manual"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Cultivate), executor);
-                        Button fb = UiFactory.CreateButton(panel,
-                            "Cmd_Farm", label, 16,
+                        Button fb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Farm", MenuIcon.Cultivate, label, 16,
                             new Color(0.35f, 0.55f, 0.28f),
                             () =>
                             {
@@ -1073,8 +1081,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_security_manual"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Pacify), executor);
-                        Button tb = UiFactory.CreateButton(panel,
-                            "Cmd_Defense", label, 16,
+                        Button tb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Defense", MenuIcon.Security, label, 16,
                             new Color(0.40f, 0.36f, 0.55f),
                             () =>
                             {
@@ -1112,8 +1120,9 @@ namespace ThreeDragons.UI
                     // 시장(명품 구입) / 주점(장수 만남): 장수 생활
                     {
                         City capturedCity = c;
-                        Button mb = UiFactory.CreateButton(panel,
-                            "Cmd_Market", L.Get("life_market"), 16,
+                        Button mb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Market", MenuIcon.Market,
+                            L.Get("life_market"), 16,
                             new Color(0.55f, 0.42f, 0.20f),
                             () =>
                             {
@@ -1132,8 +1141,9 @@ namespace ThreeDragons.UI
                             new Vector2(0f, 1f), new Vector2(0.5f, 1f),
                             new Vector2(16f, y), new Vector2(-4f, 40f),
                             true);
-                        Button vb = UiFactory.CreateButton(panel,
-                            "Cmd_Tavern", L.Get("life_tavern"), 16,
+                        Button vb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Tavern", MenuIcon.Tavern,
+                            L.Get("life_tavern"), 16,
                             new Color(0.45f, 0.30f, 0.35f),
                             () =>
                             {
@@ -1164,8 +1174,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_search_manual"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Search), executor);
-                        Button sb = UiFactory.CreateButton(panel,
-                            "Cmd_Slot", label, 16,
+                        Button sb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Slot", MenuIcon.Slot, label, 16,
                             new Color(0.42f, 0.32f, 0.55f),
                             () =>
                             {
@@ -1210,8 +1220,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_commerce_manual"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Commerce), executor);
-                        Button rb = UiFactory.CreateButton(panel,
-                            "Cmd_Roulette", label, 16,
+                        Button rb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Roulette", MenuIcon.Roulette, label, 16,
                             new Color(0.55f, 0.30f, 0.20f),
                             () =>
                             {
@@ -1256,8 +1266,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_train_manual"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Train), executor);
-                        Button trb = UiFactory.CreateButton(panel,
-                            "Cmd_Training", label, 16,
+                        Button trb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Training", MenuIcon.Train, label, 16,
                             new Color(0.28f, 0.42f, 0.50f),
                             () =>
                             {
@@ -1302,8 +1312,8 @@ namespace ThreeDragons.UI
                         string label = CommandLabel(L.Get("cmd_train_yabawi"),
                             GameState.CommandCost(
                                 GameState.CityCommand.Train), executor);
-                        Button yb = UiFactory.CreateButton(panel,
-                            "Cmd_Yabawi", label, 16,
+                        Button yb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Yabawi", MenuIcon.Yabawi, label, 16,
                             new Color(0.50f, 0.38f, 0.22f),
                             () =>
                             {

@@ -76,17 +76,19 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, -8f), new Vector2(220f, 40f));
 
-            _officerTab = UiFactory.CreateButton(bg, "TabOfficers", L.Get("tab_officers"), 20,
-                UiFactory.PanelLight, () => ShowTab(true));
+            _officerTab = UiFactory.CreateIconButton(bg, "TabOfficers",
+                MenuIcon.Officers, L.Get("tab_officers"), 19,
+                UiFactory.PanelLight, () => ShowTab(true), 38f);
             UiFactory.SetRect(_officerTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(244f, -8f),
-                new Vector2(100f, 44f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(244f, -6f),
+                new Vector2(118f, 46f));
 
-            _mapTab = UiFactory.CreateButton(bg, "TabMap", L.Get("tab_map"), 20,
-                UiFactory.PanelLight, () => ShowTab(false));
+            _mapTab = UiFactory.CreateIconButton(bg, "TabMap",
+                MenuIcon.Map, L.Get("tab_map"), 19,
+                UiFactory.PanelLight, () => ShowTab(false), 38f);
             UiFactory.SetRect(_mapTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(352f, -8f),
-                new Vector2(100f, 44f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(368f, -6f),
+                new Vector2(118f, 46f));
 
             _statusText = UiFactory.CreateText(bg, "Status",
                 L.Get("officer") + " " + data.Officers.Count +
@@ -95,11 +97,12 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(_statusText.rectTransform, new Vector2(1f, 1f),
                 new Vector2(1f, 1f), new Vector2(-170f, -14f), new Vector2(560f, 32f));
 
-            Button endTurn = UiFactory.CreateButton(bg, "EndTurn", L.Get("end_turn"), 19,
-                UiFactory.Accent, EndTurn);
+            Button endTurn = UiFactory.CreateIconButton(bg, "EndTurn",
+                MenuIcon.EndTurn, L.Get("end_turn"), 19,
+                UiFactory.Accent, EndTurn, 40f);
             UiFactory.SetRect(endTurn.GetComponent<RectTransform>(),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -8f),
-                new Vector2(130f, 44f));
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -6f),
+                new Vector2(150f, 46f));
 
             string[] menuLabels =
             {
@@ -122,14 +125,24 @@ namespace ThreeDragons.UI
                 ShowHelp,
                 () => ShowTitle(_bg),
             };
+            MenuIcon[] menuIcons =
+            {
+                MenuIcon.Save, MenuIcon.Load, MenuIcon.Recruit,
+                MenuIcon.NewOfficer, MenuIcon.Diplomacy,
+                MenuIcon.Management, MenuIcon.Log, MenuIcon.Settings,
+                MenuIcon.Help, MenuIcon.Title,
+            };
             for (int i = 0; i < menuLabels.Length; i++)
             {
                 Action captured = menuActions[i];
-                Button menu = UiFactory.CreateButton(bg, "Menu_" + menuLabels[i],
-                    menuLabels[i], 17, UiFactory.PanelLight, () => captured());
+                // 그림이 메인, 글자는 보조: 큰 아이콘 + 작은 라벨
+                Button menu = UiFactory.CreateIconButton(bg,
+                    "Menu_" + menuLabels[i], menuIcons[i],
+                    menuLabels[i], 15, UiFactory.PanelLight,
+                    () => captured(), 38f);
                 UiFactory.SetRect(menu.GetComponent<RectTransform>(),
                     new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(16f + i * 97f, -58f), new Vector2(91f, 40f));
+                    new Vector2(12f + i * 125f, -56f), new Vector2(119f, 44f));
             }
 
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
@@ -263,14 +276,20 @@ namespace ThreeDragons.UI
                 ShowSettings,
                 ShowHelp,
             };
+            MenuIcon[] titleIcons =
+            {
+                MenuIcon.NewGame, MenuIcon.Load, MenuIcon.Codex,
+                MenuIcon.Map, MenuIcon.Settings, MenuIcon.Help,
+            };
             UiTheme.AddDivider(_selectRoot, -292f, 330f, -330f);
             float y = -312f;
             for (int i = 0; i < labels.Length; i++)
             {
                 Action captured = actions[i];
-                Button b = UiFactory.CreateButton(_selectRoot, "TitleMenu_" + labels[i],
-                    labels[i], 26, i == 0 ? UiFactory.Accent : UiFactory.PanelLight,
-                    () => captured());
+                Button b = UiFactory.CreateIconButton(_selectRoot,
+                    "TitleMenu_" + labels[i], titleIcons[i],
+                    labels[i], 25, i == 0 ? UiFactory.Accent : UiFactory.PanelLight,
+                    () => captured(), 48f);
                 RectTransform rt = b.GetComponent<RectTransform>();
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
                 rt.pivot = new Vector2(0.5f, 1f);
@@ -1285,18 +1304,18 @@ namespace ThreeDragons.UI
             LayoutElement rowLayout =
                 rowGo.AddComponent<LayoutElement>();
             rowLayout.preferredHeight = 52f;
-            Button recruitTab = UiFactory.CreateButton(rowGo.transform,
-                "TabRecruit", L.Get("recruit_tab"), 19,
+            Button recruitTab = UiFactory.CreateIconButton(rowGo.transform,
+                "TabRecruit", MenuIcon.Recruit, L.Get("recruit_tab"), 19,
                 _recruitBannerTab ? UiFactory.PanelLight
                                   : UiFactory.Accent,
-                () => { _recruitBannerTab = false; ShowRecruitPanel(); });
+                () => { _recruitBannerTab = false; ShowRecruitPanel(); }, 42f);
             recruitTab.gameObject.AddComponent<LayoutElement>()
                 .flexibleWidth = 1f;
-            Button bannerTab = UiFactory.CreateButton(rowGo.transform,
-                "TabRaiseBanner", L.Get("raise_banner_tab"), 19,
+            Button bannerTab = UiFactory.CreateIconButton(rowGo.transform,
+                "TabRaiseBanner", MenuIcon.Train, L.Get("raise_banner_tab"), 19,
                 _recruitBannerTab ? UiFactory.Accent
                                   : UiFactory.PanelLight,
-                () => { _recruitBannerTab = true; ShowRecruitPanel(); });
+                () => { _recruitBannerTab = true; ShowRecruitPanel(); }, 42f);
             bannerTab.gameObject.AddComponent<LayoutElement>()
                 .flexibleWidth = 1f;
         }
