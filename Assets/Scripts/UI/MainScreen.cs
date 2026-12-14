@@ -843,7 +843,7 @@ namespace ThreeDragons.UI
                         _state.PlayerFactionId, to.OwnerFactionId);
                     if (allied) continue;
                     Officer best = _state.BestOfficerIn(
-                        from.Id, _state.PlayerFactionId);
+                        from.Id, _state.PlayerFactionId, true);
                     string label = L.Name(from.Def) + " → " +
                         L.Name(to.Def) + " · " + L.Get("troops") + " " +
                         from.Troops + " vs " + to.Troops +

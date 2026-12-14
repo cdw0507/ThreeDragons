@@ -51,7 +51,15 @@ namespace ThreeDragons.Core
         public int Troops;
         public int Development; // 0~100, 수입과 병력 상한에 영향
         public int Morale = 65; // 민심 0~100, 수입에 영향 (65에서 약 0.95배)
-        public int LastCommandTurn = -1; // 도시 명령은 턴당 1회
+        public int LastCommandTurn = -1; // 마지막 도시 명령 턴(표시용)
+        // 명령 종류별 마지막 실행 턴 (CityCommand 순서, 종류당 턴 1회).
+        // 한 장수는 한 턴에 주요 명령 1개만 맡으므로, 도시에서는
+        // 서로 다른 장수가 서로 다른 종류의 명령을 나눠 수행합니다.
+        public int[] CommandDoneTurns =
+            { -1, -1, -1, -1, -1, -1, -1 };
+        // 플레이어가 직접 지정한 명령별 담당 장수 id (비면 자동 최적 배치)
+        public string[] CommandOfficerIds =
+            { "", "", "", "", "", "", "" };
         public int Security = 50; // 치안 0~100 (자동 상한 담당 능력 비례, 수동 90)
         public float Training = 50f; // 훈련 35~95 (자동 상한 담당 통솔 비례 최대90, 수동 95)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
@@ -727,16 +735,33 @@ namespace ThreeDragons.Core
             return 1f + best / 100f;
         }
 
-        public Officer BestOfficerIn(string cityId, string factionId)
+        public Officer BestOfficerIn(string cityId, string factionId,
+            bool excludeActed = false)
         {
             Officer best = null;
             foreach (Officer o in OfficersIn(cityId))
             {
                 string f;
                 if (!OfficerFaction.TryGetValue(o.id, out f) || f != factionId) continue;
+                if (DeadOfficers.Contains(o.id) ||
+                    PrisonerOf.ContainsKey(o.id)) continue;
+                // 출병 지휘는 이번 턴 주요 행동을 마친 장수를 제외합니다.
+                // (수비 대표는 이미 행동했어도 도시를 지키므로 제외하지 않음)
+                if (excludeActed && OfficerActedThisTurn(o.id)) continue;
                 if (best == null || BattlePower(o) > BattlePower(best)) best = o;
             }
             return best;
+        }
+
+        /// <summary>이번 턴 주요 행동(도시 명령/직접 미니게임/첩자/
+        /// 출병 전투)을 이미 마쳤는지. 기력 소모 시점에 기록됩니다.
+        /// 유지보수 자동화 구독은 행동으로 치지 않습니다.</summary>
+        public bool OfficerActedThisTurn(string officerId)
+        {
+            int turn;
+            return !string.IsNullOrEmpty(officerId) &&
+                OfficerLastCommandTurn.TryGetValue(officerId, out turn) &&
+                turn == TurnCount;
         }
 
         /// <summary>
@@ -1004,7 +1029,7 @@ namespace ThreeDragons.Core
             troops = Math.Min(troops, from.Troops);
             if (troops <= 0) return null;
 
-            Officer attacker = BestOfficerIn(fromCityId, factionId);
+            Officer attacker = BestOfficerIn(fromCityId, factionId, true);
             from.Troops -= troops;
 
             if (to.OwnerFactionId == factionId)
@@ -2967,61 +2992,297 @@ namespace ThreeDragons.Core
             }
         }
 
-        /// <summary>명령에 맞는 능력치가 가장 높은 도시 내 장수 (없으면 null).</summary>
-        public Officer BestOfficerForCommand(string cityId, string factionId,
-            CityCommand command)
+        /// <summary>명령별 기대 효과 점수. 관련 능력치 가중합에
+        /// 기력·병 상태를 반영합니다. 자동 배치 최적화와 효과
+        /// 등급 표시의 기준입니다.</summary>
+        public float CommandEffectScore(Officer o, CityCommand command)
         {
-            Officer best = null;
-            int bestStat = -1;
-            FactionState faction;
-            bool isPlayer = Factions.TryGetValue(factionId, out faction) &&
-                            faction.IsPlayer;
-            // 장수제: 플레이어 장수가 이 도시에 있으면 명령·미니게임
-            // 실행자로 우선합니다 (능력치 최고 장수 자동 선정보다 앞).
-            if (isPlayer && factionId == PlayerFactionId &&
-                IsOfficerMode)
+            if (o == null || o.stats == null) return 0f;
+            float lead = EffectiveStat(o, "leadership");
+            float might = EffectiveMight(o);
+            float intel = EffectiveIntelligence(o);
+            float politics = EffectiveStat(o, "politics");
+            float charm = EffectiveStat(o, "charm");
+            float score;
+            switch (command)
             {
-                Officer mine = PlayerOfficer;
-                string mineCity;
-                string mineFaction;
-                if (mine != null && mine.stats != null &&
-                    OfficerCity.TryGetValue(mine.id, out mineCity) &&
-                    mineCity == cityId &&
-                    OfficerFaction.TryGetValue(mine.id,
-                        out mineFaction) &&
-                    mineFaction == factionId &&
-                    !DeadOfficers.Contains(mine.id) &&
-                    !PrisonerOf.ContainsKey(mine.id))
-                    return mine;
+                case CityCommand.Develop:
+                    score = politics * 0.8f + intel * 0.2f; break;
+                case CityCommand.Cultivate:
+                    score = politics * 0.85f + lead * 0.15f; break;
+                case CityCommand.Conscript:
+                    score = lead * 0.7f + charm * 0.3f; break;
+                case CityCommand.Train:
+                    score = lead * 0.8f + might * 0.2f; break;
+                case CityCommand.Search:
+                    score = intel * 0.6f + charm * 0.4f; break;
+                case CityCommand.Commerce:
+                    score = intel * 0.7f + politics * 0.3f; break;
+                default: // Pacify: 민심·치안
+                    score = charm * 0.45f + might * 0.35f +
+                        lead * 0.20f; break;
             }
+            int stamina = EconomyUnits.StaminaOf(this, o.id);
+            if (stamina < 25) score *= 0.85f;
+            else if (stamina < 50) score *= 0.95f;
+            int illness = EconomyUnits.IllnessOf(this, o.id);
+            if (illness == 1) score *= 0.8f;
+            else if (illness >= 2) score *= 0.6f;
+            return score;
+        }
+
+        public static string CommandEffectGrade(float score)
+        {
+            if (score >= 90f) return "S";
+            if (score >= 80f) return "A";
+            if (score >= 65f) return "B";
+            if (score >= 50f) return "C";
+            return "D";
+        }
+
+        /// <summary>이번 턴 명령을 맡을 수 있는 도시 내 장수.
+        /// 행동 완료·사망·포로는 제외하고, AI는 가벼운 병부터
+        /// 명령을 거부합니다(플레이어는 무리 가능).</summary>
+        public List<Officer> EligibleCommandOfficers(string cityId,
+            string factionId)
+        {
+            var result = new List<Officer>();
+            FactionState faction;
+            bool isPlayer = Factions.TryGetValue(factionId,
+                out faction) && faction.IsPlayer;
             foreach (Officer o in OfficersIn(cityId))
             {
                 string f;
-                if (!OfficerFaction.TryGetValue(o.id, out f) || f != factionId)
-                    continue;
-                if (o.stats == null) continue;
-                // AI는 가벼운 병부터 명령 거부 (플레이어는 무리 가능)
+                if (!OfficerFaction.TryGetValue(o.id, out f) ||
+                    f != factionId) continue;
+                if (o.stats == null || DeadOfficers.Contains(o.id) ||
+                    PrisonerOf.ContainsKey(o.id)) continue;
+                if (OfficerActedThisTurn(o.id)) continue;
                 if (!isPlayer &&
                     EconomyUnits.IllnessOf(this, o.id) >= 1) continue;
-                int stat;
-                switch (command)
-                {
-                    case CityCommand.Develop:
-                    case CityCommand.Cultivate: stat = o.stats.politics; break;
-                    case CityCommand.Conscript:
-                    case CityCommand.Train: stat = o.stats.leadership; break;
-                    case CityCommand.Search:
-                    // 상업은 지력 계열 도박: 지력 높은 장수가 유리
-                    case CityCommand.Commerce: stat = o.stats.intelligence; break;
-                    // 치안/민심: 매력 중심이되 무력·통솔도 반영
-                    // (무력 높은 장수가 치안 방어에서 유리)
-                    default: stat = o.stats.charm + o.stats.might / 3 +
-                        o.stats.leadership / 4; break;
-                }
-                stat -= EconomyUnits.StatPenaltyOf(this, o.id);
-                if (stat > bestStat) { bestStat = stat; best = o; }
+                result.Add(o);
             }
-            return best;
+            return result;
+        }
+
+        public bool HasFactionOfficersIn(string cityId, string factionId)
+        {
+            foreach (Officer o in OfficersIn(cityId))
+            {
+                string f;
+                if (OfficerFaction.TryGetValue(o.id, out f) &&
+                    f == factionId && !DeadOfficers.Contains(o.id) &&
+                    !PrisonerOf.ContainsKey(o.id))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool CityCommandDoneThisTurn(CityState cs,
+            CityCommand command)
+        {
+            return cs != null && cs.CommandDoneTurns != null &&
+                (int)command < cs.CommandDoneTurns.Length &&
+                cs.CommandDoneTurns[(int)command] == TurnCount;
+        }
+
+        private void MarkCityCommandDone(CityState cs,
+            CityCommand command)
+        {
+            if (cs == null) return;
+            cs.LastCommandTurn = TurnCount;
+            if (cs.CommandDoneTurns == null ||
+                cs.CommandDoneTurns.Length < 7)
+                cs.CommandDoneTurns =
+                    new[] { -1, -1, -1, -1, -1, -1, -1 };
+            cs.CommandDoneTurns[(int)command] = TurnCount;
+        }
+
+        /// <summary>
+        /// 도시 명령 담당 배치 계획. 한 장수는 한 턴에 명령 1개만
+        /// 맡으므로, 7개 명령에 서로 다른 장수를 배치해 기대 효과
+        /// 합이 최대가 되게 합니다(헝가리안 알고리즘). 플레이어가
+        /// 직접 지정한 담당은 먼저 고정하고 나머지만 최적화합니다.
+        /// 이미 끝낸 명령 종류와 행동 완료 장수는 제외됩니다.
+        /// </summary>
+        public Dictionary<CityCommand, Officer>
+            OptimalCommandAssignments(string cityId, string factionId)
+        {
+            var plan = new Dictionary<CityCommand, Officer>();
+            CityState cs;
+            if (string.IsNullOrEmpty(cityId) ||
+                !Cities.TryGetValue(cityId, out cs)) return plan;
+            var commands = new List<CityCommand>();
+            foreach (CityCommand cmd in
+                     Enum.GetValues(typeof(CityCommand)))
+                if (!CityCommandDoneThisTurn(cs, cmd))
+                    commands.Add(cmd);
+            List<Officer> officers =
+                EligibleCommandOfficers(cityId, factionId);
+            if (commands.Count == 0 || officers.Count == 0)
+                return plan;
+
+            var usedOfficers = new HashSet<string>();
+            var remaining = new List<CityCommand>();
+            // 수동 지정 고정 (중복 지정은 먼저 온 명령만 인정)
+            foreach (CityCommand cmd in commands)
+            {
+                Officer manual = null;
+                if (cs.CommandOfficerIds != null &&
+                    (int)cmd < cs.CommandOfficerIds.Length &&
+                    !string.IsNullOrEmpty(
+                        cs.CommandOfficerIds[(int)cmd]))
+                    foreach (Officer o in officers)
+                        if (o.id == cs.CommandOfficerIds[(int)cmd] &&
+                            !usedOfficers.Contains(o.id))
+                            manual = o;
+                if (manual != null)
+                {
+                    plan[cmd] = manual;
+                    usedOfficers.Add(manual.id);
+                }
+                else remaining.Add(cmd);
+            }
+            var pool = new List<Officer>();
+            foreach (Officer o in officers)
+                if (!usedOfficers.Contains(o.id)) pool.Add(o);
+            if (remaining.Count == 0 || pool.Count == 0) return plan;
+
+            // 헝가리안: 정사각 행렬로 패딩해 이익 최대화.
+            // 장수제 플레이어 장수는 +5 보너스로 가장 잘 맞는
+            // 명령 하나에 우선 배치되되 전부를 맡지는 않습니다.
+            int n = Math.Max(remaining.Count, pool.Count);
+            var profit = new int[n + 1, n + 1];
+            for (int i = 0; i < remaining.Count; i++)
+                for (int j = 0; j < pool.Count; j++)
+                {
+                    float score = CommandEffectScore(pool[j],
+                        remaining[i]);
+                    if (IsOfficerMode &&
+                        pool[j].id == PlayerOfficerId)
+                        score += 5f;
+                    profit[i + 1, j + 1] =
+                        (int)Math.Round(score * 100f);
+                }
+            int[] assignment = HungarianMax(profit, n);
+            for (int i = 0; i < remaining.Count; i++)
+            {
+                int j = assignment[i + 1] - 1;
+                if (j >= 0 && j < pool.Count)
+                    plan[remaining[i]] = pool[j];
+            }
+            return plan;
+        }
+
+        /// <summary>이익 행렬(1-indexed n×n) 최대화 배정.
+        /// assignment[row] = column (1-indexed).</summary>
+        private static int[] HungarianMax(int[,] profit, int n)
+        {
+            var u = new int[n + 1];
+            var v = new int[n + 1];
+            var p = new int[n + 1];   // p[col] = row
+            var way = new int[n + 1];
+            for (int i = 1; i <= n; i++)
+            {
+                p[0] = i;
+                int j0 = 0;
+                var minv = new int[n + 1];
+                var used = new bool[n + 1];
+                for (int j = 0; j <= n; j++) minv[j] = int.MaxValue;
+                do
+                {
+                    used[j0] = true;
+                    int i0 = p[j0];
+                    int delta = int.MaxValue;
+                    int j1 = 0;
+                    for (int j = 1; j <= n; j++)
+                    {
+                        if (used[j]) continue;
+                        // 비용 = -이익 으로 변환한 축소비용
+                        int cur = -profit[i0, j] - u[i0] - v[j];
+                        if (cur < minv[j])
+                        {
+                            minv[j] = cur;
+                            way[j] = j0;
+                        }
+                        if (minv[j] < delta)
+                        {
+                            delta = minv[j];
+                            j1 = j;
+                        }
+                    }
+                    for (int j = 0; j <= n; j++)
+                    {
+                        if (used[j]) { u[p[j]] += delta; v[j] -= delta; }
+                        else minv[j] -= delta;
+                    }
+                    j0 = j1;
+                } while (p[j0] != 0);
+                do
+                {
+                    int j1 = way[j0];
+                    p[j0] = p[j1];
+                    j0 = j1;
+                } while (j0 != 0);
+            }
+            var assignment = new int[n + 1];
+            for (int j = 1; j <= n; j++)
+                if (p[j] != 0) assignment[p[j]] = j;
+            return assignment;
+        }
+
+        /// <summary>명령 담당 장수 수동 지정. 다른 명령에 이미
+        /// 지정된 장수면 두 명령의 담당을 서로 바꿉니다(중복 금지).
+        /// 행동 완료 장수는 지정할 수 없습니다.</summary>
+        public bool SetCommandOfficer(string cityId,
+            CityCommand command, string officerId)
+        {
+            CityState cs;
+            if (string.IsNullOrEmpty(cityId) ||
+                !Cities.TryGetValue(cityId, out cs)) return false;
+            if (cs.CommandOfficerIds == null ||
+                cs.CommandOfficerIds.Length < 7)
+                cs.CommandOfficerIds =
+                    new[] { "", "", "", "", "", "", "" };
+            if (string.IsNullOrEmpty(officerId))
+            {
+                cs.CommandOfficerIds[(int)command] = "";
+                return true;
+            }
+            bool eligible = false;
+            foreach (Officer o in EligibleCommandOfficers(cityId,
+                         cs.OwnerFactionId))
+                if (o.id == officerId) eligible = true;
+            if (!eligible) return false;
+            string previous = cs.CommandOfficerIds[(int)command];
+            for (int i = 0; i < cs.CommandOfficerIds.Length; i++)
+            {
+                if (i == (int)command) continue;
+                if (cs.CommandOfficerIds[i] == officerId)
+                    cs.CommandOfficerIds[i] = previous ?? "";
+            }
+            cs.CommandOfficerIds[(int)command] = officerId;
+            return true;
+        }
+
+        /// <summary>수동 지정을 모두 지우고 자동 최적 배치로 복귀.</summary>
+        public void ClearCommandOfficers(string cityId)
+        {
+            CityState cs;
+            if (!string.IsNullOrEmpty(cityId) &&
+                Cities.TryGetValue(cityId, out cs))
+                cs.CommandOfficerIds =
+                    new[] { "", "", "", "", "", "", "" };
+        }
+
+        /// <summary>명령 담당 장수: 최적 배치 계획에서 이 명령에
+        /// 배정된 장수 (없으면 null — 행동 가능 장수 부족).</summary>
+        public Officer BestOfficerForCommand(string cityId,
+            string factionId, CityCommand command)
+        {
+            Officer o;
+            return OptimalCommandAssignments(cityId, factionId)
+                .TryGetValue(command, out o) ? o : null;
         }
 
         private static int CommandStat(Officer executor, CityCommand command)
@@ -3057,15 +3318,16 @@ namespace ThreeDragons.Core
                 !Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, command)) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId, command);
-            // AI는 건강한 장수가 없으면 수동 명령 불가 (자동화에 의존)
-            if (executor == null && !f.IsPlayer &&
-                OfficersIn(cityId).Count > 0) return null;
+            // 행동 가능 장수가 없으면 명령 불가 (전원 행동 완료/병).
+            // 장수가 아예 없는 도시만 관청 처리로 허용합니다.
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             int cost = CommandCost(command);
             if (f.Gold < cost) return null;
             f.Gold -= cost;
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, command);
 
             int stat = CommandStat(executor, command) -
                 (executor != null
@@ -3266,13 +3528,16 @@ namespace ThreeDragons.Core
                 return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Train))
+                return null;
             int cost = CommandCost(CityCommand.Train);
             if (f.Gold < cost) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId,
                 CityCommand.Train);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             f.Gold -= cost;
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, CityCommand.Train);
             int stat = CommandStat(executor, CityCommand.Train) -
                 (executor != null
                     ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
@@ -3329,13 +3594,16 @@ namespace ThreeDragons.Core
                 return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Cultivate))
+                return null;
             int cost = CommandCost(CityCommand.Cultivate);
             if (f.Gold < cost) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId,
                 CityCommand.Cultivate);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             f.Gold -= cost;
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, CityCommand.Cultivate);
             int stat = CommandStat(executor, CityCommand.Cultivate) -
                 (executor != null
                     ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
@@ -3397,18 +3665,21 @@ namespace ThreeDragons.Core
                 return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Commerce))
+                return null;
             int cost = CommandCost(CityCommand.Commerce);
             if (f.Gold < cost + Math.Max(0, -factionNet)) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId,
                 CityCommand.Commerce);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             if (personalNet < 0 && (executor == null ||
                 PersonalGoldOf(executor.id) < -personalNet)) return null;
             f.Gold -= cost;
             f.Gold += factionNet;
             if (executor != null && personalNet != 0)
                 AddPersonalGold(executor.id, personalNet);
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, CityCommand.Commerce);
             int stat = CommandStat(executor, CityCommand.Commerce) -
                 (executor != null
                     ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
@@ -3465,13 +3736,16 @@ namespace ThreeDragons.Core
                 return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Pacify))
+                return null;
             int cost = CommandCost(CityCommand.Pacify);
             if (f.Gold < cost) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId,
                 CityCommand.Pacify);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             f.Gold -= cost;
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, CityCommand.Pacify);
             string who = executor != null ? L.Name(executor)
                 : L.Get("executor_official");
             if (executor != null)
@@ -3528,13 +3802,16 @@ namespace ThreeDragons.Core
                 return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
-            if (cs.LastCommandTurn == TurnCount) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Search))
+                return null;
             int cost = CommandCost(CityCommand.Search);
             if (f.Gold < cost) return null;
             Officer executor = BestOfficerForCommand(cityId, factionId,
                 CityCommand.Search);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
             f.Gold -= cost;
-            cs.LastCommandTurn = TurnCount;
+            MarkCityCommandDone(cs, CityCommand.Search);
             string who = executor != null ? L.Name(executor)
                 : L.Get("executor_official");
             if (executor != null)
@@ -3661,6 +3938,10 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, string> kv in OfficerFaction)
             {
                 if (kv.Value != factionId) continue;
+                // 첩자 미션도 주요 행동: 행동 완료·사망·포로 제외
+                if (OfficerActedThisTurn(kv.Key) ||
+                    DeadOfficers.Contains(kv.Key) ||
+                    PrisonerOf.ContainsKey(kv.Key)) continue;
                 Officer o;
                 if (Data == null ||
                     !Data.OfficerById.TryGetValue(kv.Key, out o)) continue;
@@ -3790,6 +4071,7 @@ namespace ThreeDragons.Core
                 return null;
             if (f.Gold < SpyMissionCost) return null;
             Officer executor = BestSpyOfficer(factionId);
+            if (executor == null) return null; // 전원 행동 완료
             f.Gold -= SpyMissionCost;
             string who = executor != null ? L.Name(executor)
                 : L.Get("executor_official");

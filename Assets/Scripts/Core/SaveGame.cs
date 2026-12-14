@@ -54,6 +54,9 @@ namespace ThreeDragons.Core
         public int commerce;
         // v11: 지정 자동 담당관 id (구버전은 항목별 자동 선정)
         public string auto_officer;
+        // v32: 명령 종류별 실행 턴 / 명령별 수동 담당 장수 id
+        public List<int> command_done_turns = new List<int>();
+        public List<string> command_officers = new List<string>();
     }
 
     [Serializable]
@@ -233,7 +236,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 31;
+        public int version = 32;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -416,6 +419,12 @@ namespace ThreeDragons.Core
                     cultivation = cs.Cultivation,
                     commerce = cs.Commerce,
                     auto_officer = cs.AutoOfficerId ?? "",
+                    command_done_turns = cs.CommandDoneTurns != null
+                        ? new List<int>(cs.CommandDoneTurns)
+                        : new List<int>(),
+                    command_officers = cs.CommandOfficerIds != null
+                        ? new List<string>(cs.CommandOfficerIds)
+                        : new List<string>(),
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
@@ -424,8 +433,9 @@ namespace ThreeDragons.Core
                 int lastActive;
                 state.OfficerLastActiveTurn.TryGetValue(kv.Key, out lastActive);
                 int lastCommand;
-                state.OfficerLastCommandTurn.TryGetValue(kv.Key,
-                    out lastCommand);
+                if (!state.OfficerLastCommandTurn.TryGetValue(kv.Key,
+                        out lastCommand))
+                    lastCommand = -1; // 미행동 (0턴 행동과 구분)
                 int awayUntil;
                 state.OfficerAwayUntilTurn.TryGetValue(kv.Key,
                     out awayUntil);
@@ -1101,6 +1111,19 @@ namespace ThreeDragons.Core
                             Math.Min(100, sc.commerce));
                     if (d.version >= 11)
                         cs.AutoOfficerId = sc.auto_officer ?? "";
+                    if (d.version >= 32)
+                    {
+                        if (sc.command_done_turns != null &&
+                            sc.command_done_turns.Count >= 7)
+                            cs.CommandDoneTurns =
+                                sc.command_done_turns.GetRange(0, 7)
+                                    .ToArray();
+                        if (sc.command_officers != null &&
+                            sc.command_officers.Count >= 7)
+                            cs.CommandOfficerIds =
+                                sc.command_officers.GetRange(0, 7)
+                                    .ToArray();
+                    }
                     // 구버전: Create 시점 초기 비옥도/상업 유지
                 }
             }
@@ -1147,8 +1170,12 @@ namespace ThreeDragons.Core
                         Math.Max(0, Math.Min(2, so.illness));
                     state.OfficerStatPenalty[so.id] =
                         Math.Max(0, so.stat_penalty);
+                    // 구버전 저장은 미행동도 0으로 기록돼 0턴에서
+                    // 전원 행동 완료로 오인되므로 -1로 보정합니다.
                     state.OfficerLastCommandTurn[so.id] =
-                        so.last_command_turn;
+                        d.version < 32 && d.turn_count == 0 &&
+                        so.last_command_turn == 0
+                            ? -1 : so.last_command_turn;
                 }
                 if (d.version >= 6)
                 {

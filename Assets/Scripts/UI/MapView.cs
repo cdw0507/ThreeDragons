@@ -764,6 +764,25 @@ namespace ThreeDragons.UI
             return label;
         }
 
+        /// <summary>도시 명령 버튼 라벨: 담당 장수 + 기대 효과 등급,
+        /// 완료/담당 없음이면 사유를 표시합니다.</summary>
+        private string CommandLabelFor(string name, int cost,
+            Officer executor, GameState.CityCommand command, bool done)
+        {
+            string label = name + " \u00b7 " + cost;
+            if (done)
+                label += "\n<size=12>" + L.Get("cmd_done") + "</size>";
+            else if (executor != null)
+                label += "\n<size=12>" + L.Name(executor) + " \u00b7 " +
+                    L.F("effect_grade", GameState.CommandEffectGrade(
+                        _state.CommandEffectScore(executor, command))) +
+                    "</size>";
+            else
+                label += "\n<size=12>" +
+                    L.Get("no_officer_available") + "</size>";
+            return label;
+        }
+
         private void ShowCity(City c)
         {
             _selected = c;
@@ -1030,6 +1049,10 @@ namespace ThreeDragons.UI
                                     ShowCity(capturedCity);
                                 });
                         });
+                    spyButton.interactable = spy != null &&
+                        _state.PlayerFaction != null &&
+                        _state.PlayerFaction.Gold >=
+                            GameState.SpyMissionCost;
                     UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
                         new Vector2(16f, y), new Vector2(-16f, 44f), true);
@@ -1056,6 +1079,11 @@ namespace ThreeDragons.UI
                         " " + EconomyUnits.StaminaOf(_state, o.id) +
                         (EconomyUnits.IllnessOf(_state, o.id) > 0
                             ? " · " + EconomyUnits.IllnessLabel(_state, o.id)
+                            : "") +
+                        (isMine
+                            ? " · " + (_state.OfficerActedThisTurn(o.id)
+                                ? "✔ " + L.Get("action_done")
+                                : "● " + L.Get("action_ready"))
                             : "");
                     Button ob = UiFactory.CreateButton(panel,
                         "Officer_" + o.id, label, 14, UiFactory.PanelLight,
@@ -1072,14 +1100,32 @@ namespace ThreeDragons.UI
                 if (cs.OwnerFactionId == _state.PlayerFactionId)
                 {
                     Text cmdTitle = UiFactory.CreateText(panel, "CmdTitle",
-                        L.Get("city_commands") +
-                        (cs.LastCommandTurn == _state.TurnCount
-                            ? " — " + L.Get("cmd_done") : ""),
-                        17, UiFactory.TextMain);
+                        L.Get("city_commands"), 17, UiFactory.TextMain);
                     UiFactory.SetRect(cmdTitle.rectTransform, new Vector2(0f, 1f),
                         new Vector2(1f, 1f), new Vector2(16f, y),
                         new Vector2(-16f, 24f), true);
                     y -= 30f;
+                    // 담당 배치 계획: 명령마다 서로 다른 장수, 효과 합 최대
+                    var cmdPlan = _state.OptimalCommandAssignments(
+                        c.id, _state.PlayerFactionId);
+                    {
+                        City capturedCity = c;
+                        Button optButton = UiFactory.CreateIconButton(
+                            panel, "Cmd_Optimize", MenuIcon.Auto,
+                            L.Get("optimize_assignment"), 15,
+                            UiFactory.PanelLight, () =>
+                            {
+                                _state.ClearCommandOfficers(
+                                    capturedCity.id);
+                                ShowCity(capturedCity);
+                            });
+                        UiFactory.SetRect(
+                            optButton.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 36f),
+                            true);
+                        y -= 42f;
+                    }
                     GameState.CityCommand[] commands =
                     {
                         GameState.CityCommand.Develop,
@@ -1105,10 +1151,13 @@ namespace ThreeDragons.UI
                     {
                         GameState.CityCommand capturedCmd = commands[i];
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId, capturedCmd);
-                        string label = CommandLabel(L.Get(cmdKeys[i]),
-                            GameState.CommandCost(capturedCmd), executor);
+                        Officer executor;
+                        cmdPlan.TryGetValue(capturedCmd, out executor);
+                        bool cmdDone = _state.CityCommandDoneThisTurn(
+                            cs, capturedCmd);
+                        string label = CommandLabelFor(L.Get(cmdKeys[i]),
+                            GameState.CommandCost(capturedCmd), executor,
+                            capturedCmd, cmdDone);
                         Button cb = UiFactory.CreateIconButton(panel,
                             "Cmd_" + capturedCmd, cmdIcons[i], label, 15,
                             UiFactory.Accent,
@@ -1121,6 +1170,10 @@ namespace ThreeDragons.UI
                                 if (_onStateChanged != null) _onStateChanged();
                                 ShowCity(capturedCity);
                             }, 40f);
+                        cb.interactable = !cmdDone && executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(capturedCmd);
                         RectTransform crt = cb.GetComponent<RectTransform>();
                         crt.anchorMin = new Vector2(i % 2 == 0 ? 0f : 0.5f, 1f);
                         crt.anchorMax = new Vector2(i % 2 == 0 ? 0.5f : 1f, 1f);
@@ -1133,12 +1186,15 @@ namespace ThreeDragons.UI
                     // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Cultivate);
-                        string label = CommandLabel(L.Get("cmd_cultivate_manual"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Cultivate, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Cultivate);
+                        string label = CommandLabelFor(L.Get("cmd_cultivate_manual"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Cultivate), executor);
+                                GameState.CityCommand.Cultivate), executor,
+                            GameState.CityCommand.Cultivate, directDone);
                         Button fb = UiFactory.CreateIconButton(panel,
                             "Cmd_Farm", MenuIcon.Cultivate, label, 16,
                             new Color(0.35f, 0.55f, 0.28f),
@@ -1147,8 +1203,10 @@ namespace ThreeDragons.UI
                                 CityState farmState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out farmState) ||
-                                    farmState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        farmState,
+                                        GameState.CityCommand.Cultivate) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1169,6 +1227,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        fb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Cultivate);
                         UiFactory.SetRect(fb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1178,12 +1242,15 @@ namespace ThreeDragons.UI
                     // 직접 치안: 타워디펜스 (담당 능력 비례 자동 상한을 넘어 상승)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Pacify);
-                        string label = CommandLabel(L.Get("cmd_security_manual"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Pacify, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Pacify);
+                        string label = CommandLabelFor(L.Get("cmd_security_manual"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Pacify), executor);
+                                GameState.CityCommand.Pacify), executor,
+                            GameState.CityCommand.Pacify, directDone);
                         Button tb = UiFactory.CreateIconButton(panel,
                             "Cmd_Defense", MenuIcon.Security, label, 16,
                             new Color(0.40f, 0.36f, 0.55f),
@@ -1192,8 +1259,10 @@ namespace ThreeDragons.UI
                                 CityState defenseState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out defenseState) ||
-                                    defenseState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        defenseState,
+                                        GameState.CityCommand.Pacify) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1214,6 +1283,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        tb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Pacify);
                         UiFactory.SetRect(tb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1271,12 +1346,15 @@ namespace ThreeDragons.UI
                     // 직접 탐색: 슬롯머신 (자동탐색 구독은 수치만)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Search);
-                        string label = CommandLabel(L.Get("cmd_search_manual"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Search, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Search);
+                        string label = CommandLabelFor(L.Get("cmd_search_manual"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Search), executor);
+                                GameState.CityCommand.Search), executor,
+                            GameState.CityCommand.Search, directDone);
                         Button sb = UiFactory.CreateIconButton(panel,
                             "Cmd_Slot", MenuIcon.Slot, label, 16,
                             new Color(0.42f, 0.32f, 0.55f),
@@ -1285,8 +1363,10 @@ namespace ThreeDragons.UI
                                 CityState slotState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out slotState) ||
-                                    slotState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        slotState,
+                                        GameState.CityCommand.Search) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1307,6 +1387,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        sb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Search);
                         UiFactory.SetRect(sb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1317,12 +1403,15 @@ namespace ThreeDragons.UI
                     // 지력 계열 도박이라 지력 높은 장수가 유리)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Commerce);
-                        string label = CommandLabel(L.Get("cmd_commerce_manual"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Commerce, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Commerce);
+                        string label = CommandLabelFor(L.Get("cmd_commerce_manual"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Commerce), executor);
+                                GameState.CityCommand.Commerce), executor,
+                            GameState.CityCommand.Commerce, directDone);
                         Button rb = UiFactory.CreateIconButton(panel,
                             "Cmd_Roulette", MenuIcon.Roulette, label, 16,
                             new Color(0.55f, 0.30f, 0.20f),
@@ -1331,8 +1420,10 @@ namespace ThreeDragons.UI
                                 CityState rouletteState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out rouletteState) ||
-                                    rouletteState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        rouletteState,
+                                        GameState.CityCommand.Commerce) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1353,6 +1444,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        rb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Commerce);
                         UiFactory.SetRect(rb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1363,12 +1460,15 @@ namespace ThreeDragons.UI
                     // (자동훈련은 담당 통솔 비례 상한만 유지)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Train);
-                        string label = CommandLabel(L.Get("cmd_train_manual"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Train, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Train);
+                        string label = CommandLabelFor(L.Get("cmd_train_manual"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Train), executor);
+                                GameState.CityCommand.Train), executor,
+                            GameState.CityCommand.Train, directDone);
                         Button trb = UiFactory.CreateIconButton(panel,
                             "Cmd_Training", MenuIcon.Train, label, 16,
                             new Color(0.28f, 0.42f, 0.50f),
@@ -1377,8 +1477,10 @@ namespace ThreeDragons.UI
                                 CityState trainState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out trainState) ||
-                                    trainState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        trainState,
+                                        GameState.CityCommand.Train) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1399,6 +1501,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        trb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Train);
                         UiFactory.SetRect(trb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1409,12 +1517,15 @@ namespace ThreeDragons.UI
                     // 맞히기. 성과는 훈련 결과와 같은 규칙으로 적용)
                     {
                         City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            c.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Train);
-                        string label = CommandLabel(L.Get("cmd_train_yabawi"),
+                        Officer executor;
+                        cmdPlan.TryGetValue(
+                            GameState.CityCommand.Train, out executor);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Train);
+                        string label = CommandLabelFor(L.Get("cmd_train_yabawi"),
                             GameState.CommandCost(
-                                GameState.CityCommand.Train), executor);
+                                GameState.CityCommand.Train), executor,
+                            GameState.CityCommand.Train, directDone);
                         Button yb = UiFactory.CreateIconButton(panel,
                             "Cmd_Yabawi", MenuIcon.Yabawi, label, 16,
                             new Color(0.50f, 0.38f, 0.22f),
@@ -1423,8 +1534,10 @@ namespace ThreeDragons.UI
                                 CityState yabawiState;
                                 if (!_state.Cities.TryGetValue(
                                         capturedCity.id, out yabawiState) ||
-                                    yabawiState.LastCommandTurn ==
-                                        _state.TurnCount ||
+                                    _state.CityCommandDoneThisTurn(
+                                        yabawiState,
+                                        GameState.CityCommand.Train) ||
+                                    executor == null ||
                                     _state.PlayerFaction == null ||
                                     _state.PlayerFaction.Gold <
                                         GameState.CommandCost(
@@ -1445,6 +1558,12 @@ namespace ThreeDragons.UI
                                         ShowCity(capturedCity);
                                     });
                             });
+                        yb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Train);
                         UiFactory.SetRect(yb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 46f),
@@ -1602,7 +1721,7 @@ namespace ThreeDragons.UI
             string defenderId = toState.OwnerFactionId;
             int sent = Math.Max(1, fromState.Troops * 2 / 3);
             Officer manualAttacker = _state.BestOfficerIn(from.id,
-                _state.PlayerFactionId);
+                _state.PlayerFactionId, true);
             Officer manualDefender = _state.BestOfficerIn(to.id,
                 defenderId);
             FactionState atkFaction, defFaction;
@@ -1657,7 +1776,7 @@ namespace ThreeDragons.UI
             int fromBefore = from.Troops;
             int defenderBefore = to.Troops;
             Officer atkOfficer = _state.BestOfficerIn(
-                capturedFrom.id, _state.PlayerFactionId);
+                capturedFrom.id, _state.PlayerFactionId, true);
             Officer defOfficer = _state.BestOfficerIn(
                 capturedTo.id, defenderId);
             string message = preset.HasValue
@@ -1758,6 +1877,82 @@ namespace ThreeDragons.UI
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
                     new Vector2(16f, y), new Vector2(-16f, 36f), true);
                 y -= 44f;
+
+                // 명령 담당 지정: 이 장수를 특정 명령 담당으로 고정.
+                // 다른 명령에 지정돼 있으면 담당이 서로 교체됩니다.
+                CityState officerCityState;
+                if (cityId == backCity.id &&
+                    _state.Cities.TryGetValue(backCity.id,
+                        out officerCityState) &&
+                    officerCityState.OwnerFactionId ==
+                        _state.PlayerFactionId)
+                {
+                    Text assignTitle = UiFactory.CreateText(panel,
+                        "AssignTitle",
+                        L.Get("assign_command_title") + " · " +
+                        (_state.OfficerActedThisTurn(o.id)
+                            ? L.Get("action_done")
+                            : L.Get("action_ready")),
+                        16, UiFactory.TextMain);
+                    UiFactory.SetRect(assignTitle.rectTransform,
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 40f),
+                        true);
+                    y -= 44f;
+                    var plan = _state.OptimalCommandAssignments(
+                        backCity.id, _state.PlayerFactionId);
+                    GameState.CityCommand[] assignCmds =
+                    {
+                        GameState.CityCommand.Develop,
+                        GameState.CityCommand.Conscript,
+                        GameState.CityCommand.Search,
+                        GameState.CityCommand.Pacify,
+                        GameState.CityCommand.Cultivate,
+                        GameState.CityCommand.Commerce,
+                        GameState.CityCommand.Train,
+                    };
+                    for (int i = 0; i < assignCmds.Length; i++)
+                    {
+                        GameState.CityCommand capturedCmd = assignCmds[i];
+                        Officer assignee;
+                        plan.TryGetValue(capturedCmd, out assignee);
+                        bool isMine = assignee != null &&
+                            assignee.id == o.id;
+                        bool done = _state.CityCommandDoneThisTurn(
+                            officerCityState, capturedCmd);
+                        string label = (isMine ? "✔ " : "") +
+                            GameState.CommandName(capturedCmd) +
+                            " · " + L.F("effect_grade",
+                                GameState.CommandEffectGrade(
+                                    _state.CommandEffectScore(o,
+                                        capturedCmd))) +
+                            (done ? " · " + L.Get("cmd_done") : "");
+                        Button ab = UiFactory.CreateButton(panel,
+                            "Assign_" + capturedCmd, label, 15,
+                            isMine ? UiFactory.Accent
+                                   : UiFactory.PanelLight, () =>
+                            {
+                                _state.SetCommandOfficer(backCity.id,
+                                    capturedCmd, o.id);
+                                ShowCity(backCity);
+                            });
+                        ab.interactable = !done &&
+                            !_state.OfficerActedThisTurn(o.id);
+                        RectTransform art =
+                            ab.GetComponent<RectTransform>();
+                        art.anchorMin = new Vector2(
+                            i % 2 == 0 ? 0f : 0.5f, 1f);
+                        art.anchorMax = new Vector2(
+                            i % 2 == 0 ? 0.5f : 1f, 1f);
+                        art.pivot = new Vector2(0f, 1f);
+                        art.offsetMin = new Vector2(
+                            i % 2 == 0 ? 16f : 4f, y - 36f);
+                        art.offsetMax = new Vector2(
+                            i % 2 == 0 ? -4f : -16f, y);
+                        if (i % 2 == 1) y -= 42f;
+                    }
+                    if (assignCmds.Length % 2 == 1) y -= 42f;
+                }
 
                 Text moveTitle = UiFactory.CreateText(panel, "MoveTitle",
                     L.Get("move_officer"), 18, UiFactory.TextMain);

@@ -157,7 +157,7 @@ namespace ThreeDragons.Core
             foreach (CityState from in state.CitiesOf(faction.Id))
             {
                 if (from.Troops < 2500) continue;
-                Officer atkOfficer = state.BestOfficerIn(from.Id, faction.Id);
+                Officer atkOfficer = state.BestOfficerIn(from.Id, faction.Id, true);
                 if (atkOfficer == null) continue;
                 int send = from.Troops * 2 / 3;
                 float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false,
