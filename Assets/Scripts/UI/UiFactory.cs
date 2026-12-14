@@ -1,3 +1,4 @@
+using ThreeDragons.Core;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -56,6 +57,27 @@ namespace ThreeDragons.UI
             return canvas;
         }
 
+        private static Sprite _circleSprite;
+
+        /// <summary>절차적 원 스프라이트 (타이틀 장식, 범례 점 등).</summary>
+        public static Sprite CircleSprite()
+        {
+            if (_circleSprite != null) return _circleSprite;
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size);
+            Vector2 center = new Vector2(size / 2f, size / 2f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), center) / (size / 2f);
+                tex.SetPixel(x, y, d <= 1f ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            _circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f));
+            return _circleSprite;
+        }
+
         public static RectTransform CreatePanel(Transform parent, string name, Color color)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
@@ -107,6 +129,12 @@ namespace ThreeDragons.UI
             colors.highlightedColor = bgColor * 1.25f;
             colors.pressedColor = Accent;
             button.colors = colors;
+            // 음원 파일이 없으면 무음 (SoundManager 참고)
+            button.onClick.AddListener(() =>
+            {
+                if (SoundManager.Instance != null)
+                    SoundManager.Instance.PlaySfx("click");
+            });
             if (onClick != null) button.onClick.AddListener(onClick);
 
             Text text = CreateText(rt, "Label", label, fontSize, TextMain, TextAnchor.MiddleCenter);

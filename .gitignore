@@ -32,3 +32,7 @@ Assets/Commercial/
 
 # Generated at build time from Assets/Data (see Assets/Editor/DataBuildPreprocessor.cs)
 Assets/StreamingAssets/Data/
+
+# Commercial portrait/map art and audio loaded via Resources (kept out of public repo)
+Assets/Resources/Commercial/
+Assets/Resources/Audio/

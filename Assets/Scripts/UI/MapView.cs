@@ -59,6 +59,13 @@ namespace ThreeDragons.UI
         private GameState _state;
         private Action _onStateChanged;
         private City _selected;
+        private RectTransform _highlight;
+        private RectTransform _legendRoot;
+        private readonly Dictionary<string, GameObject> _capitalMarks =
+            new Dictionary<string, GameObject>();
+
+        /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
+        public Action<BattleReport> OnBattleReport;
 
         /// <summary>게임 시작 후 호출: 도시 점을 소유 세력 색으로 바꾸고 공격 UI를 켭니다.</summary>
         public void SetGameState(GameState state, Action onStateChanged)
@@ -66,6 +73,7 @@ namespace ThreeDragons.UI
             _state = state;
             _onStateChanged = onStateChanged;
             RefreshColors();
+            RefreshLegend();
             if (_selected != null) ShowCity(_selected);
         }
 
@@ -77,6 +85,69 @@ namespace ThreeDragons.UI
                 CityState cs;
                 if (_state.Cities.TryGetValue(kv.Key, out cs))
                     kv.Value.color = _state.FactionColor(cs.OwnerFactionId);
+            }
+            // 수도 표시: 시나리오 세력 수도만 ★
+            HashSet<string> capitals = new HashSet<string>();
+            foreach (FactionState f in _state.Factions.Values)
+                if (f.Alive && !string.IsNullOrEmpty(f.Def.capital_city_id))
+                    capitals.Add(f.Def.capital_city_id);
+            foreach (KeyValuePair<string, GameObject> kv in _capitalMarks)
+                kv.Value.SetActive(capitals.Contains(kv.Key));
+            RefreshLegend();
+        }
+
+        /// <summary>세력 색 범례. 게임 시작 전에는 경로/수도 범례를 보여줍니다.</summary>
+        public void RefreshLegend()
+        {
+            if (_legendRoot == null) return;
+            foreach (Transform child in _legendRoot)
+                Destroy(child.gameObject);
+
+            List<string[]> rows = new List<string[]>();
+            List<Color> colors = new List<Color>();
+            if (_state != null)
+            {
+                List<FactionState> alive = new List<FactionState>();
+                foreach (FactionState f in _state.Factions.Values)
+                    if (f.Alive && _state.CitiesOf(f.Id).Count > 0) alive.Add(f);
+                alive.Sort((a, b) => _state.CitiesOf(b.Id).Count
+                    .CompareTo(_state.CitiesOf(a.Id).Count));
+                foreach (FactionState f in alive)
+                {
+                    rows.Add(new[] { f.Def.name_ko + " " +
+                        _state.CitiesOf(f.Id).Count });
+                    colors.Add(_state.FactionColor(f.Id));
+                }
+            }
+            else
+            {
+                rows.Add(new[] { "★ 수도" }); colors.Add(UiFactory.Accent);
+                rows.Add(new[] { "장강 도하" }); colors.Add(CrossingColor("yangtze"));
+                rows.Add(new[] { "황하 도하" }); colors.Add(CrossingColor("yellow_river"));
+                rows.Add(new[] { "산길" }); colors.Add(CrossingColor("mountain"));
+                rows.Add(new[] { "해로" }); colors.Add(CrossingColor("sea"));
+            }
+
+            int columns = rows.Count > 8 ? 2 : 1;
+            int perColumn = (rows.Count + columns - 1) / columns;
+            _legendRoot.sizeDelta = new Vector2(columns == 2 ? 300f : 170f,
+                perColumn * 22f + 12f);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float x = 8f + (i / perColumn) * 150f;
+                float y = -6f - (i % perColumn) * 22f;
+                RectTransform dot = UiFactory.CreatePanel(_legendRoot, "LegendDot",
+                    colors[i]);
+                dot.GetComponent<Image>().sprite = DotSprite();
+                dot.GetComponent<Image>().raycastTarget = false;
+                UiFactory.SetRect(dot, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(x, y), new Vector2(14f, 14f));
+                Text label = UiFactory.CreateText(_legendRoot, "LegendLabel",
+                    rows[i][0], 14, UiFactory.TextMain);
+                label.raycastTarget = false;
+                UiFactory.SetRect(label.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(0f, 1f), new Vector2(x + 20f, y + 2f),
+                    new Vector2(124f, 18f));
             }
         }
 
@@ -112,13 +183,14 @@ namespace ThreeDragons.UI
             foreach (KeyValuePair<string, Vector2> kv in _cityPos)
                 handler._cityPos[kv.Key] = kv.Value;
 
+            MapBackgrounds.Build(_mapRoot, Project);
             DrawConnections();
             DrawCities(handler);
 
             Text hint = UiFactory.CreateText(root, "MapHint",
                 "드래그: 이동 · 휠: 줌 · 도시 클릭: 정보", 15, UiFactory.TextSub);
-            UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(20f, 36f), new Vector2(400f, 22f));
+            UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(20f, -16f), new Vector2(400f, 22f));
 
             _detailPanel = UiFactory.CreatePanel(root, "CityDetail", UiFactory.Panel);
             _detailPanel.anchorMin = new Vector2(0.74f, 0f);
@@ -130,6 +202,36 @@ namespace ThreeDragons.UI
             handler._cityDots.Clear();
             foreach (KeyValuePair<string, Image> kv in _cityDots)
                 handler._cityDots[kv.Key] = kv.Value;
+            handler._capitalMarks.Clear();
+            foreach (KeyValuePair<string, GameObject> kv in _capitalMarks)
+                handler._capitalMarks[kv.Key] = kv.Value;
+
+            // 선택 도시 하이라이트 링
+            GameObject hlGo = new GameObject("SelectionHighlight",
+                typeof(RectTransform));
+            hlGo.transform.SetParent(_mapRoot, false);
+            RectTransform hl = hlGo.GetComponent<RectTransform>();
+            hl.anchorMin = hl.anchorMax = new Vector2(0.5f, 0.5f);
+            hl.pivot = new Vector2(0.5f, 0.5f);
+            hl.sizeDelta = new Vector2(46f, 46f);
+            Image hlImg = hlGo.AddComponent<Image>();
+            hlImg.sprite = DotSprite();
+            hlImg.color = new Color(1f, 0.85f, 0.3f, 0.45f);
+            hlImg.raycastTarget = false;
+            hlGo.SetActive(false);
+            handler._highlight = hl;
+
+            // 세력 색 범례 (뷰포트 왼쪽 아래, 지도와 함께 움직이지 않음)
+            _legendRoot = UiFactory.CreatePanel(root, "Legend",
+                new Color(0.10f, 0.10f, 0.12f, 0.82f));
+            _legendRoot.anchorMin = _legendRoot.anchorMax = Vector2.zero;
+            _legendRoot.pivot = Vector2.zero;
+            _legendRoot.anchoredPosition = new Vector2(20f, 44f);
+            _legendRoot.sizeDelta = new Vector2(170f, 120f);
+            _legendRoot.GetComponent<Image>().raycastTarget = false;
+            handler._legendRoot = _legendRoot;
+            handler.RefreshLegend();
+
             ShowCity(null);
             FitToViewport();
             handler._zoom = _zoom; // 스크롤 줌이 초기 배율에서 이어지도록 동기화
@@ -233,6 +335,20 @@ namespace ThreeDragons.UI
             foreach (City c in _data.Cities)
             {
                 float size = 8f + c.importance * 4f; // 중요도 2~5 → 16~28
+                // 어두운 테두리 링 (배경 위에서도 점이 보이게)
+                GameObject ringGo = new GameObject("CityRing_" + c.id,
+                    typeof(RectTransform));
+                ringGo.transform.SetParent(_mapRoot, false);
+                RectTransform ringRt = ringGo.GetComponent<RectTransform>();
+                ringRt.anchorMin = ringRt.anchorMax = new Vector2(0.5f, 0.5f);
+                ringRt.pivot = new Vector2(0.5f, 0.5f);
+                ringRt.anchoredPosition = _cityPos[c.id];
+                ringRt.sizeDelta = new Vector2(size + 6f, size + 6f);
+                Image ringImg = ringGo.AddComponent<Image>();
+                ringImg.sprite = DotSprite();
+                ringImg.color = new Color(0.08f, 0.08f, 0.09f, 0.9f);
+                ringImg.raycastTarget = false;
+
                 GameObject go = new GameObject("City_" + c.id, typeof(RectTransform));
                 go.transform.SetParent(_mapRoot, false);
                 RectTransform rt = go.GetComponent<RectTransform>();
@@ -252,6 +368,23 @@ namespace ThreeDragons.UI
                 button.targetGraphic = img;
                 City captured = c;
                 button.onClick.AddListener(() => handler.ShowCity(captured));
+
+                // 수도 표시 ★ (게임 시작 전에는 주 수도, 시작 후에는 세력 수도)
+                Text capitalMark = UiFactory.CreateText(_mapRoot,
+                    "Capital_" + c.id, "★", 18, UiFactory.Accent,
+                    TextAnchor.MiddleCenter);
+                capitalMark.raycastTarget = false;
+                RectTransform cmRt = capitalMark.rectTransform;
+                cmRt.anchorMin = cmRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cmRt.pivot = new Vector2(0.5f, 0.5f);
+                cmRt.anchoredPosition = _cityPos[c.id] +
+                    new Vector2(size * 0.5f + 6f, size * 0.5f + 4f);
+                cmRt.sizeDelta = new Vector2(22f, 22f);
+                Province prov;
+                bool isProvinceCapital = _data.ProvinceById.TryGetValue(
+                    c.province, out prov) && prov.capital_city_id == c.id;
+                capitalMark.gameObject.SetActive(isProvinceCapital);
+                _capitalMarks[c.id] = capitalMark.gameObject;
 
                 if (c.importance >= 4)
                 {
@@ -308,9 +441,25 @@ namespace ThreeDragons.UI
 
         // --- 도시 정보 패널 ---
 
+        private void Update()
+        {
+            if (_highlight != null && _highlight.gameObject.activeSelf)
+            {
+                float pulse = 1f + Mathf.Sin(Time.time * 4f) * 0.12f;
+                _highlight.localScale = Vector3.one * pulse;
+            }
+        }
+
         private void ShowCity(City c)
         {
             _selected = c;
+            if (_highlight != null)
+            {
+                Vector2 pos;
+                bool show = c != null && _cityPos.TryGetValue(c.id, out pos);
+                _highlight.gameObject.SetActive(show);
+                if (show) _highlight.anchoredPosition = pos;
+            }
             if (_detailPanel == null) return;
             foreach (Transform child in _detailPanel)
                 Destroy(child.gameObject);
@@ -391,10 +540,12 @@ namespace ThreeDragons.UI
                         _state.Cities[c.id].OwnerFactionId == _state.PlayerFactionId;
                     string label = other.name_ko + crossing;
                     if (canOrder)
+                    {
                         string ownerId = _state.Cities[other.id].OwnerFactionId;
                         label += ownerId == _state.PlayerFactionId ? "  [이동]"
                             : _state.AreAllied(_state.PlayerFactionId, ownerId)
                                 ? "  [동맹]" : "  [공격]";
+                    }
                     City capturedFrom = c;
                     City capturedTo = other;
                     Button b = UiFactory.CreateButton(_detailPanel, "Conn_" + other.id,
@@ -404,13 +555,52 @@ namespace ThreeDragons.UI
                             if (canOrder)
                             {
                                 CityState from = _state.Cities[capturedFrom.id];
-                                _state.OrderMove(_state.PlayerFactionId,
-                                    capturedFrom.id, capturedTo.id,
-                                    Math.Max(1, from.Troops * 2 / 3),
+                                CityState to = _state.Cities[capturedTo.id];
+                                string defenderId = to.OwnerFactionId;
+                                bool isAttack = defenderId != _state.PlayerFactionId &&
+                                    !_state.AreAllied(_state.PlayerFactionId, defenderId);
+                                int sent = Math.Max(1, from.Troops * 2 / 3);
+                                int fromBefore = from.Troops;
+                                int defenderBefore = to.Troops;
+                                Officer atkOfficer = _state.BestOfficerIn(
+                                    capturedFrom.id, _state.PlayerFactionId);
+                                Officer defOfficer = _state.BestOfficerIn(
+                                    capturedTo.id, defenderId);
+                                string message = _state.OrderMove(
+                                    _state.PlayerFactionId,
+                                    capturedFrom.id, capturedTo.id, sent,
                                     new System.Random());
                                 RefreshColors();
                                 if (_onStateChanged != null) _onStateChanged();
                                 ShowCity(capturedFrom);
+                                if (isAttack && message != null &&
+                                    OnBattleReport != null)
+                                {
+                                    bool won = to.OwnerFactionId ==
+                                        _state.PlayerFactionId;
+                                    OnBattleReport(new BattleReport
+                                    {
+                                        CityName = capturedTo.name_ko,
+                                        AttackerOfficer = atkOfficer,
+                                        DefenderOfficer = defOfficer,
+                                        AttackerFactionName =
+                                            _state.FactionName(_state.PlayerFactionId),
+                                        DefenderFactionName =
+                                            _state.FactionName(defenderId),
+                                        AttackerColor = _state.FactionColor(
+                                            _state.PlayerFactionId),
+                                        DefenderColor =
+                                            _state.FactionColor(defenderId),
+                                        AttackerTroopsBefore = sent,
+                                        AttackerTroopsAfter = won
+                                            ? to.Troops
+                                            : from.Troops - (fromBefore - sent),
+                                        DefenderTroopsBefore = defenderBefore,
+                                        DefenderTroopsAfter = won ? 0 : to.Troops,
+                                        AttackerWon = won,
+                                        Message = message,
+                                    });
+                                }
                             }
                             else ShowCity(capturedTo);
                         });

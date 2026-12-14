@@ -177,6 +177,15 @@ namespace ThreeDragons.UI
                 GameObject row = GetRow(i);
                 Officer o = list[i];
                 row.SetActive(true);
+                OfficerPortraitView portrait =
+                    row.GetComponentInChildren<OfficerPortraitView>();
+                if (portrait != null)
+                {
+                    Sprite sprite = Resources.Load<Sprite>(
+                        "Commercial/Portraits/" + o.id);
+                    if (sprite != null) portrait.SetSprite(sprite);
+                    else portrait.SetOfficer(o, null);
+                }
                 Text label = row.GetComponentInChildren<Text>();
                 label.text = string.Format("{0}  {1}  [{2}]   통{3} 무{4} 지{5} 정{6} 매{7}",
                     o.name_ko, o.name_hanja, FactionNames.ToKorean(o.faction),
@@ -211,12 +220,19 @@ namespace ThreeDragons.UI
                 Button b = UiFactory.CreateButton(_listContent, "Row", "", 17,
                     UiFactory.PanelLight, null);
                 RectTransform rt = b.GetComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(0f, 36f);
+                rt.sizeDelta = new Vector2(0f, 44f);
                 LayoutElement le = b.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 36f;
+                le.preferredHeight = 44f;
                 Text label = b.GetComponentInChildren<Text>();
                 label.alignment = TextAnchor.MiddleLeft;
-                label.rectTransform.offsetMin = new Vector2(12f, 0f);
+                label.rectTransform.offsetMin = new Vector2(52f, 0f);
+                // 절차적 초상화 (풀링 재사용 시 SetOfficer로 내용만 교체)
+                OfficerPortraitView portrait =
+                    OfficerPortraitView.Create(b.transform, 36f);
+                RectTransform prt = portrait.Rect;
+                prt.anchorMin = prt.anchorMax = new Vector2(0f, 0.5f);
+                prt.pivot = new Vector2(0f, 0.5f);
+                prt.anchoredPosition = new Vector2(4f, 0f);
                 _rowPool.Add(b.gameObject);
             }
             return _rowPool[index];
@@ -236,11 +252,18 @@ namespace ThreeDragons.UI
                 return;
             }
 
+            OfficerPortraitView portrait = OfficerPortraits.Create(
+                _detailPanel, o, 104f);
+            RectTransform prt = portrait.Rect;
+            prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+            prt.pivot = new Vector2(0f, 1f);
+            prt.anchoredPosition = new Vector2(16f, -16f);
+
             float y = -20f;
             Text title = UiFactory.CreateText(_detailPanel, "Title",
                 o.name_ko + "  " + o.name_hanja, 34, UiFactory.TextMain);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 44f), true);
+                new Vector2(136f, y), new Vector2(-16f, 44f), true);
             y -= 48f;
 
             string courtesy = string.IsNullOrEmpty(o.courtesy_ko)
@@ -251,7 +274,7 @@ namespace ThreeDragons.UI
                 o.name_en + "\n" + courtesy + "세력 " + FactionNames.ToKorean(o.faction) +
                 "   " + years, 18, UiFactory.TextSub);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 56f), true);
+                new Vector2(136f, y), new Vector2(-16f, 56f), true);
             y -= 76f;
 
             UiFactory.CreateStatBar(_detailPanel, "통솔", o.stats.leadership, y); y -= 34f;

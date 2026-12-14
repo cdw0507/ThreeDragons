@@ -29,10 +29,10 @@ namespace ThreeDragons.UI
         public void Build(GameData data)
         {
             _data = data;
+            SoundManager.Ensure();
             Canvas canvas = UiFactory.CreateCanvas();
             RectTransform bg = UiFactory.CreateFullPanel(canvas.transform, "Background",
                 UiFactory.Bg);
-            _bg = bg;
 
             Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 26,
                 UiFactory.Accent);
@@ -63,7 +63,7 @@ namespace ThreeDragons.UI
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -8f),
                 new Vector2(130f, 44f));
 
-            string[] menuLabels = { "저장", "불러오기", "등용", "외교", "기록" };
+            string[] menuLabels = { "저장", "불러오기", "등용", "외교", "기록", "타이틀" };
             Action[] menuActions =
             {
                 () => ShowSaveLoad(true),
@@ -71,6 +71,7 @@ namespace ThreeDragons.UI
                 ShowRecruit,
                 ShowDiplomacy,
                 ShowLog,
+                () => ShowTitle(_bg),
             };
             for (int i = 0; i < menuLabels.Length; i++)
             {
@@ -89,9 +90,11 @@ namespace ThreeDragons.UI
             _mapRoot = CreateContentRoot(bg, "MapScreen");
             MapView mapView = _mapRoot.gameObject.AddComponent<MapView>();
             _mapView = mapView.Build(_mapRoot, data);
+            _mapView.OnBattleReport = report =>
+                BattleResultView.Show(_bg, report, null);
 
             ShowTab(false);
-            ShowScenarioSelect(bg);
+            ShowTitle(bg);
         }
 
         private static RectTransform CreateContentRoot(RectTransform parent, string name)
@@ -118,10 +121,127 @@ namespace ThreeDragons.UI
 
         // ---------- 시나리오 / 세력 선택 ----------
 
+        /// <summary>타이틀 화면. 새 게임/불러오기/장수 도감/지도 보기 메뉴.</summary>
+        private void ShowTitle(RectTransform bg)
+        {
+            if (_selectRoot != null) Destroy(_selectRoot.gameObject);
+            ClosePanel();
+            SoundManager.Ensure().PlayBgm("title");
+            _selectRoot = UiFactory.CreateFullPanel(bg, "TitleScreen",
+                new Color(0.06f, 0.07f, 0.10f, 0.98f));
+
+            // 장식: 세 개의 용을 상징하는 원 세 개 (위/촉/오 색)
+            Color[] dragonColors =
+            {
+                new Color(0.20f, 0.35f, 0.75f), new Color(0.20f, 0.60f, 0.30f),
+                new Color(0.75f, 0.25f, 0.20f),
+            };
+            string[] dragonLabels = { "위", "촉", "오" };
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform circle = UiFactory.CreatePanel(_selectRoot,
+                    "Dragon_" + i, dragonColors[i]);
+                circle.GetComponent<Image>().sprite = UiFactory.CircleSprite();
+                circle.GetComponent<Image>().raycastTarget = false;
+                circle.anchorMin = circle.anchorMax = new Vector2(0.5f, 1f);
+                circle.pivot = new Vector2(0.5f, 1f);
+                circle.anchoredPosition = new Vector2((i - 1) * 150f, -70f);
+                circle.sizeDelta = new Vector2(110f, 110f);
+                Text label = UiFactory.CreateText(circle, "Label", dragonLabels[i],
+                    44, Color.white, TextAnchor.MiddleCenter);
+                UiFactory.Stretch(label.rectTransform);
+                label.raycastTarget = false;
+            }
+
+            Text title = UiFactory.CreateText(_selectRoot, "GameTitle",
+                "ThreeDragons", 72, UiFactory.Accent, TextAnchor.MiddleCenter);
+            title.rectTransform.anchorMin = title.rectTransform.anchorMax =
+                new Vector2(0.5f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -200f);
+            title.rectTransform.sizeDelta = new Vector2(1000f, 90f);
+
+            Text subtitle = UiFactory.CreateText(_selectRoot, "Subtitle",
+                "삼 국 지 — 장수 1,000명과 도시 120개의 천하 쟁패", 24,
+                UiFactory.TextSub, TextAnchor.MiddleCenter);
+            subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax =
+                new Vector2(0.5f, 1f);
+            subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -296f);
+            subtitle.rectTransform.sizeDelta = new Vector2(1000f, 36f);
+
+            string[] labels = { "새 게임", "불러오기", "장수 도감", "지도 보기" };
+            Action[] actions =
+            {
+                () => ShowScenarioSelect(_bg),
+                () => ShowLoadSelect(_bg),
+                () => { Destroy(_selectRoot.gameObject); _selectRoot = null;
+                        ShowTab(true); },
+                () => { Destroy(_selectRoot.gameObject); _selectRoot = null;
+                        ShowTab(false); },
+            };
+            float y = -380f;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                Action captured = actions[i];
+                Button b = UiFactory.CreateButton(_selectRoot, "TitleMenu_" + labels[i],
+                    labels[i], 26, i == 0 ? UiFactory.Accent : UiFactory.PanelLight,
+                    () => captured());
+                RectTransform rt = b.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(0f, y);
+                rt.sizeDelta = new Vector2(420f, 62f);
+                y -= 78f;
+            }
+        }
+
+        private void ShowLoadSelect(RectTransform bg)
+        {
+            if (_selectRoot != null) Destroy(_selectRoot.gameObject);
+            _selectRoot = UiFactory.CreateFullPanel(bg, "LoadSelect",
+                new Color(0.07f, 0.07f, 0.09f, 0.97f));
+            Text title = UiFactory.CreateText(_selectRoot, "LoadTitle",
+                "저장 데이터 불러오기", 34, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            title.rectTransform.anchorMin = title.rectTransform.anchorMax =
+                new Vector2(0.5f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -80f);
+            title.rectTransform.sizeDelta = new Vector2(900f, 50f);
+
+            float y = -180f;
+            for (int slot = 0; slot < SaveGame.SlotCount; slot++)
+            {
+                int capturedSlot = slot;
+                Button b = UiFactory.CreateButton(_selectRoot, "LoadSlot_" + slot,
+                    SaveGame.SlotLabel(slot), 20, UiFactory.PanelLight,
+                    () => LoadSlot(capturedSlot));
+                RectTransform rt = b.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(0f, y);
+                rt.sizeDelta = new Vector2(760f, 56f);
+                y -= 70f;
+            }
+            AddBackButton(() => ShowTitle(_bg));
+        }
+
+        private void AddBackButton(Action onClick)
+        {
+            Button back = UiFactory.CreateButton(_selectRoot, "Back", "← 뒤로",
+                18, UiFactory.PanelLight, () => onClick());
+            UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f),
+                new Vector2(110f, 44f));
+        }
+
         private void ShowScenarioSelect(RectTransform bg)
         {
+            if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _selectRoot = UiFactory.CreateFullPanel(bg, "ScenarioSelect",
                 new Color(0.07f, 0.07f, 0.09f, 0.97f));
+            AddBackButton(() => ShowTitle(_bg));
 
             Text title = UiFactory.CreateText(_selectRoot, "SelectTitle",
                 "시나리오를 선택하세요", 34, UiFactory.TextMain, TextAnchor.MiddleCenter);
@@ -144,26 +264,6 @@ namespace ThreeDragons.UI
                 y -= 112f;
             }
 
-            y -= 20f;
-            Text loadTitle = UiFactory.CreateText(_selectRoot, "LoadTitle",
-                "저장 데이터 불러오기", 22, UiFactory.Accent, TextAnchor.MiddleCenter);
-            UiFactory.SetRect(loadTitle.rectTransform, new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(700f, 34f));
-            loadTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-            y -= 44f;
-            for (int slot = 0; slot < SaveGame.SlotCount; slot++)
-            {
-                int capturedSlot = slot;
-                Button b = UiFactory.CreateButton(_selectRoot, "LoadSlot_" + slot,
-                    SaveGame.SlotLabel(slot), 18, UiFactory.Panel,
-                    () => LoadSlot(capturedSlot));
-                RectTransform rt = b.GetComponent<RectTransform>();
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-                rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, y);
-                rt.sizeDelta = new Vector2(760f, 48f);
-                y -= 58f;
-            }
         }
 
         private void LoadSlot(int slot)
@@ -172,6 +272,7 @@ namespace ThreeDragons.UI
             if (loaded == null) return;
             _state = loaded;
             _resultShown = false;
+            SoundManager.Ensure().PlayBgm("map");
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
             _mapView.SetGameState(_state, RefreshStatus);
@@ -183,6 +284,7 @@ namespace ThreeDragons.UI
         {
             foreach (Transform child in _selectRoot)
                 Destroy(child.gameObject);
+            AddBackButton(() => ShowScenarioSelect(_bg));
 
             Text title = UiFactory.CreateText(_selectRoot, "SelectTitle",
                 scenario.year + "년 " + scenario.name_ko + " — 세력을 선택하세요",
@@ -229,6 +331,7 @@ namespace ThreeDragons.UI
         {
             _state = GameState.Create(_data, scenario, factionId);
             _resultShown = false;
+            SoundManager.Ensure().PlayBgm("map");
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _mapView.SetGameState(_state, RefreshStatus);
             ShowTab(false);
@@ -238,6 +341,7 @@ namespace ThreeDragons.UI
         private void EndTurn()
         {
             if (_state == null) return;
+            SoundManager.Ensure().PlaySfx("turn");
             TurnEngine.EndTurn(_state, new System.Random());
             _mapView.RefreshColors();
             RefreshStatus();
@@ -293,13 +397,25 @@ namespace ThreeDragons.UI
         }
 
         private static void AddRow(RectTransform content, string label, Color color,
-            Action onClick, float height = 52f)
+            Action onClick, float height = 52f, Officer portraitOfficer = null)
         {
             Button b = UiFactory.CreateButton(content, "Row", label, 18, color,
                 () => { if (onClick != null) onClick(); });
             b.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, height);
             LayoutElement layout = b.gameObject.AddComponent<LayoutElement>();
             layout.preferredHeight = height;
+            if (portraitOfficer != null)
+            {
+                Text text = b.GetComponentInChildren<Text>();
+                text.alignment = TextAnchor.MiddleLeft;
+                text.rectTransform.offsetMin = new Vector2(height + 8f, 0f);
+                OfficerPortraitView portrait = OfficerPortraits.Create(
+                    b.transform, portraitOfficer, height - 8f);
+                RectTransform prt = portrait.Rect;
+                prt.anchorMin = prt.anchorMax = new Vector2(0f, 0.5f);
+                prt.pivot = new Vector2(0f, 0.5f);
+                prt.anchoredPosition = new Vector2(4f, 0f);
+            }
         }
 
         private static void AddInfoRow(RectTransform content, string label)
@@ -351,11 +467,13 @@ namespace ThreeDragons.UI
                 {
                     string result = _state.TryRecruit(_state.PlayerFactionId,
                         captured.id, new System.Random());
+                    if (result != null && result.Contains("등용되었습니다"))
+                        SoundManager.Ensure().PlaySfx("recruit");
                     RefreshStatus();
                     ShowRecruit();
                     if (result == null)
                         AddInfoRow(content, "자금이 부족합니다.");
-                });
+                }, 56f, captured);
             }
             if (free.Count == 0) AddInfoRow(content, "등용 가능한 재야 장수가 없습니다.");
         }
@@ -434,7 +552,7 @@ namespace ThreeDragons.UI
             {
                 ClosePanel();
                 _state = null;
-                ShowScenarioSelect(_bg);
+                ShowTitle(_bg);
             }, 60f);
         }
 
@@ -443,7 +561,6 @@ namespace ThreeDragons.UI
             Canvas canvas = UiFactory.CreateCanvas();
             RectTransform bg = UiFactory.CreateFullPanel(canvas.transform, "Background",
                 UiFactory.Bg);
-            _bg = bg;
             Text text = UiFactory.CreateText(bg, "Message", message, 22,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
             UiFactory.Stretch(text.rectTransform);
