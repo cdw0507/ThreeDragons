@@ -12,6 +12,8 @@ Python으로 재현해 AI 세력끼리만 돌려 밸런스를 검증합니다.
   python3 tools/simulate.py --set ai_attack_ratio=1.05   # 수치 실험용
   python3 tools/simulate.py --economy                    # 새 경제 설계 검증
   python3 tools/simulate.py --economy --set auto_cost_scale=0.5
+  python3 tools/simulate.py --economy --units            # 병종 비율/유지비 검증
+  python3 tools/simulate.py --economy --units --set unit_cost_scale=1
 """
 import argparse
 import collections
@@ -53,6 +55,58 @@ PARAMS = {
     "disaster_chance": 0.8,      # 도시당 월 재해 발생 확률(%)
     "command_stamina_cost": 25,  # 수동 명령 1회 장수 기력 소모
     "stamina_regen": 10,         # 월 기력 회복
+    # --- 병종 비율/유지비 설계 (기본 꺼짐, --units 로 켬) ---
+    "units_enabled": 0,          # 1이면 병종 구성/유지비/성문·장수체력 전투 적용
+    "unit_cost_scale": 0.5,      # 병종 유지비 프리미엄 배율 (저렴 0.25 / 표준 0.5 / 비쌈 1.0)
+    "unit_cavalry_discount": 0.7,  # 서량/북방 세력 기병 유지비 할인 배율
+}
+
+# 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
+# 장수 체력 DPS, 병력 DPS, 성문 DPS (전부 병력 1000당 라운드당)
+UNIT_TYPES = {
+    #          유지비  장수DPS 병력DPS 성문DPS
+    "infantry": (23,     7,      10,     7),    # 기본 보병 (창병 성격)
+    "archer":   (26,     13,     9,      3),    # 궁병
+    "repeater": (30,     19,     12,     5),    # 연노병
+    "cavalry":  (32,     15,     13,     2),    # 기마병
+    "heavy_cav": (45,    21,     16,     3),    # 중장기마병 (유지비 최고)
+    "catapult": (28,     6,      8,      55),   # 투석거 (공성 전용)
+    "ram":      (26,     4,      6,      85),   # 충차 (공성 전용)
+}
+UNIT_ORDER = list(UNIT_TYPES)
+
+# 병종 비율 프리셋 (투자 비율 = 그대로 병종 구성 비율)
+UNIT_PRESETS = {
+    "balanced": {"infantry": .45, "archer": .15, "repeater": .05,
+                 "cavalry": .15, "heavy_cav": .05, "catapult": .08, "ram": .07},
+    "infantry": {"infantry": .75, "archer": .10, "repeater": 0,
+                 "cavalry": .05, "heavy_cav": 0, "catapult": .05, "ram": .05},
+    "archer":   {"infantry": .35, "archer": .35, "repeater": .15,
+                 "cavalry": .05, "heavy_cav": 0, "catapult": .05, "ram": .05},
+    "cavalry":  {"infantry": .30, "archer": .10, "repeater": 0,
+                 "cavalry": .35, "heavy_cav": .15, "catapult": .05, "ram": .05},
+    "siege":    {"infantry": .35, "archer": .15, "repeater": 0,
+                 "cavalry": .05, "heavy_cav": 0, "catapult": .25, "ram": .20},
+}
+PRESET_ORDER = list(UNIT_PRESETS)
+PRESET_KO = {"balanced": "균형형", "infantry": "보병형", "archer": "궁병형",
+             "cavalry": "기병형", "siege": "공성형"}
+
+# 상성: 공격 병종 -> 방어 병종 배율 (없는 조합은 1.0)
+UNIT_MATCHUP = {
+    "infantry": {"cavalry": 1.25, "heavy_cav": 1.15, "archer": 0.9},
+    "archer":   {"infantry": 1.15, "cavalry": 0.7, "heavy_cav": 0.75,
+                 "catapult": 1.2, "ram": 1.2},
+    "repeater": {"infantry": 1.25, "cavalry": 0.65, "heavy_cav": 0.7,
+                 "catapult": 1.2, "ram": 1.2},
+    "cavalry":  {"archer": 1.4, "repeater": 1.4, "infantry": 0.8,
+                 "catapult": 1.3, "ram": 1.3},
+    "heavy_cav": {"archer": 1.3, "repeater": 1.3, "infantry": 0.95,
+                  "cavalry": 1.1, "catapult": 1.3, "ram": 1.3},
+    "catapult": {"infantry": 0.6, "archer": 0.6, "repeater": 0.6,
+                 "cavalry": 0.6, "heavy_cav": 0.6},
+    "ram":      {"infantry": 0.6, "archer": 0.6, "repeater": 0.6,
+                 "cavalry": 0.6, "heavy_cav": 0.6},
 }
 
 
@@ -170,6 +224,29 @@ class Sim:
             cs["water_damage"] = 0
             cs["auto"] = False     # 이번 달 자동화 구독 활성 여부
             cs["scout"] = False
+        # 병종 설계 상태
+        self.units = bool(params.get("units_enabled"))
+        self.unit = collections.Counter()
+        self.captures_by_faction = collections.Counter()
+        self.preset_of = {}
+        self.comp_of = {}          # 실제 적용 중인 병종 구성 (유지비 부족 시 다운그레이드)
+        self.cavalry_discount = {}
+        if self.units:
+            # 프리셋 성과를 세력 강약과 분리해 보기 위해 시드마다 배정을 회전
+            fids = [f["id"] for f in scenario["factions"] if f["id"] != "Neutral"]
+            for i, fid in enumerate(fids):
+                preset = PRESET_ORDER[(i + seed) % len(PRESET_ORDER)]
+                self.preset_of[fid] = preset
+                self.comp_of[fid] = dict(UNIT_PRESETS[preset])
+                cap = self.cities.get(
+                    self.factions[fid]["def"].get("capital_city_id") or "")
+                # 서량(경도 108 이하) / 북방(위도 36 이상) 세력은 기병 유지비 할인
+                self.cavalry_discount[fid] = bool(
+                    cap and (cap["def"]["longitude"] <= 108
+                             or cap["def"]["latitude"] >= 36))
+            self.preset_of["Neutral"] = "infantry"
+            self.comp_of["Neutral"] = dict(UNIT_PRESETS["infantry"])
+            self.cavalry_discount["Neutral"] = False
         self._assign_officers()
         self.check_events()
 
@@ -311,7 +388,43 @@ class Sim:
     def officer_factor(self, o):
         return 0.6 if o is None else 0.6 + battle_power(o) / 250.0
 
-    def effective_power(self, officer, troops, defender, training=50.0):
+    # ----- 병종 헬퍼 -----
+    def comp_dps(self, comp, idx):
+        """병종 구성의 가중 DPS (idx: 1=장수, 2=병력, 3=성문)."""
+        return sum(comp.get(u, 0) * UNIT_TYPES[u][idx] for u in UNIT_ORDER)
+
+    def comp_matchup(self, atk_comp, def_comp):
+        total = 0.0
+        for a in UNIT_ORDER:
+            if not atk_comp.get(a):
+                continue
+            for d in UNIT_ORDER:
+                if def_comp.get(d):
+                    total += atk_comp[a] * def_comp[d] * \
+                        UNIT_MATCHUP.get(a, {}).get(d, 1.0)
+        return total
+
+    def comp_upkeep(self, fid, comp):
+        """병력 1000당 월 유지비 (기병 할인 세력 반영)."""
+        total = 0.0
+        for u in UNIT_ORDER:
+            cost = UNIT_TYPES[u][0]
+            if u in ("cavalry", "heavy_cav") and self.cavalry_discount.get(fid):
+                cost *= self.p["unit_cavalry_discount"]
+            total += comp.get(u, 0) * cost
+        return total
+
+    def unit_power_factor(self, fid, attacker):
+        """AI 공격 판단용 병종 전력 보정 (균형형=약 1.0)."""
+        if not self.units or fid not in self.comp_of:
+            return 1.0
+        comp = self.comp_of[fid]
+        factor = (self.comp_dps(comp, 1) / 10.5) ** 0.5
+        if attacker:  # 공성전: 성문 파괴 속도도 전력에 반영
+            factor *= (self.comp_dps(comp, 3) / 14.0) ** 0.25
+        return factor
+
+    def effective_power(self, officer, troops, defender, training=50.0, fid=None):
         eff = skill_effects(self.data, officer)
         pct = eff.get("defense_pct", 0) if defender else eff.get("attack_pct", 0)
         p = troops * self.officer_factor(officer) * (1 + pct / 100.0)
@@ -321,10 +434,17 @@ class Sim:
                 p *= 1.0 - self.stat_penalty.get(officer["id"], 0) / 200.0
                 if self.illness.get(officer["id"], 0) >= 2:
                     p *= 0.85
+        if self.units and fid:
+            p *= self.unit_power_factor(fid, not defender)
         return p * self.p["defender_bonus"] if defender else p
 
     def resolve_battle(self, atk_officer, atk_troops, def_officer, def_troops,
-                       atk_training=50.0, def_training=50.0):
+                       atk_training=50.0, def_training=50.0,
+                       atk_fid=None, def_fid=None, def_city=None):
+        if self.units:
+            return self._resolve_battle_units(
+                atk_officer, atk_troops, def_officer, def_troops,
+                atk_training, def_training, atk_fid, def_fid, def_city)
         atk = self.effective_power(atk_officer, atk_troops, False, atk_training) \
             * (0.85 + self.rng.random() * 0.3)
         dfn = self.effective_power(def_officer, def_troops, True, def_training) \
@@ -340,6 +460,96 @@ class Sim:
         def_losses = int(def_troops * min(0.6, atk / max(1.0, dfn) * 0.5)
                          * (1 - def_loss_red / 100.0))
         return False, atk_remaining, max(1, def_troops - def_losses)
+
+    def _general_hp(self, officer):
+        if officer is None:
+            return 700.0
+        s = officer["stats"]
+        hp = 600 + s["leadership"] * 4 + s["might"] * 3
+        hp -= self.stat_penalty.get(officer["id"], 0) * 5
+        if self.economy and self.illness.get(officer["id"], 0) >= 2:
+            hp *= 0.8
+        return hp
+
+    def _resolve_battle_units(self, atk_officer, atk_troops, def_officer,
+                              def_troops, atk_training, def_training,
+                              atk_fid, def_fid, def_city):
+        """와룡전 모티브: 공성전은 성문을 깨야 수비 장수를 공격 가능.
+        적 장수 체력 0이면 패배·퇴각. 야전(성문 없음)은 바로 장수전."""
+        atk_comp = self.comp_of.get(atk_fid) or UNIT_PRESETS["infantry"]
+        def_comp = self.comp_of.get(def_fid) or UNIT_PRESETS["infantry"]
+        atk_hp = self._general_hp(atk_officer)
+        def_hp = self._general_hp(def_officer)
+        atk_hp0, def_hp0 = atk_hp, def_hp
+        gate = 0.0
+        if def_city is not None:
+            gate = 450 + def_city["def"]["importance"] * 220 \
+                + def_city["development"] * 6
+        gate0 = gate
+        a_troops, d_troops = float(atk_troops), float(def_troops)
+        a0, d0 = max(1.0, a_troops), max(1.0, d_troops)
+        atk_fac = self.officer_factor(atk_officer) * (0.8 + atk_training / 250.0)
+        def_fac = self.officer_factor(def_officer) * (0.8 + def_training / 250.0)
+        atk_eff = skill_effects(self.data, atk_officer)
+        def_eff = skill_effects(self.data, def_officer)
+        atk_fac *= 1 + atk_eff.get("attack_pct", 0) / 100.0
+        def_fac *= 1 + def_eff.get("defense_pct", 0) / 100.0
+        match_a = self.comp_matchup(atk_comp, def_comp)
+        match_d = self.comp_matchup(def_comp, atk_comp)
+        # 원거리 병종만 성문 너머로 쏠 수 있음
+        ranged = ("archer", "repeater", "catapult")
+        def_ranged_dps = sum(def_comp.get(u, 0) * UNIT_TYPES[u][1] for u in ranged)
+        atk_ranged_troop_dps = sum(atk_comp.get(u, 0) * UNIT_TYPES[u][2]
+                                   for u in ranged)
+        gate_rounds = 0
+        rounds = 0
+        won = None
+        for rounds in range(1, 46):
+            jitter = 0.9 + self.rng.random() * 0.2
+            if gate > 0:
+                gate_rounds += 1
+                gate -= a_troops / 1000.0 * self.comp_dps(atk_comp, 3) \
+                    * atk_fac * jitter
+                # 수비 원거리 병종이 공격 장수/병력을 깎음
+                atk_hp -= d_troops / 1000.0 * def_ranged_dps * 0.7 \
+                    * def_fac * jitter
+                a_troops -= d_troops / 1000.0 * self.comp_dps(def_comp, 2) \
+                    * match_d * 1.4 * def_fac * jitter
+                d_troops -= a_troops / 1000.0 * atk_ranged_troop_dps \
+                    * 0.5 * atk_fac * jitter
+            else:
+                def_hp -= a_troops / 1000.0 * self.comp_dps(atk_comp, 1) \
+                    * match_a * atk_fac * jitter
+                atk_hp -= d_troops / 1000.0 * self.comp_dps(def_comp, 1) \
+                    * match_d * def_fac * 1.15 * jitter  # 수비 보정
+                a_troops -= d_troops / 1000.0 * self.comp_dps(def_comp, 2) \
+                    * match_d * 1.7 * def_fac * jitter
+                d_troops -= a_troops / 1000.0 * self.comp_dps(atk_comp, 2) \
+                    * match_a * 1.7 * atk_fac * jitter
+            if def_hp <= 0 or d_troops <= d0 * 0.1:
+                won = True
+                break
+            if atk_hp <= 0 or a_troops <= a0 * 0.15:
+                won = False
+                break
+        if won is None:
+            won = False  # 45라운드 내 성문/장수를 못 깨면 공격측 퇴각
+        self.unit["battles"] += 1
+        self.unit["rounds"] += rounds
+        if gate0 > 0:
+            self.unit["sieges"] += 1
+            self.unit["gate_rounds"] += gate_rounds
+            if gate <= 0:
+                self.unit["gate_broken"] += 1
+        self.unit["atk_hp_loss_ratio"] += max(0.0, 1 - atk_hp / atk_hp0)
+        self.unit["def_hp_loss_ratio"] += max(0.0, 1 - def_hp / def_hp0)
+        atk_loss_red = atk_eff.get("loss_reduction_pct", 0) / 100.0
+        atk_remaining = int(max(0.0, a_troops)
+                            + (a0 - max(0.0, a_troops)) * atk_loss_red)
+        if won:
+            return True, max(1, atk_remaining), 0
+        def_remaining = int(max(1.0, d_troops))
+        return False, atk_remaining, def_remaining
 
     # ---------- 이동/공격 (GameState.OrderMove 재현) ----------
     def order_move(self, fid, from_id, to_id, troops):
@@ -369,12 +579,14 @@ class Sim:
         self.attacks += 1
         won, atk_remaining, def_remaining = self.resolve_battle(
             attacker, troops, defender, to["troops"],
-            frm.get("training", 50.0), to.get("training", 50.0))
+            frm.get("training", 50.0), to.get("training", 50.0),
+            atk_fid=fid, def_fid=defender_faction, def_city=to)
         if self.economy:
             self._battle_stamina(attacker, won)
             self._battle_stamina(defender, not won)
         if won:
             self.captures += 1
+            self.captures_by_faction[fid] += 1
             self.last_capture_turn = self.turn
             to["owner"] = fid
             to["troops"] = atk_remaining
@@ -714,6 +926,8 @@ class Sim:
             if self.economy:
                 # 구독료는 재량 지출보다 우선: 이번 달 예상 구독료를 남겨둠
                 reserve += len(mine) * 12 * self.p["auto_cost_scale"]
+            if self.units:
+                reserve += self.estimated_unit_due(fid)
             if f["gold"] < self.COMMAND_COST[command] + reserve:
                 break
             if self.execute_city_command(fid, cs["def"]["id"], command):
@@ -721,6 +935,8 @@ class Sim:
 
         auto_reserve = len(mine) * 12 * self.p["auto_cost_scale"] \
             if self.economy else 0
+        if self.units:
+            auto_reserve += self.estimated_unit_due(fid)
         if f["gold"] > 1000 + auto_reserve:
             rewarded = 0
             for oid in list(self.officer_faction.keys()):
@@ -765,7 +981,7 @@ class Sim:
                 continue
             send = int(frm["troops"] * self.p["send_ratio"])
             atk_power = self.effective_power(atk_officer, send, False,
-                                             frm.get("training", 50.0))
+                                             frm.get("training", 50.0), fid=fid)
             for conn in frm["def"].get("connections") or []:
                 to = self.cities[conn["to"]]
                 if to["owner"] == fid or self.allied(fid, to["owner"]):
@@ -773,7 +989,8 @@ class Sim:
                 penalty = 1.3 if self.relation(fid, to["owner"]) >= 40 else 1.0
                 def_officer = self.best_officer_in(to["def"]["id"], to["owner"])
                 def_power = self.effective_power(def_officer, to["troops"], True,
-                                                 to.get("training", 50.0))
+                                                 to.get("training", 50.0),
+                                                 fid=to["owner"])
                 ratio = atk_power / max(1.0, def_power)
                 if self.economy and frm.get("scout"):
                     ratio *= 1.04  # 정탐 구독: 인접 도시 정보로 공격 판단 정확도 상승
@@ -816,6 +1033,8 @@ class Sim:
         self.process_monthly_loyalty()
         if self.economy:
             self.process_economy()
+        if self.units:
+            self.process_units()
         self.month += 1
         if self.month > 12:
             self.month = 1
@@ -980,6 +1199,73 @@ class Sim:
                 (self.turn, {fid: f["gold"] for fid, f in self.factions.items()
                              if fid != "Neutral"}))
 
+    # ---------- 병종 비율/유지비 ----------
+    def target_comp(self, fid):
+        """프리셋 + 상황 조정: 소세력은 수비(궁병/연노), 대세력은 공성 비중 상향."""
+        comp = dict(UNIT_PRESETS[self.preset_of[fid]])
+        n = len(self.cities_of(fid))
+        if n <= 3:
+            shift = min(0.05, comp["infantry"])
+            comp["infantry"] -= shift
+            comp["archer"] += shift / 2
+            comp["repeater"] += shift / 2
+        elif n >= 30:
+            shift = min(0.05, comp["infantry"])
+            comp["infantry"] -= shift
+            comp["catapult"] += shift / 2
+            comp["ram"] += shift / 2
+        return comp
+
+    def estimated_unit_due(self, fid):
+        if not self.units or fid not in self.preset_of:
+            return 0
+        total = sum(cs["troops"] for cs in self.cities_of(fid))
+        premium = (self.comp_upkeep(fid, self.target_comp(fid))
+                   - self.p["upkeep_per_1000"]) * self.p["unit_cost_scale"]
+        return max(0.0, total / 1000.0 * premium)
+
+    def process_units(self):
+        """월말: 병종 유지비 프리미엄(기본 유지비 25 초과분) 결제.
+        돈이 부족하면 고급 병종 비율이 자동으로 보병 쪽으로 다운그레이드."""
+        for fid, f in self.factions.items():
+            if fid == "Neutral" or not f["alive"]:
+                continue
+            mine = self.cities_of(fid)
+            total_troops = sum(cs["troops"] for cs in mine)
+            target = self.target_comp(fid)
+            premium = (self.comp_upkeep(fid, target)
+                       - self.p["upkeep_per_1000"]) * self.p["unit_cost_scale"]
+            due = total_troops / 1000.0 * premium
+            self.unit["unit_cost_due"] += due
+            if due <= 0:  # 보병형 등 기본보다 싸면 차액 환급
+                f["gold"] -= int(due)
+                self.unit["unit_cost_rebate"] += -due
+                self.comp_of[fid] = target
+                continue
+            budget = max(0, f["gold"] - 500)  # 예비금 유지
+            paid = min(due, budget)
+            f["gold"] -= int(paid)
+            self.unit["unit_cost_paid"] += paid
+            if paid >= due - 1:
+                self.comp_of[fid] = target
+            else:
+                factor = paid / due if due else 1.0
+                comp = {}
+                for u in UNIT_ORDER:
+                    comp[u] = target.get(u, 0) * factor
+                comp["infantry"] += 1.0 - sum(comp.values())
+                self.comp_of[fid] = comp
+                self.unit["downgrade_faction_months"] += 1
+                self.unit["unit_cost_unpaid"] += due - paid
+            if f["gold"] <= 0:
+                self.unit["bankrupt_faction_months"] += 1
+        # 자금 곡선 기록 (economy 꺼진 경우에도 units만으로 기록)
+        if not self.economy:
+            for fid, f in self.factions.items():
+                if fid != "Neutral":
+                    self.gold_peak[fid] = max(self.gold_peak.get(fid, 0),
+                                              f["gold"])
+
     # ---------- 역사 이벤트 (EventEngine 재현) ----------
     EVENT_ALIASES = {
         "Wei": ["Wei", "CaoCao"], "CaoCao": ["CaoCao", "Wei"],
@@ -1121,6 +1407,9 @@ def run_scenario(data, scenario, params, seeds, turns):
             "prisoners": sim.prisoners_taken,
             "successions": sim.successions,
             "eco": dict(sim.eco),
+            "unit": dict(sim.unit),
+            "preset_of": dict(sim.preset_of),
+            "captures_by_faction": dict(sim.captures_by_faction),
             "gold_peak": dict(sim.gold_peak),
             "gold_history": sim.gold_history,
             "training_avg": (statistics.mean(
@@ -1201,6 +1490,26 @@ def report(scenario, runs, turns):
               f"영구 능력치 하락 합계 {avg['stat_loss_points']:.0f}점, "
               f"훈련치 평균 {statistics.mean(r['training_avg'] for r in runs):.1f}, "
               f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}")
+    if runs and runs[0].get("unit"):
+        ukeys = ["battles", "rounds", "sieges", "gate_rounds", "gate_broken",
+                 "atk_hp_loss_ratio", "def_hp_loss_ratio", "unit_cost_due",
+                 "unit_cost_paid", "unit_cost_unpaid", "unit_cost_rebate",
+                 "downgrade_faction_months", "bankrupt_faction_months"]
+        uavg = {k: statistics.mean(r["unit"].get(k, 0) for r in runs)
+                for k in ukeys}
+        income = statistics.mean(r["eco"].get("income_total", 0) for r in runs)
+        print(f"  [병종] 전투 {uavg['battles']:.0f}회, 평균 {uavg['rounds']/max(1,uavg['battles']):.1f}라운드, "
+              f"성문 파괴 {uavg['gate_broken']:.0f}/{uavg['sieges']:.0f}회 "
+              f"({uavg['gate_broken']/max(1,uavg['sieges'])*100:.0f}%), "
+              f"성문 단계 평균 {uavg['gate_rounds']/max(1,uavg['sieges']):.1f}라운드")
+        print(f"  [병종] 장수 체력 소모율 공격측 {uavg['atk_hp_loss_ratio']/max(1,uavg['battles'])*100:.0f}%, "
+              f"수비측 {uavg['def_hp_loss_ratio']/max(1,uavg['battles'])*100:.0f}%, "
+              f"유지비 프리미엄 납부 {uavg['unit_cost_paid']:,.0f} "
+              f"(수입의 {uavg['unit_cost_paid']/max(1,income)*100:.1f}%, "
+              f"청구 {uavg['unit_cost_due']:,.0f}, 미납 {uavg['unit_cost_unpaid']:,.0f}, "
+              f"환급 {uavg['unit_cost_rebate']:,.0f})")
+        print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
+              f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "
           f"이반 평균 {statistics.mean(r['defections'] for r in runs):.1f}명, "
           f"포로 평균 {statistics.mean(r['prisoners'] for r in runs):.0f}명, "
@@ -1214,6 +1523,8 @@ def main():
     ap.add_argument("--scenario", help="특정 시나리오 id만 실행")
     ap.add_argument("--economy", action="store_true",
                     help="새 경제 설계(유지보수 자동화/기력/병/재해/훈련) 켜기")
+    ap.add_argument("--units", action="store_true",
+                    help="병종 비율/유지비/성문·장수체력 전투 켜기")
     ap.add_argument("--set", action="append", default=[],
                     help="수치 실험용 key=value (예: ai_attack_ratio=1.05)")
     args = ap.parse_args()
@@ -1221,6 +1532,8 @@ def main():
     params = dict(PARAMS)
     if args.economy:
         params["economy_enabled"] = 1
+    if args.units:
+        params["units_enabled"] = 1
     for item in args.set:
         key, _, value = item.partition("=")
         if key not in params:
@@ -1245,10 +1558,34 @@ def main():
         scenarios = [s for s in scenarios if s["id"] == args.scenario]
         if not scenarios:
             sys.exit(f"시나리오 없음: {args.scenario}")
+    preset_stats = collections.defaultdict(list)
     for scenario in scenarios:
         runs = run_scenario(data, scenario, params,
                             range(1, args.seeds + 1), args.turns)
         report(scenario, runs, args.turns)
+        for r in runs:
+            for fid, preset in r.get("preset_of", {}).items():
+                if fid == "Neutral":
+                    continue
+                preset_stats[preset].append({
+                    "cities": r["final"].get(fid, 0),
+                    "gold": r["gold"].get(fid, 0),
+                    "captures": r["captures_by_faction"].get(fid, 0),
+                    "extinct": fid in r["extinct"],
+                })
+    if preset_stats:
+        print("\n=== 병종 프리셋 종합 (전 시나리오·시드, 배정은 시드마다 회전) ===")
+        print("프리셋    표본  최종도시평균  생존율  멸망율  점령평균  최종자금평균")
+        for preset in PRESET_ORDER:
+            rows = preset_stats.get(preset, [])
+            if not rows:
+                continue
+            print(f"{PRESET_KO[preset]:<8} {len(rows):>4}  "
+                  f"{statistics.mean(x['cities'] for x in rows):>10.1f}  "
+                  f"{sum(1 for x in rows if x['cities']>0)/len(rows)*100:>5.0f}%  "
+                  f"{sum(1 for x in rows if x['extinct'])/len(rows)*100:>5.0f}%  "
+                  f"{statistics.mean(x['captures'] for x in rows):>8.1f}  "
+                  f"{statistics.mean(x['gold'] for x in rows):>12,.0f}")
 
 
 if __name__ == "__main__":
