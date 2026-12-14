@@ -30,6 +30,10 @@ namespace ThreeDragons.Core
         public float WarshipRatio = 0.3f;
         public float EffectiveWarshipRatio = 0.3f;
         public bool NavalDiscount; // 강동/수군 세력: 배 유지비 40% 할인
+        // 군사(1명)/모사(최대 3명) 등록: 지력이 높을수록 자동 운영과
+        // 외교 상황 관리가 편해집니다 (DiplomacyAdvisor 참고)
+        public string StrategistOfficerId = "";
+        public List<string> AdvisorOfficerIds = new List<string>();
         public string Id { get { return Def.id; } }
     }
 
@@ -134,6 +138,15 @@ namespace ThreeDragons.Core
         // 외교: "세력A|세력B"(사전순) -> 우호도 -100~100, 동맹 쌍 집합
         public Dictionary<string, int> Relations = new Dictionary<string, int>();
         public HashSet<string> Alliances = new HashSet<string>();
+        // 외교 상황: 전쟁/불가침 만료 턴, 선물 호의 누적, 제안 쿨다운
+        public Dictionary<string, int> WarUntilTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> NonAggressionUntilTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> DiplomaticGoodwill =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> LastDiplomacyTurn =
+            new Dictionary<string, int>();
         // 장수 충성도 0~100, 마지막 활동 턴(장기 방치 판정), 사망 장수
         public Dictionary<string, int> OfficerLoyalty = new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastActiveTurn =
@@ -281,6 +294,10 @@ namespace ThreeDragons.Core
             }
 
             s.AssignOfficers();
+            // AI 세력은 군사/모사를 자동 등록합니다. 플레이어는 외교
+            // 패널에서 직접 등록해야 보너스가 붙습니다.
+            foreach (FactionState f in s.Factions.Values)
+                DiplomacyAdvisor.EnsureAiAppointments(s, f);
             s.AddLog(L.F("log_scenario_start", scenario.year, L.Name(scenario)));
             EventEngine.Check(s, new System.Random()); // 시작 연월 이벤트
             return s;
@@ -648,7 +665,33 @@ namespace ThreeDragons.Core
                 return blocked;
             }
             if (defenderFaction != "Neutral")
+            {
+                // 불가침 파기 공격은 신뢰를 크게 잃습니다.
+                if (DiplomacyAdvisor.HasNonAggression(this, factionId,
+                        defenderFaction))
+                {
+                    NonAggressionUntilTurn.Remove(
+                        PairKey(factionId, defenderFaction));
+                    DiplomaticGoodwill.Remove(
+                        PairKey(factionId, defenderFaction));
+                    AddRelation(factionId, defenderFaction, -30);
+                    AddLog(L.F("log_nonaggression_broken",
+                        FactionName(factionId),
+                        FactionName(defenderFaction)));
+                }
                 AddRelation(factionId, defenderFaction, -20);
+                bool newWar = !DiplomacyAdvisor.AtWar(this, factionId,
+                    defenderFaction);
+                WarUntilTurn[PairKey(factionId, defenderFaction)] =
+                    TurnCount + DiplomacyAdvisor.WarDurationMonths;
+                DiplomaticGoodwill.Remove(
+                    PairKey(factionId, defenderFaction));
+                if (newWar &&
+                    DiplomacyAdvisor.WarCount(this, factionId) >= 2)
+                    AddLog(L.F("log_multifront_warning",
+                        FactionName(factionId),
+                        DiplomacyAdvisor.WarCount(this, factionId)));
+            }
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
             FactionState atkFaction, defFaction;
             Factions.TryGetValue(factionId, out atkFaction);
@@ -1069,7 +1112,8 @@ namespace ThreeDragons.Core
 
         public const int GiftCost = 500;
 
-        /// <summary>자금 선물로 우호도 +15. 성공하면 설명 반환, 아니면 null.</summary>
+        /// <summary>자금 선물로 우호도 +15와 호의 누적. 호의는 외교
+        /// 성공률 요인으로 쌓였다가 매월 감쇠합니다(상황 관리).</summary>
         public string SendGift(string fromId, string toId)
         {
             FactionState from, to;
@@ -1079,49 +1123,90 @@ namespace ThreeDragons.Core
             if (from.Gold < GiftCost) return null;
             from.Gold -= GiftCost;
             AddRelation(fromId, toId, 15);
+            string key = PairKey(fromId, toId);
+            int goodwill;
+            DiplomaticGoodwill.TryGetValue(key, out goodwill);
+            DiplomaticGoodwill[key] = Math.Min(24, goodwill + 6);
             string msg = L.F("log_gift", FactionName(fromId),
                 FactionName(toId), GetRelation(fromId, toId));
             AddLog(msg);
             return msg;
         }
 
-        /// <summary>동맹 제안. 우호도 40 이상 필요, 상대가 약할수록 수락 확률 상승.</summary>
-        public string ProposeAlliance(string fromId, string toId, System.Random rng)
+        /// <summary>
+        /// 외교 제안(동맹/불가침/강화). 성공률은 사신 능력뿐 아니라
+        /// 관계·공통의 적·상대 다면전·호의 누적·불가침 신뢰 등 상황
+        /// 요인으로 결정됩니다 (DiplomacyAdvisor.Evaluate).
+        /// </summary>
+        public string ProposeDiplomacy(string fromId, string toId,
+            DiplomacyKind kind, System.Random rng)
         {
             if (rng == null) rng = new System.Random();
-            if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)) return null;
-            if (AreAllied(fromId, toId)) return null;
-            FactionState to;
-            if (!Factions.TryGetValue(toId, out to) || !to.Alive) return null;
-            int relation = GetRelation(fromId, toId);
-            if (relation < 40)
+            DiplomacyFactors f = DiplomacyAdvisor.Evaluate(this, fromId,
+                toId, kind);
+            if (!f.Eligible)
             {
-                string msg = L.F("log_alliance_rejected_low", FactionName(toId));
+                string blocked = L.F(f.BlockedKey ?? "diplomacy_blocked_invalid",
+                    FactionName(toId), f.RequiredRelation,
+                    GetRelation(fromId, toId));
+                AddLog(blocked);
+                return blocked;
+            }
+            LastDiplomacyTurn[PairKey(fromId, toId) + "|" + (int)kind] =
+                TurnCount;
+            string kindName = L.Get(kind == DiplomacyKind.Alliance
+                ? "diplomacy_kind_alliance"
+                : kind == DiplomacyKind.NonAggression
+                    ? "diplomacy_kind_nonaggression"
+                    : "diplomacy_kind_peace");
+            if (rng.Next(100) < f.Chance)
+            {
+                string key = PairKey(fromId, toId);
+                if (kind == DiplomacyKind.Alliance)
+                {
+                    Alliances.Add(key);
+                    WarUntilTurn.Remove(key);
+                    AddRelation(fromId, toId, 10);
+                }
+                else if (kind == DiplomacyKind.NonAggression)
+                {
+                    NonAggressionUntilTurn[key] = TurnCount +
+                        DiplomacyAdvisor.NonAggressionMonths;
+                    AddRelation(fromId, toId, 5);
+                }
+                else
+                {
+                    WarUntilTurn.Remove(key);
+                    NonAggressionUntilTurn[key] = TurnCount +
+                        DiplomacyAdvisor.PeaceNonAggressionMonths;
+                    AddRelation(fromId, toId, 10);
+                }
+                string msg = L.F("log_diplomacy_success", FactionName(fromId),
+                    FactionName(toId), kindName, f.Chance);
                 AddLog(msg);
                 return msg;
             }
-            int myCities = CitiesOf(fromId).Count;
-            int theirCities = CitiesOf(toId).Count;
-            int chance = 30 + relation / 2 + (myCities - theirCities) * 2;
-            chance = Math.Max(10, Math.Min(95, chance));
-            if (rng.Next(100) < chance)
-            {
-                Alliances.Add(PairKey(fromId, toId));
-                string msg = L.F("log_alliance_formed", FactionName(fromId),
-                    FactionName(toId));
-                AddLog(msg);
-                return msg;
-            }
-            AddRelation(fromId, toId, -5);
-            string rejected = L.F("log_alliance_rejected", FactionName(toId));
+            AddRelation(fromId, toId,
+                kind == DiplomacyKind.Peace ? -2 : -5);
+            string rejected = L.F("log_diplomacy_rejected",
+                FactionName(toId), kindName, f.Chance);
             AddLog(rejected);
             return rejected;
+        }
+
+        /// <summary>동맹 제안 (기존 호출 호환).</summary>
+        public string ProposeAlliance(string fromId, string toId,
+            System.Random rng)
+        {
+            return ProposeDiplomacy(fromId, toId, DiplomacyKind.Alliance,
+                rng);
         }
 
         public string BreakAlliance(string fromId, string toId)
         {
             if (!Alliances.Remove(PairKey(fromId, toId))) return null;
             AddRelation(fromId, toId, -30);
+            DiplomaticGoodwill.Remove(PairKey(fromId, toId));
             string msg = L.F("log_alliance_broken", FactionName(fromId),
                 FactionName(toId));
             AddLog(msg);

@@ -91,17 +91,34 @@ namespace ThreeDragons.Core
                 }
             }
 
-            // 외교: 우호도가 높은 세력과 가끔 동맹 시도, 적대 세력과는 관계 악화 방지용 선물
-            if (rng.Next(100) < 15)
+            // 외교 상황 관리: 적을 많이 만들지 않고 하나의 전쟁만
+            // 하도록, 군사의 제안을 따릅니다. 군사 지력이 높을수록
+            // 제안 실행 확률과 선택 품질이 오릅니다.
+            DiplomacyAdvisor.EnsureAiAppointments(state, faction);
+            float advisorScore = DiplomacyAdvisor.AdvisorScore(state,
+                faction);
+            int diplomacyChance = advisorScore >= 85f ? 45 :
+                                  advisorScore >= 65f ? 30 : 15;
+            if (rng.Next(100) < diplomacyChance)
             {
-                foreach (FactionState other in state.Factions.Values)
+                List<DiplomacyRecommendation> recs =
+                    DiplomacyAdvisor.Recommendations(state, faction.Id);
+                foreach (DiplomacyRecommendation rec in recs)
                 {
-                    if (other.Id == faction.Id || other.Id == "Neutral" || !other.Alive)
-                        continue;
-                    if (state.GetRelation(faction.Id, other.Id) >= 50 &&
-                        !state.AreAllied(faction.Id, other.Id))
+                    if (rec.IsGift)
                     {
-                        state.ProposeAlliance(faction.Id, other.Id, rng);
+                        if (faction.Gold > GameState.GiftCost + 1000 +
+                                autoReserve &&
+                            state.SendGift(faction.Id,
+                                rec.TargetFactionId) != null)
+                            break;
+                        continue;
+                    }
+                    // 지력 낮은 군사는 성공률 낮은 제안도 무리하게 시도
+                    if (advisorScore < 65f || rec.Chance >= 35)
+                    {
+                        state.ProposeDiplomacy(faction.Id,
+                            rec.TargetFactionId, rec.Kind, rng);
                         break;
                     }
                 }
@@ -156,9 +173,27 @@ namespace ThreeDragons.Core
                     if (!state.Cities.TryGetValue(conn.to, out to)) continue;
                     if (to.OwnerFactionId == faction.Id) continue;
                     if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
+                    // 불가침 세력은 공격하지 않음 (적을 늘리지 않음)
+                    if (DiplomacyAdvisor.HasNonAggression(state, faction.Id,
+                            to.OwnerFactionId)) continue;
                     // 우호 세력 공격은 꺼림 (필요 전력 비율 상승)
                     float relationPenalty =
                         state.GetRelation(faction.Id, to.OwnerFactionId) >= 40 ? 1.3f : 1f;
+                    // 다면전 회피: 이미 다른 전쟁 중이면 새 전쟁 개시는
+                    // 훨씬 유리할 때만. 군사 지력이 높을수록 더 신중하고,
+                    // 현재 전쟁 상대에게 집중하면 보정.
+                    bool currentWar = DiplomacyAdvisor.AtWar(state,
+                        faction.Id, to.OwnerFactionId);
+                    int otherWars = DiplomacyAdvisor.WarCount(state,
+                        faction.Id) - (currentWar ? 1 : 0);
+                    if (!currentWar && otherWars > 0)
+                    {
+                        float advisorScore =
+                            DiplomacyAdvisor.AdvisorScore(state, faction);
+                        float caution = advisorScore >= 85f ? 0.45f :
+                                        advisorScore >= 65f ? 0.3f : 0.15f;
+                        relationPenalty *= 1f + caution * otherWars;
+                    }
                     Officer defOfficer =
                         state.BestOfficerIn(to.Id, to.OwnerFactionId);
                     FactionState defFaction;
@@ -181,6 +216,8 @@ namespace ThreeDragons.Core
                     }
                     // 중립 도시를 약간 선호
                     if (to.OwnerFactionId == "Neutral") ratio *= 1.1f;
+                    // 현재 전쟁 상대에게 집중 (하나의 전쟁만)
+                    if (currentWar) ratio *= 1.1f;
                     if (ratio > bestRatio * relationPenalty)
                     {
                         bestRatio = ratio;

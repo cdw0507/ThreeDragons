@@ -168,10 +168,13 @@ namespace ThreeDragons.UI
             "상단 [등용]에서 재야 장수를 자금으로 등용할 수 있습니다. " +
             "군주의 매력이 높을수록, 장수 능력이 낮을수록 성공 확률이 높습니다. " +
             "실패해도 비용은 나갑니다.\n\n" +
-            "■ 외교\n" +
-            "상단 [외교]에서 선물을 보내 우호도를 올리고, 우호도 40 이상이면 " +
-            "동맹을 제안할 수 있습니다. 동맹 중에는 서로 공격할 수 없습니다. " +
-            "공격하면 우호도가 떨어집니다.\n\n" +
+            "■ 외교와 군사/모사\n" +
+            "상단 [외교]에서 지력 높은 장수를 군사(1명)/모사(최대 3명)로 등록하면 " +
+            "자동구독 상한·정탐/첩자 성과·외교 성공률·상황 관리 제안이 좋아져 군주가 편해집니다. " +
+            "적을 많이 만들지 말고 하나의 전쟁만 하세요. 동시 전쟁이 2개 이상이면 다면전 압박으로 민심이 흔들립니다. " +
+            "외교 성공률은 사신 능력뿐 아니라 관계·선물 호의 누적·공통의 적·상대 다면전·불가침 신뢰 같은 상황 요인으로 결정되며, " +
+            "상황 관리를 잘하면 제안 가능 관계 문턱도 낮아집니다. 동맹/불가침(12개월)/강화를 제안할 수 있고, " +
+            "불가침을 파기해 공격하면 신뢰를 크게 잃습니다. 군사의 제안을 따르면 전선을 줄이고 국경을 안정시킬 수 있습니다.\n\n" +
             "■ 저장\n" +
             "상단 [저장]/[불러오기]에서 슬롯 3개에 저장할 수 있습니다.\n\n" +
             "■ 조작\n" +
@@ -306,10 +309,14 @@ namespace ThreeDragons.UI
             "Use [Recruit] to hire free officers with gold. A charming ruler and a " +
             "less famous officer raise the success chance. The cost is paid even " +
             "on failure.\n\n" +
-            "■ Diplomacy\n" +
-            "Use [Diplomacy] to send gifts and raise relations. At 40 or higher you " +
-            "can propose an alliance; allies cannot attack each other. Attacking " +
-            "lowers relations.\n\n" +
+            "■ Diplomacy and Strategist/Advisors\n" +
+            "In [Diplomacy], register a brilliant strategist (1) and advisors (up to 3) " +
+            "to raise auto caps, scout/spy results, diplomacy chances, and advice quality. " +
+            "Do not make many enemies; fight one war at a time. Two or more simultaneous wars " +
+            "strain morale. Diplomacy chances depend on situation factors (relations, gift goodwill, " +
+            "common enemies, their multi-front wars, non-aggression trust) as well as the envoy, " +
+            "and good situation management lowers the relations threshold. Propose alliances, " +
+            "non-aggression (12 months), or peace; breaking non-aggression costs trust.\n\n" +
             "■ Saving\n" +
             "Save and load in three slots from the top menu.\n\n" +
             "■ Controls\n" +

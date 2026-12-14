@@ -902,19 +902,170 @@ namespace ThreeDragons.UI
         private void ShowDiplomacy()
         {
             if (_state == null || _state.PlayerFaction == null) return;
+            FactionState faction = _state.PlayerFaction;
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
-                L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
+                L.Get("gold") + " " + faction.Gold + ")");
+
+            // 군사/모사 등록: 지력 높은 장수를 등록하면 자동 운영과
+            // 외교 상황 관리가 편해집니다.
+            AddInfoRow(content, L.Get("strategist_title"));
+            Officer strategist = DiplomacyAdvisor.Strategist(_state, faction);
+            List<Officer> advisors = DiplomacyAdvisor.Advisors(_state, faction);
+            string advisorNames = advisors.Count == 0
+                ? L.Get("strategist_none")
+                : string.Join(", ", advisors.ConvertAll(
+                    o => L.Name(o)).ToArray());
+            AddInfoRow(content, L.F("strategist_row",
+                strategist != null ? L.Name(strategist)
+                                   : L.Get("strategist_none"),
+                advisorNames,
+                (int)DiplomacyAdvisor.AdvisorScore(_state, faction),
+                DiplomacyAdvisor.AdvisorAutoBonus(_state, faction.Id)
+                    .ToString("0.0")));
+            Officer recommended =
+                DiplomacyAdvisor.RecommendedStrategist(_state, faction);
+            if (recommended != null)
+                AddInfoRow(content, L.F("strategist_recommend",
+                    L.Name(recommended),
+                    _state.EffectiveIntelligence(recommended)));
+            AddInfoRow(content, L.Get("advisor_note"));
+            List<Officer> candidates =
+                DiplomacyAdvisor.Candidates(_state, faction, 8);
+            AddRow(content, L.F("strategist_button",
+                strategist != null ? L.Name(strategist)
+                                   : L.Get("strategist_none")),
+                UiFactory.PanelLight, () =>
+                {
+                    // 추천 순 후보 + 없음 순환
+                    List<string> options = new List<string> { "" };
+                    foreach (Officer o in candidates) options.Add(o.id);
+                    int idx = options.IndexOf(
+                        faction.StrategistOfficerId ?? "");
+                    faction.StrategistOfficerId =
+                        options[(idx + 1) % options.Count];
+                    if (faction.AdvisorOfficerIds != null)
+                        faction.AdvisorOfficerIds.Remove(
+                            faction.StrategistOfficerId);
+                    ShowDiplomacy();
+                }, 44f);
+            foreach (Officer candidate in candidates)
+            {
+                Officer capturedOfficer = candidate;
+                bool isAdvisor = faction.AdvisorOfficerIds != null &&
+                    faction.AdvisorOfficerIds.Contains(candidate.id);
+                AddRow(content, L.F("advisor_button",
+                    isAdvisor ? "●" : "○", L.Name(candidate),
+                    _state.EffectiveIntelligence(candidate)),
+                    isAdvisor ? UiFactory.Accent : UiFactory.PanelLight, () =>
+                    {
+                        if (faction.AdvisorOfficerIds == null)
+                            faction.AdvisorOfficerIds = new List<string>();
+                        if (faction.AdvisorOfficerIds.Contains(
+                                capturedOfficer.id))
+                            faction.AdvisorOfficerIds.Remove(
+                                capturedOfficer.id);
+                        else if (faction.AdvisorOfficerIds.Count <
+                                 DiplomacyAdvisor.MaxAdvisors &&
+                                 capturedOfficer.id !=
+                                     faction.StrategistOfficerId)
+                            faction.AdvisorOfficerIds.Add(capturedOfficer.id);
+                        ShowDiplomacy();
+                    }, 40f, capturedOfficer);
+            }
+            AddRow(content, L.Get("advisor_placement_button"),
+                UiFactory.PanelLight, () =>
+                {
+                    DiplomacyAdvisor.ApplyPlacementSuggestions(_state,
+                        faction);
+                    ShowDiplomacy();
+                }, 44f);
+
+            // 외교 상황: 전쟁/적대 국경/다면전 위험과 군사 제안
+            int wars = DiplomacyAdvisor.WarCount(_state, faction.Id);
+            AddInfoRow(content, L.F("diplomacy_situation", wars,
+                DiplomacyAdvisor.HostileNeighborCount(_state, faction.Id),
+                DiplomacyAdvisor.MultiFrontRisk(_state, faction.Id)));
+            if (wars >= 2 ||
+                DiplomacyAdvisor.HostileNeighborCount(_state, faction.Id) >= 3)
+                AddInfoRow(content, L.Get("diplomacy_multifront_warn"));
+            List<DiplomacyRecommendation> recs =
+                DiplomacyAdvisor.Recommendations(_state, faction.Id);
+            if (recs.Count > 0)
+            {
+                AddInfoRow(content, L.Get("advisor_recommendations"));
+                foreach (DiplomacyRecommendation rec in recs)
+                {
+                    DiplomacyRecommendation capturedRec = rec;
+                    string actionName = rec.IsGift
+                        ? L.Get("recommendation_gift")
+                        : L.Get(rec.Kind == DiplomacyKind.Alliance
+                            ? "diplomacy_kind_alliance"
+                            : rec.Kind == DiplomacyKind.NonAggression
+                                ? "diplomacy_kind_nonaggression"
+                                : "diplomacy_kind_peace");
+                    AddRow(content, L.F("recommendation_row",
+                        _state.FactionName(rec.TargetFactionId), actionName,
+                        L.Get(rec.ReasonKey), rec.Chance),
+                        UiFactory.Accent, () =>
+                        {
+                            if (capturedRec.IsGift)
+                                _state.SendGift(faction.Id,
+                                    capturedRec.TargetFactionId);
+                            else
+                                _state.ProposeDiplomacy(faction.Id,
+                                    capturedRec.TargetFactionId,
+                                    capturedRec.Kind, new System.Random());
+                            RefreshStatus();
+                            ShowDiplomacy();
+                        }, 48f);
+                }
+            }
+
             foreach (FactionState other in _state.Factions.Values)
             {
                 if (other.Id == _state.PlayerFactionId || other.Id == "Neutral" ||
                     !other.Alive) continue;
                 FactionState captured = other;
                 int relation = _state.GetRelation(_state.PlayerFactionId, other.Id);
+                string stateSuffix = "";
+                if (DiplomacyAdvisor.AtWar(_state, faction.Id, other.Id))
+                    stateSuffix += L.Get("diplomacy_state_war");
+                int naMonths = DiplomacyAdvisor.NonAggressionMonthsLeft(
+                    _state, faction.Id, other.Id);
+                if (naMonths > 0)
+                    stateSuffix += L.F("diplomacy_state_nonaggression",
+                        naMonths);
                 string label = L.F("diplomacy_row", L.Name(other.Def),
                     _state.CitiesOf(other.Id).Count,
                     _state.RelationLabel(_state.PlayerFactionId, other.Id),
-                    relation);
+                    relation) + stateSuffix;
                 AddInfoRow(content, label);
+                AddInfoRow(content, L.F("diplomacy_threat_row",
+                    DiplomacyAdvisor.ThreatScore(_state, faction.Id,
+                        other.Id),
+                    DiplomacyAdvisor.Goodwill(_state, faction.Id, other.Id)));
+                // 성공률 요인 표시 (동맹/불가침/강화 중 가능한 것)
+                DiplomacyKind[] kinds = { DiplomacyKind.Alliance,
+                    DiplomacyKind.NonAggression, DiplomacyKind.Peace };
+                foreach (DiplomacyKind kind in kinds)
+                {
+                    DiplomacyFactors f = DiplomacyAdvisor.Evaluate(_state,
+                        faction.Id, other.Id, kind);
+                    if (f.BlockedKey == "diplomacy_blocked_allied" ||
+                        f.BlockedKey == "diplomacy_blocked_covered" ||
+                        f.BlockedKey == "diplomacy_blocked_no_war")
+                        continue;
+                    string kindName = L.Get(kind == DiplomacyKind.Alliance
+                        ? "diplomacy_kind_alliance"
+                        : kind == DiplomacyKind.NonAggression
+                            ? "diplomacy_kind_nonaggression"
+                            : "diplomacy_kind_peace");
+                    AddInfoRow(content, L.F("diplomacy_factors", kindName,
+                        f.Chance, f.Base, f.Relation, f.Envoy, f.Advisor,
+                        f.CommonEnemy, f.TheirMultiFront, f.OurMultiFront,
+                        f.Goodwill, f.PowerBalance, f.Border, f.Trust,
+                        f.Conflict));
+                }
                 AddRow(content, L.F("gift_button", GameState.GiftCost),
                     UiFactory.PanelLight, () =>
                 {
@@ -933,13 +1084,44 @@ namespace ThreeDragons.UI
                 }
                 else
                 {
-                    AddRow(content, L.Get("propose_alliance_button"),
-                        UiFactory.PanelLight, () =>
-                        {
-                            _state.ProposeAlliance(_state.PlayerFactionId,
-                                captured.Id, new System.Random());
-                            ShowDiplomacy();
-                        }, 44f);
+                    if (DiplomacyAdvisor.AtWar(_state, faction.Id, other.Id))
+                    {
+                        AddRow(content, L.Get("propose_peace_button"),
+                            UiFactory.Accent, () =>
+                            {
+                                _state.ProposeDiplomacy(faction.Id,
+                                    captured.Id, DiplomacyKind.Peace,
+                                    new System.Random());
+                                ShowDiplomacy();
+                            }, 44f);
+                    }
+                    else
+                    {
+                        DiplomacyFactors allianceF =
+                            DiplomacyAdvisor.Evaluate(_state, faction.Id,
+                                other.Id, DiplomacyKind.Alliance);
+                        AddRow(content, L.F("propose_alliance_button2",
+                            allianceF.RequiredRelation),
+                            UiFactory.PanelLight, () =>
+                            {
+                                _state.ProposeDiplomacy(faction.Id,
+                                    captured.Id, DiplomacyKind.Alliance,
+                                    new System.Random());
+                                ShowDiplomacy();
+                            }, 44f);
+                        if (!DiplomacyAdvisor.HasNonAggression(_state,
+                                faction.Id, other.Id))
+                            AddRow(content,
+                                L.Get("propose_nonaggression_button"),
+                                UiFactory.PanelLight, () =>
+                                {
+                                    _state.ProposeDiplomacy(faction.Id,
+                                        captured.Id,
+                                        DiplomacyKind.NonAggression,
+                                        new System.Random());
+                                    ShowDiplomacy();
+                                }, 44f);
+                    }
                 }
             }
         }

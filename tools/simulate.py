@@ -91,6 +91,10 @@ PARAMS = {
     "naval_cavalry_factor": 0.2,      # 수전에서 기마병 전투력 배율
     "naval_heavy_cav_factor": 0.15,
     "naval_siege_factor": 0.1,        # 투석거/충차는 배 위에서 거의 무용
+    # --- 군사/모사·외교 상황 관리 (본체 DiplomacyAdvisor와 동일) ---
+    "diplomacy_enabled": 1,      # 0이면 옛 외교(관계 40+ 동맹만)로 비교
+    "war_duration_months": 6,
+    "nonaggression_months": 12,
 }
 NAVAL_CROSSINGS = {"yangtze", "yellow_river", "huai_river", "sea"}
 NAVAL_DISCOUNT_FACTIONS = {"SunJian", "SunCe", "SunQuan", "Wu", "ShiXie"}
@@ -256,6 +260,12 @@ class Sim:
         self.successions = 0
         self.relations = {}
         self.alliances = set()
+        self.war_until = {}
+        self.nonaggression_until = {}
+        self.goodwill = {}
+        self.last_diplomacy = {}
+        self.diplo = collections.Counter()
+        self._advisor_cache = {}
         self.attacks = 0
         self.captures = 0
         self.last_capture_turn = 0
@@ -469,6 +479,11 @@ class Sim:
             else:  # commerce/scout/spy: 지력
                 score = eff("intelligence")
             best = max(best, min(110.0, score))
+        if self.p.get("diplomacy_enabled"):
+            # 군사/모사 보정 (본체 AdvisorAutoBonus와 동일, 최대 +4)
+            adv = self.advisor_score(cs["owner"])
+            if adv > 60:
+                best = min(110.0, best + min(4.0, (adv - 60) * 0.08))
         return best
 
     def auto_cap(self, cs, kind, officers_by_city=None):
@@ -511,6 +526,204 @@ class Sim:
 
     def allied(self, a, b):
         return a != b and self.pair_key(a, b) in self.alliances
+
+    # ---------- 군사/모사·외교 상황 (DiplomacyAdvisor 재현) ----------
+    def advisor_score(self, fid):
+        if fid in self._advisor_cache:
+            return self._advisor_cache[fid]
+        ruler = self.factions.get(fid, {}).get("ruler")
+        ints = []
+        for oid, f in self.officer_faction.items():
+            if f != fid or oid == ruler or oid in self.dead:
+                continue
+            if oid in self.prisoner_of:
+                continue
+            ints.append(max(1, self.officers[oid]["stats"]["intelligence"]
+                            - self.stat_penalty.get(oid, 0)))
+        ints.sort(reverse=True)
+        if not ints:
+            score = 0.0
+        else:
+            bonus = min(8.0, sum(max(0, i - 60) * 0.15
+                                 for i in ints[1:4]))
+            score = min(110.0, ints[0] + bonus)
+        self._advisor_cache[fid] = score
+        return score
+
+    def at_war(self, a, b):
+        if a == b or "Neutral" in (a, b):
+            return False
+        return self.war_until.get(self.pair_key(a, b), -1) >= self.turn
+
+    def has_nonaggression(self, a, b):
+        if a == b or "Neutral" in (a, b):
+            return False
+        return self.nonaggression_until.get(
+            self.pair_key(a, b), -1) >= self.turn
+
+    def war_enemies(self, fid):
+        return [o for o in self.factions
+                if o not in (fid, "Neutral")
+                and self.factions[o]["alive"] and self.at_war(fid, o)]
+
+    def neighbor_factions(self, fid):
+        result = set()
+        for cs in self.cities_of(fid):
+            for conn in cs["def"].get("connections") or []:
+                owner = self.cities[conn["to"]]["owner"]
+                if owner not in (fid, "Neutral"):
+                    result.add(owner)
+        return result
+
+    def best_envoy_score(self, fid):
+        best = 40.0
+        for oid, f in self.officer_faction.items():
+            if f != fid:
+                continue
+            st = self.officers[oid]["stats"]
+            pen = self.stat_penalty.get(oid, 0)
+            best = max(best, (st["intelligence"] - pen) * 0.6
+                       + (st["charm"] - pen) * 0.4)
+        return best
+
+    def diplomacy_evaluate(self, a, b, kind):
+        """(eligible, chance, required_relation) — 본체 Evaluate 재현."""
+        if not self.factions[b]["alive"] or b == "Neutral":
+            return False, 0, 0
+        rel = self.relation(a, b)
+        at_war = self.at_war(a, b)
+        allied = self.allied(a, b)
+        nonagg = self.has_nonaggression(a, b)
+        goodwill = max(0, self.goodwill.get(self.pair_key(a, b), 0))
+        my_wars = set(self.war_enemies(a))
+        their_wars = set(self.war_enemies(b))
+        common = len((my_wars & their_wars) - {a, b})
+        their_other = len(their_wars - {a})
+        my_other = len(my_wars - {b})
+        trust = 10 if (nonagg and kind == "alliance") else 0
+        conflict = 0
+        for other in self.factions:
+            if other in (a, b, "Neutral") or not self.factions[other]["alive"]:
+                continue
+            if self.allied(b, other) and self.at_war(a, other):
+                conflict -= 12
+            if self.allied(a, other) and self.at_war(b, other):
+                conflict -= 12
+        conflict = max(-24, conflict)
+        envoy = max(-8, min(10, round((self.best_envoy_score(a) - 60) * 0.25)))
+        adv = self.advisor_score(a)
+        advisor = max(-3, min(7, round((adv - 60) * 0.15))) if adv else 0
+        goodwill_f = min(12, goodwill // 2)
+        power = max(-10, min(10, round(
+            (len(self.cities_of(a)) - len(self.cities_of(b))) * 1.5)))
+        border = (8 if kind == "nonaggression" else 5) \
+            if b in self.neighbor_factions(a) else 0
+        if kind == "alliance":
+            base, rel_f = 15, max(-35, min(35, round(rel * 0.35)))
+            common_f = min(16, common * 8)
+            their_f = min(14, their_other * 7)
+            our_f = -min(9, my_other * 3)
+            required = max(10, 40 - common * 8 - their_other * 5
+                           - min(10, goodwill // 2) - (10 if nonagg else 0))
+            eligible = not allied and not at_war and rel >= required
+        elif kind == "nonaggression":
+            base, rel_f = 35, max(-25, min(25, round(rel * 0.25)))
+            common_f = min(8, common * 4)
+            their_f = min(10, their_other * 5)
+            our_f = -min(6, my_other * 2)
+            required = max(-30, -10 - common * 5 - their_other * 4
+                           - min(8, goodwill // 2))
+            eligible = not allied and not nonagg and not at_war \
+                and rel >= required
+        else:  # peace
+            base, rel_f = 30, max(-15, min(15, round(rel * 0.15)))
+            common_f = min(8, common * 4)
+            their_f = min(16, their_other * 8)
+            our_f = -min(10, my_other * 5)
+            required = -100
+            eligible = at_war
+        last = self.last_diplomacy.get((self.pair_key(a, b), kind), -99)
+        if self.turn - last < 3:
+            eligible = False
+        chance = max(5, min(95, base + rel_f + envoy + advisor + common_f
+                            + their_f + our_f + goodwill_f + power + border
+                            + trust + conflict))
+        return eligible, chance, required
+
+    def send_gift(self, a, b):
+        if self.factions[a]["gold"] < 500:
+            return False
+        self.factions[a]["gold"] -= 500
+        self.add_relation(a, b, 15)
+        k = self.pair_key(a, b)
+        self.goodwill[k] = min(24, self.goodwill.get(k, 0) + 6)
+        self.diplo["gifts"] += 1
+        return True
+
+    def propose_diplomacy(self, a, b, kind):
+        eligible, chance, _ = self.diplomacy_evaluate(a, b, kind)
+        if not eligible:
+            return False
+        self.last_diplomacy[(self.pair_key(a, b), kind)] = self.turn
+        self.diplo[kind + "_proposals"] += 1
+        if self.rng.randrange(100) < chance:
+            k = self.pair_key(a, b)
+            if kind == "alliance":
+                self.alliances.add(k)
+                self.war_until.pop(k, None)
+                self.add_relation(a, b, 10)
+            elif kind == "nonaggression":
+                self.nonaggression_until[k] = \
+                    self.turn + int(self.p["nonaggression_months"])
+                self.add_relation(a, b, 5)
+            else:
+                self.war_until.pop(k, None)
+                self.nonaggression_until[k] = self.turn + 6
+                self.add_relation(a, b, 10)
+            self.diplo[kind + "_success"] += 1
+            return True
+        self.add_relation(a, b, -2 if kind == "peace" else -5)
+        return False
+
+    def diplomacy_recommendations(self, fid):
+        """(score, target, kind_or_gift, chance) 목록, 본체 제안 재현."""
+        recs = []
+        my_wars = len(self.war_enemies(fid))
+        neighbors = self.neighbor_factions(fid)
+        for other in self.factions:
+            if other in (fid, "Neutral") or not self.factions[other]["alive"]:
+                continue
+            at_war = self.at_war(fid, other)
+            rel = self.relation(fid, other)
+            if at_war and my_wars >= 2:
+                ok, chance, _ = self.diplomacy_evaluate(fid, other, "peace")
+                if ok:
+                    recs.append((100 + chance, other, "peace", chance))
+                continue
+            if at_war or self.allied(fid, other):
+                continue
+            ok, chance, _ = self.diplomacy_evaluate(fid, other, "alliance")
+            my_w = set(self.war_enemies(fid))
+            their_w = set(self.war_enemies(other))
+            if ok and (my_w & their_w) - {fid, other}:
+                recs.append((70 + chance, other, "alliance", chance))
+                continue
+            if other in neighbors and my_wars >= 1 \
+                    and not self.has_nonaggression(fid, other):
+                ok, chance, _ = self.diplomacy_evaluate(
+                    fid, other, "nonaggression")
+                if ok:
+                    recs.append((60 + chance // 2, other,
+                                 "nonaggression", chance))
+                    continue
+            if other in neighbors and rel < 20:
+                recs.append((40 + (20 - rel) // 2, other, "gift", 100))
+                continue
+            if ok and rel >= 40:
+                recs.append((50 + chance // 2, other, "alliance", chance))
+        recs.sort(reverse=True)
+        adv = self.advisor_score(fid)
+        return recs[:3 if adv >= 85 else 2 if adv >= 65 else 1]
 
     # ---------- 전투 (BattleResolver 재현) ----------
     def officer_factor(self, o):
@@ -1066,6 +1279,16 @@ class Sim:
             frm["troops"] += troops
             return
         if defender_faction != "Neutral":
+            k = self.pair_key(fid, defender_faction)
+            if self.p.get("diplomacy_enabled") \
+                    and self.has_nonaggression(fid, defender_faction):
+                self.nonaggression_until.pop(k, None)
+                self.goodwill.pop(k, None)
+                self.add_relation(fid, defender_faction, -30)
+                self.diplo["nonaggression_broken"] += 1
+            self.war_until[k] = self.turn + \
+                int(self.p["war_duration_months"])
+            self.goodwill.pop(k, None)
             self.add_relation(fid, defender_faction, -20)
         defender = self.best_officer_in(to_id, defender_faction)
         self.attacks += 1
@@ -1237,15 +1460,20 @@ class Sim:
             self._join_faction(officer["id"], fid, 60)
 
     def propose_alliance(self, a, b):
+        if self.p.get("diplomacy_enabled"):
+            self.propose_diplomacy(a, b, "alliance")
+            return
         if self.allied(a, b) or not self.factions[b]["alive"]:
             return
         rel = self.relation(a, b)
         if rel < 40:
             return
+        self.diplo["alliance_proposals"] += 1
         chance = 30 + rel // 2 + (len(self.cities_of(a)) - len(self.cities_of(b))) * 2
         chance = max(10, min(95, chance))
         if self.rng.randrange(100) < chance:
             self.alliances.add(self.pair_key(a, b))
+            self.diplo["alliance_success"] += 1
         else:
             self.add_relation(a, b, -5)
 
@@ -1465,7 +1693,21 @@ class Sim:
             if free:
                 self.try_recruit(fid, free[self.rng.randrange(min(30, len(free)))])
 
-        if self.rng.randrange(100) < 15:
+        if self.p.get("diplomacy_enabled"):
+            adv = self.advisor_score(fid)
+            chance = 45 if adv >= 85 else 30 if adv >= 65 else 15
+            if self.rng.randrange(100) < chance:
+                for _score, target, kind, pchance in \
+                        self.diplomacy_recommendations(fid):
+                    if kind == "gift":
+                        if self.factions[fid]["gold"] > 1500 + auto_reserve \
+                                and self.send_gift(fid, target):
+                            break
+                        continue
+                    if adv < 65 or pchance >= 35:
+                        self.propose_diplomacy(fid, target, kind)
+                        break
+        elif self.rng.randrange(100) < 15:
             for other in self.factions:
                 if other in (fid, "Neutral") or not self.factions[other]["alive"]:
                     continue
@@ -1497,7 +1739,20 @@ class Sim:
                 to = self.cities[conn["to"]]
                 if to["owner"] == fid or self.allied(fid, to["owner"]):
                     continue
+                if self.p.get("diplomacy_enabled") and \
+                        self.has_nonaggression(fid, to["owner"]):
+                    continue
                 penalty = 1.3 if self.relation(fid, to["owner"]) >= 40 else 1.0
+                current_war = False
+                if self.p.get("diplomacy_enabled"):
+                    current_war = self.at_war(fid, to["owner"])
+                    other_wars = len(self.war_enemies(fid)) - \
+                        (1 if current_war else 0)
+                    if not current_war and other_wars > 0:
+                        adv = self.advisor_score(fid)
+                        caution = 0.45 if adv >= 85 else \
+                            0.3 if adv >= 65 else 0.15
+                        penalty *= 1 + caution * other_wars
                 def_officer = self.best_officer_in(to["def"]["id"], to["owner"])
                 def_power = self.effective_power(def_officer, to["troops"], True,
                                                  to.get("training", 50.0),
@@ -1511,6 +1766,8 @@ class Sim:
                     ratio *= (1 + (atk_ship - 0.3) * 0.3) / \
                         (1 + (def_ship - 0.3) * 0.3)
                 if to["owner"] == "Neutral":
+                    ratio *= 1.1
+                if current_war:
                     ratio *= 1.1
                 if ratio > best_ratio * penalty:
                     best_ratio = ratio
@@ -1551,6 +1808,25 @@ class Sim:
             self.process_economy()
         if self.units:
             self.process_units()
+        # 다면전 지표는 옛 외교 비교 실험(diplomacy_enabled=0)에서도
+        # 같은 기준으로 셉니다. 전쟁 추적 자체는 항상 기록됩니다.
+        for fid in self.factions:
+            if fid == "Neutral" or not self.factions[fid]["alive"]:
+                continue
+            wars = len(self.war_enemies(fid))
+            self.diplo["max_wars"] = max(self.diplo["max_wars"], wars)
+            if wars >= 2:
+                self.diplo["multifront_faction_months"] += 1
+                if self.p.get("diplomacy_enabled") \
+                        and self.advisor_score(fid) < 85:
+                    for cs in self.cities_of(fid):
+                        cs["morale"] = max(0, cs["morale"] - (wars - 1))
+        if self.p.get("diplomacy_enabled"):
+            for k in list(self.goodwill):
+                self.goodwill[k] -= 1
+                if self.goodwill[k] <= 0:
+                    del self.goodwill[k]
+            self._advisor_cache = {}
         self.month += 1
         if self.month > 12:
             self.month = 1
@@ -1974,6 +2250,8 @@ def run_scenario(data, scenario, params, seeds, turns):
             "successions": sim.successions,
             "eco": dict(sim.eco),
             "unit": dict(sim.unit),
+            "diplo": dict(sim.diplo),
+            "alliances_final": len(sim.alliances),
             "preset_of": dict(sim.preset_of),
             "captures_by_faction": dict(sim.captures_by_faction),
             "gold_peak": dict(sim.gold_peak),
@@ -2130,6 +2408,26 @@ def report(scenario, runs, turns):
               f"장수 화살 명중 전투당 {uavg['general_arrow_hits']/max(1,uavg['battles']):.1f}회")
         print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
               f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
+    if runs and runs[0].get("diplo") is not None:
+        dkeys = ["alliance_proposals", "alliance_success",
+                 "nonaggression_proposals", "nonaggression_success",
+                 "peace_proposals", "peace_success", "gifts",
+                 "nonaggression_broken", "multifront_faction_months",
+                 "max_wars"]
+        davg = {k: statistics.mean(r["diplo"].get(k, 0) for r in runs)
+                for k in dkeys}
+        print(f"  [외교] 동맹 제안 {davg['alliance_proposals']:.1f}회"
+              f"(성립 {davg['alliance_success']:.1f}, 최종 동맹 "
+              f"{statistics.mean(r['alliances_final'] for r in runs):.1f}쌍), "
+              f"불가침 {davg['nonaggression_proposals']:.1f}회"
+              f"(성립 {davg['nonaggression_success']:.1f}, 파기 "
+              f"{davg['nonaggression_broken']:.1f}), "
+              f"강화 {davg['peace_proposals']:.1f}회"
+              f"(성립 {davg['peace_success']:.1f}), "
+              f"선물 {davg['gifts']:.1f}회")
+        print(f"  [외교] 다면전(동시전쟁 2+) 세력-월 "
+              f"{davg['multifront_faction_months']:.0f}, "
+              f"최대 동시전쟁 평균 {davg['max_wars']:.1f}개")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "
           f"이반 평균 {statistics.mean(r['defections'] for r in runs):.1f}명, "
           f"포로 평균 {statistics.mean(r['prisoners'] for r in runs):.0f}명, "

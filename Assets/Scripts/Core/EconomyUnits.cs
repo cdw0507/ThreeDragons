@@ -261,8 +261,14 @@ namespace ThreeDragons.Core
             int kind)
         {
             Officer o = AutoOfficerFor(state, cs, kind);
-            return o != null ? AutoRelevantScore(state, o, kind)
-                             : AutoOfficialScore;
+            float score = o != null ? AutoRelevantScore(state, o, kind)
+                                    : AutoOfficialScore;
+            // 군사/모사 등록 보정: 지력 높은 군사가 있으면 자동 운영
+            // 상한이 소폭 오릅니다 (군주가 편해지는 표현).
+            if (cs != null)
+                score += DiplomacyAdvisor.AdvisorAutoBonus(state,
+                    cs.OwnerFactionId);
+            return Math.Min(110f, score);
         }
 
         /// <summary>담당 능력 점수에 비례한 자동 성과 상한.

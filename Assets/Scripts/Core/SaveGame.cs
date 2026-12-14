@@ -30,6 +30,9 @@ namespace ThreeDragons.Core
         // v4: 전투용 배 투자 비율 (구버전 저장은 세력 기본값 유지)
         public float warship_ratio;
         public float effective_warship_ratio;
+        // v12: 군사/모사 등록 (구버전은 미등록/AI 자동 등록)
+        public string strategist_officer_id;
+        public List<string> advisor_officer_ids = new List<string>();
     }
 
     [Serializable]
@@ -92,7 +95,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 11;
+        public int version = 12;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -119,6 +122,14 @@ namespace ThreeDragons.Core
         public List<SaveVisit> visits = new List<SaveVisit>();
         // v9: 첩자 정보 보고서 (구버전은 빈 값 기본)
         public List<SaveIntel> intel = new List<SaveIntel>();
+        // v12: 외교 상황 (전쟁/불가침 만료, 호의 누적, 제안 쿨다운)
+        public List<SaveRelation> war_until = new List<SaveRelation>();
+        public List<SaveRelation> nonaggression_until =
+            new List<SaveRelation>();
+        public List<SaveRelation> diplomatic_goodwill =
+            new List<SaveRelation>();
+        public List<SaveRelation> last_diplomacy =
+            new List<SaveRelation>();
     }
 
     /// <summary>
@@ -167,7 +178,10 @@ namespace ThreeDragons.Core
                     unit_preset = f.UnitPreset ?? "balanced",
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
+                    strategist_officer_id = f.StrategistOfficerId ?? "",
                 };
+                if (f.AdvisorOfficerIds != null)
+                    sf.advisor_officer_ids.AddRange(f.AdvisorOfficerIds);
                 if (f.UnitRatios != null)
                     sf.unit_ratios.AddRange(f.UnitRatios);
                 if (f.EffectiveUnitRatios != null)
@@ -227,6 +241,21 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in state.Relations)
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
+            foreach (KeyValuePair<string, int> kv in state.WarUntilTurn)
+                d.war_until.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.NonAggressionUntilTurn)
+                d.nonaggression_until.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.DiplomaticGoodwill)
+                d.diplomatic_goodwill.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.LastDiplomacyTurn)
+                d.last_diplomacy.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
                 d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
@@ -372,6 +401,14 @@ namespace ThreeDragons.Core
                         f.AutoSpy = sf.auto_spy;
                     if (d.version >= 10)
                         f.AutoCommerce = sf.auto_commerce;
+                    if (d.version >= 12)
+                    {
+                        f.StrategistOfficerId =
+                            sf.strategist_officer_id ?? "";
+                        f.AdvisorOfficerIds = sf.advisor_officer_ids != null
+                            ? new List<string>(sf.advisor_officer_ids)
+                            : new List<string>();
+                    }
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
@@ -557,6 +594,30 @@ namespace ThreeDragons.Core
             if (d.alliances != null)
                 foreach (string pair in d.alliances)
                     if (!string.IsNullOrEmpty(pair)) state.Alliances.Add(pair);
+            state.WarUntilTurn.Clear();
+            state.NonAggressionUntilTurn.Clear();
+            state.DiplomaticGoodwill.Clear();
+            state.LastDiplomacyTurn.Clear();
+            if (d.version >= 12)
+            {
+                if (d.war_until != null)
+                    foreach (SaveRelation sr in d.war_until)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.WarUntilTurn[sr.pair] = sr.value;
+                if (d.nonaggression_until != null)
+                    foreach (SaveRelation sr in d.nonaggression_until)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.NonAggressionUntilTurn[sr.pair] = sr.value;
+                if (d.diplomatic_goodwill != null)
+                    foreach (SaveRelation sr in d.diplomatic_goodwill)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.DiplomaticGoodwill[sr.pair] = sr.value;
+                if (d.last_diplomacy != null)
+                    foreach (SaveRelation sr in d.last_diplomacy)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.LastDiplomacyTurn[sr.pair] = sr.value;
+            }
+            // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();
             if (d.log != null) state.Log.AddRange(d.log);
             state.AddLog(L.F("log_loaded", d.saved_at));

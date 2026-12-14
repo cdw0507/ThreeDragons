@@ -261,8 +261,11 @@ namespace ThreeDragons.Core
                         FactionState tf;
                         if (faction != null && faction.Alive && target != null &&
                             state.Factions.TryGetValue(target, out tf) && tf.Alive)
-                            state.Alliances.Add(
-                                GameState.PairKey(fid, target));
+                        {
+                            string pair = GameState.PairKey(fid, target);
+                            state.Alliances.Add(pair);
+                            state.WarUntilTurn.Remove(pair);
+                        }
                         break;
                     }
                     case "join_officer":
