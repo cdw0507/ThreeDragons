@@ -59,6 +59,7 @@ PARAMS = {
     "units_enabled": 0,          # 1이면 병종 구성/유지비/성문·장수체력 전투 적용
     "unit_cost_scale": 0.5,      # 병종 유지비 프리미엄 배율 (저렴 0.25 / 표준 0.5 / 비쌈 1.0)
     "unit_cavalry_discount": 0.7,  # 서량/북방 세력 기병 유지비 할인 배율
+    "gate_scale": 1.6,           # 성문 내구도 배율 (파괴 성공률 80% 안팎 목표, UNIT_SIM 권장)
 }
 
 # 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
@@ -483,8 +484,8 @@ class Sim:
         atk_hp0, def_hp0 = atk_hp, def_hp
         gate = 0.0
         if def_city is not None:
-            gate = 450 + def_city["def"]["importance"] * 220 \
-                + def_city["development"] * 6
+            gate = (450 + def_city["def"]["importance"] * 220
+                    + def_city["development"] * 6) * self.p["gate_scale"]
         gate0 = gate
         a_troops, d_troops = float(atk_troops), float(def_troops)
         a0, d0 = max(1.0, a_troops), max(1.0, d_troops)

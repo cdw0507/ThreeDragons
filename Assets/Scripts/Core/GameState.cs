@@ -12,6 +12,16 @@ namespace ThreeDragons.Core
         public bool IsPlayer;
         public bool Alive = true;
         public string RulerOfficerId; // 군주 사망 시 후계자로 교체됩니다
+        // 유지보수 자동화 구독 항목 (플레이어가 켜고 끔, AI는 항상 켬)
+        public bool AutoScout = true;
+        public bool AutoSecurity = true;
+        public bool AutoWater = true;
+        public bool AutoTraining = true;
+        // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
+        public string UnitPreset = "balanced";
+        public float[] UnitRatios;
+        public float[] EffectiveUnitRatios;
+        public bool CavalryDiscount; // 서량/북방 수도: 기병 유지비 30% 할인
         public string Id { get { return Def.id; } }
     }
 
@@ -23,11 +33,27 @@ namespace ThreeDragons.Core
         public int Development; // 0~100, 수입과 병력 상한에 영향
         public int Morale = 65; // 민심 0~100, 수입에 영향 (65에서 약 0.95배)
         public int LastCommandTurn = -1; // 도시 명령은 턴당 1회
+        public int Security = 50; // 치안 0~100 (자동 상한 50, 수동 90)
+        public float Training = 50f; // 훈련 35~90 (자동 상한 70, 수동 90)
+        public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
+        // 이번 달 구독 결제 여부 (월말 정산에서 결정)
+        public bool AutoScoutPaid;
+        public bool AutoSecurityPaid;
+        public bool AutoWaterPaid;
+        public bool AutoTrainingPaid;
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
         // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
-        public int EffectiveIncome { get { return MonthlyIncome * (40 + Morale) / 110; } }
+        // 재해 피해도만큼 수입 감소 (피해 100이면 절반)
+        public int EffectiveIncome
+        {
+            get
+            {
+                int income = MonthlyIncome * (40 + Morale) / 110;
+                return income - income * WaterDamage / 200;
+            }
+        }
         // 병력 유지비: 병력 1,000당 월 25자금 (자금 무한 누적 방지, tools/simulate.py와 동일 수치)
         public int MonthlyUpkeep { get { return Troops * 25 / 1000; } }
     }
@@ -76,6 +102,16 @@ namespace ThreeDragons.Core
         // 사망/후계/이반 등 플레이어에게 알릴 사건 (UI가 소비)
         public List<string> Alerts = new List<string>();
         // 역사 이벤트: 이미 발생한 이벤트 id, 팝업 선택 대기 중인 이벤트 id
+        // 장수 기력 0~100 / 병 0 건강·1 가벼운 병·2 심한 병 /
+        // 영구 능력치 하락 누적 / 마지막 명령·전투 턴
+        public Dictionary<string, int> OfficerStamina =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerIllness =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerStatPenalty =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLastCommandTurn =
+            new Dictionary<string, int>();
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
 
@@ -139,6 +175,28 @@ namespace ThreeDragons.Core
                 };
                 cs.Troops = cs.TroopCap * 6 / 10;
                 s.Cities[c.id] = cs;
+            }
+
+            // 병종 프리셋 배정: 기병 할인 세력은 기병형, 나머지는 세력별 고정 분산
+            string[] presetCycle =
+                { "balanced", "infantry", "archer", "cavalry", "siege" };
+            int factionIndex = 0;
+            foreach (FactionState f in s.Factions.Values)
+            {
+                CityState cap;
+                if (f.Def != null &&
+                    !string.IsNullOrEmpty(f.Def.capital_city_id) &&
+                    s.Cities.TryGetValue(f.Def.capital_city_id, out cap) &&
+                    cap.Def != null)
+                    f.CavalryDiscount = cap.Def.longitude <= 108f ||
+                                        cap.Def.latitude >= 36f;
+                f.UnitPreset = f.Id == "Neutral" ? "infantry"
+                    : f.CavalryDiscount ? "cavalry"
+                    : presetCycle[factionIndex % presetCycle.Length];
+                f.UnitRatios = EconomyUnits.PresetRatios(f.UnitPreset);
+                f.EffectiveUnitRatios =
+                    EconomyUnits.PresetRatios(f.UnitPreset);
+                factionIndex++;
             }
 
             s.AssignOfficers();
@@ -327,6 +385,14 @@ namespace ThreeDragons.Core
             return o.stats.leadership * 2 + o.stats.might + o.stats.intelligence / 2;
         }
 
+        /// <summary>영구 능력치 하락을 반영한 장수 전투력.</summary>
+        public int EffectiveBattlePower(Officer o)
+        {
+            if (o == null) return 50;
+            return BattlePower(o) -
+                   EconomyUnits.StatPenaltyOf(this, o.id) * 2;
+        }
+
         // ---------- 장수 특기 ----------
 
         public OfficerSkill SkillOf(Officer o)
@@ -471,12 +537,21 @@ namespace ThreeDragons.Core
             if (defenderFaction != "Neutral")
                 AddRelation(factionId, defenderFaction, -20);
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
-            BattleResult r = BattleResolver.Resolve(
-                attacker, troops, defender, to.Troops, rng,
-                SkillPowerMultiplier(attacker, false),
-                SkillPowerMultiplier(defender, true),
-                SkillLossReduction(attacker),
-                SkillLossReduction(defender));
+            FactionState atkFaction, defFaction;
+            Factions.TryGetValue(factionId, out atkFaction);
+            Factions.TryGetValue(defenderFaction, out defFaction);
+            // 공성전: 성문을 깨야 수비 장수 공격 가능 (내구도는 UNIT_SIM
+            // 권장대로 상향해 파괴 성공률 80% 안팎 목표)
+            float gateHp = (450f + to.Def.importance * 220f +
+                            to.Development * 6f) * EconomyUnits.GateScale;
+            BattleResult r = BattleResolver.ResolveSiege(this,
+                attacker, troops,
+                atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
+                from.Training,
+                defender, to.Troops,
+                defFaction != null ? defFaction.EffectiveUnitRatios : null,
+                to.Training, gateHp, rng);
+            if (!string.IsNullOrEmpty(r.DuelLog)) AddLog(r.DuelLog);
 
             string result;
             if (r.AttackerWon)
@@ -509,6 +584,9 @@ namespace ThreeDragons.Core
                 result = L.F("log_attack_fail", FactionName(factionId),
                     L.Name(to.Def), r.AttackerLosses, r.DefenderRemaining);
             }
+            // 전투 기력 소모, 심한 병+패전 시 사망 가능
+            EconomyUnits.BattleStamina(this, attacker, r.AttackerWon, rng);
+            EconomyUnits.BattleStamina(this, defender, !r.AttackerWon, rng);
             AddLog(result);
             UpdateFactionAlive();
             CheckGameEnd();
@@ -1227,12 +1305,18 @@ namespace ThreeDragons.Core
         {
             Officer best = null;
             int bestStat = -1;
+            FactionState faction;
+            bool isPlayer = Factions.TryGetValue(factionId, out faction) &&
+                            faction.IsPlayer;
             foreach (Officer o in OfficersIn(cityId))
             {
                 string f;
                 if (!OfficerFaction.TryGetValue(o.id, out f) || f != factionId)
                     continue;
                 if (o.stats == null) continue;
+                // AI는 가벼운 병부터 명령 거부 (플레이어는 무리 가능)
+                if (!isPlayer &&
+                    EconomyUnits.IllnessOf(this, o.id) >= 1) continue;
                 int stat;
                 switch (command)
                 {
@@ -1241,6 +1325,7 @@ namespace ThreeDragons.Core
                     case CityCommand.Search: stat = o.stats.intelligence; break;
                     default: stat = o.stats.charm; break;
                 }
+                stat -= EconomyUnits.StatPenaltyOf(this, o.id);
                 if (stat > bestStat) { bestStat = stat; best = o; }
             }
             return best;
@@ -1275,19 +1360,26 @@ namespace ThreeDragons.Core
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
             if (cs.LastCommandTurn == TurnCount) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId, command);
+            // AI는 건강한 장수가 없으면 수동 명령 불가 (자동화에 의존)
+            if (executor == null && !f.IsPlayer &&
+                OfficersIn(cityId).Count > 0) return null;
             int cost = CommandCost(command);
             if (f.Gold < cost) return null;
             f.Gold -= cost;
             cs.LastCommandTurn = TurnCount;
 
-            Officer executor = BestOfficerForCommand(cityId, factionId, command);
-            int stat = CommandStat(executor, command);
+            int stat = CommandStat(executor, command) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0);
             SkillEffects execEff = SkillEffectsOf(executor);
             string who = executor != null ? L.Name(executor) : L.Get("executor_official");
             if (executor != null)
             {
                 OfficerLastActiveTurn[executor.id] = TurnCount;
                 AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
             }
 
             string msg;
@@ -1299,6 +1391,7 @@ namespace ThreeDragons.Core
                         (execEff != null ? execEff.develop_bonus : 0);
                     cs.Development = Math.Min(100, cs.Development + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 2);
+                    cs.WaterDamage = Math.Max(0, cs.WaterDamage - 15);
                     msg = L.F("log_cmd_develop", L.Name(cs.Def), who,
                         cs.Development);
                     break;
@@ -1311,6 +1404,8 @@ namespace ThreeDragons.Core
                     int cap = cs.TroopCap * 13 / 10;
                     cs.Troops = Math.Min(cap, cs.Troops + gain);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
+                    // 수동 훈련 상한 90 (자동 70보다 높음)
+                    cs.Training = Math.Min(90f, cs.Training + 6f);
                     msg = L.F("log_cmd_conscript", L.Name(cs.Def), who,
                         cs.Troops);
                     break;
@@ -1320,6 +1415,8 @@ namespace ThreeDragons.Core
                     int gain = 8 + stat / 10 +
                         (execEff != null ? execEff.pacify_bonus : 0);
                     cs.Morale = Math.Min(100, cs.Morale + gain);
+                    // 수동 치안 상한 90 (자동 50보다 높음)
+                    cs.Security = Math.Min(90, cs.Security + 12);
                     msg = L.F("log_cmd_pacify", L.Name(cs.Def), who,
                         cs.Morale);
                     break;

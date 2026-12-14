@@ -24,6 +24,8 @@ namespace ThreeDragons.Core
 
             ApplyMonthlyEconomy(state);
             state.ProcessMonthlyLoyalty(rng);
+            // 유지보수 구독/도적/재해/기력/병종 유지비 월말 정산
+            EconomyUnits.ProcessMonthly(state, rng);
 
             state.Month++;
             if (state.Month > 12)

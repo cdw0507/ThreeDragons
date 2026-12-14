@@ -1,0 +1,551 @@
+using System;
+using System.Collections.Generic;
+using ThreeDragons.Data;
+
+namespace ThreeDragons.Core
+{
+    /// <summary>
+    /// 유지보수 자동화 구독 + 장수 기력/병 + 병종 비율/유지비.
+    /// 수치는 tools/simulate.py --economy --units 검증값(표준 수준)과 동일합니다.
+    /// docs/ECONOMY_SIM.md, docs/UNIT_SIM.md 참고.
+    /// </summary>
+    public static class EconomyUnits
+    {
+        // ---------- 병종 ----------
+        // 순서: 보병/궁병/연노병/기마병/중장기마병/투석거/충차
+        public const int UnitCount = 7;
+        public static readonly string[] UnitKeys =
+        {
+            "unit_infantry", "unit_archer", "unit_repeater", "unit_cavalry",
+            "unit_heavy_cav", "unit_catapult", "unit_ram",
+        };
+        // 병력 1000당 월 유지비 (기본 유지비 25와의 차액이 프리미엄/환급)
+        public static readonly float[] UnitUpkeep =
+            { 23f, 26f, 30f, 32f, 45f, 28f, 26f };
+        // 병력 1000당 라운드당 장수/병력/성문 DPS
+        public static readonly float[] UnitGeneralDps =
+            { 7f, 13f, 19f, 15f, 21f, 6f, 4f };
+        public static readonly float[] UnitTroopDps =
+            { 10f, 9f, 12f, 13f, 16f, 8f, 6f };
+        public static readonly float[] UnitGateDps =
+            { 7f, 3f, 5f, 2f, 3f, 55f, 85f };
+        // 상성: 공격 병종 -> 방어 병종 배율
+        private static readonly float[,] Matchup =
+        {
+            { 1f, 0.9f, 1f, 1.25f, 1.15f, 1f, 1f },        // 보병
+            { 1.15f, 1f, 1f, 0.7f, 0.75f, 1.2f, 1.2f },    // 궁병
+            { 1.25f, 1f, 1f, 0.65f, 0.7f, 1.2f, 1.2f },    // 연노병
+            { 0.8f, 1.4f, 1.4f, 1f, 1f, 1.3f, 1.3f },      // 기마병
+            { 0.95f, 1.3f, 1.3f, 1.1f, 1f, 1.3f, 1.3f },   // 중장기마병
+            { 0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 1f, 1f },      // 투석거
+            { 0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 1f, 1f },      // 충차
+        };
+
+        public static readonly string[] PresetKeys =
+        {
+            "preset_balanced", "preset_infantry", "preset_archer",
+            "preset_cavalry", "preset_siege",
+        };
+        public static readonly string[] PresetIds =
+            { "balanced", "infantry", "archer", "cavalry", "siege" };
+        private static readonly float[][] Presets =
+        {
+            new[] { .45f, .15f, .05f, .15f, .05f, .08f, .07f },
+            new[] { .75f, .10f, 0f, .05f, 0f, .05f, .05f },
+            new[] { .35f, .35f, .15f, .05f, 0f, .05f, .05f },
+            new[] { .30f, .10f, 0f, .35f, .15f, .05f, .05f },
+            new[] { .35f, .15f, 0f, .05f, 0f, .25f, .20f },
+        };
+
+        public const float UnitCostScale = 0.5f;      // 표준 배율
+        public const float CavalryDiscount = 0.7f;    // 서량/북방 기병 할인
+        public const float GateScale = 1.6f;          // 성문 내구도 배율
+
+        // ---------- 유지보수 자동화 ----------
+        public const float ScoutCost = 2f;            // 국경 도시 정탐
+        public const float SecurityBase = 2f;
+        public const float SecurityDevFactor = 0.03f;
+        public const float WaterBase = 2f;
+        public const float WaterImportanceFactor = 0.7f;
+        public const float TrainingPer1000 = 0.3f;
+        public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
+        public const float TrainingAutoCap = 70f;     // 자동 훈련 상한 (수동 90)
+        public const int BanditThreshold = 30;
+        public const float DisasterChancePct = 0.8f;  // 도시당 월 %
+        public const int CommandStaminaCost = 25;
+        public const int BattleStaminaCost = 15;
+        public const int StaminaRegen = 10;
+
+        public static float[] PresetRatios(string presetId)
+        {
+            for (int i = 0; i < PresetIds.Length; i++)
+                if (PresetIds[i] == presetId)
+                    return (float[])Presets[i].Clone();
+            return (float[])Presets[0].Clone();
+        }
+
+        public static void NormalizeRatios(float[] ratios)
+        {
+            if (ratios == null) return;
+            float sum = 0f;
+            for (int i = 0; i < ratios.Length; i++)
+            {
+                ratios[i] = Math.Max(0f, ratios[i]);
+                sum += ratios[i];
+            }
+            if (sum <= 0f)
+            {
+                float[] balanced = PresetRatios("balanced");
+                Array.Copy(balanced, ratios,
+                    Math.Min(ratios.Length, balanced.Length));
+                return;
+            }
+            for (int i = 0; i < ratios.Length; i++) ratios[i] /= sum;
+        }
+
+        /// <summary>구성 비율의 가중 DPS (kind: 0 장수, 1 병력, 2 성문).</summary>
+        public static float CompDps(float[] comp, int kind)
+        {
+            if (comp == null) comp = PresetRatios("infantry");
+            float[] table = kind == 0 ? UnitGeneralDps
+                : kind == 1 ? UnitTroopDps : UnitGateDps;
+            float total = 0f;
+            for (int i = 0; i < UnitCount && i < comp.Length; i++)
+                total += comp[i] * table[i];
+            return total;
+        }
+
+        public static float CompMatchup(float[] atk, float[] def)
+        {
+            if (atk == null) atk = PresetRatios("infantry");
+            if (def == null) def = PresetRatios("infantry");
+            float total = 0f;
+            for (int a = 0; a < UnitCount; a++)
+            {
+                if (a >= atk.Length || atk[a] <= 0f) continue;
+                for (int d = 0; d < UnitCount; d++)
+                    if (d < def.Length && def[d] > 0f)
+                        total += atk[a] * def[d] * Matchup[a, d];
+            }
+            return total;
+        }
+
+        /// <summary>병력 1000당 월 유지비 (기병 할인 반영).</summary>
+        public static float CompUpkeep(FactionState faction, float[] comp)
+        {
+            if (comp == null) comp = PresetRatios("infantry");
+            float total = 0f;
+            for (int i = 0; i < UnitCount && i < comp.Length; i++)
+            {
+                float cost = UnitUpkeep[i];
+                if ((i == 3 || i == 4) && faction != null &&
+                    faction.CavalryDiscount)
+                    cost *= CavalryDiscount;
+                total += comp[i] * cost;
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// 목표 구성: 플레이어는 설정 비율 그대로, AI는 프리셋에 상황 조정
+        /// (소세력 궁병/연노 +5%, 대세력 공성 +5%)을 적용합니다.
+        /// </summary>
+        public static float[] TargetComp(GameState state, FactionState faction)
+        {
+            if (faction == null) return PresetRatios("infantry");
+            float[] comp = faction.UnitRatios != null &&
+                           faction.UnitRatios.Length == UnitCount
+                ? (float[])faction.UnitRatios.Clone()
+                : PresetRatios(faction.UnitPreset);
+            if (!faction.IsPlayer && state != null)
+            {
+                int n = state.CitiesOf(faction.Id).Count;
+                if (n <= 3)
+                {
+                    float shift = Math.Min(0.05f, comp[0]);
+                    comp[0] -= shift; comp[1] += shift / 2f;
+                    comp[2] += shift / 2f;
+                }
+                else if (n >= 30)
+                {
+                    float shift = Math.Min(0.05f, comp[0]);
+                    comp[0] -= shift; comp[5] += shift / 2f;
+                    comp[6] += shift / 2f;
+                }
+            }
+            NormalizeRatios(comp);
+            return comp;
+        }
+
+        /// <summary>이번 달 병종 유지비 프리미엄 예상액 (음수면 환급).</summary>
+        public static float EstimatedUnitDue(GameState state,
+            FactionState faction)
+        {
+            if (state == null || faction == null) return 0f;
+            float premium = (CompUpkeep(faction,
+                                 TargetComp(state, faction)) - 25f) *
+                            UnitCostScale;
+            return state.TotalTroopsOf(faction.Id) / 1000f * premium;
+        }
+
+        /// <summary>AI 공격 판단용 병종 전력 보정 (균형형 약 1.0).</summary>
+        public static float UnitPowerFactor(FactionState faction,
+            bool attacker)
+        {
+            if (faction == null) return 1f;
+            float[] comp = faction.EffectiveUnitRatios ??
+                           PresetRatios(faction.UnitPreset);
+            float factor = (float)Math.Sqrt(CompDps(comp, 0) / 10.5f);
+            if (attacker)
+                factor *= (float)Math.Pow(CompDps(comp, 2) / 14f, 0.25);
+            return factor;
+        }
+
+        public static float TrainingFactor(float training)
+        {
+            return 0.8f + training / 250f; // 훈련 50=1.0, 70=1.08
+        }
+
+        // ---------- 구독 비용 ----------
+
+        public static bool IsBorderCity(GameState state, CityState cs)
+        {
+            if (state == null || cs == null || cs.Def == null ||
+                cs.Def.connections == null) return false;
+            foreach (CityConnection conn in cs.Def.connections)
+            {
+                CityState other;
+                if (conn != null &&
+                    state.Cities.TryGetValue(conn.to, out other) &&
+                    other.OwnerFactionId != cs.OwnerFactionId)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련].</summary>
+        public static float[] CityAutoCosts(GameState state, CityState cs)
+        {
+            return new[]
+            {
+                IsBorderCity(state, cs) ? ScoutCost : 0f,
+                SecurityBase + cs.Development * SecurityDevFactor,
+                WaterBase + cs.Def.importance * WaterImportanceFactor,
+                cs.Troops / 1000f * TrainingPer1000,
+            };
+        }
+
+        /// <summary>세력 전체 월 구독료 예상액 (켜진 항목만).</summary>
+        public static float EstimatedAutoDue(GameState state,
+            FactionState faction)
+        {
+            if (state == null || faction == null) return 0f;
+            bool[] on = { faction.AutoScout, faction.AutoSecurity,
+                          faction.AutoWater, faction.AutoTraining };
+            float total = 0f;
+            foreach (CityState cs in state.CitiesOf(faction.Id))
+            {
+                float[] costs = CityAutoCosts(state, cs);
+                for (int i = 0; i < 4; i++)
+                    if (on[i]) total += costs[i];
+            }
+            return total;
+        }
+
+        // ---------- 기력 / 병 ----------
+
+        public static int StaminaOf(GameState state, string officerId)
+        {
+            int v;
+            return state != null && !string.IsNullOrEmpty(officerId) &&
+                   state.OfficerStamina.TryGetValue(officerId, out v)
+                ? v : 100;
+        }
+
+        public static int IllnessOf(GameState state, string officerId)
+        {
+            int v;
+            return state != null && !string.IsNullOrEmpty(officerId) &&
+                   state.OfficerIllness.TryGetValue(officerId, out v)
+                ? v : 0;
+        }
+
+        public static int StatPenaltyOf(GameState state, string officerId)
+        {
+            int v;
+            return state != null && !string.IsNullOrEmpty(officerId) &&
+                   state.OfficerStatPenalty.TryGetValue(officerId, out v)
+                ? v : 0;
+        }
+
+        public static string IllnessLabel(GameState state, string officerId)
+        {
+            int ill = IllnessOf(state, officerId);
+            return ill >= 2 ? L.Get("illness_severe")
+                : ill == 1 ? L.Get("illness_light") : L.Get("illness_healthy");
+        }
+
+        /// <summary>
+        /// 기력 소모. 기력 0에서 무리하면 가벼운 병(50%) → 심한 병(40%) →
+        /// 영구 능력치 하락(50%, 누적 -2) 확률 판정.
+        /// </summary>
+        public static void SpendStamina(GameState state, Officer officer,
+            int amount, Random rng)
+        {
+            if (state == null || officer == null ||
+                string.IsNullOrEmpty(officer.id)) return;
+            if (rng == null) rng = new Random();
+            state.OfficerLastCommandTurn[officer.id] = state.TurnCount;
+            int st = StaminaOf(state, officer.id) - amount;
+            if (st > 0)
+            {
+                state.OfficerStamina[officer.id] = st;
+                return;
+            }
+            state.OfficerStamina[officer.id] = 0;
+            int ill = IllnessOf(state, officer.id);
+            string factionId;
+            bool isPlayer = state.OfficerFaction.TryGetValue(officer.id,
+                                out factionId) &&
+                            factionId == state.PlayerFactionId;
+            if (ill == 0 && rng.NextDouble() < 0.5)
+            {
+                state.OfficerIllness[officer.id] = 1;
+                if (isPlayer)
+                    state.Alerts.Add(L.F("alert_illness_light",
+                        L.Name(officer)));
+            }
+            else if (ill == 1 && rng.NextDouble() < 0.4)
+            {
+                state.OfficerIllness[officer.id] = 2;
+                if (isPlayer)
+                    state.Alerts.Add(L.F("alert_illness_severe",
+                        L.Name(officer)));
+            }
+            else if (ill >= 2 && rng.NextDouble() < 0.5)
+            {
+                state.OfficerStatPenalty[officer.id] =
+                    StatPenaltyOf(state, officer.id) + 2;
+                if (isPlayer)
+                    state.Alerts.Add(L.F("alert_stat_loss", L.Name(officer)));
+            }
+        }
+
+        /// <summary>
+        /// 전투 후 기력 소모. 심한 병 상태에서 패전하면 10% 확률로 사망.
+        /// 사망했으면 true.
+        /// </summary>
+        public static bool BattleStamina(GameState state, Officer officer,
+            bool won, Random rng)
+        {
+            if (state == null || officer == null ||
+                string.IsNullOrEmpty(officer.id)) return false;
+            if (rng == null) rng = new Random();
+            string factionId;
+            if (!state.OfficerFaction.TryGetValue(officer.id, out factionId))
+                return false;
+            SpendStamina(state, officer, BattleStaminaCost, rng);
+            if (won || IllnessOf(state, officer.id) < 2 ||
+                rng.NextDouble() >= 0.10) return false;
+            state.OfficerFaction.Remove(officer.id);
+            state.OfficerCity.Remove(officer.id);
+            state.OfficerLoyalty.Remove(officer.id);
+            state.DeadOfficers.Add(officer.id);
+            string msg = L.F("log_illness_death", L.Name(officer));
+            state.AddLog(msg);
+            if (factionId == state.PlayerFactionId) state.Alerts.Add(msg);
+            FactionState f;
+            if (state.Factions.TryGetValue(factionId, out f) &&
+                f.RulerOfficerId == officer.id)
+                state.ChooseSuccessor(factionId,
+                    L.F("reason_death", L.Name(officer)));
+            return true;
+        }
+
+        // ---------- 월말 처리 ----------
+
+        /// <summary>
+        /// 월말: 구독 결제와 유지보수 효과, 도적/재해, 기력 회복,
+        /// 병종 유지비 프리미엄 결제와 다운그레이드.
+        /// TurnEngine의 수입 정산 뒤에 호출합니다.
+        /// </summary>
+        public static void ProcessMonthly(GameState state, Random rng)
+        {
+            if (state == null) return;
+            if (rng == null) rng = new Random();
+            ProcessSubscriptions(state);
+            ProcessCityUpkeep(state, rng);
+            ProcessStaminaRecovery(state, rng);
+            ProcessUnitUpkeep(state);
+        }
+
+        private static void ProcessSubscriptions(GameState state)
+        {
+            foreach (FactionState faction in state.Factions.Values)
+            {
+                if (faction.Id == "Neutral" || !faction.Alive) continue;
+                bool[] on = { faction.AutoScout, faction.AutoSecurity,
+                              faction.AutoWater, faction.AutoTraining };
+                // AI는 예비금 1,500을 남기고, 플레이어는 자금 범위에서
+                // 중요도 높은 도시부터 부분 구독합니다.
+                float budget = faction.IsPlayer
+                    ? faction.Gold
+                    : Math.Max(0, faction.Gold - 1500);
+                float paid = 0f;
+                foreach (CityState cs in state.CitiesOf(faction.Id))
+                {
+                    float[] costs = CityAutoCosts(state, cs);
+                    float cityCost = 0f;
+                    for (int i = 0; i < 4; i++)
+                        if (on[i]) cityCost += costs[i];
+                    bool active = cityCost <= 0f || budget >= cityCost;
+                    if (active && cityCost > 0f)
+                    {
+                        budget -= cityCost;
+                        paid += cityCost;
+                    }
+                    cs.AutoScoutPaid = active && on[0] && costs[0] > 0f;
+                    cs.AutoSecurityPaid = active && on[1];
+                    cs.AutoWaterPaid = active && on[2];
+                    cs.AutoTrainingPaid = active && on[3];
+                }
+                faction.Gold = Math.Max(0, faction.Gold - (int)paid);
+            }
+        }
+
+        private static void ProcessCityUpkeep(GameState state, Random rng)
+        {
+            foreach (CityState cs in state.Cities.Values)
+            {
+                if (cs.OwnerFactionId == "Neutral") continue;
+                FactionState owner;
+                if (!state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
+                    continue;
+                bool isPlayer = cs.OwnerFactionId == state.PlayerFactionId;
+
+                if (cs.AutoSecurityPaid)
+                {
+                    if (cs.Security < SecurityAutoCap)
+                        cs.Security = Math.Min(SecurityAutoCap, cs.Security + 4);
+                    else if (cs.Security > SecurityAutoCap)
+                        cs.Security--;
+                }
+                else cs.Security = Math.Max(25, cs.Security - 1);
+
+                cs.WaterDamage = Math.Max(0, cs.WaterDamage -
+                    (cs.AutoWaterPaid ? 25 : 6));
+
+                if (cs.AutoTrainingPaid && cs.Training < TrainingAutoCap)
+                    cs.Training = Math.Min(TrainingAutoCap, cs.Training + 4f);
+                // 훈련 자연로그 감쇠 (하한 35)
+                cs.Training = Math.Max(35f, cs.Training -
+                    1.2f * (float)Math.Log10(cs.Training / 10f + 1f));
+
+                // 도적 침입: 치안 30 미만
+                if (cs.Security < BanditThreshold &&
+                    rng.NextDouble() * 100 <
+                        (BanditThreshold - cs.Security) * 1.0)
+                {
+                    float defend = 0.35f +
+                        cs.Troops / (float)Math.Max(1, cs.TroopCap) * 0.5f +
+                        cs.Security / 200f;
+                    if (rng.NextDouble() > defend)
+                    {
+                        int goldLoss = Math.Min(owner.Gold,
+                            100 + cs.Development * 3);
+                        int troopLoss = (int)(cs.Troops *
+                            (0.03 + rng.NextDouble() * 0.05));
+                        owner.Gold -= goldLoss;
+                        cs.Troops -= troopLoss;
+                        cs.Morale = Math.Max(5, cs.Morale - 3);
+                        cs.Development = Math.Max(10, cs.Development - 2);
+                        if (isPlayer)
+                        {
+                            string msg = L.F("log_bandits",
+                                L.Name(cs.Def), goldLoss, troopLoss);
+                            state.AddLog(msg);
+                            state.Alerts.Add(msg);
+                        }
+                    }
+                }
+
+                // 재해 (홍수/지진)
+                if (rng.NextDouble() * 100 < DisasterChancePct)
+                {
+                    cs.WaterDamage = Math.Min(100,
+                        cs.WaterDamage + 25 + rng.Next(26));
+                    cs.Development = Math.Max(10, cs.Development - 2);
+                    cs.Morale = Math.Max(5, cs.Morale - 3);
+                    if (isPlayer)
+                    {
+                        string msg = L.F("log_disaster", L.Name(cs.Def),
+                            cs.WaterDamage);
+                        state.AddLog(msg);
+                        state.Alerts.Add(msg);
+                    }
+                }
+            }
+        }
+
+        private static void ProcessStaminaRecovery(GameState state,
+            Random rng)
+        {
+            foreach (string id in
+                     new List<string>(state.OfficerFaction.Keys))
+            {
+                int ill = IllnessOf(state, id);
+                int lastCommand;
+                bool actedThisTurn =
+                    state.OfficerLastCommandTurn.TryGetValue(id,
+                        out lastCommand) && lastCommand == state.TurnCount;
+                int regen = actedThisTurn ? 0
+                    : ill > 0 ? StaminaRegen / 2 : StaminaRegen;
+                int cap = ill >= 2 ? 60 : 100;
+                int st = Math.Min(cap, StaminaOf(state, id) + regen);
+                state.OfficerStamina[id] = st;
+                if (ill == 1 && st > 60 && rng.NextDouble() < 0.3)
+                    state.OfficerIllness[id] = 0;
+                else if (ill >= 2 && rng.NextDouble() < 0.1)
+                    state.OfficerIllness[id] = 1;
+            }
+        }
+
+        private static void ProcessUnitUpkeep(GameState state)
+        {
+            foreach (FactionState faction in state.Factions.Values)
+            {
+                if (faction.Id == "Neutral" || !faction.Alive) continue;
+                float[] target = TargetComp(state, faction);
+                float due = EstimatedUnitDue(state, faction);
+                if (due <= 0f)
+                {
+                    // 보병형 등 기본보다 싸면 차액 환급
+                    faction.Gold -= (int)due;
+                    faction.EffectiveUnitRatios = target;
+                    continue;
+                }
+                float budget = Math.Max(0, faction.Gold - 500);
+                float paid = Math.Min(due, budget);
+                faction.Gold = Math.Max(0, faction.Gold - (int)paid);
+                if (paid >= due - 1f)
+                {
+                    faction.EffectiveUnitRatios = target;
+                }
+                else
+                {
+                    // 유지 불가분만큼 고급 병종 비율이 보병으로 다운그레이드
+                    float factor = due > 0f ? paid / due : 1f;
+                    float[] comp = new float[UnitCount];
+                    float sum = 0f;
+                    for (int i = 0; i < UnitCount; i++)
+                    {
+                        comp[i] = target[i] * factor;
+                        sum += comp[i];
+                    }
+                    comp[0] += 1f - sum;
+                    faction.EffectiveUnitRatios = comp;
+                }
+            }
+        }
+    }
+}

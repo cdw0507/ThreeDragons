@@ -13,6 +13,12 @@ namespace ThreeDragons.Core
     {
         public string id; public int gold; public bool alive;
         public string ruler_officer_id;
+        // v3: 유지보수 구독 / 병종 구성 (구버전 저장은 기본값 보정)
+        public bool auto_scout; public bool auto_security;
+        public bool auto_water; public bool auto_training;
+        public string unit_preset;
+        public List<float> unit_ratios = new List<float>();
+        public List<float> effective_unit_ratios = new List<float>();
     }
 
     [Serializable]
@@ -20,6 +26,8 @@ namespace ThreeDragons.Core
     {
         public string id; public string owner; public int troops; public int development;
         public int morale; public int last_command_turn;
+        // v3: 치안/훈련/재해 피해
+        public int security; public float training; public int water_damage;
     }
 
     [Serializable]
@@ -27,6 +35,9 @@ namespace ThreeDragons.Core
     {
         public string id; public string faction; public string city;
         public int loyalty; public int last_active_turn;
+        // v3: 기력/병/영구 능력치 하락
+        public int stamina; public int illness; public int stat_penalty;
+        public int last_command_turn;
     }
 
     [Serializable]
@@ -41,7 +52,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 2;
+        public int version = 3;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -93,17 +104,31 @@ namespace ThreeDragons.Core
                 turn_count = state.TurnCount,
             };
             foreach (FactionState f in state.Factions.Values)
-                d.factions.Add(new SaveFaction
+            {
+                SaveFaction sf = new SaveFaction
                 {
                     id = f.Id, gold = f.Gold, alive = f.Alive,
                     ruler_officer_id = f.RulerOfficerId ?? "",
-                });
+                    auto_scout = f.AutoScout,
+                    auto_security = f.AutoSecurity,
+                    auto_water = f.AutoWater,
+                    auto_training = f.AutoTraining,
+                    unit_preset = f.UnitPreset ?? "balanced",
+                };
+                if (f.UnitRatios != null)
+                    sf.unit_ratios.AddRange(f.UnitRatios);
+                if (f.EffectiveUnitRatios != null)
+                    sf.effective_unit_ratios.AddRange(f.EffectiveUnitRatios);
+                d.factions.Add(sf);
+            }
             foreach (CityState cs in state.Cities.Values)
                 d.cities.Add(new SaveCity
                 {
                     id = cs.Id, owner = cs.OwnerFactionId,
                     troops = cs.Troops, development = cs.Development,
                     morale = cs.Morale, last_command_turn = cs.LastCommandTurn,
+                    security = cs.Security, training = cs.Training,
+                    water_damage = cs.WaterDamage,
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
@@ -111,11 +136,19 @@ namespace ThreeDragons.Core
                 state.OfficerCity.TryGetValue(kv.Key, out city);
                 int lastActive;
                 state.OfficerLastActiveTurn.TryGetValue(kv.Key, out lastActive);
+                int lastCommand;
+                state.OfficerLastCommandTurn.TryGetValue(kv.Key,
+                    out lastCommand);
                 d.officers.Add(new SaveOfficer
                 {
                     id = kv.Key, faction = kv.Value, city = city ?? "",
                     loyalty = state.LoyaltyOf(kv.Key),
                     last_active_turn = lastActive,
+                    stamina = EconomyUnits.StaminaOf(state, kv.Key),
+                    illness = EconomyUnits.IllnessOf(state, kv.Key),
+                    stat_penalty =
+                        EconomyUnits.StatPenaltyOf(state, kv.Key),
+                    last_command_turn = lastCommand,
                 });
             }
             d.dead_officers.AddRange(state.DeadOfficers);
@@ -214,6 +247,31 @@ namespace ThreeDragons.Core
                     f.Alive = sf.alive;
                     if (!string.IsNullOrEmpty(sf.ruler_officer_id))
                         f.RulerOfficerId = sf.ruler_officer_id;
+                    if (d.version >= 3)
+                    {
+                        f.AutoScout = sf.auto_scout;
+                        f.AutoSecurity = sf.auto_security;
+                        f.AutoWater = sf.auto_water;
+                        f.AutoTraining = sf.auto_training;
+                        if (!string.IsNullOrEmpty(sf.unit_preset))
+                            f.UnitPreset = sf.unit_preset;
+                        if (sf.unit_ratios != null &&
+                            sf.unit_ratios.Count == EconomyUnits.UnitCount)
+                        {
+                            f.UnitRatios = sf.unit_ratios.ToArray();
+                            EconomyUnits.NormalizeRatios(f.UnitRatios);
+                        }
+                        if (sf.effective_unit_ratios != null &&
+                            sf.effective_unit_ratios.Count ==
+                                EconomyUnits.UnitCount)
+                        {
+                            f.EffectiveUnitRatios =
+                                sf.effective_unit_ratios.ToArray();
+                            EconomyUnits.NormalizeRatios(
+                                f.EffectiveUnitRatios);
+                        }
+                    }
+                    // 구버전(v2 이하): 구독 전부 켬, 프리셋 기본값 유지
                 }
             }
             if (d.cities != null)
@@ -231,12 +289,25 @@ namespace ThreeDragons.Core
                     cs.Development = sc.development;
                     cs.Morale = sc.morale > 0 ? sc.morale : 65; // 구버전 저장 호환
                     cs.LastCommandTurn = sc.last_command_turn;
+                    if (d.version >= 3)
+                    {
+                        cs.Security = Math.Max(0, Math.Min(100, sc.security));
+                        cs.Training = sc.training > 0f
+                            ? Math.Max(35f, Math.Min(90f, sc.training))
+                            : 50f;
+                        cs.WaterDamage =
+                            Math.Max(0, Math.Min(100, sc.water_damage));
+                    }
                 }
             }
             state.OfficerFaction.Clear();
             state.OfficerCity.Clear();
             state.OfficerLoyalty.Clear();
             state.OfficerLastActiveTurn.Clear();
+            state.OfficerStamina.Clear();
+            state.OfficerIllness.Clear();
+            state.OfficerStatPenalty.Clear();
+            state.OfficerLastCommandTurn.Clear();
             if (d.officers != null)
             foreach (SaveOfficer so in d.officers)
             {
@@ -249,6 +320,18 @@ namespace ThreeDragons.Core
                     state.OfficerCity[so.id] = so.city;
                 state.OfficerLoyalty[so.id] = so.loyalty > 0 ? so.loyalty : 70;
                 state.OfficerLastActiveTurn[so.id] = so.last_active_turn;
+                if (d.version >= 3)
+                {
+                    state.OfficerStamina[so.id] =
+                        Math.Max(0, Math.Min(100, so.stamina));
+                    state.OfficerIllness[so.id] =
+                        Math.Max(0, Math.Min(2, so.illness));
+                    state.OfficerStatPenalty[so.id] =
+                        Math.Max(0, so.stat_penalty);
+                    state.OfficerLastCommandTurn[so.id] =
+                        so.last_command_turn;
+                }
+                // 구버전: 기력 100/건강 기본값 (딕셔너리에 없으면 기본)
             }
             state.DeadOfficers.Clear();
             if (d.dead_officers != null)

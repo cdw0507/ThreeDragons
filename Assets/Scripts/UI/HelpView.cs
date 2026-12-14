@@ -80,6 +80,17 @@ namespace ThreeDragons.UI
             "장수는 나이가 들면 세상을 떠나고, 군주가 죽으면 후계자가 이어받습니다. " +
             "도시를 점령하면 수비 장수가 포로가 되기도 하며, 등용을 시도하거나 " +
             "석방할 수 있습니다.\n\n" +
+            "■ 유지보수 구독과 병종\n" +
+            "상단 [내정·병종]에서 정탐/치안/치수/훈련 자동화 구독을 켜고 끌 수 있습니다. " +
+            "구독료는 매월 도시 수와 개발도·병력에 비례해 나가고, 자동 처리는 수동 명령보다 " +
+            "상한이 낮습니다(치안 50, 훈련 70). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
+            "나면 수입이 줄어 치수 복구가 필요합니다. 병종 비율(보병/궁병/연노병/기마병/" +
+            "중장기마병/투석거/충차)은 투자 비율이 그대로 구성 비율이 되며, 고급 병종은 " +
+            "유지비 프리미엄이 들고 돈이 부족하면 보병으로 다운그레이드됩니다.\n\n" +
+            "■ 장수 기력과 병\n" +
+            "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
+            "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
+            "패전하면 사망할 수도 있습니다. 자동화 구독으로 장수를 쉬게 하세요.\n\n" +
             "■ 등용\n" +
             "상단 [등용]에서 재야 장수를 자금으로 등용할 수 있습니다. " +
             "군주의 매력이 높을수록, 장수 능력이 낮을수록 성공 확률이 높습니다. " +
@@ -126,6 +137,18 @@ namespace ThreeDragons.UI
             "loyalty makes officers leave. Officers die of old age, and a successor " +
             "takes over when a ruler dies. Capturing a city may take defending " +
             "officers prisoner; try to recruit them or release them.\n\n" +
+            "■ Maintenance and Units\n" +
+            "In [Upkeep & Units] you can toggle scouting/security/waterworks/training " +
+            "subscriptions. They cost gold monthly in proportion to cities, development " +
+            "and troops, and auto caps are lower than manual commands (security 50, " +
+            "training 70). Security below 30 invites bandits, and disasters cut income " +
+            "until waterworks repair them. Your unit investment ratios (infantry/archers/" +
+            "repeaters/cavalry/heavy cavalry/catapults/rams) become the army composition; " +
+            "advanced units cost an upkeep premium and downgrade to infantry if unpaid.\n\n" +
+            "■ Officer Stamina and Illness\n" +
+            "Commands and battles drain officer stamina. Overworking at zero stamina can " +
+            "cause light illness, severe illness and permanent stat loss, and losing a " +
+            "battle while severely ill can be fatal. Use subscriptions to rest officers.\n\n" +
             "■ Recruiting\n" +
             "Use [Recruit] to hire free officers with gold. A charming ruler and a " +
             "less famous officer raise the success chance. The cost is paid even " +

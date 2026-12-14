@@ -31,7 +31,8 @@ namespace ThreeDragons.Core
             {
                 if (commands >= maxCommands) break;
                 GameState.CityCommand command;
-                if (cs.Morale < 45)
+                if (cs.Morale < 45 &&
+                    !(cs.AutoSecurityPaid && cs.Morale >= 35))
                     command = GameState.CityCommand.Pacify;
                 else if (IsBorderCity(state, cs, faction.Id) &&
                          cs.Troops < cs.TroopCap * 55 / 100)
@@ -42,15 +43,22 @@ namespace ThreeDragons.Core
                     command = GameState.CityCommand.Search;
                 else
                     continue;
+                // 구독료+병종 프리미엄을 예비비로 남기고 명령
+                float reserve = 1500f +
+                    EconomyUnits.EstimatedAutoDue(state, faction) +
+                    Math.Max(0f,
+                        EconomyUnits.EstimatedUnitDue(state, faction));
                 if (faction.Gold <
-                    GameState.CommandCost(command) + 1500) break;
+                    GameState.CommandCost(command) + reserve) break;
                 if (state.ExecuteCityCommand(faction.Id, cs.Id, command, rng)
                     != null)
                     commands++;
             }
 
+            float autoReserve = EconomyUnits.EstimatedAutoDue(state, faction) +
+                Math.Max(0f, EconomyUnits.EstimatedUnitDue(state, faction));
             // 충성도 낮은 장수 포상 (최대 2명)
-            if (faction.Gold > 1000)
+            if (faction.Gold > 1000 + autoReserve)
             {
                 int rewarded = 0;
                 List<string> ids = new List<string>(state.OfficerFaction.Keys);
@@ -66,7 +74,7 @@ namespace ThreeDragons.Core
             }
 
             // 등용: 자금이 넉넉하면 가끔 재야 장수 등용 시도
-            if (faction.Gold > 1500 && rng.Next(100) < 30)
+            if (faction.Gold > 1500 + autoReserve && rng.Next(100) < 30)
             {
                 List<Officer> free = state.FreeOfficers();
                 if (free.Count > 0)
@@ -125,7 +133,10 @@ namespace ThreeDragons.Core
                 if (atkOfficer == null) continue;
                 int send = from.Troops * 2 / 3;
                 float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false,
-                    state.SkillPowerMultiplier(atkOfficer, false));
+                    state.SkillPowerMultiplier(atkOfficer, false)) *
+                    EconomyUnits.TrainingFactor(from.Training) *
+                    EconomyUnits.UnitPowerFactor(faction, true) *
+                    (from.AutoScoutPaid ? 1.04f : 1f); // 정탐 보정
 
                 City def = from.Def;
                 if (def.connections == null) continue;
@@ -140,9 +151,14 @@ namespace ThreeDragons.Core
                         state.GetRelation(faction.Id, to.OwnerFactionId) >= 40 ? 1.3f : 1f;
                     Officer defOfficer =
                         state.BestOfficerIn(to.Id, to.OwnerFactionId);
+                    FactionState defFaction;
+                    state.Factions.TryGetValue(to.OwnerFactionId,
+                        out defFaction);
                     float defPower =
                         BattleResolver.EffectivePower(defOfficer, to.Troops, true,
-                            state.SkillPowerMultiplier(defOfficer, true));
+                            state.SkillPowerMultiplier(defOfficer, true)) *
+                        EconomyUnits.TrainingFactor(to.Training) *
+                        EconomyUnits.UnitPowerFactor(defFaction, false);
                     float ratio = atkPower / Math.Max(1f, defPower);
                     // 중립 도시를 약간 선호
                     if (to.OwnerFactionId == "Neutral") ratio *= 1.1f;

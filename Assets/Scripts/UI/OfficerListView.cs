@@ -305,7 +305,10 @@ namespace ThreeDragons.UI
                     gameLine += " · " + L.Get("prisoner");
                 else if (_state.OfficerFaction.TryGetValue(o.id, out fid))
                     gameLine += " · " + _state.FactionName(fid) + " · " +
-                                L.Get("loyalty") + " " + _state.LoyaltyOf(o.id);
+                                L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) +
+                                " · " + L.Get("stamina") + " " +
+                                EconomyUnits.StaminaOf(_state, o.id) + " · " +
+                                EconomyUnits.IllnessLabel(_state, o.id);
                 else
                     gameLine += " · " + L.Get("unaffiliated");
             }

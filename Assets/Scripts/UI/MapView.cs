@@ -564,11 +564,43 @@ namespace ThreeDragons.UI
                     " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
                     "\n" + L.Get("development") + " " + cs.Development + " · " +
                     L.Get("morale") + " " + cs.Morale + " · " +
-                    L.Get("monthly_income") + " " + cs.EffectiveIncome,
+                    L.Get("monthly_income") + " " + cs.EffectiveIncome +
+                    "\n" + L.Get("security") + " " + cs.Security + " · " +
+                    L.Get("training") + " " + (int)cs.Training +
+                    (cs.WaterDamage > 0
+                        ? " · " + L.Get("water_damage") + " " + cs.WaterDamage
+                        : ""),
                     17, UiFactory.Accent);
                 UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
-                    new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 52f), true);
-                y -= 60f;
+                    new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
+                y -= 84f;
+
+                // 정탐 중인 국경 도시와 인접한 적 도시면 상세 정보 표시
+                if (cs.OwnerFactionId != _state.PlayerFactionId &&
+                    c.connections != null)
+                {
+                    bool scouted = false;
+                    foreach (CityConnection conn in c.connections)
+                    {
+                        CityState mine;
+                        if (_state.Cities.TryGetValue(conn.to, out mine) &&
+                            mine.OwnerFactionId == _state.PlayerFactionId &&
+                            mine.AutoScoutPaid)
+                            scouted = true;
+                    }
+                    if (scouted)
+                    {
+                        Text scout = UiFactory.CreateText(_detailPanel,
+                            "ScoutInfo",
+                            L.F("scout_info", cs.Security, (int)cs.Training,
+                                cs.WaterDamage),
+                            16, UiFactory.TextSub);
+                        UiFactory.SetRect(scout.rectTransform,
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 26f), true);
+                        y -= 32f;
+                    }
+                }
 
                 // 도시 내 장수 버튼 (클릭 시 충성도/포상/이동)
                 int shownOfficers = 0;
@@ -582,7 +614,11 @@ namespace ThreeDragons.UI
                     City capturedCity = c;
                     int age = _state.AgeOf(o);
                     string label = L.Name(o) + " · " + L.Get("loyalty") + " " +
-                        _state.LoyaltyOf(o.id) +
+                        _state.LoyaltyOf(o.id) + " · " + L.Get("stamina") +
+                        " " + EconomyUnits.StaminaOf(_state, o.id) +
+                        (EconomyUnits.IllnessOf(_state, o.id) > 0
+                            ? " · " + EconomyUnits.IllnessLabel(_state, o.id)
+                            : "") +
                         (age >= 0 ? " · " + L.AgeText(age) : "");
                     Button ob = UiFactory.CreateButton(_detailPanel,
                         "Officer_" + o.id, label, 16, UiFactory.PanelLight,
@@ -762,7 +798,14 @@ namespace ThreeDragons.UI
             int age = _state.AgeOf(o);
             Text body = UiFactory.CreateText(_detailPanel, "OfficerBody",
                 (age >= 0 ? L.AgeText(age) : L.Get("age_unknown")) +
-                " · " + L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) + "\n" +
+                " · " + L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) +
+                " · " + L.Get("stamina") + " " +
+                EconomyUnits.StaminaOf(_state, o.id) + " · " +
+                EconomyUnits.IllnessLabel(_state, o.id) +
+                (EconomyUnits.StatPenaltyOf(_state, o.id) > 0
+                    ? " · " + L.F("stat_penalty",
+                        EconomyUnits.StatPenaltyOf(_state, o.id))
+                    : "") + "\n" +
                 L.Get("owner") + ": " +
                 (factionId != null ? _state.FactionName(factionId) : L.Get("unaffiliated")) +
                 (cityId != null && _data.CityById.ContainsKey(cityId)

@@ -80,7 +80,8 @@ namespace ThreeDragons.UI
             string[] menuLabels =
             {
                 L.Get("menu_save"), L.Get("menu_load"), L.Get("menu_recruit"),
-                L.Get("menu_diplomacy"), L.Get("menu_log"), L.Get("menu_settings"),
+                L.Get("menu_diplomacy"), L.Get("menu_management"),
+                L.Get("menu_log"), L.Get("menu_settings"),
                 L.Get("menu_help"), L.Get("menu_title"),
             };
             Action[] menuActions =
@@ -89,6 +90,7 @@ namespace ThreeDragons.UI
                 () => ShowSaveLoad(false),
                 ShowRecruit,
                 ShowDiplomacy,
+                ShowManagement,
                 ShowLog,
                 ShowSettings,
                 ShowHelp,
@@ -101,7 +103,7 @@ namespace ThreeDragons.UI
                     menuLabels[i], 17, UiFactory.PanelLight, () => captured());
                 UiFactory.SetRect(menu.GetComponent<RectTransform>(),
                     new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(16f + i * 108f, -58f), new Vector2(100f, 40f));
+                    new Vector2(16f + i * 97f, -58f), new Vector2(91f, 40f));
             }
 
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
@@ -655,6 +657,152 @@ namespace ThreeDragons.UI
             }
             if (free.Count == 0) AddInfoRow(content, L.Get("no_free_officers"));
             return content;
+        }
+
+
+        // ---------- 내정·병종 (유지보수 구독 / 병종 비율) ----------
+
+        private void ShowManagement()
+        {
+            if (_state == null || _state.PlayerFaction == null) return;
+            FactionState faction = _state.PlayerFaction;
+            RectTransform content = OpenPanel(L.Get("management_title") +
+                " (" + L.Get("gold") + " " + faction.Gold + ")");
+
+            // 구독 토글 4종
+            string[] autoKeys = { "auto_scout", "auto_security",
+                                  "auto_water", "auto_training" };
+            bool[] autoOn = { faction.AutoScout, faction.AutoSecurity,
+                              faction.AutoWater, faction.AutoTraining };
+            for (int i = 0; i < autoKeys.Length; i++)
+            {
+                int captured = i;
+                AddToggleRow(content, L.Get(autoKeys[i]), autoOn[i], on =>
+                {
+                    if (captured == 0) faction.AutoScout = on;
+                    else if (captured == 1) faction.AutoSecurity = on;
+                    else if (captured == 2) faction.AutoWater = on;
+                    else faction.AutoTraining = on;
+                    ShowManagement();
+                });
+            }
+            AddInfoRow(content, L.F("auto_due",
+                (int)EconomyUnits.EstimatedAutoDue(_state, faction),
+                _state.CitiesOf(faction.Id).Count));
+            if (faction.CavalryDiscount)
+                AddInfoRow(content, L.Get("cavalry_discount_note"));
+
+            // 프리셋 버튼
+            AddInfoRow(content, L.Get("unit_preset") + ": " +
+                (faction.UnitPreset == "custom"
+                    ? L.Get("preset_custom")
+                    : L.Get("preset_" + faction.UnitPreset)));
+            for (int i = 0; i < EconomyUnits.PresetIds.Length; i++)
+            {
+                string presetId = EconomyUnits.PresetIds[i];
+                AddRow(content,
+                    (faction.UnitPreset == presetId ? "● " : "○ ") +
+                    L.Get(EconomyUnits.PresetKeys[i]),
+                    faction.UnitPreset == presetId
+                        ? UiFactory.Accent : UiFactory.PanelLight,
+                    () =>
+                    {
+                        faction.UnitPreset = presetId;
+                        faction.UnitRatios =
+                            EconomyUnits.PresetRatios(presetId);
+                        ShowManagement();
+                    }, 44f);
+            }
+
+            // 병종 비율 슬라이더 (투자 비율 = 구성 비율)
+            if (faction.UnitRatios == null ||
+                faction.UnitRatios.Length != EconomyUnits.UnitCount)
+                faction.UnitRatios =
+                    EconomyUnits.PresetRatios(faction.UnitPreset);
+            Text[] ratioLabels = new Text[EconomyUnits.UnitCount];
+            Slider[] sliders = new Slider[EconomyUnits.UnitCount];
+            for (int i = 0; i < EconomyUnits.UnitCount; i++)
+            {
+                int captured = i;
+                AddSliderRow(content,
+                    L.F("unit_ratio_row",
+                        L.Get(EconomyUnits.UnitKeys[i]),
+                        (int)(faction.UnitRatios[i] * 100f)),
+                    faction.UnitRatios[i],
+                    value =>
+                    {
+                        // 선택 병종을 바꾸고 나머지를 비례 조정해 합 100% 유지
+                        float[] ratios = faction.UnitRatios;
+                        float others = 0f;
+                        for (int j = 0; j < ratios.Length; j++)
+                            if (j != captured) others += ratios[j];
+                        float rest = Math.Max(0f, 1f - value);
+                        for (int j = 0; j < ratios.Length; j++)
+                        {
+                            if (j == captured) ratios[j] = value;
+                            else ratios[j] = others > 0.001f
+                                ? ratios[j] / others * rest
+                                : rest / (ratios.Length - 1);
+                        }
+                        faction.UnitPreset = "custom";
+                        for (int j = 0; j < ratios.Length; j++)
+                        {
+                            if (ratioLabels[j] != null)
+                                ratioLabels[j].text = L.F("unit_ratio_row",
+                                    L.Get(EconomyUnits.UnitKeys[j]),
+                                    (int)(ratios[j] * 100f));
+                            if (j != captured && sliders[j] != null)
+                                sliders[j].SetValueWithoutNotify(ratios[j]);
+                        }
+                    },
+                    out ratioLabels[i], out sliders[i]);
+            }
+            AddInfoRow(content, L.F("unit_due",
+                (int)EconomyUnits.EstimatedUnitDue(_state, faction)));
+            float[] effective = faction.EffectiveUnitRatios ??
+                EconomyUnits.PresetRatios(faction.UnitPreset);
+            string effectiveText = "";
+            for (int i = 0; i < EconomyUnits.UnitCount; i++)
+                effectiveText += (i > 0 ? " · " : "") +
+                    L.Get(EconomyUnits.UnitKeys[i]) + " " +
+                    (int)(effective[i] * 100f) + "%";
+            AddInfoRow(content, L.F("unit_effective", effectiveText));
+        }
+
+        private static void AddToggleRow(RectTransform content, string label,
+            bool isOn, Action<bool> onChanged)
+        {
+            RectTransform row = UiFactory.CreatePanel(content, "ToggleRow",
+                UiFactory.PanelLight);
+            row.sizeDelta = new Vector2(0f, 44f);
+            LayoutElement layout = row.gameObject.AddComponent<LayoutElement>();
+            layout.preferredHeight = 44f;
+            Toggle toggle = UiFactory.CreateToggle(row, "Toggle", label,
+                isOn, on => { if (onChanged != null) onChanged(on); });
+            UiFactory.SetRect(toggle.GetComponent<RectTransform>(),
+                new Vector2(0f, 0f), new Vector2(1f, 1f),
+                new Vector2(12f, 0f), new Vector2(-12f, 0f), true);
+        }
+
+        private static void AddSliderRow(RectTransform content, string label,
+            float value, Action<float> onChanged,
+            out Text labelText, out Slider slider)
+        {
+            RectTransform row = UiFactory.CreatePanel(content, "SliderRow",
+                UiFactory.PanelLight);
+            row.sizeDelta = new Vector2(0f, 44f);
+            LayoutElement layout = row.gameObject.AddComponent<LayoutElement>();
+            layout.preferredHeight = 44f;
+            labelText = UiFactory.CreateText(row, "Label", label, 17,
+                UiFactory.TextMain);
+            UiFactory.SetRect(labelText.rectTransform,
+                new Vector2(0f, 0f), new Vector2(0.32f, 1f),
+                new Vector2(12f, 0f), new Vector2(0f, 0f), true);
+            slider = UiFactory.CreateSlider(row, "Slider", value,
+                v => { if (onChanged != null) onChanged(v); });
+            UiFactory.SetRect(slider.GetComponent<RectTransform>(),
+                new Vector2(0.34f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(0f, -13f), new Vector2(-16f, 13f), true);
         }
 
         // ---------- 외교 ----------
