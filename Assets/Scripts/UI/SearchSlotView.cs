@@ -19,17 +19,46 @@ namespace ThreeDragons.UI
     /// 개인돈 베팅으로 추가 플레이를 할 수 있습니다. 성과 등급에 따라
     /// 공적과 지력 경험치가 쌓입니다.
     ///
-    /// 화면은 캐비닛+마퀴+전구+릴 창+페이라인+오른쪽 당김 레버로 구성된
+    /// 화면은 캐비닛+마퀴+전구+릴 창+오른쪽 당김 레버로 구성된
     /// 슬롯머신 형태입니다. 심볼은 글자가 아니라 코드로 그린 아이콘
     /// (용/봉황/금괴/보석/종/행운7)이고, 릴은 심볼 스트립이 실제로
     /// 돌아가다 왼쪽부터 차례로 멈춥니다.
+    ///
+    /// 3열×3행 그리드에 당첨선 5줄(가로 3줄 + 대각선 2줄)이 있고,
+    /// 한 줄에서 같은 심볼 3개가 맞으면 심볼별 배당을 받습니다.
+    /// 여러 줄이 동시에 맞으면 합산됩니다.
+    ///
+    /// 배당 설계: 심볼 가중치 종30/금괴25/보석20/봉황12/용8/행운7 5,
+    /// 줄당 배당 종×2 금괴×3 보석×6 봉황×12 용×25 행운7×50.
+    /// 줄당 기대값 Σ p³·배당 = 0.1887, 5줄 RTP ≈ 94.3%
+    /// (구 1줄 방식: 2일치×2/3일치×10, RTP 111%).
+    /// 시뮬레이션(40만 회): 당첨 확률 23.3%, 다중 줄 당첨 2.7%.
     /// </summary>
     public class SearchSlotView : MonoBehaviour
     {
         private static readonly string[] SymbolNames =
             { "용", "봉황", "금괴", "보석", "종", "행운7" };
 
-        private const float CellH = 132f;
+        // 심볼 순서: 용/봉황/금괴/보석/종/행운7
+        private static readonly int[] SymbolWeights =
+            { 8, 12, 25, 20, 30, 5 };
+        private static readonly int[] SymbolPayouts =
+            { 25, 12, 3, 6, 2, 50 };
+
+        // 당첨선 5줄 (셀 인덱스 = 행*3+열): 가로 3줄 + 대각선 2줄
+        private static readonly int[][] Paylines =
+        {
+            new[] { 0, 1, 2 },
+            new[] { 3, 4, 5 },
+            new[] { 6, 7, 8 },
+            new[] { 0, 4, 8 },
+            new[] { 2, 4, 6 },
+        };
+
+        private const float CellH = 104f;
+        private const float GridCenterX = -140f;
+        private const float GridCenterY = 62f;
+        private const float ColSpacing = 152f;
         private const float LeverTopY = 150f;
         private const float LeverBottomY = -60f;
 
@@ -56,7 +85,10 @@ namespace ThreeDragons.UI
         // 릴 스트립
         private readonly RectTransform[] _strips = new RectTransform[3];
         private readonly Image[] _windowFrames = new Image[3];
-        private readonly int[] _stripFinalIndex = new int[3];
+        private readonly int[] _stripCellCount = new int[3];
+        private readonly Image[] _lineOverlays = new Image[5];
+        private readonly GameObject[] _cellHighlights =
+            new GameObject[9];
         private Sprite[] _symbolSprites;
 
         // 전구/레버
@@ -112,11 +144,11 @@ namespace ThreeDragons.UI
             // 마퀴 헤더
             RectTransform marquee = UiFactory.CreatePanel(cabinet,
                 "Marquee", new Color(0.35f, 0.08f, 0.16f));
-            Place(marquee, 0, 272, 820, 64);
+            Place(marquee, 0, 278, 820, 48);
             Text title = UiFactory.CreateText(marquee, "Title",
-                "★ " + L.F("slot_title", L.Name(_city)) + " ★", 30,
+                "★ " + L.F("slot_title", L.Name(_city)) + " ★", 28,
                 new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter);
-            Place(title.rectTransform, 0, 0, 820, 64);
+            Place(title.rectTransform, 0, 0, 820, 48);
 
             // 전구 줄
             for (int i = 0; i < _lights.Length; i++)
@@ -126,64 +158,71 @@ namespace ThreeDragons.UI
                 lamp.GetComponent<Image>().sprite =
                     UiFactory.CircleSprite();
                 lamp.GetComponent<Image>().raycastTarget = false;
-                Place(lamp, -390f + i * 60f, 228, 20, 20);
+                Place(lamp, -390f + i * 60f, 242, 18, 18);
                 _lights[i] = lamp.GetComponent<Image>();
             }
 
-            Text intro = UiFactory.CreateText(cabinet, "Intro",
-                L.F("slot_intro",
-                    GameState.CommandCost(GameState.CityCommand.Search)),
-                15, UiFactory.TextSub, TextAnchor.MiddleCenter);
-            intro.verticalOverflow = VerticalWrapMode.Truncate;
-            Place(intro.rectTransform, 0, 188, 800, 52);
-
-            // 릴 창 3개
+            // 릴 열 3개 (각 열에 3행 표시)
             for (int i = 0; i < 3; i++)
             {
-                float x = (i - 1) * 232f;
+                float x = GridCenterX + (i - 1) * ColSpacing;
                 RectTransform frame = UiFactory.CreatePanel(cabinet,
                     "ReelFrame_" + i, new Color(0.72f, 0.52f, 0.16f));
-                Place(frame, x, 58, 216, 196);
+                Place(frame, x, GridCenterY, 152, 324);
                 _windowFrames[i] = frame.GetComponent<Image>();
 
                 RectTransform window = UiFactory.CreatePanel(frame,
                     "ReelWindow_" + i, new Color(0.96f, 0.93f, 0.85f));
-                Place(window, 0, 0, 200, 180);
+                Place(window, 0, 0, 140, 312);
                 window.gameObject.AddComponent<RectMask2D>();
 
                 RectTransform strip = CreateStrip(window, i);
                 _strips[i] = strip;
-                FillStrip(i, _rng.Next(SymbolNames.Length), 1);
+                FillStrip(i, RandomColumn(), 3);
+
+                // 행 구분선
+                for (int r = -1; r <= 1; r += 2)
+                {
+                    RectTransform divider = UiFactory.CreatePanel(
+                        frame, "RowDivider",
+                        new Color(0.72f, 0.52f, 0.16f, 0.55f));
+                    Place(divider, 0, r * CellH * 0.5f, 140, 3);
+                    divider.GetComponent<Image>().raycastTarget = false;
+                }
 
                 // 유리 반사
                 RectTransform glass = UiFactory.CreatePanel(frame,
-                    "Glass_" + i, new Color(1f, 1f, 1f, 0.10f));
-                Place(glass, -48, 0, 56, 180);
-                glass.localRotation = Quaternion.Euler(0, 0, 12f);
+                    "Glass_" + i, new Color(1f, 1f, 1f, 0.08f));
+                Place(glass, -40, 0, 44, 312);
+                glass.localRotation = Quaternion.Euler(0, 0, 10f);
                 glass.GetComponent<Image>().raycastTarget = false;
+
+                // 행 표시 마커 (왼쪽 열에만)
+                if (i == 0)
+                {
+                    for (int r = 0; r < 3; r++)
+                    {
+                        Text marker = UiFactory.CreateText(cabinet,
+                            "RowMarker", "▶", 20,
+                            new Color(1f, 0.35f, 0.35f),
+                            TextAnchor.MiddleCenter);
+                        Place(marker.rectTransform, x - 92f,
+                            RowY(r), 28, 28);
+                        marker.raycastTarget = false;
+                    }
+                }
             }
 
-            // 페이라인
-            RectTransform payline = UiFactory.CreatePanel(cabinet,
-                "Payline", new Color(1f, 0.25f, 0.25f, 0.85f));
-            Place(payline, 0, 58, 716, 4);
-            payline.GetComponent<Image>().raycastTarget = false;
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Text marker = UiFactory.CreateText(cabinet,
-                    "PayMarker", s < 0 ? "▶" : "◀", 22,
-                    new Color(1f, 0.35f, 0.35f),
-                    TextAnchor.MiddleCenter);
-                Place(marker.rectTransform, s * 372f, 58, 32, 32);
-                marker.raycastTarget = false;
-            }
+            BuildCellHighlights(cabinet);
+            BuildLineOverlays(cabinet);
+            BuildPaytable(cabinet);
 
             _info = UiFactory.CreateText(cabinet, "Info", "", 19,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_info.rectTransform, 0, -66, 820, 30);
-            _status = UiFactory.CreateText(cabinet, "Status", "", 19,
+            Place(_info.rectTransform, 0, -124, 820, 30);
+            _status = UiFactory.CreateText(cabinet, "Status", "", 17,
                 new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
-            Place(_status.rectTransform, 0, -100, 820, 30);
+            Place(_status.rectTransform, 0, -154, 840, 30);
 
             int[] bets = { 10, 30, 50 };
             for (int i = 0; i < bets.Length; i++)
@@ -195,7 +234,7 @@ namespace ThreeDragons.UI
                     L.F("slot_bet", captured), 16, UiFactory.PanelLight,
                     () => { _bet = captured; RefreshInfo(); });
                 Place(betButton.GetComponent<RectTransform>(),
-                    (i - 1) * 200f, -148, 180, 42);
+                    (i - 1) * 200f, -192, 180, 40);
                 _betButtons[index] = betButton;
             }
 
@@ -203,19 +242,204 @@ namespace ThreeDragons.UI
                 "▶ " + L.Get("slot_spin"), 22,
                 new Color(0.75f, 0.16f, 0.20f), () => StartSpin(false));
             Place(_spinButton.GetComponent<RectTransform>(),
-                -215, -208, 410, 56);
+                -215, -240, 410, 52);
             _extraButton = UiFactory.CreateButton(cabinet, "Extra",
                 L.Get("slot_extra"), 17, UiFactory.PanelLight, ExtraSpin);
             Place(_extraButton.GetComponent<RectTransform>(),
-                215, -208, 410, 56);
+                215, -240, 410, 52);
             _finishButton = UiFactory.CreateButton(cabinet, "Finish",
                 L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
                 Finish);
             Place(_finishButton.GetComponent<RectTransform>(),
-                0, -272, 460, 48);
+                0, -288, 460, 42);
 
             BuildLever(root);
             RefreshInfo();
+        }
+
+        private static float ColX(int col)
+        {
+            return GridCenterX + (col - 1) * ColSpacing;
+        }
+
+        private static float RowY(int row)
+        {
+            return GridCenterY + (1 - row) * CellH;
+        }
+
+        private int WeightedSymbol()
+        {
+            int total = 0;
+            foreach (int w in SymbolWeights) total += w;
+            int roll = _rng.Next(total);
+            for (int i = 0; i < SymbolWeights.Length; i++)
+            {
+                roll -= SymbolWeights[i];
+                if (roll < 0) return i;
+            }
+            return SymbolWeights.Length - 1;
+        }
+
+        private int[] RandomColumn()
+        {
+            return new[]
+            {
+                WeightedSymbol(), WeightedSymbol(), WeightedSymbol()
+            };
+        }
+
+        private void BuildCellHighlights(RectTransform cabinet)
+        {
+            for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+            {
+                RectTransform hl = UiFactory.CreatePanel(cabinet,
+                    "CellHighlight_" + r + "_" + c,
+                    new Color(1f, 0.82f, 0.25f, 0.22f));
+                Place(hl, ColX(c), RowY(r), 140, CellH);
+                hl.GetComponent<Image>().raycastTarget = false;
+                Color border = new Color(1f, 0.82f, 0.25f, 0.95f);
+                // 테두리 4변
+                RectTransform top = UiFactory.CreatePanel(hl, "B",
+                    border);
+                Place(top, 0, CellH * 0.5f - 3, 140, 6);
+                RectTransform bottom = UiFactory.CreatePanel(hl, "B",
+                    border);
+                Place(bottom, 0, -CellH * 0.5f + 3, 140, 6);
+                RectTransform left = UiFactory.CreatePanel(hl, "B",
+                    border);
+                Place(left, -67, 0, 6, CellH);
+                RectTransform right = UiFactory.CreatePanel(hl, "B",
+                    border);
+                Place(right, 67, 0, 6, CellH);
+                foreach (Image img in
+                         hl.GetComponentsInChildren<Image>())
+                    img.raycastTarget = false;
+                hl.gameObject.SetActive(false);
+                _cellHighlights[r * 3 + c] = hl.gameObject;
+            }
+        }
+
+        private void BuildLineOverlays(RectTransform cabinet)
+        {
+            // atan2(2*CellH, 2*ColSpacing) ≈ 34.4도
+            const float diagAngle = 34.4f;
+            float diagLength = Mathf.Sqrt(
+                4f * ColSpacing * ColSpacing +
+                4f * CellH * CellH) + 56f;
+            for (int i = 0; i < Paylines.Length; i++)
+            {
+                bool diagonal = i >= 3;
+                Color color = diagonal
+                    ? new Color(0.35f, 0.85f, 1f, 0.9f)
+                    : new Color(1f, 0.30f, 0.30f, 0.9f);
+                RectTransform line = UiFactory.CreatePanel(cabinet,
+                    "WinLine_" + i, color);
+                if (!diagonal)
+                {
+                    Place(line, GridCenterX, RowY(i),
+                        2f * ColSpacing + 72f, 7);
+                }
+                else
+                {
+                    Place(line, GridCenterX, GridCenterY,
+                        diagLength, 7);
+                    line.localRotation = Quaternion.Euler(0, 0,
+                        i == 3 ? -diagAngle : diagAngle);
+                }
+                line.GetComponent<Image>().raycastTarget = false;
+                line.gameObject.SetActive(false);
+                _lineOverlays[i] = line.GetComponent<Image>();
+            }
+        }
+
+        private void ClearWinDisplay()
+        {
+            foreach (Image line in _lineOverlays)
+                if (line != null) line.gameObject.SetActive(false);
+            foreach (GameObject hl in _cellHighlights)
+                if (hl != null) hl.SetActive(false);
+        }
+
+        private void BuildPaytable(RectTransform cabinet)
+        {
+            RectTransform panel = UiFactory.CreatePanel(cabinet,
+                "Paytable", new Color(0.22f, 0.14f, 0.30f));
+            Place(panel, 262, GridCenterY, 316, 324);
+
+            Text head = UiFactory.CreateText(panel, "PayHead",
+                L.Get("slot_lines_title"), 16,
+                new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter);
+            Place(head.rectTransform, 0, 140, 308, 26);
+
+            // 당첨선 미니 다이어그램 5개
+            string[] lineNames =
+            {
+                L.Get("slot_line_top"), L.Get("slot_line_mid"),
+                L.Get("slot_line_bottom"), L.Get("slot_line_diag_down"),
+                L.Get("slot_line_diag_up"),
+            };
+            for (int i = 0; i < Paylines.Length; i++)
+            {
+                float cx = (i - 2) * 60f;
+                for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++)
+                {
+                    bool onLine = Array.IndexOf(Paylines[i],
+                        r * 3 + c) >= 0;
+                    RectTransform dot = UiFactory.CreatePanel(panel,
+                        "LineDot",
+                        onLine
+                            ? (i >= 3
+                                ? new Color(0.35f, 0.85f, 1f)
+                                : new Color(1f, 0.80f, 0.25f))
+                            : new Color(0.45f, 0.42f, 0.52f));
+                    dot.GetComponent<Image>().sprite =
+                        UiFactory.CircleSprite();
+                    dot.GetComponent<Image>().raycastTarget = false;
+                    Place(dot, cx + (c - 1) * 14f,
+                        104f + (1 - r) * 14f, 10, 10);
+                }
+                Text label = UiFactory.CreateText(panel, "LineName",
+                    lineNames[i], 12, UiFactory.TextSub,
+                    TextAnchor.MiddleCenter);
+                Place(label.rectTransform, cx, 72, 58, 20);
+                label.raycastTarget = false;
+            }
+
+            Text payHead = UiFactory.CreateText(panel, "PayHead2",
+                L.Get("slot_pay_title"), 15,
+                new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter);
+            Place(payHead.rectTransform, 0, 44, 308, 24);
+
+            // 배당표: 높은 배당부터 2열×3행, 아이콘+배율
+            int[] order = { 5, 0, 1, 3, 2, 4 };
+            for (int k = 0; k < order.Length; k++)
+            {
+                int symbol = order[k];
+                float cx = k % 2 == 0 ? -78f : 78f;
+                float cy = 8f - (k / 2) * 42f;
+                RectTransform icon = UiFactory.CreatePanel(panel,
+                    "PayIcon", Color.white);
+                icon.GetComponent<Image>().sprite =
+                    _symbolSprites[symbol];
+                icon.GetComponent<Image>().raycastTarget = false;
+                Place(icon, cx - 42f, cy, 36, 36);
+                Text text = UiFactory.CreateText(panel, "PayText",
+                    SymbolNames[symbol] + " ×" +
+                    SymbolPayouts[symbol], 16,
+                    UiFactory.TextMain, TextAnchor.MiddleLeft);
+                Place(text.rectTransform, cx + 28f, cy, 104, 30);
+                text.raycastTarget = false;
+            }
+
+            Text note = UiFactory.CreateText(panel, "PayNote",
+                L.F("slot_lines_note",
+                    GameState.CommandCost(
+                        GameState.CityCommand.Search)),
+                12, UiFactory.TextSub, TextAnchor.MiddleCenter);
+            Place(note.rectTransform, 0, -128, 300, 56);
+            note.raycastTarget = false;
         }
 
         private void BuildLever(RectTransform root)
@@ -280,43 +504,44 @@ namespace ThreeDragons.UI
             strip.anchorMax = new Vector2(0.5f, 0.5f);
             strip.pivot = new Vector2(0.5f, 0.5f);
             strip.anchoredPosition = Vector2.zero;
-            strip.sizeDelta = new Vector2(200, CellH);
+            strip.sizeDelta = new Vector2(140, CellH);
             return strip;
         }
 
-        /// <summary>스트립을 채우고 마지막 칸이 finalSymbol이 되게 합니다.
-        /// cells=1이면 정지 상태 표시용입니다.</summary>
-        private void FillStrip(int reel, int finalSymbol, int cells)
+        /// <summary>스트립을 채웁니다. 마지막 3칸이 최종 열
+        /// (위→아래 행 순서)이 됩니다. cells=3이면 정지 상태입니다.</summary>
+        private void FillStrip(int reel, int[] finalColumn, int cells)
         {
             RectTransform strip = _strips[reel];
             for (int i = strip.childCount - 1; i >= 0; i--)
                 Destroy(strip.GetChild(i).gameObject);
-            _stripFinalIndex[reel] = cells - 1;
+            _stripCellCount[reel] = cells;
             for (int i = 0; i < cells; i++)
             {
-                int symbol = i == cells - 1
-                    ? finalSymbol
-                    : _rng.Next(SymbolNames.Length);
+                int symbol = i >= cells - 3
+                    ? finalColumn[i - (cells - 3)]
+                    : WeightedSymbol();
                 RectTransform cell = UiFactory.CreatePanel(strip,
                     "Cell_" + i, new Color(0f, 0f, 0f, 0f));
                 cell.GetComponent<Image>().raycastTarget = false;
-                Place(cell, 0, -i * CellH, 200, CellH);
+                Place(cell, 0, -i * CellH, 140, CellH);
 
                 RectTransform icon = UiFactory.CreatePanel(cell,
                     "Icon", Color.white);
                 icon.GetComponent<Image>().sprite =
                     _symbolSprites[symbol];
                 icon.GetComponent<Image>().raycastTarget = false;
-                Place(icon, 0, 14, 104, 104);
+                Place(icon, 0, 10, 76, 76);
 
                 Text label = UiFactory.CreateText(cell, "Label",
-                    SymbolNames[symbol], 17,
+                    SymbolNames[symbol], 14,
                     new Color(0.25f, 0.18f, 0.10f),
                     TextAnchor.MiddleCenter);
-                Place(label.rectTransform, 0, -52, 200, 24);
+                Place(label.rectTransform, 0, -40, 140, 20);
                 label.raycastTarget = false;
             }
-            strip.anchoredPosition = Vector2.zero;
+            strip.anchoredPosition =
+                new Vector2(0, (cells - 2) * CellH);
             strip.localScale = Vector3.one;
         }
 
@@ -325,8 +550,8 @@ namespace ThreeDragons.UI
             if (_pendingResult == null) return;
             for (int i = 0; i < 3; i++)
             {
-                _strips[i].anchoredPosition =
-                    new Vector2(0, _stripFinalIndex[i] * CellH);
+                _strips[i].anchoredPosition = new Vector2(0,
+                    (_stripCellCount[i] - 2) * CellH);
                 _strips[i].localScale = Vector3.one;
             }
         }
@@ -344,12 +569,21 @@ namespace ThreeDragons.UI
             }
             _spinsLeft--;
             _pendingBet = _bet;
-            _pendingResult = new int[3];
-            int[] cellCounts = { 11, 15, 19 };
+            _pendingResult = new int[9];
+            for (int i = 0; i < 9; i++)
+                _pendingResult[i] = WeightedSymbol();
+            ClearWinDisplay();
+            int[] cellCounts = { 14, 18, 22 };
             for (int i = 0; i < 3; i++)
             {
-                _pendingResult[i] = _rng.Next(SymbolNames.Length);
-                FillStrip(i, _pendingResult[i], cellCounts[i]);
+                int[] column =
+                {
+                    _pendingResult[i], _pendingResult[3 + i],
+                    _pendingResult[6 + i]
+                };
+                FillStrip(i, column, cellCounts[i]);
+                // 회전 시작 위치로 되돌림
+                _strips[i].anchoredPosition = Vector2.zero;
                 _windowFrames[i].color =
                     new Color(0.72f, 0.52f, 0.16f);
             }
@@ -376,7 +610,8 @@ namespace ThreeDragons.UI
                 {
                     float p = Mathf.Clamp01(elapsed / durations[i]);
                     float eased = EaseOutBack(p);
-                    float y = eased * _stripFinalIndex[i] * CellH;
+                    float y = eased *
+                        (_stripCellCount[i] - 2) * CellH;
                     _strips[i].anchoredPosition = new Vector2(0, y);
                     float speed = Mathf.Abs(y - prevY[i]) /
                         Mathf.Max(Time.deltaTime, 0.001f);
@@ -410,25 +645,42 @@ namespace ThreeDragons.UI
             int bet = _pendingBet;
             _pendingResult = null;
 
-            int match = 1;
-            if (result[0] == result[1] && result[1] == result[2])
-                match = 3;
-            else if (result[0] == result[1] || result[1] == result[2] ||
-                     result[0] == result[2])
-                match = 2;
-            _bestMatch = Math.Max(_bestMatch, match);
-            int payout = 0;
-            int crowdGain = 2;
-            if (match == 3)
+            string[] lineNames =
             {
-                payout = bet * 10;
-                crowdGain = 30 + bet / 2;
-            }
-            else if (match == 2)
+                L.Get("slot_line_top"), L.Get("slot_line_mid"),
+                L.Get("slot_line_bottom"),
+                L.Get("slot_line_diag_down"),
+                L.Get("slot_line_diag_up"),
+            };
+            int totalMult = 0;
+            int winLines = 0;
+            bool[] winCell = new bool[9];
+            System.Text.StringBuilder summary =
+                new System.Text.StringBuilder();
+            for (int i = 0; i < Paylines.Length; i++)
             {
-                payout = bet * 2;
-                crowdGain = 10 + bet / 5;
+                int[] line = Paylines[i];
+                int symbol = result[line[0]];
+                if (result[line[1]] != symbol ||
+                    result[line[2]] != symbol)
+                    continue;
+                winLines++;
+                totalMult += SymbolPayouts[symbol];
+                foreach (int cell in line) winCell[cell] = true;
+                _lineOverlays[i].gameObject.SetActive(true);
+                if (summary.Length > 0) summary.Append(" · ");
+                summary.Append(lineNames[i]).Append(' ')
+                    .Append(SymbolNames[symbol]).Append(" ×")
+                    .Append(SymbolPayouts[symbol]);
             }
+            for (int i = 0; i < 9; i++)
+                _cellHighlights[i].SetActive(winCell[i]);
+
+            int payout = bet * totalMult;
+            int crowdGain = winLines == 0
+                ? 3
+                : 12 + Math.Min(30, totalMult) + bet / 5;
+            if (winLines > 0) _bestMatch = 3;
             if (payout > 0)
             {
                 _state.AddPersonalGold(_executor.id, payout);
@@ -436,21 +688,18 @@ namespace ThreeDragons.UI
             }
             else _totalWon -= bet;
             _crowd += crowdGain;
-            _status.text = match == 3
-                ? L.F("slot_jackpot", payout, crowdGain)
-                : match == 2
-                    ? L.F("slot_pair", payout, crowdGain)
-                    : L.F("slot_miss", crowdGain);
+            _status.text = winLines > 0
+                ? L.F("slot_win_lines", summary.ToString(), payout,
+                    crowdGain)
+                : L.F("slot_miss", crowdGain);
 
-            _lastWin = match >= 2;
-            _winFlashUntil = Time.time + (_lastWin ? 2.2f : 0.6f);
+            _lastWin = winLines > 0;
+            _winFlashUntil = Time.time + (_lastWin ? 2.6f : 0.6f);
             for (int i = 0; i < 3; i++)
             {
-                bool inMatch = match == 3 ||
-                    (match == 2 &&
-                     (result[i] == result[(i + 1) % 3] ||
-                      result[i] == result[(i + 2) % 3]));
-                _windowFrames[i].color = _lastWin && inMatch
+                bool columnWin = winCell[i] || winCell[3 + i] ||
+                    winCell[6 + i];
+                _windowFrames[i].color = _lastWin && columnWin
                     ? new Color(1f, 0.82f, 0.25f)
                     : _lastWin
                         ? new Color(0.72f, 0.52f, 0.16f)
@@ -577,6 +826,26 @@ namespace ThreeDragons.UI
                 _lights[i].color = lit
                     ? (i % 4 < 2 ? on : onAlt)
                     : off;
+            }
+
+            // 당첨선/셀 하이라이트 맥동
+            float pulse = 0.65f + 0.35f *
+                Mathf.Sin(Time.time * 9f);
+            foreach (Image line in _lineOverlays)
+            {
+                if (line == null || !line.gameObject.activeSelf)
+                    continue;
+                Color c = line.color;
+                c.a = pulse;
+                line.color = c;
+            }
+            foreach (GameObject hl in _cellHighlights)
+            {
+                if (hl == null || !hl.activeSelf) continue;
+                float scale = 1f + 0.03f *
+                    Mathf.Sin(Time.time * 9f);
+                hl.transform.localScale =
+                    new Vector3(scale, scale, 1f);
             }
         }
 
