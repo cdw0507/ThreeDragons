@@ -101,6 +101,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.11f, 0.07f, 0.98f);
 
@@ -162,6 +163,7 @@ namespace ThreeDragons.UI
                 0, -292, 300, 46);
             _closeButton.gameObject.SetActive(false);
 
+            UiFactory.CreateBackButton(root, OnBack);
             BuildIntro(root);
             RefreshStageText();
         }
@@ -384,6 +386,13 @@ namespace ThreeDragons.UI
             _growTimer = 0f;
             _quitButton.gameObject.SetActive(false);
             RefreshStageText();
+        }
+
+        /// <summary>뒤로: 시작 전이면 취소, 진행 중이면 패스와 같은 정산.</summary>
+        private void OnBack()
+        {
+            if (_applied || _actions == 0) { Close(); return; }
+            OnQuit();
         }
 
         private void OnQuit()

@@ -32,6 +32,8 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(close.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
                 new Vector2(90f, 42f));
+            UiFactory.CreateBackButton(root,
+                () => { DestroyRoot(root); if (onClose != null) onClose(); });
 
             float y = -150f;
 

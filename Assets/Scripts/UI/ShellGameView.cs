@@ -111,6 +111,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.08f, 0.06f, 0.98f);
 
@@ -185,6 +186,7 @@ namespace ThreeDragons.UI
                 230, -292, 300, 48);
             _closeButton.gameObject.SetActive(false);
 
+            UiFactory.CreateBackButton(root, OnBack);
             BuildIntro(root);
             RefreshInfo();
         }
@@ -452,6 +454,14 @@ namespace ThreeDragons.UI
                 total += RoundWeights[i];
             return total > 0f
                 ? Mathf.Clamp01(_weightedScore / total) : 0f;
+        }
+
+        /// <summary>뒤로: 시작 전이면 취소(베팅금 환불 포함),
+        /// 진행 중이면 패스와 같은 정산.</summary>
+        private void OnBack()
+        {
+            if (_applied || _phase == Phase.Intro) { Close(); return; }
+            OnPass();
         }
 
         private void OnPass()

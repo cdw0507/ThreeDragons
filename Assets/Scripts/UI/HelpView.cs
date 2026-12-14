@@ -30,6 +30,11 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(close.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
                 new Vector2(90f, 42f));
+            UiFactory.CreateBackButton(root, () =>
+            {
+                UnityEngine.Object.Destroy(root.gameObject);
+                if (onClose != null) onClose();
+            });
 
             RectTransform content = UiFactory.CreateScrollList(root, "HelpList");
             RectTransform listRoot = content.parent.parent.GetComponent<RectTransform>();

@@ -76,6 +76,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.09f, 0.07f, 0.98f);
 
@@ -103,6 +104,7 @@ namespace ThreeDragons.UI
             Button close = UiFactory.CreateButton(root, "Close",
                 L.Get("back"), 18, UiFactory.Accent, Close);
             Place(close.GetComponent<RectTransform>(), 0, -312, 300, 46);
+            UiFactory.CreateBackButton(root, Close);
 
             Refresh();
         }

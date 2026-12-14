@@ -53,6 +53,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.09f, 0.13f, 0.98f);
 
@@ -84,6 +85,7 @@ namespace ThreeDragons.UI
             Image buttonBg = _buttonRoot.GetComponent<Image>();
             if (buttonBg != null) buttonBg.raycastTarget = false;
 
+            UiFactory.CreateBackButton(root, OnBack);
             _resultText.text = L.F("stake_intro",
                 state != null ? state.FactionName(encounter.SpyFactionId)
                     : "",
@@ -325,6 +327,23 @@ namespace ThreeDragons.UI
                 Place(buttons[i].GetComponent<RectTransform>(), x, y,
                     count == 1 ? 560f : 560f, 52f);
             }
+        }
+
+        /// <summary>뒤로: 대결 전이면 그냥 보내고(패스) 닫고,
+        /// 대결 중이면 자리에서 일어나는 것(Leave)과 같습니다.</summary>
+        private void OnBack()
+        {
+            if (_session == null || _session.Finished) { Close(); return; }
+            if (!_duelStarted)
+            {
+                _session.PassEncounter();
+                Close();
+                return;
+            }
+            string msg = _session.Leave(_session.PlayerSide);
+            if (_session.Finished) { Close(); return; }
+            _resultText.text = JoinResult(msg);
+            Refresh();
         }
 
         private void Close()

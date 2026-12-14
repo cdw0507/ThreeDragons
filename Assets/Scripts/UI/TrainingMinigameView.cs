@@ -81,6 +81,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.07f, 0.09f, 0.12f, 0.98f);
 
@@ -164,6 +165,7 @@ namespace ThreeDragons.UI
                 230, -292, 300, 48);
             _closeButton.gameObject.SetActive(false);
 
+            UiFactory.CreateBackButton(root, OnBack);
             BuildIntro(root, leadership);
             RefreshTime();
         }
@@ -284,6 +286,14 @@ namespace ThreeDragons.UI
                 (completion >= 1f ? speed * 0.25f : speed * 0.08f) +
                 accuracy * 0.10f;
             return Mathf.Clamp01(score);
+        }
+
+        /// <summary>뒤로: 시작 전이면 취소, 진행 중이면 패스와 같은 정산.</summary>
+        private void OnBack()
+        {
+            if (_applied) { Close(); return; }
+            if (_placedCount == 0 && _mistakes == 0) { Close(); return; }
+            OnPass();
         }
 
         private void OnPass()

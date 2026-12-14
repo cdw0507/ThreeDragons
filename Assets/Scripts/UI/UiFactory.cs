@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using ThreeDragons.Core;
 using UnityEngine;
 using UnityEngine.Events;
@@ -201,6 +203,65 @@ namespace ThreeDragons.UI
             text.raycastTarget = false;
             UiTheme.StyleButton(button, bgColor);
             return button;
+        }
+
+
+        // ---------- 모달 뒤로가기 (공통) ----------
+
+        private static readonly List<ModalBackHandler> _modalBacks =
+            new List<ModalBackHandler>();
+
+        /// <summary>뒤로 버튼이 달린 모달이 열려 있는지 (ESC 중복 처리 방지).</summary>
+        public static bool HasModalBack
+        {
+            get { return _modalBacks.Count > 0; }
+        }
+
+        internal static void RegisterModalBack(ModalBackHandler handler)
+        {
+            if (!_modalBacks.Contains(handler)) _modalBacks.Add(handler);
+        }
+
+        internal static void UnregisterModalBack(ModalBackHandler handler)
+        {
+            _modalBacks.Remove(handler);
+        }
+
+        internal static bool IsTopModalBack(ModalBackHandler handler)
+        {
+            return _modalBacks.Count > 0 &&
+                _modalBacks[_modalBacks.Count - 1] == handler;
+        }
+
+        /// <summary>
+        /// 모든 미니게임/모달 왼쪽 위에 같은 자리에 붙는 "← 뒤로" 버튼.
+        /// ESC(안드로이드 뒤로가기)도 같은 동작으로 연결됩니다.
+        /// onBack은 패스 자동 처리가 아니라 이전 화면으로 돌아가는 동작이어야
+        /// 합니다(시작 전이면 취소, 진행 중이면 정산 후 종료 등 화면별 판단).
+        /// </summary>
+        public static Button CreateBackButton(Transform parent, Action onBack)
+        {
+            Button back = CreateButton(parent, "BackButton", L.Get("back"),
+                18, PanelLight, () => { if (onBack != null) onBack(); });
+            RectTransform rt = back.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(14f, -12f);
+            rt.sizeDelta = new Vector2(124f, 42f);
+            ModalBackHandler handler =
+                back.gameObject.AddComponent<ModalBackHandler>();
+            handler.OnBack = onBack;
+            return back;
+        }
+
+        /// <summary>
+        /// 헤더(106px) 아래 콘텐츠 영역(614px)에 720 기준 레이아웃이
+        /// 들어가도록 모달 전체를 살짝 축소합니다. 제목이 상단 메뉴와
+        /// 겹치고 아래 버튼이 잘리던 문제 방지.
+        /// </summary>
+        public static void FitModal(RectTransform root, float scale = 0.9f)
+        {
+            if (root != null) root.localScale = Vector3.one * scale;
         }
 
         public static InputField CreateInputField(Transform parent, string name, string placeholder)
@@ -417,6 +478,29 @@ namespace ThreeDragons.UI
             {
                 rt.sizeDelta = size;
             }
+        }
+    }
+
+    /// <summary>모달 뒤로 버튼의 ESC 처리. 가장 위에 열린 모달만 반응합니다.</summary>
+    public class ModalBackHandler : MonoBehaviour
+    {
+        public Action OnBack;
+
+        private void OnEnable()
+        {
+            UiFactory.RegisterModalBack(this);
+        }
+
+        private void OnDisable()
+        {
+            UiFactory.UnregisterModalBack(this);
+        }
+
+        private void Update()
+        {
+            if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            if (!UiFactory.IsTopModalBack(this)) return;
+            if (OnBack != null) OnBack();
         }
     }
 }

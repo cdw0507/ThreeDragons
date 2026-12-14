@@ -142,6 +142,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.09f, 0.10f, 0.08f, 0.98f);
 
@@ -162,6 +163,7 @@ namespace ThreeDragons.UI
 
             BuildMap(root);
             BuildControls(root);
+            UiFactory.CreateBackButton(root, OnBack);
             BuildIntro(root);
             RefreshPoints();
         }
@@ -613,6 +615,15 @@ namespace ThreeDragons.UI
                     t.Kind == TowerKind.Watch) return true;
             }
             return false;
+        }
+
+        /// <summary>뒤로: 배치 전이면 취소, 진행 중이면 패스와 같은 정산.</summary>
+        private void OnBack()
+        {
+            if (_applied) { Close(); return; }
+            if (_towers.Count == 0 && _personalSpent == 0 &&
+                _phase != Phase.Fight) { Close(); return; }
+            OnQuit();
         }
 
         private void OnQuit()

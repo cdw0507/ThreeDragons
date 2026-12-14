@@ -95,6 +95,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.11f, 0.07f, 0.10f, 0.98f);
 
@@ -207,6 +208,7 @@ namespace ThreeDragons.UI
             Place(_womanStatsText.rectTransform, 210, 150, 560, 150);
             _womanStatsText.gameObject.SetActive(false);
 
+            UiFactory.CreateBackButton(root, Quit);
             RefreshInfo();
         }
 

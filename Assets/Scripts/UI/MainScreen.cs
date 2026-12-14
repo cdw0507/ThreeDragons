@@ -606,6 +606,8 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(close.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f),
                 new Vector2(90f, 42f));
+            // 등용/외교/내정 등 공통 모달도 왼쪽 위 뒤로 버튼 + ESC
+            UiFactory.CreateBackButton(_panelRoot, ClosePanel);
 
             RectTransform content = UiFactory.CreateScrollList(_panelRoot, "PanelList");
             RectTransform listRoot = content.parent.parent.GetComponent<RectTransform>();
@@ -2192,6 +2194,8 @@ namespace ThreeDragons.UI
         {
             // ESC(PC)와 안드로이드 뒤로가기는 같은 키로 들어옵니다.
             if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            // 미니게임/모달 뒤로 버튼이 ESC를 처리합니다 (타이틀로 튀지 않게)
+            if (UiFactory.HasModalBack) return;
             if (_overlayRoot != null)
             {
                 Destroy(_overlayRoot.gameObject);

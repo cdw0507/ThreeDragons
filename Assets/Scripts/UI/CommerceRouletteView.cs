@@ -43,6 +43,7 @@ namespace ThreeDragons.UI
         private int _totalPayout;
         private float _bestMultiplier;
         private bool _applied;
+        private string _resultMsg;
 
         private int _nextPocket;
         private bool _spinning;
@@ -88,6 +89,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.88f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.08f, 0.05f, 0.98f);
 
@@ -197,6 +199,7 @@ namespace ThreeDragons.UI
             Place(_finishButton.GetComponent<RectTransform>(),
                 220, -300, 400, 50);
 
+            UiFactory.CreateBackButton(root, OnBack);
             RefreshInfo();
         }
 
@@ -375,14 +378,29 @@ namespace ThreeDragons.UI
             RefreshInfo();
         }
 
+        /// <summary>뒤로: 베팅 전이면 명령을 쓰지 않고 취소하고,
+        /// 이미 돌렸으면 현재 손익으로 정산한 뒤 결과 확인으로 넘어갑니다.
+        /// 패스 자동 처리는 패스 버튼을 눌렀을 때만 합니다.</summary>
+        private void OnBack()
+        {
+            if (_applied) { Close(_resultMsg); return; }
+            if (_totalWagered <= 0 && !_spinning) { Close(null); return; }
+            Finish();
+        }
+
         private void Finish()
         {
             if (_applied)
             {
-                Close(null);
+                Close(_resultMsg);
                 return;
             }
-            if (_spinning) return;
+            if (_spinning)
+            {
+                // 회전 중 종료: 결과를 즉시 확정하고 정산합니다.
+                _spinning = false;
+                SettleSpin();
+            }
             _applied = true;
             float ratio = _totalWagered > 0
                 ? _totalPayout / (float)_totalWagered : 0f;
@@ -404,6 +422,7 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, _city.id, score,
                     _factionNet, _personalNet, _rng);
             }
+            _resultMsg = msg;
             _status.text = (msg ?? L.Get("roulette_cannot")) + " · " +
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _spinButton.gameObject.SetActive(false);

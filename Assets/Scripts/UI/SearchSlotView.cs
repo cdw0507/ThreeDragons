@@ -74,6 +74,8 @@ namespace ThreeDragons.UI
         private int _totalWon;
         private int _bestMatch;
         private bool _applied;
+        private bool _started;
+        private string _resultMsg;
 
         private Text _status;
         private Text _info;
@@ -130,6 +132,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.05f, 0.04f, 0.08f, 1f);
 
@@ -254,6 +257,7 @@ namespace ThreeDragons.UI
                 0, -288, 460, 42);
 
             BuildLever(root);
+            UiFactory.CreateBackButton(root, OnBack);
             RefreshInfo();
         }
 
@@ -568,6 +572,7 @@ namespace ThreeDragons.UI
                 return;
             }
             _spinsLeft--;
+            _started = true;
             _pendingBet = _bet;
             _pendingResult = new int[9];
             for (int i = 0; i < 9; i++)
@@ -753,11 +758,20 @@ namespace ThreeDragons.UI
             }
         }
 
+        /// <summary>뒤로: 돌리기 전이면 명령을 쓰지 않고 취소하고,
+        /// 이미 돌렸으면 현재 구경꾼/손익으로 정산합니다.</summary>
+        private void OnBack()
+        {
+            if (_applied) { Close(_resultMsg); return; }
+            if (!_started && !_spinning) { Close(null); return; }
+            Finish();
+        }
+
         private void Finish()
         {
             if (_applied)
             {
-                Close(null);
+                Close(_resultMsg);
                 return;
             }
             // 회전 중 패스: 결과를 즉시 확정하고 진행
@@ -771,7 +785,7 @@ namespace ThreeDragons.UI
             _applied = true;
             string msg;
             float score;
-            if (_spinsLeft >= 3 && _totalWon == 0)
+            if (!_started)
             {
                 // 시작 전 패스: 자동 수색 명령으로 처리
                 score = GameState.MinigamePassScore;
@@ -790,6 +804,7 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, _city.id, _crowd, score,
                     _rng);
             }
+            _resultMsg = msg;
             _status.text = (msg ?? L.Get("slot_cannot")) + " · " +
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _spinButton.gameObject.SetActive(false);

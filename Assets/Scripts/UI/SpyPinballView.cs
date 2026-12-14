@@ -40,6 +40,8 @@ namespace ThreeDragons.UI
         private int _betTier; // 0 안전 / 1 베팅 / 2 올인
         private int _points;
         private bool _applied;
+        private bool _started;
+        private string _resultMsg;
         private bool _ballActive;
         private Vector2 _ballPos;
         private Vector2 _ballVel;
@@ -98,6 +100,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.88f);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.07f, 0.08f, 0.13f, 0.98f);
 
@@ -181,6 +184,7 @@ namespace ThreeDragons.UI
                 () => Flip(false));
             Place(right.GetComponent<RectTransform>(), -40, -330, 240, 48);
 
+            UiFactory.CreateBackButton(root, OnBack);
             RefreshInfo();
         }
 
@@ -251,6 +255,7 @@ namespace ThreeDragons.UI
         {
             if (_applied || _ballActive || _ballsLeft <= 0) return;
             _ballsLeft--;
+            _started = true;
             _ballActive = true;
             _ballPos = new Vector2(240, -240);
             _ballVel = new Vector2(-60f - _rng.Next(80),
@@ -421,11 +426,24 @@ namespace ThreeDragons.UI
                     : L.Get("spy_level_none"));
         }
 
+        /// <summary>뒤로: 공을 쏘기 전(베팅 전)이면 취소하고,
+        /// 이미 시작했으면 현재 점수로 정산합니다. 베팅금은 정산에 포함됩니다.</summary>
+        private void OnBack()
+        {
+            if (_applied) { Close(_resultMsg); return; }
+            if (!_started && _betTier == 0 && !_ballActive)
+            {
+                Close(null);
+                return;
+            }
+            Collect();
+        }
+
         private void Collect()
         {
             if (_applied)
             {
-                Close(null);
+                Close(_resultMsg);
                 return;
             }
             _applied = true;
@@ -438,6 +456,7 @@ namespace ThreeDragons.UI
                 _state.PlayerFactionId, _targetFactionId, _city.id,
                 _points, _betTier, _rng);
             float score = Math.Max(0f, Math.Min(1f, _points / 3500f));
+            _resultMsg = msg;
             _status.text = (msg ?? L.Get("spy_cannot")) + " · " +
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _launchButton.gameObject.SetActive(false);
