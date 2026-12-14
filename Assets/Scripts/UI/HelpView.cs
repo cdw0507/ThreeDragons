@@ -98,7 +98,11 @@ namespace ThreeDragons.UI
             "진형/돌격 명령을 내리고, 일기토를 요청하면 장수를 직접 움직입니다. " +
             "흘리기는 별도 버튼이 없습니다. 상대 손 공격은 손 버튼으로, 발 공격은 " +
             "발 버튼으로 닿기 직전 타이밍에 맞춰 누르면 흘려서 반격할 수 있습니다. " +
-            "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요.\n\n" +
+            "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요. " +
+            "잡기 전용 입력은 없습니다. 이동으로 상대 장수에게 바짝 붙으면 자동으로 잡은 " +
+            "상태가 되고, 그 상태에서 방향+공격으로 던질 수 있습니다. 잡힌 쪽은 공격 " +
+            "연타로 몸부림쳐 빠져나갈 수 있습니다. 던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 " +
+            "주고 본인도 낙하 피해를 입습니다. 무력 차이가 클수록 잡기 성공률이 달라집니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -166,7 +170,11 @@ namespace ThreeDragons.UI
             "control the officer directly. There is no separate parry button: press " +
             "Hand against a hand attack and Foot against a foot attack just before it " +
             "lands to parry and counter. The wrong kind whiffs and you take the hit, " +
-            "so watch the wind-up.\n\n" +
+            "so watch the wind-up. There is no grab button: move in close to auto-grab " +
+            "the foe, then direction + attack to throw them. The held officer can mash " +
+            "attack to break free. The thrown officer crashes " +
+            "into soldier squads for collision damage and takes fall damage. A bigger " +
+            "might advantage raises the grab success rate.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

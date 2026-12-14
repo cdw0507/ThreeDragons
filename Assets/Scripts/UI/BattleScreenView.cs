@@ -36,6 +36,10 @@ namespace ThreeDragons.UI
     /// 2) 일기토: 천지를 먹다 모드. 이동/손/발/점프/필살기.
     ///    흘리기는 별도 버튼 없이, 상대 손 공격은 손 버튼으로,
     ///    발 공격은 발 버튼으로 닿기 직전 타이밍에 맞춰 흘립니다.
+    ///    잡기는 전용 입력 없이 이동으로 상대에게 바짝 붙으면 자동으로
+    ///    잡은 상태가 되고, 그 상태에서 방향+공격으로 던집니다.
+    ///    던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 주고
+    ///    본인도 낙하 피해를 입습니다.
     ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
     ///    부하 등장. 오토 토글 시 무력 기반 자동 진행.
     /// 3) 후퇴전: 후퇴 장수가 퇴각로(좌측 끝)로 이동하고 뒤에서
@@ -100,6 +104,17 @@ namespace ThreeDragons.UI
             public bool AiParryFoot;
             public float AiParryTimer;
             public bool EatingMantou;
+            // 자동 잡기: 이동으로 바짝 붙으면 잡은/잡힌 상태
+            public Fighter Holding;    // 내가 잡고 있는 상대
+            public Fighter HeldBy;     // 나를 잡고 있는 상대
+            public float HoldTimer;    // 잡힌 쪽이 빠져나가기까지
+            public float HoldElapsed;  // 잡은 뒤 지난 시간 (AI 던지기 판단)
+            public float GrabCooldown; // 자동 잡기 재시도 간격
+            // 잡혀 던져진 상태: 날아가는 동안 병졸 부대와 충돌
+            public bool Thrown;
+            public float ThrowVx;
+            public int ThrowerMight;
+            public readonly List<Squad> ThrowHitSquads = new List<Squad>();
             public RectTransform Root;
             public RectTransform Weapon;
         }
@@ -151,6 +166,7 @@ namespace ThreeDragons.UI
         private float _subordinateTimer;
         private float _touchMoveTimer;
         private int _touchMoveDir;
+        private int _playerMoveDir; // 잡기 입력(이동 방향+손) 판정용
         private bool _retreatPlayerSide; // 후퇴하는 쪽이 플레이어인지
         private bool _retreatEscaped;
         private bool _generalDown;
@@ -708,6 +724,25 @@ namespace ThreeDragons.UI
                 // 같은 종류(손↔손, 발↔발) 버튼을 누르면 흘립니다.
                 // 종류가 틀리면 헛스윙 경직으로 정상 피격되고,
                 // 너무 일찍 누르면 그냥 내 공격으로 나갑니다.
+                // 잡은 상태에서는 방향+공격으로 던지기
+                // (방향 입력이 없으면 바라보는 쪽으로 던짐)
+                if (_playerFighter != null &&
+                    _playerFighter.Holding != null)
+                {
+                    int dir = _playerMoveDir != 0
+                        ? _playerMoveDir : _playerFighter.Facing;
+                    ExecuteThrow(_playerFighter,
+                        _playerFighter.Holding, dir);
+                    return;
+                }
+                // 잡힌 상태에서는 공격 연타로 몸부림쳐 빠져나가기
+                if (_playerFighter != null &&
+                    _playerFighter.HeldBy != null)
+                {
+                    _playerFighter.HoldTimer -= 0.35f;
+                    SetStatus(L.Get("bs_grab_struggle"));
+                    return;
+                }
                 if (TryParryInput(_playerFighter, _enemyFighter, foot))
                     return;
                 FighterAttack(_playerFighter, _enemyFighter, foot, false);
@@ -727,8 +762,9 @@ namespace ThreeDragons.UI
                 return false; // 너무 이름: 내 공격으로 진행
             if (Math.Abs(self.Pos.x - foe.Pos.x) > 190f)
                 return false; // 닿지 않는 거리면 흘릴 것도 없음
-            if (self.Stagger > 0f || self.EatingMantou)
-                return true; // 경직/만두 중에는 흘리기 불가, 입력 소모
+            if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
+                self.HeldBy != null || self.Holding != null)
+                return true; // 경직/만두/던져짐 중에는 흘리기 불가
             if (foot == foe.PendingFoot)
             {
                 ExecuteParry(self, foe, foot);
@@ -764,9 +800,151 @@ namespace ThreeDragons.UI
             SetStatus(L.Get("bs_parry_success"));
         }
 
+        // 자동 잡기 거리: 이동으로 이만큼 바짝 붙으면 잡은 상태가 됨
+        private const float GrabRange = 58f;
+
+        // 천지를 먹다식 자동 잡기: 잡기 전용 입력 없이, 이동으로
+        // 상대에게 바짝 붙으면 자동으로 잡습니다. 무력 차이가 클수록
+        // 성공률이 달라지고, 상대가 경직/만두 중이면 잡기 쉽습니다.
+        // 실패하면 밀려나며 잠시 다시 잡을 수 없습니다.
+        private void TryAutoGrab(Fighter self, Fighter foe, int moveDir)
+        {
+            if (self == null || foe == null || moveDir == 0) return;
+            if (self.Holding != null || self.HeldBy != null ||
+                foe.Holding != null || foe.HeldBy != null) return;
+            if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
+                foe.Thrown || self.GrabCooldown > 0f) return;
+            if (self.Pos.y > -90f || foe.Pos.y > -90f) return;
+            float dx = foe.Pos.x - self.Pos.x;
+            if (Math.Abs(dx) > GrabRange) return;
+            if (moveDir != (dx >= 0f ? 1 : -1)) return; // 상대 쪽 이동 중
+            self.GrabCooldown = 1.2f;
+            self.Facing = dx >= 0f ? 1 : -1;
+            double chance = 0.55 +
+                (MightOf(self.Officer) - MightOf(foe.Officer)) * 0.008;
+            if (foe.Stagger > 0f) chance += 0.25;
+            if (foe.EatingMantou) chance += 0.20;
+            if (chance < 0.20) chance = 0.20;
+            if (chance > 0.90) chance = 0.90;
+            if (_rng.NextDouble() >= chance)
+            {
+                // 뿌리쳐짐: 뒤로 밀려나고 빈틈 경직
+                self.Pos.x = Mathf.Clamp(self.Pos.x - self.Facing * 55f,
+                    -540f, 540f);
+                self.Stagger = Math.Max(self.Stagger, 0.35f);
+                SetStatus(L.F("bs_grab_fail", L.Name(foe.Officer)));
+                return;
+            }
+            self.Holding = foe;
+            foe.HeldBy = self;
+            self.HoldElapsed = 0f;
+            // 무력이 높을수록 오래 붙잡고, 잡힌 쪽 무력이 높을수록 빨리 탈출
+            foe.HoldTimer = Math.Max(1.2f, 2.6f +
+                (MightOf(self.Officer) - MightOf(foe.Officer)) * 0.02f);
+            foe.PendingActive = false;
+            foe.AiParryPlanned = false;
+            foe.EatingMantou = false;
+            foe.Pos.x = self.Pos.x + self.Facing * 42f;
+            foe.Facing = -self.Facing;
+            SetStatus(L.F("bs_grabbed", L.Name(self.Officer),
+                L.Name(foe.Officer)));
+        }
+
+        private void ReleaseHold(Fighter holder, bool escaped)
+        {
+            if (holder == null || holder.Holding == null) return;
+            Fighter foe = holder.Holding;
+            holder.Holding = null;
+            foe.HeldBy = null;
+            holder.GrabCooldown = Math.Max(holder.GrabCooldown, 1.0f);
+            foe.GrabCooldown = Math.Max(foe.GrabCooldown, 0.8f);
+            if (escaped)
+            {
+                foe.Pos.x = Mathf.Clamp(
+                    foe.Pos.x + (foe.Pos.x >= holder.Pos.x ? 60f : -60f),
+                    -540f, 540f);
+                holder.Stagger = Math.Max(holder.Stagger, 0.4f);
+                SetStatus(L.F("bs_grab_escape", L.Name(foe.Officer)));
+            }
+        }
+
+        // 잡은 상태에서 방향+공격으로 던지기
+        private void ExecuteThrow(Fighter self, Fighter foe, int dir)
+        {
+            if (self == null || foe == null) return;
+            if (dir == 0) dir = self.Facing;
+            self.Holding = null;
+            foe.HeldBy = null;
+            self.GrabCooldown = Math.Max(self.GrabCooldown, 1.0f);
+            foe.GrabCooldown = Math.Max(foe.GrabCooldown, 0.8f);
+            self.AttackCooldown = Math.Max(self.AttackCooldown, 0.6f);
+            self.Facing = dir;
+            foe.PendingActive = false;
+            foe.AiParryPlanned = false;
+            foe.EatingMantou = false;
+            foe.Thrown = true;
+            foe.ThrowerMight = MightOf(self.Officer);
+            foe.ThrowVx = dir * (360f + foe.ThrowerMight * 2.2f);
+            foe.Vy = 540f;
+            foe.ThrowHitSquads.Clear();
+            foe.Facing = -dir;
+            SetStatus(L.F("bs_grab_success", L.Name(self.Officer),
+                L.Name(foe.Officer)));
+        }
+
+        // 잡은/잡힌 상태 유지: 잡힌 장수는 붙잡힌 위치에 고정되고
+        // 시간이 지나면 빠져나갑니다. AI가 잡은 경우 잠시 뒤
+        // 상대 진영 쪽으로 던집니다.
+        private void UpdateHold(Fighter holder, Fighter foe, float dt)
+        {
+            if (holder == null || foe == null ||
+                holder.Holding != foe) return;
+            holder.HoldElapsed += dt;
+            foe.HoldTimer -= dt;
+            foe.Pos.x = holder.Pos.x + holder.Facing * 42f;
+            foe.Pos.y = -120f;
+            foe.Facing = -holder.Facing;
+            bool holderIsAi = !holder.PlayerSide || _duelAuto;
+            if (holderIsAi && holder.HoldElapsed >= 0.7f)
+            {
+                // 상대 병졸 진영 쪽으로 던져 충돌 노리기
+                int dir = foe.PlayerSide ? -1 : 1;
+                ExecuteThrow(holder, foe, dir);
+                return;
+            }
+            if (foe.HoldTimer <= 0f) ReleaseHold(holder, true);
+        }
+
+        // 던져진 장수가 병졸 부대에 부딪히면 충돌 피해(병력 손실)를
+        // 주고 속도가 줄며, 본인도 조금 더 다칩니다.
+        private void UpdateThrownCollisions(Fighter f)
+        {
+            if (f == null || !f.Thrown) return;
+            foreach (Squad sq in _squads)
+            {
+                if (sq.Troops <= 0f || f.ThrowHitSquads.Contains(sq))
+                    continue;
+                if (Math.Abs(sq.Pos.x - f.Pos.x) > 75f ||
+                    Math.Abs(sq.Pos.y - f.Pos.y) > 85f) continue;
+                f.ThrowHitSquads.Add(sq);
+                float loss = Math.Min(sq.Troops,
+                    25f + f.ThrowerMight * 0.6f);
+                sq.Troops -= loss;
+                if (sq.Label != null)
+                    sq.Label.text = L.Get(EconomyUnits.UnitKeys[sq.Unit]) +
+                        "\n" + (int)(sq.Troops + sq.Marching) +
+                        (sq.Charge ? " ▶" : " ■");
+                f.Hp -= 6f;
+                f.ThrowVx *= 0.55f;
+                SetStatus(L.F("bs_throw_hit", (int)loss));
+            }
+        }
+
         private void PlayerJump()
         {
-            if (_mode != Mode.Duel || _playerFighter == null) return;
+            if (_mode != Mode.Duel || _playerFighter == null ||
+                _playerFighter.Thrown || _playerFighter.HeldBy != null ||
+                _playerFighter.Holding != null) return;
             if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
         }
 
@@ -778,7 +956,9 @@ namespace ThreeDragons.UI
 
         private void FighterSpecial(Fighter self, Fighter foe)
         {
-            if (self == null || foe == null || self.AttackCooldown > 0f)
+            if (self == null || foe == null || self.AttackCooldown > 0f ||
+                self.Thrown || foe.Thrown || self.Holding != null ||
+                self.HeldBy != null)
                 return;
             self.AttackCooldown = 0.9f;
             // 필살기: 자기 체력 일정 소모
@@ -806,8 +986,9 @@ namespace ThreeDragons.UI
             bool special)
         {
             if (self == null || foe == null || self.AttackCooldown > 0f ||
-                self.Stagger > 0f || self.EatingMantou ||
-                self.PendingActive) return;
+                self.Stagger > 0f || self.EatingMantou || self.Thrown ||
+                foe.Thrown || self.Holding != null ||
+                self.HeldBy != null || self.PendingActive) return;
             // 예고 동작: 손/발 종류가 보이게 무기 자세를 취하고,
             // 닿기까지 짧은 시간이 있어 상대가 같은 종류로 흘릴 수 있음
             float windup = foot ? 0.48f : 0.38f;
@@ -928,6 +1109,7 @@ namespace ThreeDragons.UI
                     _touchMoveTimer -= dt;
                     move = _touchMoveDir;
                 }
+                _playerMoveDir = move;
                 if (Input.GetKeyDown(KeyCode.J) &&
                     Input.GetKey(KeyCode.K))
                     FighterSpecial(p, e);
@@ -937,10 +1119,19 @@ namespace ThreeDragons.UI
                     PlayerAttack(true);
                 if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
             }
+            int playerMoveForGrab = move;
+            _playerMoveDir = _duelAuto ? 0 : move;
             MoveFighter(p, move, dt);
             int enemyMove = AiMove(e, p, dt);
             MoveFighter(e, enemyMove, dt);
+            // 자동 잡기: 이동으로 바짝 붙은 쪽이 상대를 잡음
+            TryAutoGrab(p, e, playerMoveForGrab);
+            TryAutoGrab(e, p, enemyMove);
+            UpdateHold(p, e, dt);
+            UpdateHold(e, p, dt);
             UpdatePendingAttacks(dt);
+            UpdateThrownCollisions(p);
+            UpdateThrownCollisions(e);
 
             // 부하 등장: 병종 구성에 맞는 부하가 화살/연노/보병 공격
             _subordinateTimer -= dt;
@@ -971,8 +1162,13 @@ namespace ThreeDragons.UI
 
         private int AiMove(Fighter self, Fighter foe, float dt)
         {
-            if (self.Stagger > 0f || self.EatingMantou) return 0;
+            if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
+                self.HeldBy != null)
+                return 0;
             float dist = foe.Pos.x - self.Pos.x;
+            // 잡은 상태에서는 천천히 끌고 가며 UpdateHold가 던짐
+            if (self.Holding != null)
+                return foe.PlayerSide ? -1 : 1;
             // 체력 나쁘면 만두 쪽(자기 후방)으로 후퇴
             if (self.Hp < self.MaxHp * 0.35f && !self.EatingMantou)
                 return self.PlayerSide ? -1 : 1;
@@ -990,10 +1186,27 @@ namespace ThreeDragons.UI
         {
             if (f.AttackCooldown > 0f) f.AttackCooldown -= dt;
             if (f.Stagger > 0f) f.Stagger -= dt;
-            if (move != 0 && f.Stagger <= 0f && !f.EatingMantou)
+            if (f.GrabCooldown > 0f) f.GrabCooldown -= dt;
+            if (f.Thrown)
+            {
+                // 던져져 날아가는 중: 수평 이동 + 벽에서 튕김
+                f.Pos.x += f.ThrowVx * dt;
+                if (f.Pos.x < -540f || f.Pos.x > 540f)
+                {
+                    f.Pos.x = Mathf.Clamp(f.Pos.x, -540f, 540f);
+                    f.ThrowVx = -f.ThrowVx * 0.4f;
+                }
+                if (f.Root != null)
+                    f.Root.localRotation = Quaternion.Euler(0f, 0f,
+                        f.ThrowVx > 0f ? -35f : 35f);
+            }
+            else if (move != 0 && f.Stagger <= 0f && !f.EatingMantou &&
+                     f.HeldBy == null)
             {
                 f.Facing = move;
-                f.Pos.x = Mathf.Clamp(f.Pos.x + move * 260f * dt,
+                // 잡은 상태에서는 끌고 가느라 느려짐
+                float speed = f.Holding != null ? 110f : 260f;
+                f.Pos.x = Mathf.Clamp(f.Pos.x + move * speed * dt,
                     -540f, 540f);
             }
             if (f.Vy != 0f || f.Pos.y > -120f)
@@ -1004,6 +1217,18 @@ namespace ThreeDragons.UI
                 {
                     f.Pos.y = -120f;
                     f.Vy = 0f;
+                    if (f.Thrown)
+                    {
+                        // 낙하 피해 + 경직
+                        f.Thrown = false;
+                        f.ThrowVx = 0f;
+                        f.Hp -= 16f + f.ThrowerMight * 0.25f;
+                        f.Stagger = Math.Max(f.Stagger, 1.0f);
+                        if (f.Root != null)
+                            f.Root.localRotation = Quaternion.identity;
+                        SetStatus(L.F("bs_throw_land",
+                            L.Name(f.Officer)));
+                    }
                 }
             }
             f.Root.anchoredPosition = f.Pos;
