@@ -84,6 +84,10 @@ namespace ThreeDragons.UI
             go.transform.SetParent(parent, false);
             Image img = go.AddComponent<Image>();
             img.color = color;
+            // 테마 색으로 만든 패널은 수묵+금테 스프라이트를 입힙니다.
+            if (color == Panel) UiTheme.ApplyPanel(img, false);
+            else if (color == PanelLight) UiTheme.ApplyPanel(img, true);
+            else if (color == Bg) UiTheme.ApplyBackground(img);
             return go.GetComponent<RectTransform>();
         }
 
@@ -117,6 +121,12 @@ namespace ThreeDragons.UI
             text.text = content ?? "";
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            if (fontSize >= 20)
+            {
+                Shadow shadow = go.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.7f);
+                shadow.effectDistance = new Vector2(1.5f, -2f);
+            }
             return text;
         }
 
@@ -126,10 +136,6 @@ namespace ThreeDragons.UI
             RectTransform rt = CreatePanel(parent, name, bgColor);
             Button button = rt.gameObject.AddComponent<Button>();
             button.targetGraphic = rt.GetComponent<Image>();
-            ColorBlock colors = button.colors;
-            colors.highlightedColor = bgColor * 1.25f;
-            colors.pressedColor = Accent;
-            button.colors = colors;
             // 음원 파일이 없으면 무음 (SoundManager 참고)
             button.onClick.AddListener(() =>
             {
@@ -140,6 +146,8 @@ namespace ThreeDragons.UI
 
             Text text = CreateText(rt, "Label", label, fontSize, TextMain, TextAnchor.MiddleCenter);
             Stretch(text.rectTransform);
+            text.raycastTarget = false;
+            UiTheme.StyleButton(button, bgColor);
             return button;
         }
 
@@ -255,8 +263,8 @@ namespace ThreeDragons.UI
             content.offsetMax = Vector2.zero;
 
             VerticalLayoutGroup layout = contentGo.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 2f;
-            layout.padding = new RectOffset(4, 4, 4, 4);
+            layout.spacing = 5f;
+            layout.padding = new RectOffset(8, 8, 8, 8);
             layout.childControlWidth = true;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = true;
@@ -277,11 +285,22 @@ namespace ThreeDragons.UI
             SetRect(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, y), new Vector2(66f, 24f));
 
-            RectTransform barBg = CreatePanel(parent, "StatBarBg_" + label, PanelLight);
+            RectTransform barBg = CreatePanel(parent, "StatBarBg_" + label,
+                new Color(0.08f, 0.09f, 0.12f, 1f));
             SetRect(barBg, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(86f, y - 3f), new Vector2(-56f, 18f), true);
+            UiTheme.AddFrame(barBg, new Color(0.85f, 0.65f, 0.25f, 0.55f));
 
-            RectTransform bar = CreatePanel(barBg, "StatBar_" + label, Accent);
+            // 값 구간별 색: 90+ 금색, 70+ 주황, 50+ 청록, 그 아래 회청
+            Color barColor = value >= 90 ? new Color(1f, 0.78f, 0.22f)
+                : value >= 70 ? new Color(0.95f, 0.55f, 0.25f)
+                : value >= 50 ? new Color(0.30f, 0.72f, 0.62f)
+                : new Color(0.45f, 0.55f, 0.70f);
+            RectTransform bar = CreatePanel(barBg, "StatBar_" + label, barColor);
+            Image barImg = bar.GetComponent<Image>();
+            barImg.sprite = UiTheme.StatFillSprite();
+            barImg.type = Image.Type.Sliced;
+            barImg.raycastTarget = false;
             bar.anchorMin = Vector2.zero;
             bar.anchorMax = new Vector2(Mathf.Clamp01(value / 100f), 1f);
             bar.offsetMin = Vector2.zero;

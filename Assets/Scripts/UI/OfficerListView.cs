@@ -207,7 +207,8 @@ namespace ThreeDragons.UI
                     row.GetComponentInChildren<OfficerPortraitView>();
                 if (portrait != null)
                 {
-                    Sprite sprite = Resources.Load<Sprite>(
+                    // Base64 저장 초상화까지 읽는 로더를 써야 그림이 뜹니다.
+                    Sprite sprite = ArtLoader.LoadSprite(
                         "Commercial/Portraits/" + o.id);
                     if (sprite != null) portrait.SetSprite(sprite);
                     else portrait.SetOfficer(o, null);
@@ -234,8 +235,9 @@ namespace ThreeDragons.UI
         {
             for (int i = 0; i < buttons.Count && i < options.Length; i++)
             {
-                Image img = buttons[i].GetComponent<Image>();
-                img.color = options[i][0] == current ? UiFactory.Accent : UiFactory.PanelLight;
+                UiTheme.SetButtonColor(buttons[i],
+                    options[i][0] == current
+                        ? UiFactory.Accent : UiFactory.PanelLight);
             }
         }
 
@@ -246,19 +248,19 @@ namespace ThreeDragons.UI
                 Button b = UiFactory.CreateButton(_listContent, "Row", "", 17,
                     UiFactory.PanelLight, null);
                 RectTransform rt = b.GetComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(0f, 44f);
+                rt.sizeDelta = new Vector2(0f, 58f);
                 LayoutElement le = b.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 44f;
+                le.preferredHeight = 58f;
                 Text label = b.GetComponentInChildren<Text>();
                 label.alignment = TextAnchor.MiddleLeft;
-                label.rectTransform.offsetMin = new Vector2(52f, 0f);
+                label.rectTransform.offsetMin = new Vector2(64f, 0f);
                 // 절차적 초상화 (풀링 재사용 시 SetOfficer로 내용만 교체)
                 OfficerPortraitView portrait =
-                    OfficerPortraitView.Create(b.transform, 36f);
+                    OfficerPortraitView.Create(b.transform, 48f);
                 RectTransform prt = portrait.Rect;
                 prt.anchorMin = prt.anchorMax = new Vector2(0f, 0.5f);
                 prt.pivot = new Vector2(0f, 0.5f);
-                prt.anchoredPosition = new Vector2(4f, 0f);
+                prt.anchoredPosition = new Vector2(6f, 0f);
                 _rowPool.Add(b.gameObject);
                 _rowLabels.Add(label);
             }
@@ -284,8 +286,11 @@ namespace ThreeDragons.UI
                 return;
             }
 
+            UiTheme.AddGlow(_detailPanel, new Vector2(-150f, 170f),
+                new Vector2(280f, 280f),
+                new Color(0.85f, 0.65f, 0.25f, 0.20f));
             OfficerPortraitView portrait = OfficerPortraits.Create(
-                _detailPanel, o, 104f);
+                _detailPanel, o, 132f);
             RectTransform prt = portrait.Rect;
             prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
             prt.pivot = new Vector2(0f, 1f);
@@ -298,7 +303,7 @@ namespace ThreeDragons.UI
                 L.Name(o) + "  " + o.name_hanja, 34, UiFactory.TextMain,
                 TextAnchor.UpperLeft);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, 42f), true);
+                new Vector2(164f, y), new Vector2(-16f, 42f), true);
             y -= 44f;
             string altName = L.IsEnglish ? o.name_ko : o.name_en;
             if (!string.IsNullOrEmpty(altName))
@@ -306,7 +311,7 @@ namespace ThreeDragons.UI
                 Text alt = UiFactory.CreateText(_detailPanel, "AltName",
                     altName, 15, UiFactory.TextSub, TextAnchor.UpperLeft);
                 UiFactory.SetRect(alt.rectTransform, new Vector2(0f, 1f),
-                    new Vector2(1f, 1f), new Vector2(136f, y),
+                    new Vector2(1f, 1f), new Vector2(164f, y),
                     new Vector2(-16f, 20f), true);
                 y -= 24f;
             }
@@ -376,13 +381,14 @@ namespace ThreeDragons.UI
                 "   " + years + gameLine, 17, UiFactory.TextSub,
                 TextAnchor.UpperLeft);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, 200f), true);
+                new Vector2(164f, y), new Vector2(-16f, 200f), true);
             // 실제 줄바꿈 높이를 재서 능력치 바와 겹치지 않게 내립니다.
             float subHeight = Mathf.Max(44f, sub.preferredHeight);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, subHeight), true);
+                new Vector2(164f, y), new Vector2(-16f, subHeight), true);
             y -= subHeight + 14f;
-            if (y > -136f) y = -136f;
+            if (y > -164f) y = -164f;
+            UiTheme.AddDivider(_detailPanel, y + 8f);
 
             OfficerStats stats = o.stats ?? new OfficerStats();
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), stats.leadership, y); y -= 34f;

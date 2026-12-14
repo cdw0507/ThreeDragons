@@ -133,11 +133,11 @@ namespace ThreeDragons.UI
     /// </summary>
     public class ProceduralMapBackgroundProvider : IMapBackgroundProvider
     {
-        private static readonly Color SeaDeep = new Color(0.10f, 0.22f, 0.38f);
-        private static readonly Color SeaShallow = new Color(0.18f, 0.34f, 0.50f);
-        private static readonly Color LandSouth = new Color(0.42f, 0.52f, 0.34f);
-        private static readonly Color LandNorth = new Color(0.62f, 0.58f, 0.42f);
-        private static readonly Color Coast = new Color(0.30f, 0.34f, 0.24f);
+        private static readonly Color SeaDeep = new Color(0.07f, 0.17f, 0.32f);
+        private static readonly Color SeaShallow = new Color(0.16f, 0.34f, 0.50f);
+        private static readonly Color LandSouth = new Color(0.38f, 0.52f, 0.30f);
+        private static readonly Color LandNorth = new Color(0.68f, 0.60f, 0.40f);
+        private static readonly Color Coast = new Color(0.78f, 0.70f, 0.48f);
         private static readonly Color River = new Color(0.25f, 0.48f, 0.82f);
         private static readonly Color Mountain = new Color(0.48f, 0.38f, 0.27f);
 
@@ -285,7 +285,11 @@ namespace ThreeDragons.UI
             {
                 float t = Mathf.Clamp01((lat - 15f) / 30f);
                 Color sea = Color.Lerp(SeaDeep, SeaShallow, t);
-                return sea * (0.92f + noise);
+                // 파도 결: 사인 줄무늬 + 노이즈
+                float wave = 0.96f + 0.05f *
+                    Mathf.Sin((lon * 3.1f + lat * 5.7f) +
+                              Hash(px / 31, py / 31) * 4f);
+                return sea * (0.92f + noise) * wave;
             }
             // 해안선: 조금 옆이 바다면 어둡게
             if (!IsLand(lon + 0.14f, lat) || !IsLand(lon - 0.14f, lat) ||
@@ -293,12 +297,27 @@ namespace ThreeDragons.UI
                 return Coast;
             Color land = Color.Lerp(LandSouth, LandNorth,
                 Mathf.Clamp01((lat - 24f) / 16f));
+            // 서북 사막/황토, 동남 숲의 지역 색
+            float desert = Mathf.Clamp01((104f - lon) / 14f) *
+                           Mathf.Clamp01((lat - 34f) / 8f);
+            land = Color.Lerp(land, new Color(0.78f, 0.66f, 0.42f),
+                desert * 0.65f);
+            float forest = Mathf.Clamp01((lon - 108f) / 12f) *
+                           Mathf.Clamp01((32f - lat) / 9f);
+            land = Color.Lerp(land, new Color(0.24f, 0.44f, 0.26f),
+                forest * 0.55f);
+            // 숲/풀 얼룩
+            float speckle = Hash(px / 3, py / 3);
+            if (speckle > 0.86f) land *= 0.88f;
+            else if (speckle < 0.10f) land *= 1.07f;
             land *= 0.90f + noise;
             float mountain = MountainAmount(lon, lat);
             if (mountain > 0f)
                 land = Color.Lerp(land, Mountain, mountain);
-            if (RiverDistance(lon, lat) < 0.16f)
-                return River;
+            float riverD = RiverDistance(lon, lat);
+            if (riverD < 0.16f) return River;
+            if (riverD < 0.30f)
+                land = Color.Lerp(land, River, 0.35f);
             return land;
         }
 

@@ -90,7 +90,9 @@ namespace ThreeDragons.UI
             {
                 CityState cs;
                 if (_state.Cities.TryGetValue(kv.Key, out cs))
-                    kv.Value.color = _state.FactionColor(cs.OwnerFactionId);
+                    kv.Value.color = Color.Lerp(
+                        _state.FactionColor(cs.OwnerFactionId),
+                        Color.white, 0.38f);
             }
             // 수도 표시: 시나리오 세력 수도만 ★
             HashSet<string> capitals = new HashSet<string>();
@@ -443,6 +445,7 @@ namespace ThreeDragons.UI
                 if (c == null || string.IsNullOrEmpty(c.id) ||
                     !_cityPos.ContainsKey(c.id)) continue;
                 float size = 8f + c.importance * 4f; // 중요도 2~5 → 16~28
+                float iconSize = size + (c.importance >= 4 ? 18f : 13f);
                 // 어두운 테두리 링 (배경 위에서도 점이 보이게)
                 GameObject ringGo = new GameObject("CityRing_" + c.id,
                     typeof(RectTransform));
@@ -451,10 +454,10 @@ namespace ThreeDragons.UI
                 ringRt.anchorMin = ringRt.anchorMax = new Vector2(0.5f, 0.5f);
                 ringRt.pivot = new Vector2(0.5f, 0.5f);
                 ringRt.anchoredPosition = _cityPos[c.id];
-                ringRt.sizeDelta = new Vector2(size + 6f, size + 6f);
+                ringRt.sizeDelta = new Vector2(iconSize + 14f, iconSize + 14f);
                 Image ringImg = ringGo.AddComponent<Image>();
-                ringImg.sprite = DotSprite();
-                ringImg.color = new Color(0.08f, 0.08f, 0.09f, 0.9f);
+                ringImg.sprite = UiTheme.GlowSprite();
+                ringImg.color = new Color(0.05f, 0.05f, 0.07f, 0.75f);
                 ringImg.raycastTarget = false;
                 _zoomScaled.Add(ringRt);
 
@@ -464,10 +467,13 @@ namespace ThreeDragons.UI
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = _cityPos[c.id];
-                rt.sizeDelta = new Vector2(size, size);
+                rt.sizeDelta = new Vector2(iconSize, iconSize);
 
                 Image img = go.AddComponent<Image>();
-                img.sprite = DotSprite();
+                // 큰 도시는 성, 작은 도시는 마을 아이콘
+                img.sprite = c.importance >= 4
+                    ? UiTheme.CastleSprite() : UiTheme.TownSprite();
+                img.preserveAspect = true;
                 img.color = c.importance >= 5 ? UiFactory.Accent
                     : c.importance >= 4 ? new Color(0.9f, 0.85f, 0.7f)
                     : new Color(0.75f, 0.75f, 0.75f);
@@ -488,7 +494,7 @@ namespace ThreeDragons.UI
                 cmRt.anchorMin = cmRt.anchorMax = new Vector2(0.5f, 0.5f);
                 cmRt.pivot = new Vector2(0.5f, 0.5f);
                 cmRt.anchoredPosition = _cityPos[c.id] +
-                    new Vector2(size * 0.5f + 6f, size * 0.5f + 4f);
+                    new Vector2(iconSize * 0.5f + 2f, iconSize * 0.5f + 2f);
                 cmRt.sizeDelta = new Vector2(22f, 22f);
                 Province prov;
                 bool isProvinceCapital =
@@ -507,7 +513,7 @@ namespace ThreeDragons.UI
                     RectTransform lrt = label.rectTransform;
                     lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
                     lrt.pivot = new Vector2(0.5f, 0f);
-                    lrt.anchoredPosition = _cityPos[c.id] + new Vector2(0f, size * 0.5f + 2f);
+                    lrt.anchoredPosition = _cityPos[c.id] + new Vector2(0f, iconSize * 0.5f + 1f);
                     lrt.sizeDelta = new Vector2(90f, 22f);
                     _zoomScaled.Add(lrt);
                     Shadow shadow = label.gameObject.AddComponent<Shadow>();
@@ -701,13 +707,30 @@ namespace ThreeDragons.UI
             string provinceName = province != null
                 ? L.Name(province) + " (" + province.name_hanja + ")" : c.province;
 
-            float y = -20f;
+            float y = -16f;
+            // 헤더: 성 아이콘 + 세력 깃발 + 금색 제목
+            GameObject iconGo = new GameObject("CityIcon",
+                typeof(RectTransform));
+            iconGo.transform.SetParent(panel, false);
+            RectTransform iconRt = iconGo.GetComponent<RectTransform>();
+            UiFactory.SetRect(iconRt, new Vector2(0f, 1f),
+                new Vector2(0f, 1f), new Vector2(12f, y),
+                new Vector2(54f, 54f));
+            Image iconImg = iconGo.AddComponent<Image>();
+            iconImg.sprite = c.importance >= 4
+                ? UiTheme.CastleSprite() : UiTheme.TownSprite();
+            iconImg.preserveAspect = true;
+            iconImg.color = UiTheme.GoldBright;
+            iconImg.raycastTarget = false;
             Text title = UiFactory.CreateText(panel, "Title",
-                L.Name(c) + "  " + c.name_hanja, 32, UiFactory.TextMain,
+                L.Name(c) + "  " + c.name_hanja, 32, UiFactory.Accent,
                 TextAnchor.UpperLeft);
+            title.fontStyle = FontStyle.Bold;
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 42f), true);
-            y -= 50f;
+                new Vector2(74f, y - 6f), new Vector2(-16f, 42f), true);
+            y -= 62f;
+            UiTheme.AddDivider(panel, y + 6f);
+            y -= 10f;
 
             string terrain = c.terrain != null ? string.Join(", ", c.terrain.ToArray()) : "";
             Text body = UiFactory.CreateText(panel, "Body",

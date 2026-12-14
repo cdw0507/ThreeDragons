@@ -61,6 +61,16 @@ namespace ThreeDragons.UI
                 UiFactory.Bg);
             _bg = bg;
 
+            // 상단 헤더 배너 (수묵 패널 + 금테)
+            RectTransform header = UiFactory.CreatePanel(bg, "HeaderBanner",
+                UiFactory.Panel);
+            header.anchorMin = new Vector2(0f, 1f);
+            header.anchorMax = new Vector2(1f, 1f);
+            header.pivot = new Vector2(0.5f, 1f);
+            header.anchoredPosition = Vector2.zero;
+            header.sizeDelta = new Vector2(0f, 106f);
+            header.GetComponent<Image>().raycastTarget = false;
+
             Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 26,
                 UiFactory.Accent);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -152,10 +162,10 @@ namespace ThreeDragons.UI
         {
             _officerRoot.gameObject.SetActive(officers);
             _mapRoot.gameObject.SetActive(!officers);
-            _officerTab.GetComponent<Image>().color =
-                officers ? UiFactory.Accent : UiFactory.PanelLight;
-            _mapTab.GetComponent<Image>().color =
-                officers ? UiFactory.PanelLight : UiFactory.Accent;
+            UiTheme.SetButtonColor(_officerTab,
+                officers ? UiFactory.Accent : UiFactory.PanelLight);
+            UiTheme.SetButtonColor(_mapTab,
+                officers ? UiFactory.PanelLight : UiFactory.Accent);
         }
 
         // ---------- 시나리오 / 세력 선택 ----------
@@ -214,6 +224,9 @@ namespace ThreeDragons.UI
                 label.raycastTarget = false;
             }
 
+            UiTheme.AddGlow(_selectRoot, new Vector2(0f, 170f),
+                new Vector2(900f, 360f),
+                new Color(0.85f, 0.65f, 0.25f, 0.28f));
             Text title = UiFactory.CreateText(_selectRoot, "GameTitle",
                 "ThreeDragons", 72, UiFactory.Accent, TextAnchor.MiddleCenter);
             title.rectTransform.anchorMin = title.rectTransform.anchorMax =
@@ -250,7 +263,8 @@ namespace ThreeDragons.UI
                 ShowSettings,
                 ShowHelp,
             };
-            float y = -300f;
+            UiTheme.AddDivider(_selectRoot, -292f, 330f, -330f);
+            float y = -312f;
             for (int i = 0; i < labels.Length; i++)
             {
                 Action captured = actions[i];
@@ -577,9 +591,11 @@ namespace ThreeDragons.UI
         {
             ClosePanel();
             _panelRoot = UiFactory.CreateFullPanel(_bg, "Panel_" + title,
-                new Color(0.07f, 0.07f, 0.09f, 0.97f));
+                UiFactory.Bg);
             Text t = UiFactory.CreateText(_panelRoot, "PanelTitle", title, 30,
-                UiFactory.TextMain, TextAnchor.MiddleCenter);
+                UiFactory.Accent, TextAnchor.MiddleCenter);
+            t.fontStyle = FontStyle.Bold;
+            UiTheme.AddDivider(_panelRoot, -88f, 240f, -240f);
             UiFactory.SetRect(t.rectTransform, new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(900f, 44f));
             t.rectTransform.pivot = new Vector2(0.5f, 1f);
