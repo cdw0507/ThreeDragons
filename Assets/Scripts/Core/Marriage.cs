@@ -79,19 +79,29 @@ namespace ThreeDragons.Core
             return new CommonWomanProfile
             {
                 FaceSeed = rng.Next(1, int.MaxValue),
-                // 두 주사위 평균으로 극단값을 줄인 분포(대략 20~95)
-                Charm = RollStat(rng, 15, 55),
-                Intelligence = RollStat(rng, 20, 50),
-                Politics = RollStat(rng, 20, 50),
-                Housekeeping = RollStat(rng, 25, 50),
+                // 두 주사위 평균으로 극단값을 줄인 분포. 일반 여성은
+                // 장수인 여성 무장보다 하한·상한이 모두 낮습니다
+                // (매력 상한 85, 지력·정치 상한 80, 가사 상한 90).
+                Charm = RollStat(rng, 15, 55, CommonCharmCap),
+                Intelligence = RollStat(rng, 20, 50,
+                    CommonIntelligenceCap),
+                Politics = RollStat(rng, 20, 50, CommonPoliticsCap),
+                Housekeeping = RollStat(rng, 25, 50,
+                    CommonHousekeepingCap),
             };
         }
 
-        private static int RollStat(Random rng, int baseValue, int span)
+        public const int CommonCharmCap = 85;
+        public const int CommonIntelligenceCap = 80;
+        public const int CommonPoliticsCap = 80;
+        public const int CommonHousekeepingCap = 90;
+
+        private static int RollStat(Random rng, int baseValue,
+            int span, int cap)
         {
             int v = baseValue + (rng.Next(span) + rng.Next(span)) / 2
                 + rng.Next(16);
-            return Math.Max(5, Math.Min(98, v));
+            return Math.Max(5, Math.Min(cap, v));
         }
     }
 
@@ -237,6 +247,183 @@ namespace ThreeDragons.Core
         {
             return !string.IsNullOrEmpty(officerId) &&
                 FemaleOfficerIds.Contains(officerId);
+        }
+
+        // 여성 무장 배우자의 능력치 하한. 장수 데이터 능력치를 쓰되
+        // 랜덤 일반 여성 하녀보다 하한이 높게 보장됩니다
+        // (일반 여성: 매력 상한 85·지력/정치 상한 80, 하한은 5~25).
+        public const int OfficerSpouseCharmFloor = 70;
+        public const int OfficerSpouseIntelligenceFloor = 65;
+        public const int OfficerSpousePoliticsFloor = 65;
+        public const int OfficerSpouseHousekeepingFloor = 60;
+
+        public static bool IsOfficerSpouse(SpouseRecord spouse)
+        {
+            return spouse != null &&
+                IsFemaleOfficer(spouse.SpouseOfficerId);
+        }
+
+        private static Officer SpouseOfficer(GameState state,
+            SpouseRecord spouse)
+        {
+            Officer o;
+            if (state != null && state.Data != null &&
+                spouse != null &&
+                !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    spouse.SpouseOfficerId, out o))
+                return o;
+            return null;
+        }
+
+        /// <summary>배우자 유효 매력(여성 무장은 하한 70 보장).</summary>
+        public static int EffectiveSpouseCharm(GameState state,
+            SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (IsOfficerSpouse(spouse))
+            {
+                Officer o = SpouseOfficer(state, spouse);
+                int v = Math.Max(spouse.Charm,
+                    o != null && o.stats != null ? o.stats.charm : 0);
+                return Math.Max(OfficerSpouseCharmFloor, v);
+            }
+            if (spouse.Charm > 0)
+                return Math.Min(CommonWomanProfile.CommonCharmCap,
+                    spouse.Charm);
+            return 50;
+        }
+
+        public static int EffectiveSpouseIntelligence(
+            GameState state, SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (IsOfficerSpouse(spouse))
+            {
+                Officer o = SpouseOfficer(state, spouse);
+                int v = Math.Max(spouse.Intelligence,
+                    o != null && o.stats != null
+                        ? o.stats.intelligence : 0);
+                return Math.Max(OfficerSpouseIntelligenceFloor, v);
+            }
+            if (spouse.Intelligence > 0)
+                return Math.Min(
+                    CommonWomanProfile.CommonIntelligenceCap,
+                    spouse.Intelligence);
+            return 50;
+        }
+
+        public static int EffectiveSpousePolitics(GameState state,
+            SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (IsOfficerSpouse(spouse))
+            {
+                Officer o = SpouseOfficer(state, spouse);
+                int v = Math.Max(spouse.Politics,
+                    o != null && o.stats != null
+                        ? o.stats.politics : 0);
+                return Math.Max(OfficerSpousePoliticsFloor, v);
+            }
+            if (spouse.Politics > 0)
+                return Math.Min(
+                    CommonWomanProfile.CommonPoliticsCap,
+                    spouse.Politics);
+            return 50;
+        }
+
+        public static int EffectiveSpouseHousekeeping(
+            GameState state, SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            if (IsOfficerSpouse(spouse))
+                return Math.Max(OfficerSpouseHousekeepingFloor,
+                    Math.Max(spouse.Housekeeping,
+                        EffectiveSpousePolitics(state, spouse) - 5));
+            if (spouse.Housekeeping > 0)
+                return Math.Min(
+                    CommonWomanProfile.CommonHousekeepingCap,
+                    spouse.Housekeeping);
+            if (spouse.Politics > 0)
+                return Math.Min(
+                    CommonWomanProfile.CommonPoliticsCap,
+                    spouse.Politics);
+            return 50;
+        }
+
+        /// <summary>
+        /// 배우자 종합 능력 점수. 여성 무장은 하한 보장으로
+        /// 랜덤 하녀보다 평균·최저가 모두 높습니다.
+        /// </summary>
+        public static int SpouseAbilityScore(GameState state,
+            SpouseRecord spouse)
+        {
+            return EffectiveSpouseCharm(state, spouse) +
+                EffectiveSpouseIntelligence(state, spouse) +
+                EffectiveSpousePolitics(state, spouse) +
+                EffectiveSpouseHousekeeping(state, spouse);
+        }
+
+        /// <summary>
+        /// 자식 잠재력(후계 후보 자질) 점수. 양친 능력 평균에
+        /// 여성 무장 배우자 보너스를 더해, 랜덤 하녀보다 유리합니다.
+        /// </summary>
+        public static int ChildPotential(GameState state,
+            SpouseRecord spouse)
+        {
+            if (spouse == null) return 50;
+            int mother = SpouseAbilityScore(state, spouse) / 4;
+            Officer holder = null;
+            if (state != null && state.Data != null)
+                state.Data.OfficerById.TryGetValue(
+                    spouse.HolderOfficerId ?? "", out holder);
+            int father = holder != null && holder.stats != null
+                ? (holder.stats.leadership + holder.stats.might +
+                   holder.stats.intelligence +
+                   holder.stats.politics + holder.stats.charm) / 5
+                : 50;
+            int potential = (mother + father) / 2;
+            if (IsOfficerSpouse(spouse)) potential += 8;
+            return Math.Max(20, Math.Min(99, potential));
+        }
+
+        public static int ChildPotential(GameState state,
+            HouseholdServantRecord servant)
+        {
+            if (servant == null) return 50;
+            int mother = (Math.Min(
+                    CommonWomanProfile.CommonCharmCap,
+                    servant.Charm) +
+                Math.Min(CommonWomanProfile.CommonIntelligenceCap,
+                    servant.Intelligence) +
+                Math.Min(CommonWomanProfile.CommonPoliticsCap,
+                    servant.Politics) +
+                Math.Min(CommonWomanProfile.CommonHousekeepingCap,
+                    servant.Housekeeping)) / 4;
+            Officer holder = null;
+            if (state != null && state.Data != null)
+                state.Data.OfficerById.TryGetValue(
+                    servant.HolderOfficerId ?? "", out holder);
+            int father = holder != null && holder.stats != null
+                ? (holder.stats.leadership + holder.stats.might +
+                   holder.stats.intelligence +
+                   holder.stats.politics + holder.stats.charm) / 5
+                : 50;
+            return Math.Max(20, Math.Min(99, (mother + father) / 2));
+        }
+
+        /// <summary>장수 종합 능력 점수(혼인 후보 추천용).</summary>
+        public static int OfficerAbilityScore(Officer o)
+        {
+            if (o == null || o.stats == null) return 0;
+            int best = Math.Max(o.stats.leadership,
+                Math.Max(o.stats.might,
+                    Math.Max(o.stats.intelligence,
+                        Math.Max(o.stats.politics,
+                            o.stats.charm))));
+            return o.stats.leadership + o.stats.might +
+                o.stats.intelligence + o.stats.politics +
+                o.stats.charm + best;
         }
 
         // 남편/아버지 -> 부인/성인 딸 매핑. 고유 대사가 있으면
@@ -469,10 +656,18 @@ namespace ThreeDragons.Core
                         OriginName(state, r),
                         SpyStakeDuel.FamilyKindName(r.Kind),
                         RankName(r.Rank), Math.Max(0, r.Children));
-                if (r.Charm > 0)
+                if (IsOfficerSpouse(r))
+                    status += " " + L.F("officer_spouse_stats_short",
+                        EffectiveSpouseCharm(state, r),
+                        EffectiveSpouseIntelligence(state, r),
+                        EffectiveSpousePolitics(state, r),
+                        EffectiveSpouseHousekeeping(state, r));
+                else if (r.Charm > 0)
                     status += " " + L.F("common_woman_stats_short",
-                        r.Charm, r.Intelligence, r.Politics,
-                        r.Housekeeping);
+                        EffectiveSpouseCharm(state, r),
+                        EffectiveSpouseIntelligence(state, r),
+                        EffectiveSpousePolitics(state, r),
+                        EffectiveSpouseHousekeeping(state, r));
                 parts.Add(status);
             }
             // 원래 가문 쪽 장수에게는 가족이 누구와 혼인관계인지 표시
@@ -591,6 +786,18 @@ namespace ThreeDragons.Core
                 SinceTurn = state.TurnCount,
                 Children = 0,
             };
+            // 여성 무장 배우자는 장수 데이터 능력치에 하한을 보장해
+            // 기록합니다(랜덤 일반 여성보다 하한이 높음).
+            if (IsOfficerSpouse(record))
+            {
+                record.Charm = EffectiveSpouseCharm(state, record);
+                record.Intelligence =
+                    EffectiveSpouseIntelligence(state, record);
+                record.Politics =
+                    EffectiveSpousePolitics(state, record);
+                record.Housekeeping =
+                    EffectiveSpouseHousekeeping(state, record);
+            }
             state.OfficerSpouses.Add(record);
             if (queueFamousScene) TryQueueFamousScene(state, record);
             return note;
@@ -1194,7 +1401,9 @@ namespace ThreeDragons.Core
 
         /// <summary>
         /// 과부를 같은 세력 다른 장수에게 혼인 제안할 때의 대상.
-        /// 배우자 없는 장수를 우선하고 친밀도·공적이 높은 순입니다.
+        /// 군주 입장에선 능력 좋은 부하에게 혼인시키는 것이 유리하므로
+        /// 장수 종합 능력을 가장 크게 보고, 배우자 없음·친밀도·
+        /// 공적을 함께 반영해 추천합니다.
         /// </summary>
         public static Officer WidowProposalCandidate(GameState state,
             PendingWidowMarriage ev)
@@ -1216,9 +1425,10 @@ namespace ThreeDragons.Core
                 if (state.Data == null ||
                     !state.Data.OfficerById.TryGetValue(kv.Key, out o))
                     continue;
-                int score = OfficerLife.Affinity(state,
-                        ev.HolderOfficerId, kv.Key) * 2 +
-                    Math.Min(100, state.MeritOf(kv.Key) / 10) +
+                int score = OfficerAbilityScore(o) +
+                    OfficerLife.Affinity(state,
+                        ev.HolderOfficerId, kv.Key) +
+                    Math.Min(60, state.MeritOf(kv.Key) / 10) +
                     (HasPrimary(state, kv.Key) ? 0 : 60) -
                     SpousesOf(state, kv.Key).Count * 15;
                 if (score > bestScore)
@@ -1237,12 +1447,22 @@ namespace ThreeDragons.Core
                 return 0;
             int charm = ev.Charm;
             Officer spouse;
-            if (charm <= 0 && state.Data != null &&
-                state.Data.OfficerById.TryGetValue(
-                    ev.SpouseOfficerId ?? "", out spouse) &&
-                spouse.stats != null)
-                charm = spouse.stats.charm;
+            if (IsFemaleOfficer(ev.SpouseOfficerId))
+            {
+                int officerCharm = OfficerSpouseCharmFloor;
+                if (state.Data != null &&
+                    state.Data.OfficerById.TryGetValue(
+                        ev.SpouseOfficerId ?? "", out spouse) &&
+                    spouse.stats != null)
+                    officerCharm = Math.Max(officerCharm,
+                        spouse.stats.charm);
+                charm = Math.Max(charm, officerCharm);
+            }
+            else if (charm > 0)
+                charm = Math.Min(
+                    CommonWomanProfile.CommonCharmCap, charm);
             int chance = 40 + charm / 5 +
+                Math.Max(0, OfficerAbilityScore(candidate) - 300) / 20 +
                 OfficerLife.Affinity(state, ev.HolderOfficerId,
                     candidate.id) / 4 +
                 (HasPrimary(state, candidate.id) ? -10 : 15);
@@ -1260,7 +1480,8 @@ namespace ThreeDragons.Core
             Officer candidate = WidowProposalCandidate(state, ev);
             string proposeText = candidate != null
                 ? L.F("widow_desc_propose", L.Name(candidate),
-                    WidowProposalChance(state, ev, candidate))
+                    WidowProposalChance(state, ev, candidate),
+                    OfficerAbilityScore(candidate))
                 : L.Get("widow_desc_no_candidate");
             string desc = L.F("widow_marriage_desc", causeText,
                 OfficerName(state, ev.DeadOfficerId),
@@ -1778,9 +1999,10 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 하녀 혼인 제안 후보: 같은 세력의 살아 있는 장수(본인·여성
-        /// 장수·포로 제외). 친밀도가 높고 배우자가 없는 장수를 앞에
-        /// 둡니다.
+        /// 하녀·측실 혼인 제안 후보: 같은 세력의 살아 있는 장수
+        /// (본인·여성 장수·포로 제외). 군주가 능력 좋은 부하에게
+        /// 혼인시키도록 종합 능력을 가장 크게 보고, 배우자 없음과
+        /// 친밀도를 함께 반영해 앞에 둡니다.
         /// </summary>
         public static List<Officer> ServantMarriageCandidates(
             GameState state, string proposerId)
@@ -1805,13 +2027,16 @@ namespace ThreeDragons.Core
             }
             result.Sort((a, b) =>
             {
-                int aff = OfficerLife.Affinity(state, proposerId, b.id)
-                    .CompareTo(OfficerLife.Affinity(state, proposerId,
-                        a.id));
-                if (aff != 0) return aff;
-                int spouse = SpousesOf(state, a.id).Count
-                    .CompareTo(SpousesOf(state, b.id).Count);
-                if (spouse != 0) return spouse;
+                int scoreA = OfficerAbilityScore(a) +
+                    (HasPrimary(state, a.id) ? 0 : 60) -
+                    SpousesOf(state, a.id).Count * 15 +
+                    OfficerLife.Affinity(state, proposerId, a.id);
+                int scoreB = OfficerAbilityScore(b) +
+                    (HasPrimary(state, b.id) ? 0 : 60) -
+                    SpousesOf(state, b.id).Count * 15 +
+                    OfficerLife.Affinity(state, proposerId, b.id);
+                int byScore = scoreB.CompareTo(scoreA);
+                if (byScore != 0) return byScore;
                 return state.LoyaltyOf(a.id)
                     .CompareTo(state.LoyaltyOf(b.id));
             });
@@ -2025,33 +2250,14 @@ namespace ThreeDragons.Core
         public static int ConcubineCharm(GameState state,
             SpouseRecord spouse)
         {
-            if (spouse == null) return 50;
-            if (spouse.Charm > 0) return spouse.Charm;
-            Officer o;
-            if (state != null && state.Data != null &&
-                !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
-                state.Data.OfficerById.TryGetValue(
-                    spouse.SpouseOfficerId, out o) &&
-                o.stats != null)
-                return o.stats.charm;
-            return 50;
+            return EffectiveSpouseCharm(state, spouse);
         }
 
         /// <summary>측실의 유효 가사(없으면 정치, 그것도 없으면 50).</summary>
         public static int ConcubineHousekeeping(GameState state,
             SpouseRecord spouse)
         {
-            if (spouse == null) return 50;
-            if (spouse.Housekeeping > 0) return spouse.Housekeeping;
-            if (spouse.Politics > 0) return spouse.Politics;
-            Officer o;
-            if (state != null && state.Data != null &&
-                !string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
-                state.Data.OfficerById.TryGetValue(
-                    spouse.SpouseOfficerId, out o) &&
-                o.stats != null)
-                return o.stats.politics;
-            return 50;
+            return EffectiveSpouseHousekeeping(state, spouse);
         }
 
         public static bool CanProposeConcubineMarriage(
@@ -2464,7 +2670,14 @@ namespace ThreeDragons.Core
         {
             if (!CanStartHeirAttempt(state, spouse)) return "";
             int chance = spouse.Rank == "primary" ? 45 : 35;
-            if (spouse.Charm >= 80) chance += 10;
+            if (EffectiveSpouseCharm(state, spouse) >= 80)
+                chance += 10;
+            // 여성 무장 배우자는 하한 보장과 장수 자질로
+            // 랜덤 하녀보다 자손 잇기에 유리합니다.
+            if (IsOfficerSpouse(spouse)) chance += 10;
+            else if (EffectiveSpouseIntelligence(state, spouse) >= 70 &&
+                     EffectiveSpousePolitics(state, spouse) >= 70)
+                chance += 5;
             return StartHeirAttempt(state, spouse.HolderOfficerId,
                 chance, rng, (turn, success) =>
                 {
@@ -2482,7 +2695,9 @@ namespace ThreeDragons.Core
             HouseholdServantRecord servant, Random rng)
         {
             if (!CanStartHeirAttempt(state, servant)) return "";
-            int chance = 30 + (servant.Charm >= 80 ? 10 : 0);
+            int chance = 30 + (Math.Min(
+                CommonWomanProfile.CommonCharmCap,
+                servant.Charm) >= 80 ? 10 : 0);
             return StartHeirAttempt(state, servant.HolderOfficerId,
                 chance, rng, (turn, success) =>
                 {
@@ -2615,8 +2830,9 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         r.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
+                int potential = ChildPotential(state, r);
                 string msg = L.F("marriage_child_born", holderName,
-                    RankName(r.Rank), r.Children);
+                    RankName(r.Rank), r.Children, potential);
                 state.AddLog(msg);
                 if (!state.DeadOfficers.Contains(r.HolderOfficerId) &&
                     !state.PrisonerOf.ContainsKey(r.HolderOfficerId))
@@ -2628,7 +2844,9 @@ namespace ThreeDragons.Core
                         Math.Max(-100, Math.Min(100,
                             SpyStakeDuel.FamilyBondOf(state,
                                 r.OriginOfficerId) + 5 +
-                                (r.Politics >= 80 ? 2 : 0)));
+                                (EffectiveSpousePolitics(state, r) >= 80
+                                    ? 2 : 0) +
+                                (IsOfficerSpouse(r) ? 3 : 0)));
             }
 
             // 하녀 가사 절약 + 선택해 시작한 자손 잇기 결과.
@@ -2684,7 +2902,8 @@ namespace ThreeDragons.Core
                         sv.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
                 string msg = L.F("servant_child_promoted",
-                    holderName, ServantDisplayName(sv));
+                    holderName, ServantDisplayName(sv),
+                    ChildPotential(state, sv));
                 state.AddLog(msg);
                 state.AddLoyalty(sv.HolderOfficerId, 2);
                 if (IsPlayerHolder(state, sv.HolderOfficerId))

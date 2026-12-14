@@ -679,7 +679,8 @@ namespace ThreeDragons.UI
             string proposeLabel = candidate != null
                 ? L.F("widow_propose", L.Name(candidate),
                     MarriageSystem.WidowProposalChance(_state, ev,
-                        candidate))
+                        candidate),
+                    MarriageSystem.OfficerAbilityScore(candidate))
                 : L.Get("widow_propose_none");
             var choices = new[]
             {

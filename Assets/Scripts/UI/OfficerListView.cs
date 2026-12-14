@@ -660,7 +660,9 @@ namespace ThreeDragons.UI
                                 : MarriageSystem
                                     .ServantProposalChance(_state,
                                         selected, candidate.id,
-                                        _proposalRank)));
+                                        _proposalRank),
+                            MarriageSystem.OfficerAbilityScore(
+                                candidate)));
                     enabled.Add(can);
                     actions.Add(() =>
                     {
