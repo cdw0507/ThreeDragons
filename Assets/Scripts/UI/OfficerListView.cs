@@ -312,7 +312,18 @@ namespace ThreeDragons.UI
                                 "\n" + L.F("officer_career",
                                     _state.RankNameOf(o.id),
                                     _state.MeritOf(o.id),
-                                    _state.PersonalGoldOf(o.id));
+                                    _state.PersonalGoldOf(o.id)) +
+                                "\n" + L.F("officer_items",
+                                    string.Join(", ", OfficerLife
+                                        .ItemsOf(_state, o.id)
+                                        .ConvertAll(i => i.Name)
+                                        .ToArray())) +
+                                " · " + L.F("officer_growth",
+                                    _state.GrowthOf(o.id, "leadership") +
+                                    _state.GrowthOf(o.id, "might") +
+                                    _state.GrowthOf(o.id, "intelligence") +
+                                    _state.GrowthOf(o.id, "politics") +
+                                    _state.GrowthOf(o.id, "charm"));
                 else
                     gameLine += " · " + L.Get("unaffiliated");
             }

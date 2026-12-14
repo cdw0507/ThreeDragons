@@ -693,9 +693,22 @@ namespace ThreeDragons.UI
         /// 유명 무기 화면 반영 교체 지점. 전용 무기 스프라이트가
         /// 준비되면 여기서 Sprite를 반환하도록 확장하면 됩니다.
         /// </summary>
-        private static WeaponVisual WeaponVisualFor(Officer officer)
+        private WeaponVisual WeaponVisualFor(Officer officer)
         {
             string id = officer != null ? officer.id : "";
+            // 시장에서 산 명품 무기가 있으면 그 무기로 반영
+            if (_setup != null && _setup.State != null && officer != null)
+            {
+                ItemDef owned = OfficerLife.WeaponOf(_setup.State,
+                    officer.id);
+                if (owned != null)
+                    return new WeaponVisual
+                    {
+                        Name = owned.Name,
+                        Color = new Color(0.95f, 0.80f, 0.30f),
+                        Length = 84f + owned.Bonus * 2f,
+                    };
+            }
             switch (id)
             {
                 case "guan_yu": return new WeaponVisual { Name = "청룡언월도", Color = new Color(0.2f, 0.8f, 0.4f), Length = 86f };
@@ -1623,7 +1636,15 @@ namespace ThreeDragons.UI
                 {
                     a.Dead = true;
                     a.Root.gameObject.SetActive(false);
-                    retreating.Hp -= 20f;
+                    // 명마 보유 시 목이 따이지 않고 퇴각이 보장됩니다
+                    Officer retreatOfficer = _retreatPlayerSide
+                        ? _setup.Attacker : _setup.Defender;
+                    bool hasHorse = _setup.State != null &&
+                        retreatOfficer != null &&
+                        OfficerLife.HasHorse(_setup.State,
+                            retreatOfficer.id);
+                    if (!hasHorse) retreating.Hp -= 20f;
+                    else SetStatus(L.Get("bs_horse_escape"));
                 }
                 if (a.Pos.x < -600f)
                 {

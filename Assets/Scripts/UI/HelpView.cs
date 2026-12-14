@@ -123,6 +123,16 @@ namespace ThreeDragons.UI
             "있습니다. 개인돈은 월급·포상·수확 보너스로 쌓이고, 공적 구간마다 " +
             "종사→부장→교위→중랑장→장군→대장군으로 진급해 명령 능력 보너스와 " +
             "월급이 오릅니다. 개간 미니게임 성과도 공적에 반영됩니다.\n\n" +
+            "■ 시장과 주점, 성과 등급·경험치\n" +
+            "도시 패널에서 시장을 열면 장수 개인돈으로 유명 무기·명마·보물을 " +
+            "살 수 있습니다. 무기는 일기토 화면에 반영되고 능력 보너스가 붙으며, " +
+            "명마가 있으면 후퇴전에서 화살을 피하며 퇴각이 보장됩니다. 주점에서는 " +
+            "실제로 그 도시에 있는 장수만 만날 수 있습니다. 타세력 장수는 정찰이나 " +
+            "명품 구입으로 실제 방문 중일 때만, 재야 장수는 연고지 근처일 때만 " +
+            "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
+            "수동 미니게임 성과는 보통/우수/퍼펙트 등급이 매겨지고, 퍼펙트급에서만 " +
+            "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔)가 실제로 오릅니다. " +
+            "자동 처리는 경험치가 거의 오르지 않습니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -218,6 +228,18 @@ namespace ThreeDragons.UI
             "Personal gold comes from salary, rewards and harvest bonuses; merit " +
             "promotes officers through ranks with command bonuses and higher pay. " +
             "Farm mini-game results also add merit.\n\n" +
+            "■ Market, Tavern, Grades and Experience\n" +
+            "Open the market from the city panel to buy famous weapons, horses " +
+            "and treasures with an officer personal gold. Weapons appear in " +
+            "duels with a stat bonus, and a famous horse guarantees retreat " +
+            "in a retreat battle. In the tavern you only meet officers who " +
+            "are actually in the city: other factions officers only while " +
+            "really visiting for scouting or luxury shopping, free officers " +
+            "only near their home region. Talk or buy drinks to raise " +
+            "affinity and attempt recruitment. Manual mini-game results are " +
+            "graded Normal/Great/Perfect; only Perfect gives large experience " +
+            "that raises the related stat (cultivation=politics, " +
+            "security=leadership). Auto handling gives almost no experience.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

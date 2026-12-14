@@ -511,6 +511,7 @@ namespace ThreeDragons.Core
             ProcessCityUpkeep(state, rng);
             ProcessStaminaRecovery(state, rng);
             ProcessOfficerPay(state);
+            OfficerLife.ProcessVisits(state, rng);
             ProcessUnitUpkeep(state);
         }
 

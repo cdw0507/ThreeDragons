@@ -47,6 +47,15 @@ namespace ThreeDragons.Core
         public int last_command_turn;
         // v6: 개인돈/공적 (구버전 저장은 개인돈 100·공적 0 기본값)
         public int personal_gold; public int merit;
+        // v7: 보유 명품 id 목록(쉼표 구분)
+        public string items;
+    }
+
+    [Serializable]
+    public class SaveVisit
+    {
+        public string officer; public string city;
+        public string reason; public int expire_turn;
     }
 
     [Serializable]
@@ -61,7 +70,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 6;
+        public int version = 7;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -81,6 +90,11 @@ namespace ThreeDragons.Core
         public List<string> pending_prisoners = new List<string>();
         public List<string> fired_events = new List<string>();
         public List<string> pending_event_ids = new List<string>();
+        // v7: 친밀도/경험치/성장/방문 (구버전은 빈 값 기본)
+        public List<SaveRelation> affinity = new List<SaveRelation>();
+        public List<SaveRelation> exp = new List<SaveRelation>();
+        public List<SaveRelation> growth = new List<SaveRelation>();
+        public List<SaveVisit> visits = new List<SaveVisit>();
     }
 
     /// <summary>
@@ -164,6 +178,8 @@ namespace ThreeDragons.Core
                     last_command_turn = lastCommand,
                     personal_gold = state.PersonalGoldOf(kv.Key),
                     merit = state.MeritOf(kv.Key),
+                    items = string.Join(",", OfficerLife.ItemsOf(state,
+                        kv.Key).ConvertAll(i => i.Id).ToArray()),
                 });
             }
             d.dead_officers.AddRange(state.DeadOfficers);
@@ -183,6 +199,18 @@ namespace ThreeDragons.Core
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
             d.log.AddRange(state.Log);
+            foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
+                d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in state.OfficerExp)
+                d.exp.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in state.OfficerStatGrowth)
+                d.growth.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
+            foreach (OfficerVisit v in state.OfficerVisits)
+                d.visits.Add(new SaveVisit
+                {
+                    officer = v.OfficerId, city = v.CityId,
+                    reason = v.Reason, expire_turn = v.ExpireTurn,
+                });
             return d;
         }
 
@@ -338,6 +366,11 @@ namespace ThreeDragons.Core
             state.OfficerLastCommandTurn.Clear();
             state.OfficerPersonalGold.Clear();
             state.OfficerMerit.Clear();
+            state.OfficerItems.Clear();
+            state.OfficerAffinity.Clear();
+            state.OfficerExp.Clear();
+            state.OfficerStatGrowth.Clear();
+            state.OfficerVisits.Clear();
             if (d.officers != null)
             foreach (SaveOfficer so in d.officers)
             {
@@ -366,6 +399,14 @@ namespace ThreeDragons.Core
                     state.OfficerPersonalGold[so.id] =
                         Math.Max(0, so.personal_gold);
                     state.OfficerMerit[so.id] = Math.Max(0, so.merit);
+                }
+                if (d.version >= 7 && !string.IsNullOrEmpty(so.items))
+                {
+                    var set = new HashSet<string>();
+                    foreach (string itemId in so.items.Split(','))
+                        if (OfficerLife.ItemById(itemId) != null)
+                            set.Add(itemId);
+                    if (set.Count > 0) state.OfficerItems[so.id] = set;
                 }
                 // 구버전: 기력 100/건강, 개인돈 100/공적 0 기본값
             }
@@ -404,6 +445,31 @@ namespace ThreeDragons.Core
                 foreach (HistoricalEvent e in data.Events)
                     if (e.year * 12 + e.month <= state.Year * 12 + state.Month)
                         state.FiredEvents.Add(e.id);
+            }
+            if (d.version >= 7)
+            {
+                if (d.affinity != null)
+                    foreach (SaveRelation sr in d.affinity)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerAffinity[sr.pair] = sr.value;
+                if (d.exp != null)
+                    foreach (SaveRelation sr in d.exp)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerExp[sr.pair] = sr.value;
+                if (d.growth != null)
+                    foreach (SaveRelation sr in d.growth)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerStatGrowth[sr.pair] = sr.value;
+                if (d.visits != null)
+                    foreach (SaveVisit sv in d.visits)
+                        if (sv != null && !string.IsNullOrEmpty(sv.officer) &&
+                            state.Cities.ContainsKey(sv.city ?? ""))
+                            state.OfficerVisits.Add(new OfficerVisit
+                            {
+                                OfficerId = sv.officer, CityId = sv.city,
+                                Reason = sv.reason,
+                                ExpireTurn = sv.expire_turn,
+                            });
             }
             state.Relations.Clear();
             if (d.relations != null)

@@ -776,6 +776,52 @@ namespace ThreeDragons.UI
                             true);
                         y -= 40f;
                     }
+                    // 시장(명품 구입) / 주점(장수 만남): 장수 생활
+                    {
+                        City capturedCity = c;
+                        Button mb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Market", L.Get("life_market"), 16,
+                            new Color(0.55f, 0.42f, 0.20f),
+                            () =>
+                            {
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                CityLifeView.Show(parent, _state,
+                                    capturedCity, false, msg =>
+                                    {
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(mb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(0.5f, 1f),
+                            new Vector2(16f, y), new Vector2(-4f, 34f),
+                            true);
+                        Button vb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Tavern", L.Get("life_tavern"), 16,
+                            new Color(0.45f, 0.30f, 0.35f),
+                            () =>
+                            {
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                CityLifeView.Show(parent, _state,
+                                    capturedCity, true, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(vb.GetComponent<RectTransform>(),
+                            new Vector2(0.5f, 1f), new Vector2(1f, 1f),
+                            new Vector2(4f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
                 }
             }
 

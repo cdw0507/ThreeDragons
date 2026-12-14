@@ -131,6 +131,16 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerMerit =
             new Dictionary<string, int>();
+        // 명품 보유 / 장수 간 친밀도 / 실제 방문 상태 / 능력치 경험치·성장
+        public Dictionary<string, HashSet<string>> OfficerItems =
+            new Dictionary<string, HashSet<string>>();
+        public Dictionary<string, int> OfficerAffinity =
+            new Dictionary<string, int>();
+        public List<OfficerVisit> OfficerVisits = new List<OfficerVisit>();
+        public Dictionary<string, int> OfficerExp =
+            new Dictionary<string, int>(); // "장수id|능력" -> 경험치
+        public Dictionary<string, int> OfficerStatGrowth =
+            new Dictionary<string, int>(); // "장수id|능력" -> 성장 보너스
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
 
@@ -1262,6 +1272,78 @@ namespace ThreeDragons.Core
         /// 공적 누적. 계급 구간을 넘으면 진급 로그/알림을 남깁니다.
         /// 진급 혜택: 명령 능력치 +계급단계, 월급 증가, 충성도 +3.
         /// </summary>
+        // ---------- 성과 등급 / 경험치 / 능력치 성장 ----------
+        // 수동 미니게임 성과 등급: 보통(<0.6) / 우수(<0.9) / 퍼펙트(>=0.9).
+        // 퍼펙트급에서만 경험치가 크게 쌓이고, 경험치 100마다 관련
+        // 능력치가 +1 오릅니다(성장 보너스 상한 +10, 능력치 상한 100).
+        // 자동 처리(구독/자동 명령)는 경험치가 거의 오르지 않습니다(+1).
+        public static int GradeOf(float score01)
+        {
+            return score01 >= 0.9f ? 2 : score01 >= 0.6f ? 1 : 0;
+        }
+
+        public static string GradeKey(int grade)
+        {
+            return grade >= 2 ? "grade_perfect"
+                : grade == 1 ? "grade_great" : "grade_normal";
+        }
+
+        public int ExpOf(string officerId, string stat)
+        {
+            int v;
+            return OfficerExp.TryGetValue(officerId + "|" + stat, out v)
+                ? v : 0;
+        }
+
+        public int GrowthOf(string officerId, string stat)
+        {
+            int v;
+            return OfficerStatGrowth.TryGetValue(officerId + "|" + stat,
+                out v) ? v : 0;
+        }
+
+        /// <summary>경험치 추가. 능력치가 오르면 true.</summary>
+        public bool AddExp(string officerId, string stat, int amount)
+        {
+            if (string.IsNullOrEmpty(officerId) || amount <= 0) return false;
+            string key = officerId + "|" + stat;
+            int exp = ExpOf(officerId, stat) + amount;
+            bool grew = false;
+            while (exp >= 100 && GrowthOf(officerId, stat) < 10)
+            {
+                exp -= 100;
+                OfficerStatGrowth[key] = GrowthOf(officerId, stat) + 1;
+                grew = true;
+            }
+            if (GrowthOf(officerId, stat) >= 10) exp = Math.Min(exp, 99);
+            OfficerExp[key] = exp;
+            if (grew)
+            {
+                Officer o;
+                if (Data != null &&
+                    Data.OfficerById.TryGetValue(officerId, out o))
+                {
+                    string msg = L.F("log_stat_growth", L.Name(o),
+                        L.Get("stat_" + stat), GrowthOf(officerId, stat));
+                    AddLog(msg);
+                    string factionId;
+                    if (OfficerFaction.TryGetValue(officerId, out factionId) &&
+                        factionId == PlayerFactionId)
+                        Alerts.Add(msg);
+                }
+            }
+            return grew;
+        }
+
+        /// <summary>미니게임 성과 등급에 따른 경험치 지급.</summary>
+        public int AddGradeExp(string officerId, string stat, float score01)
+        {
+            int grade = GradeOf(score01);
+            int exp = grade >= 2 ? 40 : grade == 1 ? 10 : 2;
+            AddExp(officerId, stat, exp);
+            return exp;
+        }
+
         public void AddMerit(string officerId, int amount)
         {
             if (string.IsNullOrEmpty(officerId) || amount <= 0) return;
@@ -1777,6 +1859,7 @@ namespace ThreeDragons.Core
                 // 수확 보너스 일부는 장수 개인돈으로, 성과는 공적으로 누적
                 AddPersonalGold(executor.id, harvest / 5);
                 AddMerit(executor.id, (int)Math.Round(score * 30f));
+                AddGradeExp(executor.id, "politics", score);
             }
             cs.Morale = Math.Min(100, cs.Morale + (score >= 0.8f ? 3 : 1));
             string msg = L.F("log_farm_result", L.Name(cs.Def), who,
@@ -1838,6 +1921,7 @@ namespace ThreeDragons.Core
                 meritGain = Math.Max(0,
                     (int)Math.Round(score * 40f - damage * 12f));
                 AddMerit(executor.id, meritGain);
+                AddGradeExp(executor.id, "leadership", score);
                 if (damage <= 0.01f)
                     AddPersonalGold(executor.id, 50); // 무피해 방어 포상
             }
