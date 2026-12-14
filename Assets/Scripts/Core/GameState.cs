@@ -238,6 +238,9 @@ namespace ThreeDragons.Core
         // 맞이한 기록. 가문·관계·자식 수치로만 표현합니다.
         public List<SpouseRecord> OfficerSpouses =
             new List<SpouseRecord>();
+        // 하녀(가사 담당) 기록: 마당/부엌 담당 상태로만 표현합니다.
+        public List<HouseholdServantRecord> OfficerServants =
+            new List<HouseholdServantRecord>();
         // 포로/세력 멸망 시 가문 혼인관계 선택 대기열 /
         // 세력을 마지막으로 점령한 세력(멸망 시 귀속 판정용)
         public List<PendingCaptureMarriage> PendingCaptureMarriages =

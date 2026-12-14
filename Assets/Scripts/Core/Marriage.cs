@@ -29,6 +29,70 @@ namespace ThreeDragons.Core
         public string Rank = "secondary";     // primary(정실) / secondary(측실)
         public int SinceTurn;
         public int Children;                  // 화면 밖 자식 이벤트 수
+        // 일반 여성 랜덤 얼굴/능력치(0이면 구버전/유명 여성이라 미정)
+        public int FaceSeed;
+        public int Charm;
+        public int Intelligence;
+        public int Politics;
+        public int Housekeeping;
+    }
+
+    /// <summary>
+    /// 일반 여성(주점 도박 일반 손님의 아내/성인 딸)의 랜덤 얼굴과
+    /// 능력치. 얼굴은 FaceSeed로 절차적 초상화 조합(얼굴형/머리/
+    /// 장식 등)을 재현하고, 능력치는 처우 선택 화면에서 보고
+    /// 정실/측실/하녀/놓아주기를 판단하는 재료입니다.
+    /// </summary>
+    public class CommonWomanProfile
+    {
+        public int FaceSeed;
+        public int Charm;        // 매력(용모 인상 포함)
+        public int Intelligence; // 지력
+        public int Politics;     // 정치(살림 규모 관리)
+        public int Housekeeping; // 가사(마당·부엌 일 솜씨)
+
+        public static CommonWomanProfile Roll(Random rng)
+        {
+            if (rng == null) rng = new Random();
+            return new CommonWomanProfile
+            {
+                FaceSeed = rng.Next(1, int.MaxValue),
+                // 두 주사위 평균으로 극단값을 줄인 분포(대략 20~95)
+                Charm = RollStat(rng, 15, 55),
+                Intelligence = RollStat(rng, 20, 50),
+                Politics = RollStat(rng, 20, 50),
+                Housekeeping = RollStat(rng, 25, 50),
+            };
+        }
+
+        private static int RollStat(Random rng, int baseValue, int span)
+        {
+            int v = baseValue + (rng.Next(span) + rng.Next(span)) / 2
+                + rng.Next(16);
+            return Math.Max(5, Math.Min(98, v));
+        }
+    }
+
+    /// <summary>
+    /// 하녀 처우 기록. 자택 마당을 쓸거나 부엌에서 일하는 가사
+    /// 담당 상태로만 기록하며 성적 묘사는 없습니다. 가사 능력치가
+    /// 높으면 가문 수치에 소폭 반영됩니다.
+    /// </summary>
+    public class HouseholdServantRecord
+    {
+        public string HolderOfficerId = "";
+        public string NameKo = "";
+        public string NameEn = "";
+        public string OriginNameKo = "";
+        public string OriginNameEn = "";
+        public string Kind = "";   // wife / daughter
+        public string Duty = "yard"; // yard(마당) / kitchen(부엌)
+        public int SinceTurn;
+        public int FaceSeed;
+        public int Charm;
+        public int Intelligence;
+        public int Politics;
+        public int Housekeeping;
     }
 
     /// <summary>
@@ -337,10 +401,16 @@ namespace ThreeDragons.Core
                 string displayName = SpouseDisplayName(state, r);
                 string spouseName = !string.IsNullOrEmpty(displayName)
                     ? displayName + " " : "";
-                parts.Add(spouseName + L.F("marriage_spouse_status",
-                    OriginName(state, r),
-                    SpyStakeDuel.FamilyKindName(r.Kind),
-                    RankName(r.Rank), Math.Max(0, r.Children)));
+                string status = spouseName +
+                    L.F("marriage_spouse_status",
+                        OriginName(state, r),
+                        SpyStakeDuel.FamilyKindName(r.Kind),
+                        RankName(r.Rank), Math.Max(0, r.Children));
+                if (r.Charm > 0)
+                    status += " " + L.F("common_woman_stats_short",
+                        r.Charm, r.Intelligence, r.Politics,
+                        r.Housekeeping);
+                parts.Add(status);
             }
             // 원래 가문 쪽 장수에게는 가족이 누구와 혼인관계인지 표시
             foreach (SpouseRecord r in state.OfficerSpouses)
@@ -356,7 +426,28 @@ namespace ThreeDragons.Core
                     SpyStakeDuel.FamilyKindName(r.Kind), holderName,
                     RankName(r.Rank)));
             }
+            foreach (HouseholdServantRecord sv in
+                     ServantsOf(state, officerId))
+            {
+                string name = L.IsEnglish ? sv.NameEn : sv.NameKo;
+                parts.Add(L.F("servant_status", name,
+                    L.Get(sv.Duty == "kitchen"
+                        ? "servant_duty_kitchen" : "servant_duty_yard"),
+                    sv.Housekeeping));
+            }
             return string.Join(" / ", parts.ToArray());
+        }
+
+        public static List<HouseholdServantRecord> ServantsOf(
+            GameState state, string holderOfficerId)
+        {
+            var result = new List<HouseholdServantRecord>();
+            if (state == null || string.IsNullOrEmpty(holderOfficerId))
+                return result;
+            foreach (HouseholdServantRecord sv in state.OfficerServants)
+                if (sv != null && sv.HolderOfficerId == holderOfficerId)
+                    result.Add(sv);
+            return result;
         }
 
         /// <summary>
@@ -439,6 +530,17 @@ namespace ThreeDragons.Core
             string spouseNameKo, string spouseNameEn,
             string originNameKo, string originNameEn)
         {
+            return MarryCommon(state, holderOfficerId, kind, rank,
+                spouseNameKo, spouseNameEn, originNameKo, originNameEn,
+                null);
+        }
+
+        public static string MarryCommon(GameState state,
+            string holderOfficerId, string kind, string rank,
+            string spouseNameKo, string spouseNameEn,
+            string originNameKo, string originNameEn,
+            CommonWomanProfile profile)
+        {
             if (state == null ||
                 string.IsNullOrEmpty(holderOfficerId) ||
                 (kind != "wife" && kind != "daughter") ||
@@ -469,8 +571,64 @@ namespace ThreeDragons.Core
                 Rank = rank,
                 SinceTurn = state.TurnCount,
                 Children = 0,
+                FaceSeed = profile != null ? profile.FaceSeed : 0,
+                Charm = profile != null ? profile.Charm : 0,
+                Intelligence = profile != null
+                    ? profile.Intelligence : 0,
+                Politics = profile != null ? profile.Politics : 0,
+                Housekeeping = profile != null
+                    ? profile.Housekeeping : 0,
             });
             return note;
+        }
+
+        /// <summary>
+        /// 일반 여성을 하녀(가사 담당)로 둡니다. 가사 능력치가
+        /// 높으면 부엌, 아니면 마당 담당이 되며 가문 수치에 소폭
+        /// 반영됩니다. 성적 묘사 없이 가사 담당 상태로만 기록합니다.
+        /// </summary>
+        public static string TakeCommonAsServant(GameState state,
+            string holderOfficerId, string kind,
+            string nameKo, string nameEn,
+            string originNameKo, string originNameEn,
+            CommonWomanProfile profile)
+        {
+            if (state == null ||
+                string.IsNullOrEmpty(holderOfficerId) ||
+                (kind != "wife" && kind != "daughter"))
+                return "";
+            foreach (HouseholdServantRecord existing in
+                     state.OfficerServants)
+                if (existing != null &&
+                    existing.HolderOfficerId == holderOfficerId &&
+                    existing.NameKo == (nameKo ?? "") &&
+                    existing.NameEn == (nameEn ?? "") &&
+                    existing.Kind == kind)
+                    return "";
+            var record = new HouseholdServantRecord
+            {
+                HolderOfficerId = holderOfficerId,
+                NameKo = nameKo ?? "",
+                NameEn = nameEn ?? "",
+                OriginNameKo = originNameKo ?? "",
+                OriginNameEn = originNameEn ?? "",
+                Kind = kind,
+                Duty = profile != null && profile.Housekeeping >= 60
+                    ? "kitchen" : "yard",
+                SinceTurn = state.TurnCount,
+                FaceSeed = profile != null ? profile.FaceSeed : 0,
+                Charm = profile != null ? profile.Charm : 0,
+                Intelligence = profile != null
+                    ? profile.Intelligence : 0,
+                Politics = profile != null ? profile.Politics : 0,
+                Housekeeping = profile != null
+                    ? profile.Housekeeping : 0,
+            };
+            state.OfficerServants.Add(record);
+            // 가문이 정돈돼 맞이한 장수의 충성도가 소폭 오릅니다.
+            state.AddLoyalty(holderOfficerId, 1);
+            return L.Get(record.Duty == "kitchen"
+                ? "servant_duty_kitchen" : "servant_duty_yard");
         }
 
         private static bool AlreadyMarried(GameState state,
@@ -735,6 +893,9 @@ namespace ThreeDragons.Core
                     state.PrisonerOf.ContainsKey(r.HolderOfficerId))
                     continue;
                 int chance = r.Rank == "primary" ? 3 : 2;
+                // 일반 여성 배우자의 매력이 높으면 자식 이벤트가,
+                // 정치가 높으면 가문 관계 회복이 소폭 좋아집니다.
+                if (r.Charm >= 80) chance += 1;
                 if (rng.Next(100) >= chance) continue;
                 r.Children++;
                 Officer holder;
@@ -757,7 +918,21 @@ namespace ThreeDragons.Core
                     state.OfficerFamilyBond[r.OriginOfficerId] =
                         Math.Max(-100, Math.Min(100,
                             SpyStakeDuel.FamilyBondOf(state,
-                                r.OriginOfficerId) + 5));
+                                r.OriginOfficerId) + 5 +
+                                (r.Politics >= 80 ? 2 : 0)));
+            }
+            // 하녀 가사: 솜씨가 좋으면 살림이 절약돼 개인돈이
+            // 가끔 소폭 늘고, 가문이 정돈됩니다.
+            foreach (HouseholdServantRecord sv in
+                     new List<HouseholdServantRecord>(
+                         state.OfficerServants))
+            {
+                if (sv == null || sv.Housekeeping < 60) continue;
+                if (state.DeadOfficers.Contains(sv.HolderOfficerId) ||
+                    state.PrisonerOf.ContainsKey(sv.HolderOfficerId))
+                    continue;
+                if (rng.Next(100) < (sv.Housekeeping - 50) / 5)
+                    state.AddPersonalGold(sv.HolderOfficerId, 5);
             }
         }
     }

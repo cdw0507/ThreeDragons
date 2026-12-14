@@ -129,6 +129,19 @@ namespace ThreeDragons.Core
         // v20: 일반 여성 배우자/원래 집안 이름(주점 도박 일반 손님)
         public string spouse_name_ko; public string spouse_name_en;
         public string origin_name_ko; public string origin_name_en;
+        // v21: 일반 여성 랜덤 얼굴 시드/능력치(0이면 미정)
+        public int face_seed; public int charm; public int intelligence;
+        public int politics; public int housekeeping;
+    }
+
+    [Serializable]
+    public class SaveServant
+    {
+        public string holder; public string name_ko; public string name_en;
+        public string origin_name_ko; public string origin_name_en;
+        public string kind; public string duty; public int since_turn;
+        public int face_seed; public int charm; public int intelligence;
+        public int politics; public int housekeeping;
     }
 
     [Serializable]
@@ -158,7 +171,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 20;
+        public int version = 21;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -228,6 +241,8 @@ namespace ThreeDragons.Core
             new List<string>();
         public List<SaveMarriageScene> pending_marriage_scenes =
             new List<SaveMarriageScene>();
+        // v21: 하녀(가사 담당) 기록 (구버전은 빈 값 기본)
+        public List<SaveServant> servants = new List<SaveServant>();
     }
 
     /// <summary>
@@ -473,6 +488,29 @@ namespace ThreeDragons.Core
                         spouse_name_en = spouse.SpouseNameEn ?? "",
                         origin_name_ko = spouse.OriginNameKo ?? "",
                         origin_name_en = spouse.OriginNameEn ?? "",
+                        face_seed = spouse.FaceSeed,
+                        charm = spouse.Charm,
+                        intelligence = spouse.Intelligence,
+                        politics = spouse.Politics,
+                        housekeeping = spouse.Housekeeping,
+                    });
+            foreach (HouseholdServantRecord sv in state.OfficerServants)
+                if (sv != null)
+                    d.servants.Add(new SaveServant
+                    {
+                        holder = sv.HolderOfficerId ?? "",
+                        name_ko = sv.NameKo ?? "",
+                        name_en = sv.NameEn ?? "",
+                        origin_name_ko = sv.OriginNameKo ?? "",
+                        origin_name_en = sv.OriginNameEn ?? "",
+                        kind = sv.Kind ?? "",
+                        duty = sv.Duty ?? "yard",
+                        since_turn = sv.SinceTurn,
+                        face_seed = sv.FaceSeed,
+                        charm = sv.Charm,
+                        intelligence = sv.Intelligence,
+                        politics = sv.Politics,
+                        housekeeping = sv.Housekeeping,
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1064,7 +1102,41 @@ namespace ThreeDragons.Core
                         Rank = rank,
                         SinceTurn = ss.since_turn,
                         Children = Math.Max(0, ss.children),
+                        FaceSeed = d.version >= 21 ? ss.face_seed : 0,
+                        Charm = d.version >= 21 ? ss.charm : 0,
+                        Intelligence = d.version >= 21
+                            ? ss.intelligence : 0,
+                        Politics = d.version >= 21 ? ss.politics : 0,
+                        Housekeeping = d.version >= 21
+                            ? ss.housekeeping : 0,
                     });
+                }
+            state.OfficerServants.Clear();
+            if (d.version >= 21 && d.servants != null)
+                foreach (SaveServant sv in d.servants)
+                {
+                    if (sv == null ||
+                        !data.OfficerById.ContainsKey(sv.holder ?? "") ||
+                        (sv.kind != "wife" && sv.kind != "daughter"))
+                        continue;
+                    state.OfficerServants.Add(
+                        new HouseholdServantRecord
+                        {
+                            HolderOfficerId = sv.holder,
+                            NameKo = sv.name_ko ?? "",
+                            NameEn = sv.name_en ?? "",
+                            OriginNameKo = sv.origin_name_ko ?? "",
+                            OriginNameEn = sv.origin_name_en ?? "",
+                            Kind = sv.kind,
+                            Duty = sv.duty == "kitchen"
+                                ? "kitchen" : "yard",
+                            SinceTurn = sv.since_turn,
+                            FaceSeed = sv.face_seed,
+                            Charm = sv.charm,
+                            Intelligence = sv.intelligence,
+                            Politics = sv.politics,
+                            Housekeeping = sv.housekeeping,
+                        });
                 }
             state.PendingCaptureMarriages.Clear();
             if (d.version >= 18 && d.pending_capture_marriages != null)

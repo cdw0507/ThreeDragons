@@ -19,7 +19,10 @@ namespace ThreeDragons.UI
     /// 걸고, 오링나면 정실/측실 혼인관계로 맞이할 수 있어 무명/
     /// 일반 장수도 아내를 구할 수 있습니다. 지력 90 초과 손님은
     /// 판돈이 커지기 전에 떠나고, 플레이어가 크게 지면 가족 담보
-    /// 규칙이 반대로 적용됩니다. 성적 묘사는 없습니다.
+    /// 규칙이 반대로 적용됩니다. 일반 여성은 랜덤 얼굴(절차적
+    /// 초상화)과 랜덤 능력치를 가지며, 얼굴과 능력치를 보고
+    /// 정실/측실/하녀(가사 담당)/놓아주기를 고릅니다.
+    /// 성적 묘사는 없습니다.
     /// </summary>
     public class TavernGamblingView : MonoBehaviour
     {
@@ -57,6 +60,10 @@ namespace ThreeDragons.UI
         private string _guestPledgedKind = ""; // wife / daughter
         private int _guestPledgeAtLoss;
         private bool _guestDecisionPending;
+        // 담보로 걸린 일반 여성의 랜덤 얼굴/능력치(담보 시점에 확정)
+        private CommonWomanProfile _guestWomanProfile;
+        private GameObject _womanPortrait;
+        private Text _womanStatsText;
         // 플레이어 가족 담보 상태
         private bool _playerPledgeOffered;
         private string _playerPledgedKind = "";
@@ -161,17 +168,23 @@ namespace ThreeDragons.UI
                 520, 52);
 
             // 담보 처우/가족 담보 선택 버튼(필요할 때만 표시)
-            _decisionButtons = new Button[3];
-            for (int i = 0; i < 3; i++)
+            _decisionButtons = new Button[4];
+            for (int i = 0; i < 4; i++)
             {
                 int captured = i;
                 _decisionButtons[i] = UiFactory.CreateButton(root,
                     "Decision_" + i, "", 16, UiFactory.Accent,
                     () => OnDecision(captured));
                 Place(_decisionButtons[i].GetComponent<RectTransform>(),
-                    (i - 1) * 385f, -282, 365, 48);
+                    (i - 1.5f) * 295f, -282, 280, 48);
                 _decisionButtons[i].gameObject.SetActive(false);
             }
+
+            // 일반 여성 얼굴/능력치 표시(처우 선택 때만 표시)
+            _womanStatsText = UiFactory.CreateText(root, "WomanStats",
+                "", 19, UiFactory.TextMain, TextAnchor.MiddleLeft);
+            Place(_womanStatsText.rectTransform, 210, 150, 560, 150);
+            _womanStatsText.gameObject.SetActive(false);
 
             RefreshInfo();
         }
@@ -295,6 +308,43 @@ namespace ThreeDragons.UI
             _guestPledgedKind = "";
             _guestPledgeAtLoss = 0;
             _guestDecisionPending = false;
+            _guestWomanProfile = null;
+            HideWomanProfile();
+        }
+
+        private void ShowWomanProfile()
+        {
+            HideWomanProfile();
+            if (_guestWomanProfile == null) return;
+            RectTransform root = GetComponent<RectTransform>();
+            CommonWomanPortraitView view =
+                CommonWomanPortraitView.Create(root, 200,
+                    _guestWomanProfile);
+            _womanPortrait = view.gameObject;
+            Place(view.GetComponent<RectTransform>(), -330, 150,
+                200, 200);
+            if (_womanStatsText != null)
+            {
+                _womanStatsText.text = L.F("common_woman_profile",
+                    GuestWomanName(_guestPledgedKind),
+                    SpyStakeDuel.FamilyKindName(_guestPledgedKind),
+                    _guestWomanProfile.Charm,
+                    _guestWomanProfile.Intelligence,
+                    _guestWomanProfile.Politics,
+                    _guestWomanProfile.Housekeeping);
+                _womanStatsText.gameObject.SetActive(true);
+            }
+        }
+
+        private void HideWomanProfile()
+        {
+            if (_womanPortrait != null)
+            {
+                Destroy(_womanPortrait);
+                _womanPortrait = null;
+            }
+            if (_womanStatsText != null)
+                _womanStatsText.gameObject.SetActive(false);
         }
 
         private int GuestLoss()
@@ -385,6 +435,8 @@ namespace ThreeDragons.UI
                 _guestPledgedKind = _rng.Next(100) < 55
                     ? "wife" : "daughter";
                 _guestPledgeAtLoss = loss;
+                // 얼굴과 능력치는 담보를 거는 시점에 랜덤 확정됩니다.
+                _guestWomanProfile = CommonWomanProfile.Roll(_rng);
                 if (_guestPurse > 0 && loss - _guestPledgeAtLoss < 160)
                     return L.F("gambling_guest_pledged", GuestName(),
                         SpyStakeDuel.FamilyKindName(_guestPledgedKind));
@@ -394,11 +446,16 @@ namespace ThreeDragons.UI
                  loss - _guestPledgeAtLoss >= 160))
             {
                 _guestDecisionPending = true;
+                if (_guestWomanProfile == null)
+                    _guestWomanProfile =
+                        CommonWomanProfile.Roll(_rng);
+                ShowWomanProfile();
                 ShowDecisionButtons(
                     L.Get(MarriageSystem.HasPrimary(_state, _gambler.id)
                         ? "stake_family_marry_replace"
                         : "stake_family_marry_primary"),
                     L.Get("stake_family_marry_secondary"),
+                    L.Get("gambling_guest_servant_btn"),
                     L.Get("gambling_guest_release_btn"));
                 return L.F("gambling_guest_bust", GuestName(),
                     SpyStakeDuel.FamilyKindName(_guestPledgedKind),
@@ -416,7 +473,8 @@ namespace ThreeDragons.UI
                 {
                     ShowDecisionButtons(
                         L.Get("gambling_player_pledge"),
-                        L.Get("gambling_player_pledge_decline"), null);
+                        L.Get("gambling_player_pledge_decline"),
+                        null, null);
                     return L.F("gambling_player_pledge_offer",
                         SpyStakeDuel.FamilyKindName(kind));
                 }
@@ -442,11 +500,12 @@ namespace ThreeDragons.UI
             return null;
         }
 
-        private void ShowDecisionButtons(string a, string b, string c)
+        private void ShowDecisionButtons(string a, string b,
+            string c, string d)
         {
             if (_decisionButtons == null) return;
-            string[] labels = { a, b, c };
-            for (int i = 0; i < 3; i++)
+            string[] labels = { a, b, c, d };
+            for (int i = 0; i < _decisionButtons.Length; i++)
             {
                 bool show = !string.IsNullOrEmpty(labels[i]);
                 _decisionButtons[i].gameObject.SetActive(show);
@@ -479,21 +538,33 @@ namespace ThreeDragons.UI
                 string womanEn = GuestWomanNameEn(kind);
                 string guestKo = _guestNameKo;
                 string guestEn = _guestNameEn;
+                CommonWomanProfile profile = _guestWomanProfile;
                 _guestDecisionPending = false;
                 HideDecisionButtons();
+                HideWomanProfile();
                 string msg;
                 if (index == 0 || index == 1)
                 {
                     string rank = index == 0 ? "primary" : "secondary";
                     string note = MarriageSystem.MarryCommon(_state,
                         _gambler.id, kind, rank, womanKo, womanEn,
-                        guestKo, guestEn);
+                        guestKo, guestEn, profile);
                     _state.AddLoyalty(_gambler.id, 3);
                     msg = L.F("gambling_guest_married",
                         L.Name(_gambler), GuestName(),
                         SpyStakeDuel.FamilyKindName(kind),
                         GuestWomanName(kind),
                         MarriageSystem.RankName(rank)) + note;
+                }
+                else if (index == 2)
+                {
+                    string duty = MarriageSystem.TakeCommonAsServant(
+                        _state, _gambler.id, kind, womanKo, womanEn,
+                        guestKo, guestEn, profile);
+                    msg = L.F("gambling_guest_servant",
+                        L.Name(_gambler), GuestName(),
+                        SpyStakeDuel.FamilyKindName(kind),
+                        GuestWomanName(kind), duty);
                 }
                 else
                 {
