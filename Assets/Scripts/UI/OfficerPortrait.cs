@@ -400,10 +400,43 @@ namespace ThreeDragons.UI
             return view;
         }
 
+        // 생성된 가족 여성 초상화 세트. FaceSeed로 골라 같은 인물은
+        // 항상 같은 얼굴을 씁니다. 파일이 없으면 절차적 얼굴로 폴백.
+        private static readonly string[] FamilyPortraitIds =
+        {
+            "family_wife_1", "family_wife_2", "family_wife_3",
+            "family_concubine_1", "family_concubine_2",
+            "family_concubine_3", "family_maid_1", "family_maid_2",
+        };
+
         private void Build(float size, CommonWomanProfile profile)
         {
             int seed = profile != null && profile.FaceSeed != 0
                 ? profile.FaceSeed : 12345;
+            string familyId = FamilyPortraitIds[
+                ((seed % FamilyPortraitIds.Length)
+                    + FamilyPortraitIds.Length)
+                    % FamilyPortraitIds.Length];
+            Sprite familySprite = ArtLoader.LoadSprite(
+                "Commercial/Portraits/" + familyId);
+            if (familySprite != null)
+            {
+                Image frameImg = gameObject.AddComponent<Image>();
+                frameImg.color = UiFactory.Accent;
+                frameImg.raycastTarget = false;
+                RectTransform innerRt = UiFactory.CreatePanel(
+                    GetComponent<RectTransform>(), "FamilyFace",
+                    Color.white);
+                UiFactory.Stretch(innerRt);
+                float fpad = Mathf.Max(3f, size * 0.035f);
+                innerRt.offsetMin = new Vector2(fpad, fpad);
+                innerRt.offsetMax = new Vector2(-fpad, -fpad);
+                Image faceImg = innerRt.GetComponent<Image>();
+                faceImg.sprite = familySprite;
+                faceImg.preserveAspect = true;
+                faceImg.raycastTarget = false;
+                return;
+            }
             var rng = new System.Random(seed);
             Color[] bgColors =
             {
