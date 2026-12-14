@@ -132,6 +132,9 @@ namespace ThreeDragons.Core
                 case "chime": return 0.35f;
                 case "march": return 0.40f;
                 case "splash": return 0.30f;
+                case "ballroll": return 0.22f;
+                case "clatter": return 0.40f;
+                case "pocket": return 0.55f;
                 default: return 0.55f;
             }
         }
@@ -207,6 +210,16 @@ namespace ThreeDragons.Core
                 case "splash":
                     clip = NoiseSweep(name, 0.35f);
                     break;
+                case "ballroll":
+                    clip = BallRoll(name);
+                    break;
+                case "clatter":
+                    clip = Clatter(name);
+                    break;
+                case "pocket":
+                    clip = Tone(name, new[] { 320f, 150f, 90f },
+                        0.22f, 0.95f, square: true);
+                    break;
                 case "battle_lose":
                 case "lose":
                     clip = Tone(name, new[] { 392f, 330f, 262f },
@@ -262,6 +275,62 @@ namespace ThreeDragons.Core
                 smoothed += alpha * (noise - smoothed);
                 float env = Mathf.Sin(k * Mathf.PI);
                 data[i] = smoothed * env * 0.9f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name, samples,
+                1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+
+        /// <summary>룰렛 구슬이 트랙을 구르는 소리: 낮은 노이즈 럼블
+        /// 위에 주기적인 딸깍을 얹고 점점 잦아듭니다.</summary>
+        private static AudioClip BallRoll(string name)
+        {
+            const int rate = 44100;
+            const float duration = 3.2f;
+            int samples = (int)(rate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(777);
+            float smoothed = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float k = t / duration;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                smoothed += 0.06f * (noise - smoothed);
+                // 회전 주기 딸깍: 속도가 줄며 간격이 벌어짐
+                float phase = t * (9f - 5f * k);
+                float click = Mathf.Exp(-(phase - Mathf.Floor(phase)) * 30f)
+                    * 0.35f * Mathf.Sin(t * 5200f);
+                float env = Mathf.Sin(Mathf.Clamp01(k * 1.15f) * Mathf.PI);
+                data[i] = (smoothed * 1.6f + click) * env * 0.55f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name, samples,
+                1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>구슬이 칸막이에 부딪히는 덜컹 소리 (짧은 노이즈 버스트 2연타).</summary>
+        private static AudioClip Clatter(string name)
+        {
+            const int rate = 44100;
+            const float duration = 0.14f;
+            int samples = (int)(rate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(4242);
+            float smoothed = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                smoothed += 0.55f * (noise - smoothed);
+                float env = Mathf.Exp(-t * 55f) +
+                    0.6f * Mathf.Exp(-Mathf.Abs(t - 0.055f) * 70f);
+                float ring = 0.4f * Mathf.Sin(t * 2f * Mathf.PI * 2400f) *
+                    Mathf.Exp(-t * 40f);
+                data[i] = (smoothed * 0.8f + ring) * env * 0.7f;
             }
             AudioClip clip = AudioClip.Create("synth_" + name, samples,
                 1, rate, false);
