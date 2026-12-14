@@ -127,6 +127,11 @@ namespace ThreeDragons.Core
                 case "clunk": return 0.50f;
                 case "thud": return 0.55f;
                 case "coin": return 0.45f;
+                case "drum": return 0.65f;
+                case "seal": return 0.45f;
+                case "chime": return 0.35f;
+                case "march": return 0.40f;
+                case "splash": return 0.30f;
                 default: return 0.55f;
             }
         }
@@ -181,6 +186,26 @@ namespace ThreeDragons.Core
                 case "coin":
                     clip = Tone(name,
                         new[] { 1318f, 1760f, 2093f }, 0.30f, 0.8f);
+                    break;
+                case "drum":
+                    clip = Tone(name, new[] { 98f, 82f, 98f, 65f },
+                        0.55f, 1f);
+                    break;
+                case "seal":
+                    clip = Tone(name, new[] { 240f, 120f }, 0.18f,
+                        0.95f, square: true);
+                    break;
+                case "chime":
+                    clip = Tone(name, new[] { 1568f, 2093f },
+                        0.32f, 0.7f);
+                    break;
+                case "march":
+                    clip = Tone(name,
+                        new[] { 131f, 131f, 196f, 131f }, 0.5f, 0.9f,
+                        square: true);
+                    break;
+                case "splash":
+                    clip = NoiseSweep(name, 0.35f);
                     break;
                 case "battle_lose":
                 case "lose":

@@ -101,7 +101,7 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
-            UiFactory.FitModal(root, 0.9f);
+            UiFactory.FitModal(root, 0.9f, CommandKind.Cultivate);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.11f, 0.07f, 0.98f);
 

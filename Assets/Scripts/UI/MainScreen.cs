@@ -728,7 +728,8 @@ namespace ThreeDragons.UI
                 : T("모사급", "Advisor tier");
             RectTransform content = OpenPanel(T("국가", "Nation") +
                 " · " + tierName +
-                (decide ? "" : T(" (열람·제안)", " (view & propose)")));
+                (decide ? "" : T(" (열람·제안)", " (view & propose)")),
+                CommandKind.Nation);
             if (!decide)
                 AddInfoRow(content, tier >= 2
                     ? T("군사는 전쟁·인사·외교를 열람하고 군주에게 제안할 수 있습니다. 결정은 군주가 내립니다.",
@@ -769,7 +770,7 @@ namespace ThreeDragons.UI
         {
             if (_state == null || _state.PlayerNationTier < 1) return;
             RectTransform content = OpenPanel(T("첩보·계략",
-                "Intel & Schemes"));
+                "Intel & Schemes"), CommandKind.Spy);
             bool anyIntel = false;
             foreach (FactionState other in _state.Factions.Values)
             {
@@ -819,7 +820,8 @@ namespace ThreeDragons.UI
             if (_state == null || _state.PlayerNationTier < 2) return;
             bool decide = _state.PlayerCanDecideNation;
             RectTransform content = OpenPanel(T("전쟁", "War") +
-                (decide ? "" : T(" (열람)", " (view only)")));
+                (decide ? "" : T(" (열람)", " (view only)")),
+                CommandKind.War);
             if (!decide)
                 AddInfoRow(content, T(
                     "출병 결정은 군주만 내릴 수 있습니다. 국경 현황만 표시합니다.",
@@ -910,7 +912,7 @@ namespace ThreeDragons.UI
         {
             if (_state == null || _state.PlayerFaction == null) return;
             RectTransform content = OpenPanel(T("외교 현황 (열람)",
-                "Diplomacy (view only)"));
+                "Diplomacy (view only)"), CommandKind.Diplomacy);
             foreach (FactionState other in _state.Factions.Values)
             {
                 if (other.Id == _state.PlayerFactionId || !other.Alive)
@@ -927,7 +929,7 @@ namespace ThreeDragons.UI
             if (_state == null || _state.PlayerFaction == null) return;
             FactionState f = _state.PlayerFaction;
             RectTransform content = OpenPanel(T("내정·병종 현황 (열람)",
-                "Management (view only)"));
+                "Management (view only)"), CommandKind.Management);
             AddInfoRow(content, L.Get("gold") + " " + f.Gold + " · " +
                 L.Get("city") + " " + _state.CitiesOf(f.Id).Count +
                 " · " + L.Get("officer") + " " +
@@ -941,7 +943,7 @@ namespace ThreeDragons.UI
         {
             if (_state == null || _state.PlayerFaction == null) return;
             RectTransform content = OpenPanel(T("등용 현황 (열람)",
-                "Recruit (view only)"));
+                "Recruit (view only)"), CommandKind.Recruit);
             AddInfoRow(content, T("소속 장수 ", "Officers ") +
                 _state.OfficerCountOf(_state.PlayerFactionId) +
                 T("명 · 등용 결정은 군주만 내릴 수 있습니다.",
@@ -960,7 +962,8 @@ namespace ThreeDragons.UI
 
         // ---------- 공통 패널 ----------
 
-        private RectTransform OpenPanel(string title)
+        private RectTransform OpenPanel(string title,
+            CommandKind kind = CommandKind.None)
         {
             ClosePanel();
             _panelRoot = UiFactory.CreateFullPanel(_bg, "Panel_" + title,
@@ -986,6 +989,8 @@ namespace ThreeDragons.UI
             listRoot.offsetMin = new Vector2(-430f, 30f);
             listRoot.offsetMax = new Vector2(430f, -100f);
             UiTransitions.PopIn(listRoot, 0.3f);
+            // 명령 고유 인트로 (전쟁 깃발, 외교 인장 등)
+            CommandIntro.Play(_panelRoot, kind);
             // 행이 채워진 뒤 캐스케이드 진입
             UiPolish.CascadeNextFrame(content);
             return content;
@@ -1849,7 +1854,7 @@ namespace ThreeDragons.UI
                 ? L.Get("raise_banner_title")
                 : L.Get("recruit_title") + " (" + L.Get("gold") + " " +
                   _state.PlayerFaction.Gold + ")";
-            RectTransform content = OpenPanel(title);
+            RectTransform content = OpenPanel(title, CommandKind.Recruit);
             AddRecruitTabs(content);
             if (_recruitBannerTab)
                 ShowRaiseBannerTab(content);
@@ -2018,7 +2023,8 @@ namespace ThreeDragons.UI
                 !_state.PlayerCanDecideNation) return;
             FactionState faction = _state.PlayerFaction;
             RectTransform content = OpenPanel(L.Get("management_title") +
-                " (" + L.Get("gold") + " " + faction.Gold + ")");
+                " (" + L.Get("gold") + " " + faction.Gold + ")",
+                CommandKind.Management);
 
             // 구독 토글 8종 (자동개간/자동상업 포함: 켜면 미니게임
             // 없이 자동 유지, 직접 할 때만 미니게임이 열립니다)
@@ -2256,7 +2262,8 @@ namespace ThreeDragons.UI
                 !_state.PlayerCanDecideNation) return;
             FactionState faction = _state.PlayerFaction;
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
-                L.Get("gold") + " " + faction.Gold + ")");
+                L.Get("gold") + " " + faction.Gold + ")",
+                CommandKind.Diplomacy);
 
             // 칭왕/칭제와 왕의 혼인 조정 권한
             AddInfoRow(content, L.F("title_status_row",

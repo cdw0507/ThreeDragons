@@ -160,7 +160,7 @@ namespace ThreeDragons.UI
             RectTransform root = GetComponent<RectTransform>();
             _root = root;
             UiFactory.Stretch(root);
-            UiFactory.FitModal(root, 0.9f);
+            UiFactory.FitModal(root, 0.9f, CommandKind.Search);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.05f, 0.04f, 0.08f, 1f);
 

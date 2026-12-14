@@ -314,6 +314,14 @@ namespace ThreeDragons.UI
             UiTransitions.PopIn(root);
         }
 
+        /// <summary>명령 고유 인트로 애니메이션과 함께 모달을 엽니다.</summary>
+        public static void FitModal(RectTransform root, float scale,
+            CommandKind kind)
+        {
+            FitModal(root, scale);
+            CommandIntro.Play(root, kind);
+        }
+
         public static InputField CreateInputField(Transform parent, string name, string placeholder)
         {
             RectTransform rt = CreatePanel(parent, name, PanelLight);
