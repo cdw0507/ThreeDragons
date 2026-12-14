@@ -29,3 +29,6 @@ Thumbs.db
 
 # Commercial assets kept out of the public repo
 Assets/Commercial/
+
+# Generated at build time from Assets/Data (see Assets/Editor/DataBuildPreprocessor.cs)
+Assets/StreamingAssets/Data/

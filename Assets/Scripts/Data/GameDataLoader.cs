@@ -1,0 +1,91 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace ThreeDragons.Data
+{
+    /// <summary>
+    /// Assets/Data/officers.json, cities.json 로더.
+    ///
+    /// 데이터 파일은 저장소에서 Assets/Data에 그대로 둡니다(단일 원본).
+    /// - 에디터: Application.dataPath/Data/... 를 직접 읽습니다.
+    /// - 빌드: Assets/Editor/DataBuildPreprocessor가 빌드 직전에
+    ///   Assets/StreamingAssets/Data/ 로 복사하고, 런타임은 그쪽을 읽습니다.
+    ///   (Android에서는 StreamingAssets를 파일 경로로 못 읽으므로 UnityWebRequest 사용)
+    /// </summary>
+    public static class GameDataLoader
+    {
+        public static IEnumerator LoadAll(Action<GameData> onLoaded, Action<string> onError)
+        {
+            string officersJson = null;
+            string citiesJson = null;
+            string error = null;
+
+            yield return LoadText("officers.json", t => officersJson = t, e => error = e);
+            if (error == null)
+                yield return LoadText("cities.json", t => citiesJson = t, e => error = e);
+
+            if (error != null)
+            {
+                if (onError != null) onError(error);
+                yield break;
+            }
+
+            GameData data = new GameData();
+            try
+            {
+                OfficerFile officerFile = JsonUtility.FromJson<OfficerFile>(officersJson);
+                CityFile cityFile = JsonUtility.FromJson<CityFile>(citiesJson);
+                if (officerFile != null && officerFile.officers != null)
+                    data.Officers = officerFile.officers;
+                if (cityFile != null)
+                {
+                    if (cityFile.cities != null) data.Cities = cityFile.cities;
+                    if (cityFile.provinces != null) data.Provinces = cityFile.provinces;
+                }
+                data.BuildIndexes();
+            }
+            catch (Exception ex)
+            {
+                if (onError != null) onError("데이터 파싱 실패: " + ex.Message);
+                yield break;
+            }
+
+            Debug.Log("[ThreeDragons] 데이터 로드 완료: 장수 " + data.Officers.Count +
+                      "명, 도시 " + data.Cities.Count + "개, 주 " + data.Provinces.Count + "개");
+            if (onLoaded != null) onLoaded(data);
+        }
+
+        private static string UrlFor(string fileName)
+        {
+#if UNITY_EDITOR
+            return "file://" + Application.dataPath + "/Data/" + fileName;
+#else
+            return Application.streamingAssetsPath + "/Data/" + fileName;
+#endif
+        }
+
+        private static IEnumerator LoadText(string fileName, Action<string> onOk, Action<string> onError)
+        {
+            string url = UrlFor(fileName);
+            using (UnityWebRequest req = UnityWebRequest.Get(url))
+            {
+                yield return req.SendWebRequest();
+#if UNITY_2020_1_OR_NEWER
+                bool failed = req.result != UnityWebRequest.Result.Success;
+#else
+                bool failed = req.isNetworkError || req.isHttpError;
+#endif
+                if (failed)
+                {
+                    onError(fileName + " 로드 실패 (" + url + "): " + req.error);
+                }
+                else
+                {
+                    onOk(req.downloadHandler.text);
+                }
+            }
+        }
+    }
+}

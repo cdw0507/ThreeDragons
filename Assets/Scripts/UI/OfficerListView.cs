@@ -1,0 +1,264 @@
+using System.Collections.Generic;
+using ThreeDragons.Data;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>
+    /// 장수 목록 화면: 세력 필터(전체/위/촉/오/기타), 이름 검색, 능력치 정렬,
+    /// 클릭 시 오른쪽 상세 패널. 행 오브젝트는 풀링해서 재사용합니다.
+    /// </summary>
+    public class OfficerListView : MonoBehaviour
+    {
+        private GameData _data;
+        private RectTransform _listContent;
+        private RectTransform _detailPanel;
+        private Text _countText;
+        private InputField _searchField;
+
+        private string _factionFilter = ""; // ""=전체, Wei/Shu/Wu, "Other"=그 외
+        private string _sortKey = "might";
+        private readonly List<GameObject> _rowPool = new List<GameObject>();
+        private readonly List<Button> _filterButtons = new List<Button>();
+        private readonly List<Button> _sortButtons = new List<Button>();
+
+        private static readonly string[][] FactionOptions =
+        {
+            new[] { "", "전체" }, new[] { "Wei", "위" }, new[] { "Shu", "촉" },
+            new[] { "Wu", "오" }, new[] { "Other", "기타" },
+        };
+
+        private static readonly string[][] SortOptions =
+        {
+            new[] { "might", "무력" }, new[] { "intelligence", "지력" },
+            new[] { "leadership", "통솔" }, new[] { "politics", "정치" },
+            new[] { "charm", "매력" }, new[] { "name", "이름" },
+        };
+
+        public void Build(RectTransform root, GameData data)
+        {
+            _data = data;
+
+            // 상단 도구줄: 세력 필터
+            float x = 12f;
+            foreach (string[] opt in FactionOptions)
+            {
+                string key = opt[0];
+                Button b = UiFactory.CreateButton(root, "Filter_" + (key == "" ? "All" : key),
+                    opt[1], 18, UiFactory.PanelLight, () =>
+                    {
+                        _factionFilter = key;
+                        Refresh();
+                    });
+                UiFactory.SetRect(b.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -10f),
+                    new Vector2(76f, 40f));
+                _filterButtons.Add(b);
+                x += 84f;
+            }
+
+            // 검색창
+            _searchField = UiFactory.CreateInputField(root, "Search", "이름 검색 (한글/영문/한자)");
+            UiFactory.SetRect(_searchField.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x + 8f, -10f),
+                new Vector2(280f, 40f));
+            _searchField.onValueChanged.AddListener(_ => Refresh());
+
+            _countText = UiFactory.CreateText(root, "Count", "", 17, UiFactory.TextSub,
+                TextAnchor.MiddleRight);
+            UiFactory.SetRect(_countText.rectTransform,
+                new Vector2(0f, 1f), new Vector2(0.62f, 1f), new Vector2(0f, -56f),
+                new Vector2(-12f, 24f), true);
+
+            // 정렬 버튼
+            x = 12f;
+            Text sortLabel = UiFactory.CreateText(root, "SortLabel", "정렬:", 17, UiFactory.TextSub);
+            UiFactory.SetRect(sortLabel.rectTransform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -58f),
+                new Vector2(52f, 24f));
+            x += 56f;
+            foreach (string[] opt in SortOptions)
+            {
+                string key = opt[0];
+                Button b = UiFactory.CreateButton(root, "Sort_" + key, opt[1], 16,
+                    UiFactory.PanelLight, () =>
+                    {
+                        _sortKey = key;
+                        Refresh();
+                    });
+                UiFactory.SetRect(b.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -54f),
+                    new Vector2(64f, 32f));
+                _sortButtons.Add(b);
+                x += 70f;
+            }
+
+            // 목록 (왼쪽 62%)
+            _listContent = UiFactory.CreateScrollList(root, "OfficerList");
+            RectTransform listRoot = _listContent.parent.parent.GetComponent<RectTransform>();
+            listRoot.anchorMin = new Vector2(0f, 0f);
+            listRoot.anchorMax = new Vector2(0.62f, 1f);
+            listRoot.offsetMin = new Vector2(12f, 12f);
+            listRoot.offsetMax = new Vector2(-6f, -96f);
+
+            // 상세 패널 (오른쪽)
+            _detailPanel = UiFactory.CreatePanel(root, "DetailPanel", UiFactory.Panel);
+            _detailPanel.anchorMin = new Vector2(0.62f, 0f);
+            _detailPanel.anchorMax = new Vector2(1f, 1f);
+            _detailPanel.offsetMin = new Vector2(6f, 12f);
+            _detailPanel.offsetMax = new Vector2(-12f, -96f);
+
+            ShowDetail(null);
+            Refresh();
+        }
+
+        private List<Officer> Filtered()
+        {
+            string query = _searchField != null ? _searchField.text.Trim() : "";
+            List<Officer> result = new List<Officer>();
+            foreach (Officer o in _data.Officers)
+            {
+                if (_factionFilter == "Wei" || _factionFilter == "Shu" || _factionFilter == "Wu")
+                {
+                    if (o.faction != _factionFilter) continue;
+                }
+                else if (_factionFilter == "Other")
+                {
+                    if (o.faction == "Wei" || o.faction == "Shu" || o.faction == "Wu") continue;
+                }
+                if (query.Length > 0 &&
+                    !Contains(o.name_ko, query) && !Contains(o.name_en, query) &&
+                    !Contains(o.name_hanja, query) && !Contains(o.courtesy_ko, query))
+                    continue;
+                result.Add(o);
+            }
+
+            result.Sort((a, b) =>
+            {
+                if (_sortKey == "name")
+                    return string.Compare(a.name_ko, b.name_ko, System.StringComparison.Ordinal);
+                int cmp = StatOf(b, _sortKey).CompareTo(StatOf(a, _sortKey));
+                if (cmp != 0) return cmp;
+                return string.Compare(a.name_ko, b.name_ko, System.StringComparison.Ordinal);
+            });
+            return result;
+        }
+
+        private static bool Contains(string s, string q)
+        {
+            return s != null && s.IndexOf(q, System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int StatOf(Officer o, string key)
+        {
+            if (o.stats == null) return 0;
+            switch (key)
+            {
+                case "leadership": return o.stats.leadership;
+                case "might": return o.stats.might;
+                case "intelligence": return o.stats.intelligence;
+                case "politics": return o.stats.politics;
+                case "charm": return o.stats.charm;
+                default: return 0;
+            }
+        }
+
+        private void Refresh()
+        {
+            HighlightButtons(_filterButtons, FactionOptions, _factionFilter);
+            HighlightButtons(_sortButtons, SortOptions, _sortKey);
+
+            List<Officer> list = Filtered();
+            _countText.text = list.Count + "명";
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                GameObject row = GetRow(i);
+                Officer o = list[i];
+                row.SetActive(true);
+                Text label = row.GetComponentInChildren<Text>();
+                label.text = string.Format("{0}  {1}  [{2}]   통{3} 무{4} 지{5} 정{6} 매{7}",
+                    o.name_ko, o.name_hanja, FactionNames.ToKorean(o.faction),
+                    o.stats.leadership, o.stats.might, o.stats.intelligence,
+                    o.stats.politics, o.stats.charm);
+                Button button = row.GetComponent<Button>();
+                button.onClick.RemoveAllListeners();
+                Officer captured = o;
+                button.onClick.AddListener(() => ShowDetail(captured));
+            }
+            for (int i = list.Count; i < _rowPool.Count; i++)
+                _rowPool[i].SetActive(false);
+
+            // 스크롤 맨 위로
+            ScrollRect scroll = _listContent.parent.parent.GetComponent<ScrollRect>();
+            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
+        }
+
+        private void HighlightButtons(List<Button> buttons, string[][] options, string current)
+        {
+            for (int i = 0; i < buttons.Count && i < options.Length; i++)
+            {
+                Image img = buttons[i].GetComponent<Image>();
+                img.color = options[i][0] == current ? UiFactory.Accent : UiFactory.PanelLight;
+            }
+        }
+
+        private GameObject GetRow(int index)
+        {
+            while (_rowPool.Count <= index)
+            {
+                Button b = UiFactory.CreateButton(_listContent, "Row", "", 17,
+                    UiFactory.PanelLight, null);
+                RectTransform rt = b.GetComponent<RectTransform>();
+                rt.sizeDelta = new Vector2(0f, 36f);
+                LayoutElement le = b.gameObject.AddComponent<LayoutElement>();
+                le.preferredHeight = 36f;
+                Text label = b.GetComponentInChildren<Text>();
+                label.alignment = TextAnchor.MiddleLeft;
+                label.rectTransform.offsetMin = new Vector2(12f, 0f);
+                _rowPool.Add(b.gameObject);
+            }
+            return _rowPool[index];
+        }
+
+        private void ShowDetail(Officer o)
+        {
+            foreach (Transform child in _detailPanel)
+                Destroy(child.gameObject);
+
+            if (o == null)
+            {
+                Text hint = UiFactory.CreateText(_detailPanel, "Hint",
+                    "왼쪽 목록에서 장수를 선택하세요.", 18, UiFactory.TextSub,
+                    TextAnchor.MiddleCenter);
+                UiFactory.Stretch(hint.rectTransform);
+                return;
+            }
+
+            float y = -20f;
+            Text title = UiFactory.CreateText(_detailPanel, "Title",
+                o.name_ko + "  " + o.name_hanja, 34, UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 44f), true);
+            y -= 48f;
+
+            string courtesy = string.IsNullOrEmpty(o.courtesy_ko)
+                ? "" : "자 " + o.courtesy_ko + " (" + o.courtesy_en + ")   ";
+            string years = (o.birth > 0 ? o.birth.ToString() : "?") + " ~ " +
+                           (o.death > 0 ? o.death.ToString() : "?");
+            Text sub = UiFactory.CreateText(_detailPanel, "Sub",
+                o.name_en + "\n" + courtesy + "세력 " + FactionNames.ToKorean(o.faction) +
+                "   " + years, 18, UiFactory.TextSub);
+            UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 56f), true);
+            y -= 76f;
+
+            UiFactory.CreateStatBar(_detailPanel, "통솔", o.stats.leadership, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, "무력", o.stats.might, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, "지력", o.stats.intelligence, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, "정치", o.stats.politics, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, "매력", o.stats.charm, y);
+        }
+    }
+}

@@ -1,0 +1,358 @@
+using System.Collections.Generic;
+using ThreeDragons.Data;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>연결선을 그리는 UI 그래픽.</summary>
+    public class LineDrawer : Graphic
+    {
+        public List<Vector2> Segments = new List<Vector2>(); // 시작,끝,시작,끝...
+        public List<Color> SegmentColors = new List<Color>();
+        public float LineWidth = 2f;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            for (int i = 0; i + 1 < Segments.Count; i += 2)
+            {
+                Vector2 a = Segments[i];
+                Vector2 b = Segments[i + 1];
+                Color c = i / 2 < SegmentColors.Count ? SegmentColors[i / 2] : color;
+                Vector2 dir = (b - a).normalized;
+                Vector2 normal = new Vector2(-dir.y, dir.x) * (LineWidth * 0.5f);
+                int idx = vh.currentVertCount;
+                vh.AddVert(a - normal, c, Vector2.zero);
+                vh.AddVert(a + normal, c, Vector2.zero);
+                vh.AddVert(b + normal, c, Vector2.zero);
+                vh.AddVert(b - normal, c, Vector2.zero);
+                vh.AddTriangle(idx, idx + 1, idx + 2);
+                vh.AddTriangle(idx, idx + 2, idx + 3);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 지도 화면: 도시 좌표(위도/경도)를 평면으로 투영해 점·이름·연결선을 표시합니다.
+    /// 드래그로 이동, 마우스 휠/핀치 대신 휠로 줌, 도시 클릭 시 오른쪽 정보 패널.
+    /// </summary>
+    public class MapView : MonoBehaviour, IPointerDownHandler, IDragHandler, IScrollHandler
+    {
+        private GameData _data;
+        private RectTransform _viewport;
+        private RectTransform _mapRoot;   // 줌/팬 대상
+        private RectTransform _detailPanel;
+        private Vector2 _dragStartPointer;
+        private Vector2 _dragStartPos;
+        private float _zoom = 1f;
+
+        private const float MapWidth = 1600f;
+        private const float MapHeight = 1050f;
+
+        private float _minLon, _maxLon, _minLat, _maxLat;
+        private readonly Dictionary<string, Vector2> _cityPos = new Dictionary<string, Vector2>();
+
+        public void Build(RectTransform root, GameData data)
+        {
+            _data = data;
+            ComputeBounds();
+
+            _viewport = UiFactory.CreatePanel(root, "MapViewport",
+                new Color(0.13f, 0.15f, 0.13f, 1f));
+            _viewport.anchorMin = Vector2.zero;
+            _viewport.anchorMax = new Vector2(0.74f, 1f);
+            _viewport.offsetMin = new Vector2(12f, 12f);
+            _viewport.offsetMax = new Vector2(-6f, -12f);
+            _viewport.gameObject.AddComponent<RectMask2D>();
+            // 드래그/줌 이벤트를 받기 위해 이 컴포넌트를 뷰포트에 붙입니다.
+            MapView handler = _viewport.gameObject.AddComponent<MapView>();
+            handler.CopyStateFrom(this);
+
+            GameObject mapGo = new GameObject("MapRoot", typeof(RectTransform));
+            mapGo.transform.SetParent(_viewport, false);
+            _mapRoot = mapGo.GetComponent<RectTransform>();
+            _mapRoot.anchorMin = new Vector2(0.5f, 0.5f);
+            _mapRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            _mapRoot.pivot = new Vector2(0.5f, 0.5f);
+            _mapRoot.sizeDelta = new Vector2(MapWidth, MapHeight);
+            handler._mapRoot = _mapRoot;
+            handler._viewport = _viewport;
+
+            foreach (City c in _data.Cities)
+                _cityPos[c.id] = Project(c.longitude, c.latitude);
+            handler._cityPos.Clear();
+            foreach (KeyValuePair<string, Vector2> kv in _cityPos)
+                handler._cityPos[kv.Key] = kv.Value;
+
+            DrawConnections();
+            DrawCities(handler);
+
+            Text hint = UiFactory.CreateText(root, "MapHint",
+                "드래그: 이동 · 휠: 줌 · 도시 클릭: 정보", 15, UiFactory.TextSub);
+            UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(20f, 36f), new Vector2(400f, 22f));
+
+            _detailPanel = UiFactory.CreatePanel(root, "CityDetail", UiFactory.Panel);
+            _detailPanel.anchorMin = new Vector2(0.74f, 0f);
+            _detailPanel.anchorMax = Vector2.one;
+            _detailPanel.offsetMin = new Vector2(6f, 12f);
+            _detailPanel.offsetMax = new Vector2(-12f, -12f);
+            handler._detailPanel = _detailPanel;
+
+            ShowCity(null);
+            FitToViewport();
+            handler._zoom = _zoom; // 스크롤 줌이 초기 배율에서 이어지도록 동기화
+        }
+
+        private void CopyStateFrom(MapView other)
+        {
+            _data = other._data;
+            _minLon = other._minLon; _maxLon = other._maxLon;
+            _minLat = other._minLat; _maxLat = other._maxLat;
+        }
+
+        private void ComputeBounds()
+        {
+            _minLon = float.MaxValue; _maxLon = float.MinValue;
+            _minLat = float.MaxValue; _maxLat = float.MinValue;
+            foreach (City c in _data.Cities)
+            {
+                _minLon = Mathf.Min(_minLon, c.longitude);
+                _maxLon = Mathf.Max(_maxLon, c.longitude);
+                _minLat = Mathf.Min(_minLat, c.latitude);
+                _maxLat = Mathf.Max(_maxLat, c.latitude);
+            }
+            float padLon = (_maxLon - _minLon) * 0.04f;
+            float padLat = (_maxLat - _minLat) * 0.04f;
+            _minLon -= padLon; _maxLon += padLon;
+            _minLat -= padLat; _maxLat += padLat;
+        }
+
+        private Vector2 Project(float lon, float lat)
+        {
+            float x = (lon - _minLon) / (_maxLon - _minLon) * MapWidth - MapWidth * 0.5f;
+            float y = (lat - _minLat) / (_maxLat - _minLat) * MapHeight - MapHeight * 0.5f;
+            return new Vector2(x, y);
+        }
+
+        private void DrawConnections()
+        {
+            GameObject go = new GameObject("Connections", typeof(RectTransform));
+            go.transform.SetParent(_mapRoot, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            UiFactory.Stretch(rt);
+            LineDrawer drawer = go.AddComponent<LineDrawer>();
+            drawer.raycastTarget = false;
+
+            HashSet<string> drawn = new HashSet<string>();
+            foreach (City c in _data.Cities)
+            {
+                if (c.connections == null) continue;
+                foreach (CityConnection conn in c.connections)
+                {
+                    string key = c.id.CompareTo(conn.to) < 0
+                        ? c.id + "|" + conn.to : conn.to + "|" + c.id;
+                    if (!drawn.Add(key)) continue;
+                    Vector2 to;
+                    if (!_cityPos.TryGetValue(conn.to, out to)) continue;
+                    drawer.Segments.Add(_cityPos[c.id]);
+                    drawer.Segments.Add(to);
+                    drawer.SegmentColors.Add(CrossingColor(conn.crossing));
+                }
+            }
+            drawer.SetVerticesDirty();
+        }
+
+        private static Color CrossingColor(string crossing)
+        {
+            switch (crossing)
+            {
+                case "yangtze": return new Color(0.35f, 0.55f, 0.85f, 0.8f);
+                case "yellow_river": return new Color(0.85f, 0.75f, 0.35f, 0.8f);
+                case "huai_river": return new Color(0.4f, 0.7f, 0.7f, 0.8f);
+                case "mountain": return new Color(0.6f, 0.45f, 0.35f, 0.8f);
+                case "sea": return new Color(0.3f, 0.45f, 0.75f, 0.6f);
+                default: return new Color(0.55f, 0.55f, 0.55f, 0.55f);
+            }
+        }
+
+        private static Sprite _dotSprite;
+
+        private static Sprite DotSprite()
+        {
+            if (_dotSprite != null) return _dotSprite;
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size);
+            Vector2 center = new Vector2(size / 2f, size / 2f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), center) / (size / 2f);
+                tex.SetPixel(x, y, d <= 1f ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            _dotSprite = Sprite.Create(tex, new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f));
+            return _dotSprite;
+        }
+
+        private void DrawCities(MapView handler)
+        {
+            foreach (City c in _data.Cities)
+            {
+                float size = 8f + c.importance * 4f; // 중요도 2~5 → 16~28
+                GameObject go = new GameObject("City_" + c.id, typeof(RectTransform));
+                go.transform.SetParent(_mapRoot, false);
+                RectTransform rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = _cityPos[c.id];
+                rt.sizeDelta = new Vector2(size, size);
+
+                Image img = go.AddComponent<Image>();
+                img.sprite = DotSprite();
+                img.color = c.importance >= 5 ? UiFactory.Accent
+                    : c.importance >= 4 ? new Color(0.9f, 0.85f, 0.7f)
+                    : new Color(0.75f, 0.75f, 0.75f);
+
+                Button button = go.AddComponent<Button>();
+                button.targetGraphic = img;
+                City captured = c;
+                button.onClick.AddListener(() => handler.ShowCity(captured));
+
+                if (c.importance >= 4)
+                {
+                    Text label = UiFactory.CreateText(_mapRoot, "Label_" + c.id,
+                        c.name_ko, 17, UiFactory.TextMain, TextAnchor.MiddleCenter);
+                    label.raycastTarget = false;
+                    RectTransform lrt = label.rectTransform;
+                    lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+                    lrt.pivot = new Vector2(0.5f, 0f);
+                    lrt.anchoredPosition = _cityPos[c.id] + new Vector2(0f, size * 0.5f + 2f);
+                    lrt.sizeDelta = new Vector2(90f, 22f);
+                    Shadow shadow = label.gameObject.AddComponent<Shadow>();
+                    shadow.effectColor = Color.black;
+                    shadow.effectDistance = new Vector2(1f, -1f);
+                }
+            }
+        }
+
+        private void FitToViewport()
+        {
+            Canvas.ForceUpdateCanvases();
+            float w = _viewport.rect.width;
+            float h = _viewport.rect.height;
+            if (w <= 0f || h <= 0f) { _zoom = 0.55f; }
+            else _zoom = Mathf.Min(w / MapWidth, h / MapHeight) * 0.98f;
+            _mapRoot.localScale = Vector3.one * _zoom;
+            _mapRoot.anchoredPosition = Vector2.zero;
+        }
+
+        // --- 팬/줌 (뷰포트에 붙은 인스턴스가 받음) ---
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _dragStartPointer = eventData.position;
+            _dragStartPos = _mapRoot != null ? _mapRoot.anchoredPosition : Vector2.zero;
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (_mapRoot == null) return;
+            Canvas canvas = GetComponentInParent<Canvas>();
+            float scale = canvas != null ? canvas.scaleFactor : 1f;
+            _mapRoot.anchoredPosition = _dragStartPos +
+                (eventData.position - _dragStartPointer) / scale;
+        }
+
+        public void OnScroll(PointerEventData eventData)
+        {
+            if (_mapRoot == null) return;
+            float factor = eventData.scrollDelta.y > 0f ? 1.12f : 1f / 1.12f;
+            _zoom = Mathf.Clamp(_zoom * factor, 0.25f, 3.5f);
+            _mapRoot.localScale = Vector3.one * _zoom;
+        }
+
+        // --- 도시 정보 패널 ---
+
+        private void ShowCity(City c)
+        {
+            if (_detailPanel == null) return;
+            foreach (Transform child in _detailPanel)
+                Destroy(child.gameObject);
+
+            if (c == null)
+            {
+                Text hint = UiFactory.CreateText(_detailPanel, "Hint",
+                    "지도에서 도시를 선택하세요.", 18, UiFactory.TextSub,
+                    TextAnchor.MiddleCenter);
+                UiFactory.Stretch(hint.rectTransform);
+                return;
+            }
+
+            Province province;
+            _data.ProvinceById.TryGetValue(c.province, out province);
+            string provinceName = province != null
+                ? province.name_ko + " (" + province.name_hanja + ")" : c.province;
+
+            float y = -20f;
+            Text title = UiFactory.CreateText(_detailPanel, "Title",
+                c.name_ko + "  " + c.name_hanja, 32, UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 42f), true);
+            y -= 50f;
+
+            string terrain = c.terrain != null ? string.Join(", ", c.terrain.ToArray()) : "";
+            Text body = UiFactory.CreateText(_detailPanel, "Body",
+                c.name_en + "\n" +
+                "소속: " + provinceName + "\n" +
+                "현대 지명: " + c.modern_name_ko + " (" + c.modern_name_en + ")\n" +
+                "중요도: " + new string('★', c.importance) + "\n" +
+                "지형: " + terrain + "\n" +
+                "좌표: " + c.latitude.ToString("F2") + ", " + c.longitude.ToString("F2"),
+                18, UiFactory.TextSub);
+            UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 180f), true);
+            y -= 190f;
+
+            Text connTitle = UiFactory.CreateText(_detailPanel, "ConnTitle",
+                "연결된 도시", 19, UiFactory.TextMain);
+            UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 26f), true);
+            y -= 32f;
+
+            if (c.connections != null)
+            {
+                foreach (CityConnection conn in c.connections)
+                {
+                    City other;
+                    if (!_data.CityById.TryGetValue(conn.to, out other)) continue;
+                    string crossing = string.IsNullOrEmpty(conn.crossing)
+                        ? "" : "  (" + CrossingKorean(conn.crossing) + ")";
+                    Button b = UiFactory.CreateButton(_detailPanel, "Conn_" + other.id,
+                        other.name_ko + crossing, 17, UiFactory.PanelLight,
+                        () => ShowCity(other));
+                    UiFactory.SetRect(b.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 34f), true);
+                    y -= 40f;
+                }
+            }
+        }
+
+        private static string CrossingKorean(string crossing)
+        {
+            switch (crossing)
+            {
+                case "yangtze": return "장강 도하";
+                case "yellow_river": return "황하 도하";
+                case "huai_river": return "회수 도하";
+                case "mountain": return "산길";
+                case "sea": return "해로";
+                default: return crossing;
+            }
+        }
+    }
+}

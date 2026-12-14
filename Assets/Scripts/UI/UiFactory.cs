@@ -1,0 +1,217 @@
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>
+    /// 코드만으로 UI를 만드는 헬퍼. 씬 세팅 없이 GameBootstrap 하나로 화면이 뜨게 합니다.
+    /// 한글 표시를 위해 TextMeshPro 대신 legacy UI Text(기본 폰트)를 씁니다.
+    /// 기본 폰트는 OS 폰트로 대체되어 한글/한자가 보입니다. 전용 한글 폰트로 바꾸려면
+    /// 폰트 파일을 Assets에 넣고 UiFactory.Font를 그 폰트로 교체하세요(README 참고).
+    /// </summary>
+    public static class UiFactory
+    {
+        private static Font _font;
+
+        public static Font Font
+        {
+            get
+            {
+                if (_font == null)
+                {
+                    _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    if (_font == null)
+                        _font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                }
+                return _font;
+            }
+        }
+
+        public static readonly Color Bg = new Color(0.09f, 0.09f, 0.11f, 1f);
+        public static readonly Color Panel = new Color(0.16f, 0.16f, 0.19f, 1f);
+        public static readonly Color PanelLight = new Color(0.23f, 0.23f, 0.27f, 1f);
+        public static readonly Color Accent = new Color(0.85f, 0.65f, 0.25f, 1f);
+        public static readonly Color TextMain = new Color(0.93f, 0.93f, 0.93f, 1f);
+        public static readonly Color TextSub = new Color(0.65f, 0.65f, 0.68f, 1f);
+
+        public static Canvas CreateCanvas()
+        {
+            GameObject go = new GameObject("Canvas");
+            Canvas canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            CanvasScaler scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            go.AddComponent<GraphicRaycaster>();
+
+            if (Object.FindObjectOfType<EventSystem>() == null)
+            {
+                GameObject es = new GameObject("EventSystem");
+                es.AddComponent<EventSystem>();
+                es.AddComponent<StandaloneInputModule>();
+            }
+            return canvas;
+        }
+
+        public static RectTransform CreatePanel(Transform parent, string name, Color color)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Image img = go.AddComponent<Image>();
+            img.color = color;
+            return go.GetComponent<RectTransform>();
+        }
+
+        /// <summary>부모 전체를 채우는 패널.</summary>
+        public static RectTransform CreateFullPanel(Transform parent, string name, Color color)
+        {
+            RectTransform rt = CreatePanel(parent, name, color);
+            Stretch(rt);
+            return rt;
+        }
+
+        public static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        public static Text CreateText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Text text = go.AddComponent<Text>();
+            text.font = Font;
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = anchor;
+            text.text = content;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            return text;
+        }
+
+        public static Button CreateButton(Transform parent, string name, string label,
+            int fontSize, Color bgColor, UnityAction onClick)
+        {
+            RectTransform rt = CreatePanel(parent, name, bgColor);
+            Button button = rt.gameObject.AddComponent<Button>();
+            button.targetGraphic = rt.GetComponent<Image>();
+            ColorBlock colors = button.colors;
+            colors.highlightedColor = bgColor * 1.25f;
+            colors.pressedColor = Accent;
+            button.colors = colors;
+            if (onClick != null) button.onClick.AddListener(onClick);
+
+            Text text = CreateText(rt, "Label", label, fontSize, TextMain, TextAnchor.MiddleCenter);
+            Stretch(text.rectTransform);
+            return button;
+        }
+
+        public static InputField CreateInputField(Transform parent, string name, string placeholder)
+        {
+            RectTransform rt = CreatePanel(parent, name, PanelLight);
+            InputField field = rt.gameObject.AddComponent<InputField>();
+
+            Text ph = CreateText(rt, "Placeholder", placeholder, 18, TextSub);
+            Stretch(ph.rectTransform);
+            ph.rectTransform.offsetMin = new Vector2(10f, 0f);
+            ph.fontStyle = FontStyle.Italic;
+
+            Text inputText = CreateText(rt, "Text", "", 18, TextMain);
+            Stretch(inputText.rectTransform);
+            inputText.rectTransform.offsetMin = new Vector2(10f, 0f);
+            inputText.supportRichText = false;
+
+            field.textComponent = inputText;
+            field.placeholder = ph;
+            return field;
+        }
+
+        /// <summary>세로 스크롤 리스트. content RectTransform을 돌려줍니다.</summary>
+        public static RectTransform CreateScrollList(Transform parent, string name)
+        {
+            RectTransform root = CreatePanel(parent, name, Panel);
+            ScrollRect scroll = root.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30f;
+
+            RectTransform viewport = CreateFullPanel(root, "Viewport", Panel);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            GameObject contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(viewport, false);
+            RectTransform content = contentGo.GetComponent<RectTransform>();
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.offsetMin = Vector2.zero;
+            content.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup layout = contentGo.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 2f;
+            layout.padding = new RectOffset(4, 4, 4, 4);
+            layout.childControlWidth = true;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            ContentSizeFitter fitter = contentGo.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewport;
+            scroll.content = content;
+            return content;
+        }
+
+        /// <summary>능력치 바 한 줄 (이름 + 바 + 숫자).</summary>
+        public static void CreateStatBar(Transform parent, string label, int value, float y)
+        {
+            Text name = CreateText(parent, "StatName_" + label, label, 17, TextSub);
+            SetRect(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, y), new Vector2(66f, 24f));
+
+            RectTransform barBg = CreatePanel(parent, "StatBarBg_" + label, PanelLight);
+            SetRect(barBg, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(86f, y - 3f), new Vector2(-56f, 18f), true);
+
+            RectTransform bar = CreatePanel(barBg, "StatBar_" + label, Accent);
+            bar.anchorMin = Vector2.zero;
+            bar.anchorMax = new Vector2(Mathf.Clamp01(value / 100f), 1f);
+            bar.offsetMin = Vector2.zero;
+            bar.offsetMax = Vector2.zero;
+
+            Text num = CreateText(parent, "StatNum_" + label, value.ToString(), 17, TextMain,
+                TextAnchor.MiddleRight);
+            SetRect(num.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-52f, y), new Vector2(40f, 24f));
+        }
+
+        /// <summary>앵커 기준 위치/크기 지정. stretchX면 size.x를 오른쪽 오프셋으로 씁니다.</summary>
+        public static void SetRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 anchoredPos, Vector2 size, bool stretchX = false)
+        {
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = new Vector2(anchorMin.x, 1f);
+            rt.anchoredPosition = anchoredPos;
+            if (stretchX)
+            {
+                rt.offsetMin = new Vector2(anchoredPos.x, anchoredPos.y - size.y);
+                rt.offsetMax = new Vector2(size.x, anchoredPos.y);
+            }
+            else
+            {
+                rt.sizeDelta = size;
+            }
+        }
+    }
+}
