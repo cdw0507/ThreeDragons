@@ -1216,6 +1216,85 @@ namespace ThreeDragons.Core
         }
 
 
+        /// <summary>
+        /// 유저가 이름·성별·탄생년도·능력치·배치 세력을 정해
+        /// 신무장을 등록합니다. 남성/여성 모두 가능하며, 여성은
+        /// 여성 장수 규칙을 따릅니다. 배치 세력이 비어 있거나
+        /// 15세 미만이면 재야 장수로 등록되어 성년이 되면
+        /// 등용 대상이 됩니다.
+        /// </summary>
+        public Officer RegisterCustomOfficer(string name,
+            string gender, int birthYear, OfficerStats stats,
+            string factionId)
+        {
+            if (Data == null || string.IsNullOrEmpty(
+                    (name ?? "").Trim()))
+                return null;
+            string trimmed = name.Trim();
+            if (trimmed.Length > 12)
+                trimmed = trimmed.Substring(0, 12);
+            string baseId = "custom_" + TurnCount + "_" +
+                Data.Officers.Count;
+            string id = baseId;
+            int suffix = 1;
+            while (Data.OfficerById.ContainsKey(id))
+                id = baseId + "_" + (++suffix);
+            var officer = new Officer
+            {
+                id = id,
+                name_ko = trimmed,
+                name_en = trimmed,
+                name_hanja = "",
+                courtesy_ko = "",
+                courtesy_en = "",
+                faction = factionId ?? "",
+                birth = Math.Max(1, birthYear),
+                death = 0,
+                stats = new OfficerStats
+                {
+                    leadership = ClampStat(stats != null
+                        ? stats.leadership : 50),
+                    might = ClampStat(stats != null
+                        ? stats.might : 50),
+                    intelligence = ClampStat(stats != null
+                        ? stats.intelligence : 50),
+                    politics = ClampStat(stats != null
+                        ? stats.politics : 50),
+                    charm = ClampStat(stats != null
+                        ? stats.charm : 50),
+                },
+            };
+            Data.Officers.Add(officer);
+            Data.OfficerById[id] = officer;
+            if (gender == "female")
+                MarriageSystem.RegisterFemaleOfficer(id);
+            FactionState f;
+            bool placed = false;
+            if (!string.IsNullOrEmpty(factionId) &&
+                Factions.TryGetValue(factionId, out f) && f.Alive &&
+                Year - officer.birth >= 15)
+            {
+                JoinFaction(id, factionId,
+                    factionId == PlayerFactionId ? 80 : 70);
+                placed = OfficerFaction.ContainsKey(id);
+            }
+            string msg = L.F("custom_officer_registered",
+                L.Name(officer),
+                L.Get(gender == "female"
+                    ? "child_gender_female" : "child_gender_male"),
+                officer.birth,
+                placed ? FactionName(factionId)
+                    : L.Get("custom_officer_free"));
+            AddLog(msg);
+            Alerts.Add(msg);
+            return officer;
+        }
+
+        private static int ClampStat(int value)
+        {
+            return Math.Max(1, Math.Min(100, value));
+        }
+
         // ---------- 승리 / 패배 ----------
 
         public const float VictoryCityRatio = 0.8f;

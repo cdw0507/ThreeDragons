@@ -28,6 +28,13 @@ namespace ThreeDragons.UI
         private RectTransform _panelRoot;
         private bool _resultShown;
         private GameObject _canvasRoot;
+        // 신무장 등록 메뉴 입력 상태(패널을 다시 그려도 유지)
+        private string _customName = "";
+        private string _customGender = "male";
+        private string _customBirth = "";
+        private string _customFactionId = "";
+        private readonly int[] _customStats =
+            { 70, 60, 60, 60, 60 };
         private RectTransform _overlayRoot; // 설정/도움말 패널 (ESC 처리용)
 
         public void Build(GameData data)
@@ -80,7 +87,8 @@ namespace ThreeDragons.UI
             string[] menuLabels =
             {
                 L.Get("menu_save"), L.Get("menu_load"), L.Get("menu_recruit"),
-                L.Get("menu_diplomacy"), L.Get("menu_management"),
+                L.Get("menu_new_officer"), L.Get("menu_diplomacy"),
+                L.Get("menu_management"),
                 L.Get("menu_log"), L.Get("menu_settings"),
                 L.Get("menu_help"), L.Get("menu_title"),
             };
@@ -89,6 +97,7 @@ namespace ThreeDragons.UI
                 () => ShowSaveLoad(true),
                 () => ShowSaveLoad(false),
                 ShowRecruit,
+                ShowCustomOfficer,
                 ShowDiplomacy,
                 ShowManagement,
                 ShowLog,
@@ -868,6 +877,145 @@ namespace ThreeDragons.UI
                     else LoadSlot(captured);
                 }, 56f);
             }
+        }
+
+        // ---------- 신무장 등록 ----------
+
+        /// <summary>
+        /// 이름·성별·탄생년도·능력치·배치 세력을 설정해 신무장을
+        /// 등록하는 메뉴. 남성/여성 모두 가능합니다.
+        /// </summary>
+        private void ShowCustomOfficer()
+        {
+            if (_state == null) return;
+            if (string.IsNullOrEmpty(_customBirth))
+                _customBirth = (_state.Year - 20).ToString();
+            RectTransform content = OpenPanel(
+                L.Get("custom_officer_title"));
+            _eventPanelOpen = true;
+            AddInfoRow(content, L.Get("custom_officer_desc"));
+
+            InputField nameField = UiFactory.CreateInputField(
+                content, "CustomOfficerName",
+                L.Get("custom_officer_name_placeholder"));
+            nameField.text = _customName;
+            nameField.GetComponent<RectTransform>().sizeDelta =
+                new Vector2(0f, 52f);
+            LayoutElement nameLayout =
+                nameField.gameObject.AddComponent<LayoutElement>();
+            nameLayout.preferredHeight = 52f;
+            nameField.onValueChanged.AddListener(
+                v => _customName = v ?? "");
+
+            AddRow(content, L.F("custom_officer_gender",
+                    L.Get(_customGender == "female"
+                        ? "child_gender_female"
+                        : "child_gender_male")),
+                UiFactory.PanelLight, () =>
+                {
+                    _customGender = _customGender == "female"
+                        ? "male" : "female";
+                    ShowCustomOfficer();
+                }, 52f);
+
+            AddInfoRow(content, L.Get("custom_officer_birth"));
+            InputField birthField = UiFactory.CreateInputField(
+                content, "CustomOfficerBirth",
+                L.Get("custom_officer_birth_placeholder"));
+            birthField.text = _customBirth;
+            birthField.GetComponent<RectTransform>().sizeDelta =
+                new Vector2(0f, 52f);
+            LayoutElement birthLayout =
+                birthField.gameObject.AddComponent<LayoutElement>();
+            birthLayout.preferredHeight = 52f;
+            birthField.onValueChanged.AddListener(
+                v => _customBirth = v ?? "");
+
+            string[] statKeys =
+            {
+                "stat_leadership", "stat_might",
+                "stat_intelligence", "stat_politics", "stat_charm",
+            };
+            for (int i = 0; i < statKeys.Length; i++)
+            {
+                int captured = i;
+                AddRow(content, L.Get(statKeys[i]) + " " +
+                        _customStats[i] + "  (-10 / -1 / +1 / +10)",
+                    UiFactory.Panel, null, 40f);
+                AddRow(content, "-10", UiFactory.PanelLight, () =>
+                {
+                    _customStats[captured] = Math.Max(1,
+                        _customStats[captured] - 10);
+                    ShowCustomOfficer();
+                }, 40f);
+                AddRow(content, "-1", UiFactory.PanelLight, () =>
+                {
+                    _customStats[captured] = Math.Max(1,
+                        _customStats[captured] - 1);
+                    ShowCustomOfficer();
+                }, 40f);
+                AddRow(content, "+1", UiFactory.PanelLight, () =>
+                {
+                    _customStats[captured] = Math.Min(100,
+                        _customStats[captured] + 1);
+                    ShowCustomOfficer();
+                }, 40f);
+                AddRow(content, "+10", UiFactory.PanelLight, () =>
+                {
+                    _customStats[captured] = Math.Min(100,
+                        _customStats[captured] + 10);
+                    ShowCustomOfficer();
+                }, 40f);
+            }
+
+            var factionIds = new List<string> { "" };
+            foreach (FactionState f in _state.Factions.Values)
+                if (f != null && f.Alive && f.Id != "Neutral")
+                    factionIds.Add(f.Id);
+            if (!factionIds.Contains(_customFactionId))
+                _customFactionId = "";
+            AddRow(content, L.F("custom_officer_faction",
+                    string.IsNullOrEmpty(_customFactionId)
+                        ? L.Get("custom_officer_free")
+                        : _state.FactionName(_customFactionId)),
+                UiFactory.PanelLight, () =>
+                {
+                    int idx = factionIds.IndexOf(_customFactionId);
+                    _customFactionId =
+                        factionIds[(idx + 1) % factionIds.Count];
+                    ShowCustomOfficer();
+                }, 52f);
+
+            AddRow(content, L.Get("custom_officer_register"),
+                UiFactory.Accent, () =>
+                {
+                    if (string.IsNullOrEmpty(
+                            (_customName ?? "").Trim()))
+                    {
+                        AddInfoRow(content,
+                            L.Get("custom_officer_need_name"));
+                        return;
+                    }
+                    int birthYear;
+                    if (!int.TryParse((_customBirth ?? "").Trim(),
+                            out birthYear))
+                        birthYear = _state.Year - 20;
+                    Officer officer = _state.RegisterCustomOfficer(
+                        _customName, _customGender, birthYear,
+                        new OfficerStats
+                        {
+                            leadership = _customStats[0],
+                            might = _customStats[1],
+                            intelligence = _customStats[2],
+                            politics = _customStats[3],
+                            charm = _customStats[4],
+                        }, _customFactionId);
+                    if (officer != null) _customName = "";
+                    ClosePanel();
+                    RefreshStatus();
+                }, 56f);
+            AddRow(content, L.Get("close"), UiFactory.PanelLight,
+                ClosePanel, 52f);
         }
 
         // ---------- 등용 ----------

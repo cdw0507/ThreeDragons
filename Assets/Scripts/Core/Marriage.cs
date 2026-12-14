@@ -40,6 +40,8 @@ namespace ThreeDragons.Core
         public int LastHeirAttemptTurn = -999;
         public int HeirDueTurn = -1;
         public bool HeirWillSucceed;
+        // 자식 성별은 임신(자손 잇기 시작) 시점에 정해집니다.
+        public string HeirGender = "";
         // 하녀 혼인 제안으로 맺어진 경우 제안한 장수 id(인척 관계 근거)
         public string ArrangedByOfficerId = "";
     }
@@ -129,6 +131,7 @@ namespace ThreeDragons.Core
         public int LastHeirAttemptTurn = -999;
         public int HeirDueTurn = -1;
         public bool HeirWillSucceed;
+        public string HeirGender = "";
     }
 
     /// <summary>
@@ -299,6 +302,13 @@ namespace ThreeDragons.Core
         {
             return !string.IsNullOrEmpty(officerId) &&
                 FemaleOfficerIds.Contains(officerId);
+        }
+
+        /// <summary>여성 신무장을 여성 장수 목록에 등록합니다.</summary>
+        public static void RegisterFemaleOfficer(string officerId)
+        {
+            if (!string.IsNullOrEmpty(officerId))
+                FemaleOfficerIds.Add(officerId);
         }
 
         // 여성 무장 배우자의 능력치 하한. 장수 데이터 능력치를 쓰되
@@ -601,7 +611,8 @@ namespace ThreeDragons.Core
             string fatherOfficerId, string motherOfficerId,
             string motherNameKo, string motherNameEn,
             string motherRank, int[] motherStats, Random rng,
-            HistoricalChildDef historical = null)
+            HistoricalChildDef historical = null,
+            string predeterminedGender = "")
         {
             if (rng == null) rng = new Random();
             int[] father = FatherStats(state, fatherOfficerId);
@@ -654,7 +665,12 @@ namespace ThreeDragons.Core
             };
             child.Potential = (stats[0] + stats[1] + stats[2] +
                 stats[3] + stats[4]) / 5;
-            child.Gender = rng.Next(2) == 0 ? "male" : "female";
+            // 성별은 임신 시점에 이미 정해져 있습니다. 구버전
+            // 저장처럼 미리 정해진 값이 없을 때만 출산 시 정합니다.
+            child.Gender = predeterminedGender == "female" ||
+                predeterminedGender == "male"
+                ? predeterminedGender
+                : (rng.Next(2) == 0 ? "male" : "female");
             if (historical != null)
             {
                 // 어머니가 해당 남편과 같은 세력에서 혼인관계일
@@ -844,7 +860,8 @@ namespace ThreeDragons.Core
                     : null;
             return RollChild(state, spouse.HolderOfficerId,
                 spouse.SpouseOfficerId, nameKo, nameEn, spouse.Rank,
-                MotherStats(state, spouse), rng, historical);
+                MotherStats(state, spouse), rng, historical,
+                spouse.HeirGender);
         }
 
         public static ChildRecord RegisterChild(GameState state,
@@ -853,7 +870,7 @@ namespace ThreeDragons.Core
             if (servant == null) return null;
             return RollChild(state, servant.HolderOfficerId, "",
                 servant.NameKo, servant.NameEn, "servant",
-                MotherStats(servant), rng);
+                MotherStats(servant), rng, null, servant.HeirGender);
         }
 
         public static List<ChildRecord> ChildrenRecordsOf(
@@ -970,10 +987,12 @@ namespace ThreeDragons.Core
             if (data.Officers != null)
                 data.Officers.RemoveAll(o => o != null &&
                     !string.IsNullOrEmpty(o.id) &&
-                    o.id.StartsWith("child_"));
+                    (o.id.StartsWith("child_") ||
+                     o.id.StartsWith("custom_")));
             var remove = new List<string>();
             foreach (string id in data.OfficerById.Keys)
-                if (id.StartsWith("child_")) remove.Add(id);
+                if (id.StartsWith("child_") ||
+                    id.StartsWith("custom_")) remove.Add(id);
             foreach (string id in remove)
             {
                 data.OfficerById.Remove(id);
@@ -3269,7 +3288,7 @@ namespace ThreeDragons.Core
 
         private static string StartHeirAttempt(GameState state,
             string holderOfficerId, int chance, Random rng,
-            Action<int, bool> apply)
+            Action<int, bool, string> apply)
         {
             if (rng == null) rng = new Random();
             Officer holder;
@@ -3281,7 +3300,9 @@ namespace ThreeDragons.Core
                 HeirStaminaCost, rng);
             bool success = rng.Next(100) < Math.Max(5,
                 Math.Min(80, chance));
-            apply(state.TurnCount, success);
+            // 남성/여성은 임신 시점에 정해집니다.
+            string gender = rng.Next(2) == 0 ? "male" : "female";
+            apply(state.TurnCount, success, gender);
             string msg = L.F("heir_attempt_started", L.Name(holder));
             state.AddLog(msg);
             string factionId;
@@ -3310,11 +3331,12 @@ namespace ThreeDragons.Core
                      EffectiveSpousePolitics(state, spouse) >= 70)
                 chance += 5;
             return StartHeirAttempt(state, spouse.HolderOfficerId,
-                chance, rng, (turn, success) =>
+                chance, rng, (turn, success, gender) =>
                 {
                     spouse.LastHeirAttemptTurn = turn;
                     spouse.HeirDueTurn = turn + HeirDueMonths;
                     spouse.HeirWillSucceed = success;
+                    spouse.HeirGender = gender;
                 });
         }
 
@@ -3330,11 +3352,12 @@ namespace ThreeDragons.Core
                 CommonWomanProfile.CommonCharmCap,
                 servant.Charm) >= 80 ? 10 : 0);
             return StartHeirAttempt(state, servant.HolderOfficerId,
-                chance, rng, (turn, success) =>
+                chance, rng, (turn, success, gender) =>
                 {
                     servant.LastHeirAttemptTurn = turn;
                     servant.HeirDueTurn = turn + HeirDueMonths;
                     servant.HeirWillSucceed = success;
+                    servant.HeirGender = gender;
                 });
         }
 
@@ -3497,6 +3520,8 @@ namespace ThreeDragons.Core
                 bool success = r.HeirWillSucceed && r.Children < 4;
                 r.HeirDueTurn = -1;
                 r.HeirWillSucceed = false;
+                string heirGender = r.HeirGender;
+                r.HeirGender = "";
                 if (!success)
                 {
                     NotifyHeirFailure(state, r.HolderOfficerId);
@@ -3508,7 +3533,9 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         r.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
+                r.HeirGender = heirGender;
                 ChildRecord child = RegisterChild(state, r, rng);
+                r.HeirGender = "";
                 int potential = child != null ? child.Potential
                     : ChildPotential(state, r);
                 string msg = L.F("marriage_child_born", holderName,
@@ -3548,6 +3575,8 @@ namespace ThreeDragons.Core
                 bool success = sv.HeirWillSucceed;
                 sv.HeirDueTurn = -1;
                 sv.HeirWillSucceed = false;
+                string heirGender = sv.HeirGender;
+                sv.HeirGender = "";
                 if (!success)
                 {
                     NotifyHeirFailure(state, sv.HolderOfficerId);
@@ -3582,6 +3611,7 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         sv.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
+                sv.HeirGender = heirGender;
                 ChildRecord child = RegisterChild(state, sv, rng);
                 string msg = L.F("servant_child_promoted",
                     holderName, ServantDisplayName(sv),

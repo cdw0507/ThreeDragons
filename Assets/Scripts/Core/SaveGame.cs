@@ -135,6 +135,7 @@ namespace ThreeDragons.Core
         // v22: 가문 자손 잇기 선택/쿨다운/결과 대기 상태
         public int last_heir_attempt_turn; public int heir_due_turn;
         public bool heir_will_succeed;
+        public string heir_gender;
         // v24: 하녀 혼인 제안으로 맺어진 경우 제안한 장수 id
         public string arranged_by;
     }
@@ -158,6 +159,7 @@ namespace ThreeDragons.Core
         // v22: 가문 자손 잇기 선택/쿨다운/결과 대기 상태
         public int last_heir_attempt_turn; public int heir_due_turn;
         public bool heir_will_succeed;
+        public string heir_gender;
     }
 
     [Serializable]
@@ -207,6 +209,15 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveCustomOfficer
+    {
+        public string id; public string name_ko; public string name_en;
+        public string gender; public int birth;
+        public int leadership; public int might; public int intelligence;
+        public int politics; public int charm;
+    }
+
+    [Serializable]
     public class SaveOfficerAsset
     {
         public string id; public int personal_gold; public int merit;
@@ -216,7 +227,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 26;
+        public int version = 27;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -301,6 +312,9 @@ namespace ThreeDragons.Core
         // v26: 자식 유전 능력치 기록 (구버전은 빈 값 기본)
         public List<SaveChild> children_records =
             new List<SaveChild>();
+        // v27: 유저 등록 신무장 정의 (구버전은 빈 값 기본)
+        public List<SaveCustomOfficer> custom_officers =
+            new List<SaveCustomOfficer>();
     }
 
     /// <summary>
@@ -555,6 +569,7 @@ namespace ThreeDragons.Core
                             spouse.LastHeirAttemptTurn,
                         heir_due_turn = spouse.HeirDueTurn,
                         heir_will_succeed = spouse.HeirWillSucceed,
+                        heir_gender = spouse.HeirGender ?? "",
                         arranged_by =
                             spouse.ArrangedByOfficerId ?? "",
                     });
@@ -579,6 +594,7 @@ namespace ThreeDragons.Core
                             sv.LastHeirAttemptTurn,
                         heir_due_turn = sv.HeirDueTurn,
                         heir_will_succeed = sv.HeirWillSucceed,
+                        heir_gender = sv.HeirGender ?? "",
                     });
             foreach (InLawRelationRecord rel in
                      state.OfficerInLawRelations)
@@ -592,6 +608,29 @@ namespace ThreeDragons.Core
                         rank = rel.Rank ?? "secondary",
                         since_turn = rel.SinceTurn,
                     });
+            if (state.Data != null && state.Data.Officers != null)
+                foreach (Officer o in state.Data.Officers)
+                    if (o != null && !string.IsNullOrEmpty(o.id) &&
+                        o.id.StartsWith("custom_"))
+                        d.custom_officers.Add(new SaveCustomOfficer
+                        {
+                            id = o.id,
+                            name_ko = o.name_ko ?? "",
+                            name_en = o.name_en ?? "",
+                            gender = MarriageSystem.IsFemaleOfficer(
+                                o.id) ? "female" : "male",
+                            birth = o.birth,
+                            leadership = o.stats != null
+                                ? o.stats.leadership : 50,
+                            might = o.stats != null
+                                ? o.stats.might : 50,
+                            intelligence = o.stats != null
+                                ? o.stats.intelligence : 50,
+                            politics = o.stats != null
+                                ? o.stats.politics : 50,
+                            charm = o.stats != null
+                                ? o.stats.charm : 50,
+                        });
             foreach (ChildRecord child in state.OfficerChildren)
                 if (child != null)
                     d.children_records.Add(new SaveChild
@@ -779,6 +818,45 @@ namespace ThreeDragons.Core
             if (!playerKnown) return null;
 
             GameState state = GameState.Create(data, scenario, d.player_faction_id);
+            // 유저 등록 신무장(남성/여성 모두)을 장수 상태 복원
+            // 전에 데이터에 다시 등록합니다.
+            if (d.version >= 27 && d.custom_officers != null)
+                foreach (SaveCustomOfficer co in d.custom_officers)
+                {
+                    if (co == null || string.IsNullOrEmpty(co.id) ||
+                        data.OfficerById.ContainsKey(co.id))
+                        continue;
+                    var officer = new Officer
+                    {
+                        id = co.id,
+                        name_ko = co.name_ko ?? "",
+                        name_en = co.name_en ?? "",
+                        name_hanja = "",
+                        courtesy_ko = "",
+                        courtesy_en = "",
+                        faction = "",
+                        birth = co.birth,
+                        death = 0,
+                        stats = new OfficerStats
+                        {
+                            leadership = Math.Max(1,
+                                Math.Min(100, co.leadership)),
+                            might = Math.Max(1,
+                                Math.Min(100, co.might)),
+                            intelligence = Math.Max(1,
+                                Math.Min(100, co.intelligence)),
+                            politics = Math.Max(1,
+                                Math.Min(100, co.politics)),
+                            charm = Math.Max(1,
+                                Math.Min(100, co.charm)),
+                        },
+                    };
+                    data.Officers.Add(officer);
+                    data.OfficerById[officer.id] = officer;
+                    if (co.gender == "female")
+                        MarriageSystem.RegisterFemaleOfficer(
+                            officer.id);
+                }
             // 성장한 자식 신무장(남성/여성 모두)을 장수 상태 복원
             // 전에 데이터에 다시 등록합니다.
             if (d.version >= 26 && d.children_records != null)
@@ -1306,6 +1384,9 @@ namespace ThreeDragons.Core
                             ? ss.heir_due_turn : -1,
                         HeirWillSucceed = d.version >= 22 &&
                             ss.heir_will_succeed,
+                        HeirGender = ss.heir_gender == "female" ||
+                            ss.heir_gender == "male"
+                            ? ss.heir_gender : "",
                         ArrangedByOfficerId = d.version >= 24
                             ? ss.arranged_by ?? "" : "",
                     });
@@ -1341,6 +1422,9 @@ namespace ThreeDragons.Core
                                 ? sv.heir_due_turn : -1,
                             HeirWillSucceed = d.version >= 22 &&
                                 sv.heir_will_succeed,
+                            HeirGender = sv.heir_gender == "female" ||
+                                sv.heir_gender == "male"
+                                ? sv.heir_gender : "",
                         });
                 }
             state.OfficerInLawRelations.Clear();
