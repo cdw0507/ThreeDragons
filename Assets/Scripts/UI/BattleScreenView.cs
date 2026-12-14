@@ -39,7 +39,10 @@ namespace ThreeDragons.UI
     ///    잡기는 전용 입력 없이, 상대가 공격 중이 아닐 때 이동으로
     ///    바짝 붙으면 자동으로 잡은 상태가 되고, 그 상태에서
     ///    방향+공격으로 던집니다. 상대가 무기를 휘두르거나 발차기
-    ///    중일 때 붙으면 잡지 못하고 그 공격에 맞습니다.
+    ///    중일 때 붙으면 잡지 못하고 그 공격에 맞습니다. 정면
+    ///    사거리에 들어가면 상대가 공격모션으로 전환하므로 정면
+    ///    접근 잡기는 거의 성립하지 않고, 공격이 끝난 틈·경직·
+    ///    만두 중이거나 측면/후방으로 돌아 붙어야 잡을 수 있습니다.
     ///    던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 주고
     ///    본인도 낙하 피해를 입습니다.
     ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
@@ -104,6 +107,14 @@ namespace ThreeDragons.UI
             // 공격 동작(예고+휘두름) 중 남은 시간. 이 동안 상대가
             // 이동으로 붙어도 잡기가 성립하지 않고 공격에 맞습니다.
             public float AttackSwingTimer;
+            // 정면 사거리에 들어온 상대를 보고 공격모션으로
+            // 전환하기까지 남은 반응 시간 (-1이면 미예약)
+            public float FrontalReactionTimer = -1f;
+            // AI 장수의 방향 전환 지연: 측면/후방으로 돌아 붙으면
+            // 즉시 돌아보지 못해 그 틈에 잡을 수 있습니다.
+            public int DesiredFacing;
+            public float FacingChangeTimer;
+            public bool KeepFacingWhileMoving;
             // AI가 예고 공격을 보고 흘리기로 결정한 경우의 예약
             public bool AiParryPlanned;
             public bool AiParryFoot;
@@ -835,7 +846,20 @@ namespace ThreeDragons.UI
                 (MightOf(self.Officer) - MightOf(foe.Officer)) * 0.008;
             if (foe.Stagger > 0f) chance += 0.25;
             if (foe.EatingMantou) chance += 0.20;
-            if (chance < 0.20) chance = 0.20;
+            // 정면/후방 판정: 상대가 나를 보고 있으면 정면,
+            // 등지고 있으면 측면/후방으로 돌아 붙은 것입니다.
+            bool frontal = (self.Pos.x >= foe.Pos.x ? 1 : -1) ==
+                           foe.Facing;
+            bool foeVulnerable = foe.Stagger > 0f || foe.EatingMantou;
+            // 공격이 끝난 직후의 틈(휘두름 종료, 쿨다운 중)
+            bool foeGap = foe.AttackCooldown > 0f;
+            if (!frontal)
+                chance += 0.20; // 후방 접근은 잡기 쉬움
+            else if (!foeVulnerable && !foeGap)
+                chance *= 0.20; // 정면 무리한 잡기는 거의 안 됨
+            else if (!foeVulnerable)
+                chance -= 0.10; // 공격 후 틈이라도 정면은 불리
+            if (chance < 0.05) chance = 0.05;
             if (chance > 0.90) chance = 0.90;
             if (_rng.NextDouble() >= chance)
             {
@@ -859,6 +883,57 @@ namespace ThreeDragons.UI
             foe.Facing = -self.Facing;
             SetStatus(L.F("bs_grabbed", L.Name(self.Officer),
                 L.Name(foe.Officer)));
+        }
+
+        // 정면 사거리 반응: 적이 앞에 있으면 공격모션으로 전환.
+        // 상대가 내 정면 사거리 안에 들어와 접근하면 짧은 반응
+        // 시간 뒤 손/발 공격을 시작하므로, 정면으로 걸어 들어가
+        // 잡는 것은 거의 성립하지 않습니다. 경직/만두/공격 후
+        // 쿨다운 중에는 반응하지 않아 그 틈이 잡기 기회가 됩니다.
+        // 측면/후방 접근은 정면이 아니라 반응하지 않습니다.
+        private const float FrontalRange = 165f;
+
+        private void UpdateFrontalReaction(Fighter self, Fighter foe,
+            int foeMove, float dt)
+        {
+            if (self == null || foe == null) return;
+            float rel = foe.Pos.x - self.Pos.x; // 상대의 내 기준 위치
+            bool foeInFront = (rel >= 0f ? 1 : -1) == self.Facing;
+            bool foeApproaching = foeMove != 0 &&
+                foeMove == (rel >= 0f ? -1 : 1);
+            bool canReact = foeInFront &&
+                Math.Abs(rel) <= FrontalRange &&
+                (foeApproaching || Math.Abs(rel) <= 120f) &&
+                self.Stagger <= 0f && !self.EatingMantou &&
+                !self.Thrown && self.HeldBy == null &&
+                self.Holding == null && !self.PendingActive &&
+                self.AttackSwingTimer <= 0f &&
+                self.AttackCooldown <= 0f &&
+                !foe.Thrown && foe.HeldBy == null &&
+                foe.Pos.y <= -90f && self.Pos.y <= -90f;
+            if (!canReact)
+            {
+                self.FrontalReactionTimer = -1f;
+                return;
+            }
+            if (self.FrontalReactionTimer < 0f)
+            {
+                // 지력이 높을수록 빨리 공격모션으로 전환
+                int intel = self.Officer != null &&
+                            self.Officer.stats != null
+                    ? self.Officer.stats.intelligence : 50;
+                self.FrontalReactionTimer = Math.Max(0.08f,
+                    Math.Min(0.20f, 0.22f - intel * 0.0012f));
+                return;
+            }
+            self.FrontalReactionTimer -= dt;
+            if (self.FrontalReactionTimer > 0f) return;
+            self.FrontalReactionTimer = -1f;
+            // 멀면 발(사거리 김), 가까우면 주로 손
+            bool foot = Math.Abs(rel) > 120f
+                ? _rng.NextDouble() < 0.7
+                : _rng.NextDouble() < 0.35;
+            FighterAttack(self, foe, foot, false);
         }
 
         private void ReleaseHold(Fighter holder, bool escaped)
@@ -1141,7 +1216,12 @@ namespace ThreeDragons.UI
             MoveFighter(p, move, dt);
             int enemyMove = AiMove(e, p, dt);
             MoveFighter(e, enemyMove, dt);
-            // 자동 잡기: 이동으로 바짝 붙은 쪽이 상대를 잡음
+            // 정면 사거리 반응: 적이 앞에 있으면 공격모션으로 전환
+            // (수동 플레이어 본인은 직접 조작하므로 제외, 오토면 포함)
+            UpdateFrontalReaction(e, p, playerMoveForGrab, dt);
+            if (_duelAuto)
+                UpdateFrontalReaction(p, e, enemyMove, dt);
+            // 자동 잡기: 공격 중이 아닌 상대를 틈/후방에서 잡음
             TryAutoGrab(p, e, playerMoveForGrab);
             TryAutoGrab(e, p, enemyMove);
             UpdateHold(p, e, dt);
@@ -1179,6 +1259,7 @@ namespace ThreeDragons.UI
 
         private int AiMove(Fighter self, Fighter foe, float dt)
         {
+            self.KeepFacingWhileMoving = false;
             if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
                 self.HeldBy != null)
                 return 0;
@@ -1200,8 +1281,30 @@ namespace ThreeDragons.UI
                 if (mightGap >= 25 && Math.Abs(dist) > GrabRange)
                     return dist > 0 ? 1 : -1; // 위험 감수하고 접근
                 if (Math.Abs(dist) <= 130f)
+                {
+                    // 후퇴하면서도 상대 쪽을 계속 바라봄
+                    self.KeepFacingWhileMoving = true;
                     return dist > 0 ? -1 : 1; // 공격 범위 밖으로 후퇴
+                }
                 return 0;
+            }
+            // 잡기 판단: 정면 무리한 잡기 시도는 피합니다.
+            // 상대가 경직/만두 중이거나 공격이 끝난 틈이거나
+            // 등지고 있을 때만 바짝 붙어 잡기를 노리고, 상대가
+            // 나를 보고 준비된 상태면 공격 사거리에서 멈춥니다.
+            bool foeFacingMe = (dist >= 0f ? -1 : 1) == foe.Facing;
+            bool grabOpening = foe.Stagger > 0f || foe.EatingMantou ||
+                !foeFacingMe ||
+                (foe.AttackCooldown > 0f && !foe.PendingActive &&
+                 foe.AttackSwingTimer <= 0f);
+            if (grabOpening && Math.Abs(dist) > 50f)
+                return dist > 0 ? 1 : -1;
+            if (foeFacingMe && Math.Abs(dist) < 80f &&
+                foe.AttackCooldown <= 0f && foe.Stagger <= 0f &&
+                !foe.EatingMantou)
+            {
+                self.KeepFacingWhileMoving = true;
+                return dist > 0 ? -1 : 1; // 정면 잡기 구간에서 물러남
             }
             if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
             // 근접: 무력 기반 자동 공격/필살기.
@@ -1217,6 +1320,15 @@ namespace ThreeDragons.UI
         {
             if (f.AttackCooldown > 0f) f.AttackCooldown -= dt;
             if (f.AttackSwingTimer > 0f) f.AttackSwingTimer -= dt;
+            if (f.FacingChangeTimer > 0f)
+            {
+                f.FacingChangeTimer -= dt;
+                if (f.FacingChangeTimer <= 0f && f.DesiredFacing != 0)
+                {
+                    f.Facing = f.DesiredFacing;
+                    f.DesiredFacing = 0;
+                }
+            }
             if (f.Stagger > 0f) f.Stagger -= dt;
             if (f.GrabCooldown > 0f) f.GrabCooldown -= dt;
             if (f.Thrown)
@@ -1235,7 +1347,27 @@ namespace ThreeDragons.UI
             else if (move != 0 && f.Stagger <= 0f && !f.EatingMantou &&
                      f.HeldBy == null)
             {
-                f.Facing = move;
+                bool manualPlayer = f.PlayerSide && !_duelAuto;
+                if (manualPlayer || f.Holding != null)
+                {
+                    f.Facing = move;
+                    f.DesiredFacing = 0;
+                    f.FacingChangeTimer = 0f;
+                }
+                else if (!f.KeepFacingWhileMoving && move != f.Facing)
+                {
+                    // AI는 방향 전환에 짧은 시간이 걸림 (후방 틈)
+                    if (f.DesiredFacing != move)
+                    {
+                        f.DesiredFacing = move;
+                        f.FacingChangeTimer = 0.22f;
+                    }
+                }
+                else if (move == f.Facing)
+                {
+                    f.DesiredFacing = 0;
+                    f.FacingChangeTimer = 0f;
+                }
                 // 잡은 상태에서는 끌고 가느라 느려짐
                 float speed = f.Holding != null ? 110f : 260f;
                 f.Pos.x = Mathf.Clamp(f.Pos.x + move * speed * dt,

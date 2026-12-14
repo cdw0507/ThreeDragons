@@ -101,8 +101,10 @@ namespace ThreeDragons.UI
             "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요. " +
             "잡기 전용 입력은 없습니다. 상대가 공격 중이 아닐 때 이동으로 바짝 붙으면 " +
             "자동으로 잡은 상태가 되고, 그 상태에서 방향+공격으로 던질 수 있습니다. " +
-            "상대가 무기를 휘두르거나 발차기 중일 때 붙으면 잡지 못하고 그 공격에 맞으니, " +
-            "공격이 끝난 틈이나 경직·만두 중일 때 붙으세요. 잡힌 쪽은 공격 " +
+            "상대가 무기를 휘두르거나 발차기 중일 때 붙으면 잡지 못하고 그 공격에 맞습니다. " +
+            "정면 사거리에 들어가면 상대가 공격모션으로 전환하므로 정면으로 걸어 들어가 " +
+            "잡는 것은 거의 안 됩니다. 공격이 끝난 틈이나 경직·만두 중일 때, 또는 " +
+            "점프 등으로 측면/후방으로 돌아 붙으세요. 잡힌 쪽은 공격 " +
             "연타로 몸부림쳐 빠져나갈 수 있습니다. 던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 " +
             "주고 본인도 낙하 피해를 입습니다. 무력 차이가 클수록 잡기 성공률이 달라집니다.\n\n" +
             "■ 장수 기력과 병\n" +
@@ -175,8 +177,10 @@ namespace ThreeDragons.UI
             "so watch the wind-up. There is no grab button: move in close while the foe " +
             "is not attacking to auto-grab them, then direction + attack to throw them. " +
             "Moving in while the foe is swinging or kicking gets you hit instead of " +
-            "grabbing, so close in after an attack ends or while they are staggered or " +
-            "eating. The held officer can mash " +
+            "grabbing. Entering the foe frontal range makes them switch to an attack " +
+            "stance, so walking straight in to grab almost never works. Close in after " +
+            "an attack ends, while they are staggered or eating, or circle to their " +
+            "side or back (for example by jumping over). The held officer can mash " +
             "attack to break free. The thrown officer crashes " +
             "into soldier squads for collision damage and takes fall damage. A bigger " +
             "might advantage raises the grab success rate.\n\n" +
