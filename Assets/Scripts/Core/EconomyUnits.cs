@@ -157,8 +157,15 @@ namespace ThreeDragons.Core
         // 가끔 기본 정보(1단계 도시 정보)만 얻습니다. 장수 위치·동맹·
         // 금/쌀 총량은 수동 첩자 미션(핀볼)으로만 얻을 수 있습니다.
         public const float SpyCost = 1.5f; // 국경 도시당 월
+        // 자동상업 구독: 성과 제한. 미니게임 없이 상업수치가 자동
+        // 상한까지만 유지/상승합니다. 직접 룰렛(지력 계열 도박)은
+        // 상한 95와 큰 자금 득실을 노릴 수 있습니다.
+        public const float CommerceBase = 0.6f;
+        public const float CommerceImportanceFactor = 0.12f;
         public const int CultivationAutoCap = 65;    // 자동 상한 (수동 미니게임 95)
         public const int CultivationManualCap = 95;
+        public const int CommerceAutoCap = 65;        // 자동 상업 상한 (수동 룰렛 95)
+        public const int CommerceManualCap = 95;
         public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
         public const float TrainingAutoCap = 70f;     // 자동 훈련 상한 (수동 90)
         public const int BanditThreshold = 30;
@@ -191,6 +198,34 @@ namespace ThreeDragons.Core
                         case "frontier": v -= 4; break;
                         case "mountain": v -= 8; break;
                         case "desert": v -= 10; break;
+                    }
+                }
+            return Math.Max(20, Math.Min(78, v));
+        }
+
+        /// <summary>도시 초기 상업수치: 중요도와 지형으로 결정.
+        /// 해안·강·호수·평야는 교역에 유리하고 산지·사막·변경은
+        /// 불리합니다.</summary>
+        public static int InitialCommerce(City c)
+        {
+            if (c == null) return 50;
+            int v = 32 + c.importance * 6;
+            if (c.terrain != null)
+                foreach (string t in c.terrain)
+                {
+                    switch (t)
+                    {
+                        case "coast": v += 9; break;
+                        case "river": v += 7; break;
+                        case "lake": v += 5; break;
+                        case "plain": v += 4; break;
+                        case "basin": v += 3; break;
+                        case "oasis": v += 3; break;
+                        case "steppe": v -= 2; break;
+                        case "plateau": v -= 3; break;
+                        case "frontier": v -= 4; break;
+                        case "mountain": v -= 6; break;
+                        case "desert": v -= 5; break;
                     }
                 }
             return Math.Max(20, Math.Min(78, v));
@@ -362,7 +397,7 @@ namespace ThreeDragons.Core
             return false;
         }
 
-        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간, 자동탐색, 자동첩자].</summary>
+        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간, 자동탐색, 자동첩자, 자동상업].</summary>
         public static float[] CityAutoCosts(GameState state, CityState cs)
         {
             return new[]
@@ -375,6 +410,8 @@ namespace ThreeDragons.Core
                     cs.Def.importance * CultivationImportanceFactor,
                 SearchBase + cs.Def.importance * SearchImportanceFactor,
                 IsBorderCity(state, cs) ? SpyCost : 0f,
+                CommerceBase +
+                    cs.Def.importance * CommerceImportanceFactor,
             };
         }
 
@@ -386,12 +423,12 @@ namespace ThreeDragons.Core
             bool[] on = { faction.AutoScout, faction.AutoSecurity,
                           faction.AutoWater, faction.AutoTraining,
                           faction.AutoCultivation, faction.AutoSearch,
-                          faction.AutoSpy };
+                          faction.AutoSpy, faction.AutoCommerce };
             float total = 0f;
             foreach (CityState cs in state.CitiesOf(faction.Id))
             {
                 float[] costs = CityAutoCosts(state, cs);
-                for (int i = 0; i < 7; i++)
+                for (int i = 0; i < 8; i++)
                     if (on[i]) total += costs[i];
             }
             return total;
@@ -536,7 +573,7 @@ namespace ThreeDragons.Core
                 bool[] on = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
                               faction.AutoCultivation, faction.AutoSearch,
-                              faction.AutoSpy };
+                              faction.AutoSpy, faction.AutoCommerce };
                 // AI는 예비금 1,500을 남기고, 플레이어는 자금 범위에서
                 // 중요도 높은 도시부터 부분 구독합니다.
                 float budget = faction.IsPlayer
@@ -547,7 +584,7 @@ namespace ThreeDragons.Core
                 {
                     float[] costs = CityAutoCosts(state, cs);
                     float cityCost = 0f;
-                    for (int i = 0; i < 7; i++)
+                    for (int i = 0; i < 8; i++)
                         if (on[i]) cityCost += costs[i];
                     bool active = cityCost <= 0f || budget >= cityCost;
                     if (active && cityCost > 0f)
@@ -562,6 +599,7 @@ namespace ThreeDragons.Core
                     cs.AutoCultivationPaid = active && on[4];
                     cs.AutoSearchPaid = active && on[5];
                     cs.AutoSpyPaid = active && on[6] && costs[6] > 0f;
+                    cs.AutoCommercePaid = active && on[7];
                 }
                 faction.Gold = Math.Max(0, faction.Gold - (int)paid);
             }
@@ -627,6 +665,22 @@ namespace ThreeDragons.Core
                          state.TurnCount % 2 == 0)
                     cs.Cultivation = Math.Max(10, cs.Cultivation - 1);
 
+                // 자동상업 구독: 성과 제한. 켜져 있으면 룰렛 없이
+                // 자동 상한까지 매월 +3 유지/상승합니다. 수동 룰렛으로
+                // 올린 상한 초과분은 월 -1씩 내려갑니다. 구독을 끄면
+                // 두 달에 -1 하락, 미납이면 수치만 유지됩니다.
+                if (cs.AutoCommercePaid)
+                {
+                    if (cs.Commerce < CommerceAutoCap)
+                        cs.Commerce = Math.Min(CommerceAutoCap,
+                            cs.Commerce + 3);
+                    else if (cs.Commerce > CommerceAutoCap)
+                        cs.Commerce--;
+                }
+                else if (!owner.AutoCommerce &&
+                         state.TurnCount % 2 == 0)
+                    cs.Commerce = Math.Max(10, cs.Commerce - 1);
+
                 if (cs.AutoTrainingPaid && cs.Training < TrainingAutoCap)
                     cs.Training = Math.Min(TrainingAutoCap, cs.Training + 4f);
                 // 훈련 자연로그 감쇠 (하한 35)
@@ -652,6 +706,7 @@ namespace ThreeDragons.Core
                         cs.Morale = Math.Max(5, cs.Morale - 3);
                         cs.Development = Math.Max(10, cs.Development - 2);
                         cs.Cultivation = Math.Max(10, cs.Cultivation - 3);
+                        cs.Commerce = Math.Max(10, cs.Commerce - 4);
                         if (isPlayer)
                         {
                             string msg = L.F("log_bandits",
@@ -670,6 +725,7 @@ namespace ThreeDragons.Core
                     cs.Development = Math.Max(10, cs.Development - 2);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
                     cs.Cultivation = Math.Max(10, cs.Cultivation - 6);
+                    cs.Commerce = Math.Max(10, cs.Commerce - 3);
                     if (isPlayer)
                     {
                         string msg = L.F("log_disaster", L.Name(cs.Def),

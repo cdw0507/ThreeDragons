@@ -22,6 +22,8 @@ namespace ThreeDragons.Core
         public bool auto_search;
         // v9: 자동 첩자 구독 (구버전 저장은 켬 기본값)
         public bool auto_spy;
+        // v10: 자동상업 구독 (구버전 저장은 켬 기본값)
+        public bool auto_commerce;
         public string unit_preset;
         public List<float> unit_ratios = new List<float>();
         public List<float> effective_unit_ratios = new List<float>();
@@ -39,6 +41,8 @@ namespace ThreeDragons.Core
         public int security; public float training; public int water_damage;
         // v5: 개간수치 (구버전 저장은 초기 비옥도 기본값)
         public int cultivation;
+        // v10: 상업수치 (구버전 저장은 초기 상업 기본값)
+        public int commerce;
     }
 
     [Serializable]
@@ -86,7 +90,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 9;
+        public int version = 10;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -157,6 +161,7 @@ namespace ThreeDragons.Core
                     auto_cultivation = f.AutoCultivation,
                     auto_search = f.AutoSearch,
                     auto_spy = f.AutoSpy,
+                    auto_commerce = f.AutoCommerce,
                     unit_preset = f.UnitPreset ?? "balanced",
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
@@ -176,6 +181,7 @@ namespace ThreeDragons.Core
                     security = cs.Security, training = cs.Training,
                     water_damage = cs.WaterDamage,
                     cultivation = cs.Cultivation,
+                    commerce = cs.Commerce,
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
@@ -361,6 +367,8 @@ namespace ThreeDragons.Core
                         f.AutoSearch = sf.auto_search;
                     if (d.version >= 9)
                         f.AutoSpy = sf.auto_spy;
+                    if (d.version >= 10)
+                        f.AutoCommerce = sf.auto_commerce;
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
@@ -391,7 +399,10 @@ namespace ThreeDragons.Core
                     if (d.version >= 5)
                         cs.Cultivation = Math.Max(0,
                             Math.Min(100, sc.cultivation));
-                    // 구버전: Create 시점 초기 비옥도 유지
+                    if (d.version >= 10)
+                        cs.Commerce = Math.Max(0,
+                            Math.Min(100, sc.commerce));
+                    // 구버전: Create 시점 초기 비옥도/상업 유지
                 }
             }
             state.OfficerFaction.Clear();

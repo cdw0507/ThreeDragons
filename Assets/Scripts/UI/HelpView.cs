@@ -69,7 +69,7 @@ namespace ThreeDragons.UI
             "장수의 통솔·무력·지력이 높을수록, 병력이 많을수록 유리하며 " +
             "수비측은 성벽 보정을 받습니다. 이기면 도시를 점령합니다.\n\n" +
             "■ 내정\n" +
-            "내 도시를 선택하면 턴당 1회 도시 명령(개발/징병/수색/민심 안정/개간)을 " +
+            "내 도시를 선택하면 턴당 1회 도시 명령(개발/징병/수색/민심 안정/개간/상업)을 " +
             "내릴 수 있습니다. 개발도가 높을수록 수입과 병력 상한이 늘고, " +
             "민심이 높을수록 수입이 늘어납니다. 점령과 징병은 민심을 떨어뜨립니다. " +
             "자금은 명령, 등용, 외교 선물에 쓰입니다. 병력이 많으면 유지비도 커지니 " +
@@ -81,7 +81,7 @@ namespace ThreeDragons.UI
             "도시를 점령하면 수비 장수가 포로가 되기도 하며, 등용을 시도하거나 " +
             "석방할 수 있습니다.\n\n" +
             "■ 유지보수 구독과 병종\n" +
-            "상단 [내정·병종]에서 정탐/치안/치수/훈련/자동개간 구독을 켜고 끌 수 있습니다. " +
+            "상단 [내정·병종]에서 정탐/치안/치수/훈련/자동개간/자동탐색/자동첩자/자동상업 구독을 켜고 끌 수 있습니다. " +
             "자동개간을 켜두면 미니게임을 하지 않아도 개간수치가 자동 상한 65까지 " +
             "매월 유지/상승해 쌀수입이 지켜집니다. 직접 개간을 고르면 팜 미니게임" +
             "(땅 고르기·씨앗 뿌리기·잡초 뽑기·물 주기)이 열리고, 잘하면 상한 95까지 " +
@@ -89,7 +89,7 @@ namespace ThreeDragons.UI
             "개간수치가 낮아진 땅은 잡초가 무성합니다. 구독을 끄면 개간수치가 " +
             "매월 하락해 수입이 줄어듭니다. " +
             "구독료는 매월 도시 수와 개발도·병력에 비례해 나가고, 자동 처리는 수동 명령보다 " +
-            "상한이 낮습니다(치안 50, 훈련 70, 개간 65). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
+            "상한이 낮습니다(치안 50, 훈련 70, 개간 65, 상업 65). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
             "나면 수입이 줄어 치수 복구가 필요합니다. 병종 비율(보병/궁병/연노병/기마병/" +
             "중장기마병/투석거/충차)은 투자 비율이 그대로 구성 비율이 되며, 고급 병종은 " +
             "유지비 프리미엄이 들고 돈이 부족하면 보병으로 다운그레이드됩니다. " +
@@ -131,7 +131,7 @@ namespace ThreeDragons.UI
             "명품 구입으로 실제 방문 중일 때만, 재야 장수는 연고지 근처일 때만 " +
             "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
             "수동 미니게임 성과는 보통/우수/퍼펙트 등급이 매겨지고, 퍼펙트급에서만 " +
-            "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔+무력, 탐색/첩자=지력)가 실제로 오릅니다. " +
+            "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔+무력, 탐색/첩자/상업=지력)가 실제로 오릅니다. " +
             "자동 처리는 경험치가 거의 오르지 않습니다. 탐색도 자동탐색 구독을 " +
             "켜면 수치로만 재야 장수 목격 확률이 유지되고, 직접 탐색을 고르면 " +
             "슬롯머신이 열립니다. 같은 무늬가 겹칠수록 개인돈을 많이 따고 " +
@@ -151,6 +151,15 @@ namespace ThreeDragons.UI
             "실행 장수가 포로가 될 수 있습니다. 얻은 정보는 일정 기간 유효하며 " +
             "[내정·병종]에서 확인할 수 있습니다. AI 세력도 첩자 활동을 해 " +
             "우리 정보가 샐 수 있습니다.\n\n" +
+            "■ 상업 룰렛과 능력치 원칙\n" +
+            "상업 발달은 확실한 도박이라 룰렛으로 결정됩니다. 자동상업 구독은 " +
+            "상업수치를 상한 65까지만 유지하고, 직접 상업을 고르면 룰렛이 열립니다. " +
+            "자금이나 장수 개인돈으로 베팅하고 올인도 할 수 있으며, 결과에 따라 " +
+            "상업수치와 돈이 크게 오르내립니다. 지력이 높을수록 유리한 칸이 많고 " +
+            "배당 배수가 크며, 지력 70 이상이면 다음 칸 미리보기, 90 이상이면 " +
+            "한 번 더 돌릴 수 있습니다. 설계 원칙은 이렇습니다: 지력 쪽은 도박 " +
+            "관련(탐색 슬롯, 첩자 핀볼, 상업 룰렛)으로 다 하고, 무력 쪽은 키보드 " +
+            "컨트롤과 타이밍 관련(일기토, 후퇴전, 치안 방어)으로 다 합니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -190,7 +199,7 @@ namespace ThreeDragons.UI
             "battle, and defenders get a wall bonus. Win to capture the city.\n\n" +
             "■ Domestic Affairs\n" +
             "Select one of your cities to issue one city command per turn " +
-            "(Develop/Conscript/Search/Pacify/Cultivate). Higher development means more " +
+            "(Develop/Conscript/Search/Pacify/Cultivate/Commerce). Higher development means more " +
             "income and a higher troop cap; higher morale means more income. " +
             "Capturing and conscription lower morale. Gold is spent on commands, " +
             "recruiting and diplomatic gifts. Large armies cost more upkeep, so " +
@@ -203,7 +212,7 @@ namespace ThreeDragons.UI
             "officers prisoner; try to recruit them or release them.\n\n" +
             "■ Maintenance and Units\n" +
             "In [Upkeep & Units] you can toggle scouting/security/waterworks/training/" +
-            "auto-cultivation subscriptions. With auto-cultivation on, cultivation is " +
+            "auto-cultivation/auto-search/auto-spy/auto-commerce subscriptions. With auto-cultivation on, cultivation is " +
             "maintained up to the auto cap of 65 every month with no mini-game, " +
             "protecting rice income. Choosing manual cultivation opens a farm " +
             "mini-game (till, sow, weed, water); doing well raises cultivation up " +
@@ -212,7 +221,7 @@ namespace ThreeDragons.UI
             "the subscription off lets cultivation fall monthly and cuts income. " +
             "Subscriptions cost gold monthly in proportion to cities, development " +
             "and troops, and auto caps are lower than manual commands (security 50, " +
-            "training 70, cultivation 65). Security below 30 invites bandits, and disasters cut income " +
+            "training 70, cultivation 65, commerce 65). Security below 30 invites bandits, and disasters cut income " +
             "until waterworks repair them. Your unit investment ratios (infantry/archers/" +
             "repeaters/cavalry/heavy cavalry/catapults/rams) become the army composition; " +
             "advanced units cost an upkeep premium and downgrade to infantry if unpaid. " +
@@ -258,7 +267,7 @@ namespace ThreeDragons.UI
             "affinity and attempt recruitment. Manual mini-game results are " +
             "graded Normal/Great/Perfect; only Perfect gives large experience " +
             "that raises the related stat (cultivation=politics, " +
-            "security=leadership+might, search/spy=intelligence). Auto handling gives almost no experience. " +
+            "security=leadership+might, search/spy/commerce=intelligence). Auto handling gives almost no experience. " +
             "Search also has an auto-search subscription that keeps free-officer " +
             "sighting odds numeric only; manual search opens a slot machine. " +
             "Matching symbols win personal gold and draw a crowd, and a bigger " +
@@ -280,6 +289,16 @@ namespace ThreeDragons.UI
             "officer may be captured. Intel stays valid for a while and " +
             "can be checked in [Upkeep & Units]. AI factions also spy, " +
             "so your intel can leak.\n\n" +
+            "■ Commerce Roulette and Stat Principles\n" +
+            "Commerce is outright gambling, decided by roulette. Auto-commerce " +
+            "keeps commerce up to the cap of 65; manual commerce opens the " +
+            "roulette. Bet faction gold or the officer personal gold, all-in " +
+            "included; commerce and gold swing hard with the result. Higher " +
+            "intelligence means more favorable pockets and bigger payouts; " +
+            "INT 70+ previews the next pocket and INT 90+ grants an extra spin. " +
+            "Design principle: intelligence is all about gambling (search slot, " +
+            "spy pinball, commerce roulette), while might is all about keyboard " +
+            "control and timing (duels, retreat battles, security defense).\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

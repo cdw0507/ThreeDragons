@@ -20,6 +20,7 @@ namespace ThreeDragons.Core
         public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
         public bool AutoSearch = true; // 자동탐색: 켜면 수치로 재야 장수 목격/발견 확률 유지
         public bool AutoSpy = true; // 자동 첩자: 성과 제한(기본 정보만), 수동 핀볼이 상위 정보
+        public bool AutoCommerce = true; // 자동상업: 성과 제한(상한 65), 수동 룰렛이 상위 성과
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
         public float[] UnitRatios;
@@ -44,6 +45,7 @@ namespace ThreeDragons.Core
         public float Training = 50f; // 훈련 35~90 (자동 상한 70, 수동 90)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
         public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 65/수동 95)
+        public int Commerce = 50; // 상업수치 0~100 (수입 반영, 자동 상한 65/수동 룰렛 95, 변동성 큼)
         // 이번 달 구독 결제 여부 (월말 정산에서 결정)
         public bool AutoScoutPaid;
         public bool AutoSecurityPaid;
@@ -52,12 +54,16 @@ namespace ThreeDragons.Core
         public bool AutoCultivationPaid;
         public bool AutoSearchPaid;
         public bool AutoSpyPaid;
+        public bool AutoCommercePaid;
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
         // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
         // 개간수치(쌀수입): 50에서 1.0배, 자동 상한 65에서 1.03배,
         // 수동 미니게임 상한 95에서 1.09배, 방치해 20까지 떨어지면 0.94배
+        // 상업수치: 50에서 1.0배, 자동 상한 65에서 약 1.045배,
+        // 수동 룰렛 상한 95에서 약 1.135배, 도박 실패로 20까지
+        // 떨어지면 0.91배 (개간보다 변동성이 큰 확실한 도박)
         // 재해 피해도만큼 수입 감소 (피해 100이면 절반)
         public int EffectiveIncome
         {
@@ -65,6 +71,7 @@ namespace ThreeDragons.Core
             {
                 int income = MonthlyIncome * (40 + Morale) / 110;
                 income = income * (900 + Math.Max(0, Math.Min(100, Cultivation)) * 2) / 1000;
+                income = income * (850 + Math.Max(0, Math.Min(100, Commerce)) * 3) / 1000;
                 return income - income * WaterDamage / 200;
             }
         }
@@ -231,6 +238,7 @@ namespace ThreeDragons.Core
                     Development = 30 + c.importance * 8,
                     Morale = 55 + c.importance * 4,
                     Cultivation = EconomyUnits.InitialCultivation(c),
+                    Commerce = EconomyUnits.InitialCommerce(c),
                 };
                 cs.Troops = cs.TroopCap * 6 / 10;
                 s.Cities[c.id] = cs;
@@ -754,6 +762,7 @@ namespace ThreeDragons.Core
                 to.Development = Math.Max(10, to.Development - 10);
                 to.Morale = Math.Max(10, to.Morale - 20); // 점령으로 민심 하락
                 to.Cultivation = Math.Max(10, to.Cultivation - 8); // 전란으로 논밭 황폐
+                to.Commerce = Math.Max(10, to.Commerce - 10); // 전란으로 상업 위축
                 if (attacker != null)
                 {
                     OfficerCity[attacker.id] = toCityId;
@@ -1633,7 +1642,7 @@ namespace ThreeDragons.Core
 
         // ---------- 도시 명령 ----------
 
-        public enum CityCommand { Develop, Conscript, Search, Pacify, Cultivate }
+        public enum CityCommand { Develop, Conscript, Search, Pacify, Cultivate, Commerce }
 
         public static int CommandCost(CityCommand command)
         {
@@ -1644,6 +1653,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Search: return 300;
                 case CityCommand.Pacify: return 200;
                 case CityCommand.Cultivate: return 150;
+                case CityCommand.Commerce: return 200;
                 default: return 300;
             }
         }
@@ -1657,6 +1667,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Search: return L.Get("cmd_search");
                 case CityCommand.Pacify: return L.Get("cmd_pacify");
                 case CityCommand.Cultivate: return L.Get("cmd_cultivate_auto");
+                case CityCommand.Commerce: return L.Get("cmd_commerce_auto");
                 default: return L.Get("cmd_generic");
             }
         }
@@ -1685,7 +1696,9 @@ namespace ThreeDragons.Core
                     case CityCommand.Develop:
                     case CityCommand.Cultivate: stat = o.stats.politics; break;
                     case CityCommand.Conscript: stat = o.stats.leadership; break;
-                    case CityCommand.Search: stat = o.stats.intelligence; break;
+                    case CityCommand.Search:
+                    // 상업은 지력 계열 도박: 지력 높은 장수가 유리
+                    case CityCommand.Commerce: stat = o.stats.intelligence; break;
                     // 치안/민심: 매력 중심이되 무력·통솔도 반영
                     // (무력 높은 장수가 치안 방어에서 유리)
                     default: stat = o.stats.charm + o.stats.might / 3 +
@@ -1705,7 +1718,8 @@ namespace ThreeDragons.Core
                 case CityCommand.Develop:
                 case CityCommand.Cultivate: return executor.stats.politics;
                 case CityCommand.Conscript: return executor.stats.leadership;
-                case CityCommand.Search: return executor.stats.intelligence;
+                case CityCommand.Search:
+                case CityCommand.Commerce: return executor.stats.intelligence;
                 default: return executor.stats.charm +
                     executor.stats.might / 3 +
                     executor.stats.leadership / 4;
@@ -1802,6 +1816,22 @@ namespace ThreeDragons.Core
                     cs.Morale = Math.Min(100, cs.Morale + 1);
                     msg = L.F("log_cmd_cultivate", L.Name(cs.Def), who,
                         cs.Cultivation);
+                    break;
+                }
+                case CityCommand.Commerce:
+                {
+                    // 자동 상업 명령: 도박 없이 수치만, 자동 상한 65까지만.
+                    // 자동상업 구독이 켜져 있으면 매월 유지/상승하고,
+                    // 직접 룰렛은 상한 95와 큰 자금 득실을 노립니다.
+                    // 지력이 높을수록 상승폭이 크고 하락 위험이 줄어듭니다.
+                    int gain = 2 + stat / 18 + rng.Next(5) - 2;
+                    if (stat >= 80) gain += 2;
+                    cs.Commerce = Math.Max(10, Math.Min(
+                        EconomyUnits.CommerceAutoCap, cs.Commerce + gain));
+                    if (executor != null)
+                        AddExp(executor.id, "intelligence", 1);
+                    msg = L.F("log_cmd_commerce", L.Name(cs.Def), who,
+                        cs.Commerce);
                     break;
                 }
                 case CityCommand.Pacify:
@@ -1914,6 +1944,73 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+
+        /// <summary>
+        /// 상업 룰렛 미니게임 결과 적용. 상업 발달은 확실한 도박이라
+        /// 룰렛으로 결정됩니다. 지력이 높을수록 유리한 칸이 많고
+        /// 배당 배수가 크며 미리보기/추가 회전이 붙습니다(미니게임
+        /// 화면에서 반영). score01은 순이익/베팅 기반 성과 0~1,
+        /// factionNet/personalNet은 베팅 정산 순액(양수면 획득,
+        /// 음수면 손실)입니다. 자동상업 구독/자동 명령과 달리
+        /// 상한 95까지 오를 수 있지만 크게 잃으면 상업수치가
+        /// 떨어집니다. 비용·명령 턴·기력은 자동 명령과 같은 규칙.
+        /// </summary>
+        public string ApplyCommerceRouletteResult(string factionId,
+            string cityId, float score01, int factionNet,
+            int personalNet, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(CityCommand.Commerce);
+            if (f.Gold < cost + Math.Max(0, -factionNet)) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Commerce);
+            if (personalNet < 0 && (executor == null ||
+                PersonalGoldOf(executor.id) < -personalNet)) return null;
+            f.Gold -= cost;
+            f.Gold += factionNet;
+            if (executor != null && personalNet != 0)
+                AddPersonalGold(executor.id, personalNet);
+            cs.LastCommandTurn = TurnCount;
+            int stat = CommandStat(executor, CityCommand.Commerce) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            int before = cs.Commerce;
+            int gain = (int)Math.Round(-9f + score * 27f + stat / 25f);
+            gain = Math.Max(-12, Math.Min(24, gain));
+            cs.Commerce = Math.Max(5, Math.Min(
+                EconomyUnits.CommerceManualCap, cs.Commerce + gain));
+            cs.Morale = Math.Max(5, Math.Min(100, cs.Morale +
+                (score >= 0.9f ? 3 : score < 0.3f ? -3 : 0)));
+            if (executor != null)
+            {
+                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                AddGradeExp(executor.id, "intelligence", score);
+            }
+            string msg = L.F("log_roulette_result", L.Name(cs.Def), who,
+                before, cs.Commerce, factionNet + personalNet);
+            AddLog(msg);
+            return msg;
+        }
 
         /// <summary>
         /// 치안 타워디펜스 결과 적용. score01은 방어 성과, damage01은

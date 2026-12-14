@@ -592,6 +592,7 @@ namespace ThreeDragons.UI
                         "\n" + L.Get("security") + " " + cs.Security +
                         " · " + L.Get("training") + " " + (int)cs.Training +
                         " · " + L.Get("cultivation") + " " + cs.Cultivation +
+                        " · " + L.Get("commerce") + " " + cs.Commerce +
                         (cs.WaterDamage > 0
                             ? " · " + L.Get("water_damage") + " " +
                               cs.WaterDamage
@@ -692,9 +693,9 @@ namespace ThreeDragons.UI
                     y -= 38f;
                 }
 
-                // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간 자동, 2열)
-                // 자동개간 구독이 켜져 있으면 미니게임 없이 자동 유지되고,
-                // 직접 개간을 고를 때만 팜 미니게임이 열립니다.
+                // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간/상업 자동, 2열)
+                // 자동개간/자동상업 구독이 켜져 있으면 미니게임 없이 자동
+                // 유지되고, 직접 고를 때만 미니게임이 열립니다.
                 if (cs.OwnerFactionId == _state.PlayerFactionId)
                 {
                     Text cmdTitle = UiFactory.CreateText(_detailPanel, "CmdTitle",
@@ -713,10 +714,12 @@ namespace ThreeDragons.UI
                         GameState.CityCommand.Search,
                         GameState.CityCommand.Pacify,
                         GameState.CityCommand.Cultivate,
+                        GameState.CityCommand.Commerce,
                     };
                     string[] cmdKeys =
                         { "cmd_develop", "cmd_conscript", "cmd_search",
-                          "cmd_pacify", "cmd_cultivate_auto" };
+                          "cmd_pacify", "cmd_cultivate_auto",
+                          "cmd_commerce_auto" };
                     for (int i = 0; i < commands.Length; i++)
                     {
                         GameState.CityCommand capturedCmd = commands[i];
@@ -925,6 +928,53 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(sb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
+                    // 직접 상업: 룰렛 (자동상업 구독은 성과 제한,
+                    // 지력 계열 도박이라 지력 높은 장수가 유리)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Commerce);
+                        string label = L.Get("cmd_commerce_manual") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Commerce) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button rb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Roulette", label, 16,
+                            new Color(0.55f, 0.30f, 0.20f),
+                            () =>
+                            {
+                                CityState rouletteState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out rouletteState) ||
+                                    rouletteState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Commerce))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                CommerceRouletteView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(rb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
                             new Vector2(16f, y), new Vector2(-16f, 34f),
                             true);

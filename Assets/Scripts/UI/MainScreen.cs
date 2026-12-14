@@ -669,15 +669,16 @@ namespace ThreeDragons.UI
             RectTransform content = OpenPanel(L.Get("management_title") +
                 " (" + L.Get("gold") + " " + faction.Gold + ")");
 
-            // 구독 토글 5종 (자동개간 포함: 켜면 미니게임 없이 자동 유지)
+            // 구독 토글 8종 (자동개간/자동상업 포함: 켜면 미니게임
+            // 없이 자동 유지, 직접 할 때만 미니게임이 열립니다)
             string[] autoKeys = { "auto_scout", "auto_security",
                                   "auto_water", "auto_training",
                                   "auto_cultivation", "auto_search",
-                                  "auto_spy" };
+                                  "auto_spy", "auto_commerce" };
             bool[] autoOn = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
                               faction.AutoCultivation, faction.AutoSearch,
-                              faction.AutoSpy };
+                              faction.AutoSpy, faction.AutoCommerce };
             for (int i = 0; i < autoKeys.Length; i++)
             {
                 int captured = i;
@@ -689,7 +690,8 @@ namespace ThreeDragons.UI
                     else if (captured == 3) faction.AutoTraining = on;
                     else if (captured == 4) faction.AutoCultivation = on;
                     else if (captured == 5) faction.AutoSearch = on;
-                    else faction.AutoSpy = on;
+                    else if (captured == 6) faction.AutoSpy = on;
+                    else faction.AutoCommerce = on;
                     ShowManagement();
                 });
             }
