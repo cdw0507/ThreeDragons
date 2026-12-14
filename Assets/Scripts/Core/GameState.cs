@@ -253,6 +253,10 @@ namespace ThreeDragons.Core
             new HashSet<string>();
         public List<PendingMarriageScene> PendingMarriageScenes =
             new List<PendingMarriageScene>();
+        // 친밀도 혼인 제안 쿨다운: "청혼 장수id|아버지 장수id" ->
+        // 다시 제안할 수 있는 턴. 실패 시 친밀도 하락과 함께 적용.
+        public Dictionary<string, int> MarriageProposalCooldownUntil =
+            new Dictionary<string, int>();
 
         public FactionState PlayerFaction
         {

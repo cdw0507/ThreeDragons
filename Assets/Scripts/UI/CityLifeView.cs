@@ -324,6 +324,57 @@ namespace ThreeDragons.UI
                     _status.text = msg ?? L.Get("life_cannot_recruit");
                     Refresh();
                 });
+                by -= 56f;
+            }
+            // 친밀도 혼인 제안: 딸이 있는 무장과 친밀도 100 이상이면
+            // 성인 딸에게 혼인을 제안할 수 있습니다(확률 성립).
+            // 대화·술 대접으로 친밀도를 쌓는 경로와 연결됩니다.
+            if (talkerId != _selectedId &&
+                MarriageSystem.HasAdultDaughter(_state, target))
+            {
+                int affinityNow = OfficerLife.Affinity(_state,
+                    talkerId, _selectedId);
+                int cooldown = MarriageSystem
+                    .MarriageProposalCooldownLeft(_state, talkerId,
+                        _selectedId);
+                if (MarriageSystem.CanProposeMarriage(_state,
+                        talkerId, _selectedId))
+                {
+                    int chance = MarriageSystem
+                        .MarriageProposalChance(_state, talkerId,
+                            _selectedId);
+                    string daughter = MarriageSystem
+                        .DaughterDisplayName(_state, target);
+                    AddActionButton(L.F(
+                        "affinity_marriage_propose_primary",
+                        daughter, chance), by, () =>
+                    {
+                        _status.text = MarriageSystem
+                            .TryProposeMarriage(_state, talkerId,
+                                _selectedId, "primary", _rng);
+                        Refresh();
+                    });
+                    by -= 56f;
+                    AddActionButton(L.F(
+                        "affinity_marriage_propose_secondary",
+                        daughter, chance), by, () =>
+                    {
+                        _status.text = MarriageSystem
+                            .TryProposeMarriage(_state, talkerId,
+                                _selectedId, "secondary", _rng);
+                        Refresh();
+                    });
+                }
+                else
+                {
+                    AddActionButton(cooldown > 0
+                        ? L.F("affinity_marriage_cooldown", cooldown)
+                        : L.F("affinity_marriage_need_affinity",
+                            affinityNow,
+                            MarriageSystem
+                                .AffinityMarriageThreshold), by,
+                        () => { });
+                }
             }
         }
 

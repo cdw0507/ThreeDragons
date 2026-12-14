@@ -177,7 +177,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 22;
+        public int version = 23;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -250,6 +250,9 @@ namespace ThreeDragons.Core
         // v21: 하녀(가사 담당) 기록 (구버전은 빈 값 기본)
         public List<SaveServant> servants = new List<SaveServant>();
         // v22: 배우자/하녀 항목의 자손 잇기 상태 (구버전은 미선택 기본)
+        // v23: 친밀도 혼인 제안 쿨다운 (pair="청혼|아버지", value=가능 턴)
+        public List<SaveRelation> marriage_proposal_cooldown =
+            new List<SaveRelation>();
     }
 
     /// <summary>
@@ -565,6 +568,10 @@ namespace ThreeDragons.Core
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
                 d.affinity.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.MarriageProposalCooldownUntil)
+                d.marriage_proposal_cooldown.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in state.OfficerExp)
                 d.exp.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in state.OfficerStatGrowth)
@@ -861,6 +868,14 @@ namespace ThreeDragons.Core
                     foreach (SaveRelation sr in d.affinity)
                         if (sr != null && !string.IsNullOrEmpty(sr.pair))
                             state.OfficerAffinity[sr.pair] = sr.value;
+                if (d.version >= 23 &&
+                    d.marriage_proposal_cooldown != null)
+                    foreach (SaveRelation sr in
+                             d.marriage_proposal_cooldown)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.MarriageProposalCooldownUntil[
+                                sr.pair] = sr.value;
                 if (d.exp != null)
                     foreach (SaveRelation sr in d.exp)
                         if (sr != null && !string.IsNullOrEmpty(sr.pair))

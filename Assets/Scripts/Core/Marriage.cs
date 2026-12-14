@@ -165,6 +165,8 @@ namespace ThreeDragons.Core
 
     public static class MarriageSystem
     {
+        public const int AffinityMarriageThreshold = 100;
+        public const int MarriageProposalCooldownMonths = 6;
         public const int HeirStaminaCost = 10;
         public const int HeirCooldownMonths = 3;
         public const int HeirDueMonths = 9;
@@ -495,7 +497,7 @@ namespace ThreeDragons.Core
 
         public static string Marry(GameState state, string holderOfficerId,
             string originOfficerId, string originFactionId, string kind,
-            string rank)
+            string rank, bool queueFamousScene = true)
         {
             if (state == null ||
                 string.IsNullOrEmpty(holderOfficerId) ||
@@ -527,7 +529,7 @@ namespace ThreeDragons.Core
                 Children = 0,
             };
             state.OfficerSpouses.Add(record);
-            TryQueueFamousScene(state, record);
+            if (queueFamousScene) TryQueueFamousScene(state, record);
             return note;
         }
 
@@ -889,6 +891,190 @@ namespace ThreeDragons.Core
                     SpyStakeDuel.FamilyBondOf(state, officerId) + delta));
         }
 
+
+
+        // ---------- 친밀도 기반 혼인 제안 ----------
+        // 신무장/일반무장도 부인을 얻을 수 있는 경로입니다. 딸이 있는
+        // 무장과 친밀도를 100 이상 쌓으면 성인 딸에게 혼인을 제안할
+        // 수 있고, 확률로 성립합니다. 실패하면 친밀도가 떨어지고
+        // 쿨다운이 붙습니다. 성적 묘사 없이 가문 관계 수치로만
+        // 처리하며, 합의된 혼인이라 유명 여성 눈물 연출은 뜨지
+        // 않습니다.
+
+        /// <summary>
+        /// 성인 딸 보유 판정. 유명 여성 매핑(예: 채옹의 딸 채염)이
+        /// 있으면 그 딸이 살아 있는 한 보유로 보고, 없으면 나이
+        /// 36세 이상 장수 중 id 해시로 결정적으로 일부만 보유로
+        /// 봅니다. 이미 그 딸이 누군가와 혼인관계이거나 가족 담보로
+        /// 잡혀 있으면 보유로 보지 않습니다.
+        /// </summary>
+        public static bool HasAdultDaughter(GameState state,
+            Officer father)
+        {
+            if (state == null || father == null ||
+                AlreadyMarried(state, father.id, "daughter") ||
+                state.OfficerFamilyHeldBy.ContainsKey(father.id))
+                return false;
+            FamousSpouseDef famous = FamousSpouseFor(father.id,
+                "daughter");
+            if (famous != null)
+                return string.IsNullOrEmpty(famous.SpouseOfficerId) ||
+                    !state.DeadOfficers.Contains(
+                        famous.SpouseOfficerId);
+            if (state.AgeOf(father) < 36) return false;
+            int h = 0;
+            foreach (char c in father.id) h = h * 31 + c;
+            return Math.Abs(h % 100) < 55;
+        }
+
+        /// <summary>제안 대상 성인 딸의 표시 이름.</summary>
+        public static string DaughterDisplayName(GameState state,
+            Officer father)
+        {
+            if (state == null || father == null) return "";
+            FamousSpouseDef famous = FamousSpouseFor(father.id,
+                "daughter");
+            Officer daughter;
+            if (famous != null && state.Data != null &&
+                !string.IsNullOrEmpty(famous.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    famous.SpouseOfficerId, out daughter))
+                return L.Name(daughter);
+            return L.F("affinity_marriage_daughter_of", L.Name(father));
+        }
+
+        private static string ProposalKey(string suitorId,
+            string fatherId)
+        {
+            return suitorId + "|" + fatherId;
+        }
+
+        public static int MarriageProposalCooldownLeft(GameState state,
+            string suitorId, string fatherId)
+        {
+            int until;
+            if (state == null || !state.MarriageProposalCooldownUntil
+                    .TryGetValue(ProposalKey(suitorId, fatherId),
+                        out until))
+                return 0;
+            return Math.Max(0, until - state.TurnCount);
+        }
+
+        /// <summary>
+        /// 친밀도 혼인 제안 가능 여부. 청혼 장수는 신무장/일반무장
+        /// 누구든 가능하고, 상대는 딸이 있는 무장이어야 하며
+        /// 친밀도 100 이상과 쿨다운 종료가 필요합니다.
+        /// </summary>
+        public static bool CanProposeMarriage(GameState state,
+            string suitorId, string fatherId)
+        {
+            if (state == null || state.Data == null ||
+                string.IsNullOrEmpty(suitorId) ||
+                string.IsNullOrEmpty(fatherId) ||
+                suitorId == fatherId)
+                return false;
+            Officer suitor;
+            Officer father;
+            if (!state.Data.OfficerById.TryGetValue(suitorId,
+                    out suitor) ||
+                !state.Data.OfficerById.TryGetValue(fatherId,
+                    out father) ||
+                state.DeadOfficers.Contains(suitorId) ||
+                state.DeadOfficers.Contains(fatherId) ||
+                state.PrisonerOf.ContainsKey(suitorId) ||
+                state.PrisonerOf.ContainsKey(fatherId))
+                return false;
+            return HasAdultDaughter(state, father) &&
+                OfficerLife.Affinity(state, suitorId, fatherId) >=
+                    AffinityMarriageThreshold &&
+                MarriageProposalCooldownLeft(state, suitorId,
+                    fatherId) <= 0;
+        }
+
+        /// <summary>혼인 제안 성립 확률(%). 친밀도 초과분·매력·가문 관계·같은 세력 보정.</summary>
+        public static int MarriageProposalChance(GameState state,
+            string suitorId, string fatherId)
+        {
+            if (state == null || state.Data == null) return 0;
+            Officer suitor;
+            if (!state.Data.OfficerById.TryGetValue(suitorId ?? "",
+                    out suitor))
+                return 0;
+            int affinity = OfficerLife.Affinity(state, suitorId,
+                fatherId);
+            int chance = 30 +
+                Math.Min(25, Math.Max(0,
+                    affinity - AffinityMarriageThreshold) / 4) +
+                (suitor.stats != null ? suitor.stats.charm / 10 : 0) +
+                SpyStakeDuel.FamilyBondOf(state, fatherId) / 10;
+            string suitorFaction;
+            string fatherFaction;
+            if (state.OfficerFaction.TryGetValue(suitorId,
+                    out suitorFaction) &&
+                state.OfficerFaction.TryGetValue(fatherId,
+                    out fatherFaction) &&
+                !string.IsNullOrEmpty(suitorFaction) &&
+                suitorFaction == fatherFaction)
+                chance += 10;
+            return Math.Max(10, Math.Min(85, chance));
+        }
+
+        /// <summary>
+        /// 친밀도 혼인 제안 실행. 확률로 성립하면 성인 딸을
+        /// 정실/측실 혼인관계로 맞이하고(기존 규칙, 정실 교체
+        /// 페널티 포함) 가문 관계·세력 관계·충성도가 오릅니다.
+        /// 실패하면 친밀도가 떨어지고 쿨다운이 붙습니다.
+        /// </summary>
+        public static string TryProposeMarriage(GameState state,
+            string suitorId, string fatherId, string rank, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            if (!CanProposeMarriage(state, suitorId, fatherId))
+                return "";
+            Officer suitor = state.Data.OfficerById[suitorId];
+            Officer father = state.Data.OfficerById[fatherId];
+            string daughterName = DaughterDisplayName(state, father);
+            string suitorFaction;
+            state.OfficerFaction.TryGetValue(suitorId,
+                out suitorFaction);
+            string fatherFaction;
+            state.OfficerFaction.TryGetValue(fatherId,
+                out fatherFaction);
+            bool playerInvolved =
+                suitorFaction == state.PlayerFactionId ||
+                fatherFaction == state.PlayerFactionId;
+            string msg;
+            if (rng.Next(100) <
+                MarriageProposalChance(state, suitorId, fatherId))
+            {
+                if (rank != "primary") rank = "secondary";
+                string note = Marry(state, suitorId, fatherId,
+                    fatherFaction ?? "", "daughter", rank, false);
+                AdjustFamilyBond(state, fatherId, 20);
+                if (!string.IsNullOrEmpty(suitorFaction) &&
+                    !string.IsNullOrEmpty(fatherFaction) &&
+                    suitorFaction != fatherFaction)
+                    state.AddRelation(suitorFaction, fatherFaction, 10);
+                state.AddLoyalty(suitorId, 3);
+                OfficerLife.AddAffinity(state, suitorId, fatherId, 10);
+                msg = L.F("affinity_marriage_accepted",
+                    L.Name(suitor), L.Name(father), daughterName,
+                    RankName(rank)) + note;
+            }
+            else
+            {
+                OfficerLife.AddAffinity(state, suitorId, fatherId, -25);
+                state.MarriageProposalCooldownUntil[
+                    ProposalKey(suitorId, fatherId)] =
+                    state.TurnCount + MarriageProposalCooldownMonths;
+                msg = L.F("affinity_marriage_rejected",
+                    L.Name(father), L.Name(suitor),
+                    MarriageProposalCooldownMonths);
+            }
+            state.AddLog(msg);
+            if (playerInvolved) state.Alerts.Add(msg);
+            return msg;
+        }
 
         public static string ServantDisplayName(
             HouseholdServantRecord servant)
