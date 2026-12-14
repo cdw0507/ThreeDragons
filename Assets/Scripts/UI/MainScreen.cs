@@ -151,6 +151,24 @@ namespace ThreeDragons.UI
             _selectRoot = UiFactory.CreateFullPanel(bg, "TitleScreen",
                 new Color(0.06f, 0.07f, 0.10f, 0.98f));
 
+            // 타이틀 배경 그림 (있으면 표시, 없으면 기존 단색 배경)
+            Sprite titleSprite = ArtLoader.LoadSprite("Commercial/Title/title");
+            if (titleSprite != null)
+            {
+                RectTransform titleBg = UiFactory.CreatePanel(_selectRoot,
+                    "TitleBackground", Color.white);
+                UiFactory.Stretch(titleBg);
+                Image titleImage = titleBg.GetComponent<Image>();
+                titleImage.sprite = titleSprite;
+                titleImage.preserveAspect = true;
+                titleImage.raycastTarget = false;
+                // 메뉴 글자가 읽히도록 어두운 막을 한 겹 깝니다.
+                RectTransform dim = UiFactory.CreatePanel(_selectRoot,
+                    "TitleDim", new Color(0f, 0f, 0f, 0.45f));
+                UiFactory.Stretch(dim);
+                dim.GetComponent<Image>().raycastTarget = false;
+            }
+
             // 장식: 세 개의 용을 상징하는 원 세 개 (위/촉/오 색)
             Color[] dragonColors =
             {

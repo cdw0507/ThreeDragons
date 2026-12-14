@@ -17,9 +17,9 @@ namespace ThreeDragons.UI
     }
 
     /// <summary>
-    /// 비공개 상용 에셋에서 초상화를 찾는 제공자.
+    /// 상용 에셋 폴더에서 초상화를 찾는 제공자.
     /// Assets/Resources/Commercial/Portraits/{장수 id}.png (예: cao_cao.png)
-    /// 폴더는 .gitignore로 공개 저장소에서 제외됩니다.
+    /// 현재 그림은 저장소에 포함되어 있고, 유료 분리 시점에 다시 분리합니다.
     /// </summary>
     public class CommercialPortraitProvider : IOfficerPortraitProvider
     {
@@ -28,7 +28,7 @@ namespace ThreeDragons.UI
         {
             view = null;
             if (officer == null || string.IsNullOrEmpty(officer.id)) return false;
-            Sprite sprite = Resources.Load<Sprite>(
+            Sprite sprite = ArtLoader.LoadSprite(
                 "Commercial/Portraits/" + officer.id);
             if (sprite == null) return false;
             view = OfficerPortraitView.Create(parent, size);

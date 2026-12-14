@@ -31,11 +31,19 @@ Play하면 타이틀 화면(새 게임/불러오기/장수 도감/지도 보기/
 
 ## 그림·음원 넣기 (선택)
 
-그림·음원은 공개 저장소에 포함되지 않습니다. 아래 위치에 파일을 넣으면
-자동으로 사용하고, 없으면 절차적 그림/무음으로 동작합니다.
-폴더는 `.gitignore`로 제외되어 있어 실수로 커밋되지 않습니다.
+아래 위치에 파일을 넣으면 자동으로 사용하고, 없으면 절차적 그림/무음으로
+동작합니다.
 
-- 장수 초상화: `Assets/Resources/Commercial/Portraits/{장수 id}.png` (예: `cao_cao.png`)
+> 현재 타이틀 그림과 유명 장수 초상화 8명(조조·유비·손권·제갈량·관우·
+> 장비·여포·주유)은 저장소에 포함되어 있습니다. 유료 판매용 에셋 분리는
+> 출시 전에 별도로 다시 할 예정입니다(2026-12-14 결정). 음원 폴더
+> (`Assets/Resources/Audio/`)는 계속 `.gitignore`로 제외됩니다.
+
+- 장수 초상화: `Assets/Resources/Commercial/Portraits/{장수 id}.png` (예: `cao_cao.png`).
+  현재 포함된 그림은 바이너리 업로드 제한 때문에 `{장수 id}.img.b64.txt`
+  (Base64 인코딩 JPEG) 형태로 들어 있고, 실행 시 디코딩해 표시합니다.
+  실제 PNG 파일을 같은 위치에 넣으면 그쪽이 우선합니다.
+- 타이틀 배경: `Assets/Resources/Commercial/Title/title.png` (현재는 `title.img.b64.txt` 형태)
 - 지도 배경: `Assets/Resources/Commercial/Map/map_background.png`
 - BGM: `Assets/Resources/Audio/BGM/title.ogg`, `map.ogg`
 - 효과음: `Assets/Resources/Audio/SFX/click.wav`, `turn.wav`,
