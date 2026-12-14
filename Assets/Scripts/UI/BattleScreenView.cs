@@ -61,6 +61,12 @@ namespace ThreeDragons.UI
     ///    커맨드 기술(위+손 어퍼컷, 점프 중 손 승룡권)로 막고
     ///    베어야 합니다. 적 병사를 빨리 처리하면 적 장수를
     ///    사로잡을 기회가 커집니다.
+    /// 5) 기력 회복: 적 병졸을 쓰러뜨리면 일정 확률로 만두가
+    ///    드랍되어 주워 먹으면 기력(과 소량 체력)이 회복됩니다.
+    ///    손+발을 동시에 길게 누르면 기모으기 모션으로 기력을
+    ///    회복하지만 그 동안 화살/공격에 무방비라 피격 시 중단되고
+    ///    추가 피해를 입습니다. 자기 진영 후방 엄폐 지대에서는
+    ///    궁수가 화살을 쏘지 못해 안전하게 기를 모을 수 있습니다.
     ///
     /// 장수 얼굴은 기존 초상화(ArtLoader)를 몸통 스프라이트 머리에
     /// 얹고 체력바 옆 아이콘 + 필살기 컷인으로 반영합니다.
@@ -157,6 +163,18 @@ namespace ThreeDragons.UI
             public int MaxCombo;
             public int SoldiersDefeated; // 쓰러뜨린 적 병졸 수
             public bool Exhausted;      // 기력 고갈로 쓰러진 상태
+            public bool ChargingKi;     // 기모으기 중 (무방비)
+            public RectTransform ChargeAura;
+        }
+
+        // 처치 시 일정 확률로 떨어지는 만두 (기력 회복 아이템)
+        private class Pickup
+        {
+            public Vector2 Pos;
+            public RectTransform Root;
+            public float Life;
+            public float Phase;
+            public bool Dead;
         }
 
         // 일기토/후퇴전에 투입되는 병졸 한 명 (최대 100명 풀)
@@ -220,6 +238,9 @@ namespace ThreeDragons.UI
         private Fighter _playerFighter;
         private Fighter _enemyFighter;
         private readonly List<Mob> _mobs = new List<Mob>();
+        private readonly List<Pickup> _pickups = new List<Pickup>();
+        private float _bothHoldTimer = -1f; // 손+발 동시 입력 지속 시간
+        private bool _touchCharging;        // 터치 기모으기 토글
         private int _soldierPoolAtk;   // 아직 투입 안 된 공격측 병졸 풀
         private int _soldierPoolDef;   // 아직 투입 안 된 수비측 병졸 풀
         private int _soldierPoolAtkTotal;
@@ -291,6 +312,21 @@ namespace ThreeDragons.UI
             RectTransform exit = UiFactory.CreatePanel(_field, "Exit",
                 new Color(0.3f, 0.9f, 0.4f, 0.35f));
             Place(exit, -585, 0, 26, 440);
+            // 엄폐 지대: 자기 진영 후방 모래주머니 뒤에서는 궁수가
+            // 화살을 쏘지 못해 안전하게 기를 모을 수 있습니다.
+            foreach (float coverX in new[] { -500f, 500f })
+            {
+                RectTransform cover = UiFactory.CreatePanel(_field,
+                    "Cover", new Color(0.55f, 0.45f, 0.30f, 0.55f));
+                cover.GetComponent<Image>().raycastTarget = false;
+                Place(cover, coverX, -182, 150, 46);
+                Text coverLabel = UiFactory.CreateText(_field,
+                    "CoverLabel", L.Get("bs_cover"), 14,
+                    new Color(1f, 0.95f, 0.8f, 0.9f),
+                    TextAnchor.MiddleCenter);
+                coverLabel.raycastTarget = false;
+                Place(coverLabel.rectTransform, coverX, -148, 150, 22);
+            }
 
             _comboText = UiFactory.CreateText(root, "Combo", "", 24,
                 new Color(1f, 0.85f, 0.3f), TextAnchor.MiddleCenter);
@@ -413,11 +449,14 @@ namespace ThreeDragons.UI
                 () => PlayerRising());
             BarButton(_duelBar, "Special", L.Get("bs_special"), 125, 110,
                 () => PlayerSpecial());
-            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 240,
-                100, () => { _duelAuto = !_duelAuto; });
+            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 225,
+                90, () => { _duelAuto = !_duelAuto; });
+            // 터치 기모으기: 눌러서 켜고, 이동/공격하면 꺼집니다
+            BarButton(_duelBar, "ChargeKi", L.Get("bs_charge_ki"), 320,
+                90, () => { _touchCharging = !_touchCharging; });
             // 일기토/후퇴전 도중에도 패스해 자동 판정으로 넘길 수 있음
             BarButton(_duelBar, "PassAuto",
-                L.Get("minigame_pass_auto"), 430, 230,
+                L.Get("minigame_pass_auto"), 465, 160,
                 () => FinishByAuto());
         }
 
@@ -774,6 +813,9 @@ namespace ThreeDragons.UI
         private void InitSoldierPools(bool retreat)
         {
             ClearMobs();
+            ClearPickups();
+            _touchCharging = false;
+            _bothHoldTimer = -1f;
             _soldierPoolAtkTotal = SoldierPoolSize(_setup.AttackerTroops);
             _soldierPoolDefTotal = SoldierPoolSize(_setup.DefenderTroops);
             if (retreat)
@@ -903,7 +945,9 @@ namespace ThreeDragons.UI
                         {
                             m.ShootCooldown = 2.2f +
                                 (float)_rng.NextDouble() * 1.4f;
-                            SpawnMobArrow(m, target);
+                            // 엄폐 지대 안의 상대에게는 쏘지 못함
+                            if (!InCover(target))
+                                SpawnMobArrow(m, target);
                         }
                     }
                     else
@@ -953,11 +997,14 @@ namespace ThreeDragons.UI
         {
             if (target.InvulnTimer > 0f || target.Thrown) return;
             // 이동 중이거나 무력이 높으면 피하거나 막을 확률
-            bool moving = target.IdleTimer < 0.4f;
-            double evade = moving
-                ? 0.15 + MightOf(target.Officer) / 300.0 : 0.02;
+            bool moving = target.IdleTimer < 0.4f && !target.ChargingKi;
+            double evade = target.ChargingKi ? 0.0
+                : moving ? 0.15 + MightOf(target.Officer) / 300.0 : 0.02;
             if (_rng.NextDouble() < evade) return;
-            float dmg = 4f + (float)_rng.NextDouble() * 4f;
+            // 기모으기 중에는 무방비: 추가 피해 + 회복 중단
+            float dmg = (4f + (float)_rng.NextDouble() * 4f) *
+                        (target.ChargingKi ? 1.6f : 1f);
+            InterruptCharge(target);
             target.Hp -= dmg;
             target.Stamina = Math.Max(0f, target.Stamina - 3f);
             target.Combo = 0;
@@ -1015,6 +1062,15 @@ namespace ThreeDragons.UI
             float represented = poolTotal > 0
                 ? (float)troopsTotal / poolTotal : 1f;
             DeductSquadTroops(m.PlayerSide, represented);
+            // 만두 드랍: 기력이 낮을수록 조금 더 자주 떨어짐
+            double dropChance = self.Stamina < self.MaxStamina * 0.4f
+                ? 0.28 : 0.18;
+            if (_rng.NextDouble() < dropChance)
+            {
+                SpawnMantouDrop(m.Pos);
+                if (self.PlayerSide)
+                    SetStatus(L.Get("bs_mantou_drop"));
+            }
             if (self.SoldiersDefeated % 10 == 0)
                 SetStatus(L.F("bs_soldiers_down",
                     L.Name(self.Officer), self.SoldiersDefeated));
@@ -1060,6 +1116,231 @@ namespace ThreeDragons.UI
             }
         }
 
+        // ---------- 기력 회복: 만두 드랍 / 기모으기 / 엄폐 ----------
+        // 자기 진영 후방 엄폐 지대 안인지 (궁수 사격 불가 구역)
+        private static bool InCover(Fighter f)
+        {
+            if (f == null) return false;
+            return f.PlayerSide ? f.Pos.x < -425f : f.Pos.x > 425f;
+        }
+
+        // 궁수 화살이 닿는 위험 구역인지: 엄폐 안이거나 사거리
+        // (200~340 유지 사격) 밖이면 궁수가 쏘지 못합니다.
+        private bool InArcherDanger(Fighter f)
+        {
+            if (f == null || InCover(f)) return false;
+            foreach (Mob m in _mobs)
+            {
+                if (m.Dead || !m.Archer ||
+                    m.PlayerSide == f.PlayerSide) continue;
+                float dist = Math.Abs(m.Pos.x - f.Pos.x);
+                if (dist >= 160f && dist <= 380f) return true;
+            }
+            foreach (Arrow a in _arrows)
+            {
+                if (a.Dead || a.FromPlayerSide == f.PlayerSide) continue;
+                if (Math.Abs(a.Pos.x - f.Pos.x) < 320f) return true;
+            }
+            return false;
+        }
+
+        private void SpawnMantouDrop(Vector2 pos)
+        {
+            int active = 0;
+            foreach (Pickup pk in _pickups) if (!pk.Dead) active++;
+            if (active >= 6) return;
+            float x = Mathf.Clamp(pos.x, -545f, 545f);
+            RectTransform rt = UiFactory.CreatePanel(_field, "MantouDrop",
+                new Color(0.98f, 0.94f, 0.85f));
+            rt.GetComponent<Image>().raycastTarget = false;
+            Place(rt, x, -162f, 36, 26);
+            Text label = UiFactory.CreateText(rt, "Label",
+                L.Get("bs_mantou_item"), 13,
+                new Color(0.45f, 0.30f, 0.15f), TextAnchor.MiddleCenter);
+            label.raycastTarget = false;
+            UiFactory.Stretch(label.rectTransform);
+            _pickups.Add(new Pickup
+            {
+                Pos = new Vector2(x, -162f),
+                Root = rt,
+                Life = 12f,
+                Phase = (float)_rng.NextDouble() * 6.28f,
+            });
+        }
+
+        private void ClearPickups()
+        {
+            foreach (Pickup pk in _pickups)
+                if (pk.Root != null) Destroy(pk.Root.gameObject);
+            _pickups.Clear();
+        }
+
+        private void UpdatePickups(float dt, Fighter p, Fighter e)
+        {
+            foreach (Pickup pk in _pickups)
+            {
+                if (pk.Dead) continue;
+                pk.Life -= dt;
+                pk.Phase += dt * 4f;
+                if (pk.Life <= 0f) { pk.Dead = true; continue; }
+                if (pk.Root != null)
+                {
+                    pk.Root.anchoredPosition = new Vector2(pk.Pos.x,
+                        pk.Pos.y + (float)Math.Sin(pk.Phase) * 4f);
+                    // 사라지기 직전 깜빡임
+                    pk.Root.gameObject.SetActive(
+                        pk.Life > 3f || (int)(pk.Life * 4f) % 2 == 0);
+                }
+                foreach (Fighter f in new[] { p, e })
+                {
+                    if (f == null || f.Thrown || f.HeldBy != null ||
+                        f.Pos.y > -80f) continue;
+                    if (Math.Abs(f.Pos.x - pk.Pos.x) > 55f) continue;
+                    bool needs = f.Stamina < f.MaxStamina - 5f ||
+                                 f.Hp < f.MaxHp * 0.95f;
+                    if (!needs) continue;
+                    pk.Dead = true;
+                    float before = f.Stamina;
+                    f.Stamina = Math.Min(f.MaxStamina, f.Stamina + 30f);
+                    f.Hp = Math.Min(f.MaxHp, f.Hp + f.MaxHp * 0.05f);
+                    if (f.StuckArrows > 0) f.StuckArrows--;
+                    f.IdleTimer = 0f;
+                    SetStatus(L.F("bs_mantou_pickup", L.Name(f.Officer),
+                        (int)(f.Stamina - before)));
+                    break;
+                }
+            }
+            for (int i = _pickups.Count - 1; i >= 0; i--)
+                if (_pickups[i].Dead)
+                {
+                    if (_pickups[i].Root != null)
+                        Destroy(_pickups[i].Root.gameObject);
+                    _pickups.RemoveAt(i);
+                }
+        }
+
+        private Pickup NearestPickup(Fighter f, float maxDist)
+        {
+            Pickup best = null;
+            float bestDist = maxDist;
+            foreach (Pickup pk in _pickups)
+            {
+                if (pk.Dead) continue;
+                float d = Math.Abs(pk.Pos.x - f.Pos.x);
+                if (d < bestDist) { bestDist = d; best = pk; }
+            }
+            return best;
+        }
+
+        private bool CanCharge(Fighter f)
+        {
+            return f != null && f.Stagger <= 0f && !f.EatingMantou &&
+                   !f.Thrown && f.HeldBy == null && f.Holding == null &&
+                   f.Pos.y <= -100f && !f.PendingActive &&
+                   f.Stamina < f.MaxStamina - 1f;
+        }
+
+        private void SetCharging(Fighter f, bool on)
+        {
+            if (f == null) return;
+            if (on && !f.ChargingKi && CanCharge(f))
+            {
+                f.ChargingKi = true;
+                f.IdleTimer = 0f;
+                if (f.ChargeAura != null)
+                    f.ChargeAura.gameObject.SetActive(true);
+                if (f.PlayerSide && !_duelAuto)
+                    SetStatus(L.Get(InArcherDanger(f)
+                        ? "bs_charge_danger" : "bs_charge_safe"));
+            }
+            else if (!on && f.ChargingKi)
+            {
+                f.ChargingKi = false;
+                if (f.ChargeAura != null)
+                    f.ChargeAura.gameObject.SetActive(false);
+            }
+        }
+
+        // 기모으기 중 피격: 회복 중단 + 경직 (무방비 대가)
+        private void InterruptCharge(Fighter f)
+        {
+            if (f == null || !f.ChargingKi) return;
+            SetCharging(f, false);
+            f.Stagger = Math.Max(f.Stagger, 0.45f);
+            if (f.PlayerSide && !_duelAuto) _touchCharging = false;
+            SetStatus(L.F("bs_charge_interrupted", L.Name(f.Officer)));
+        }
+
+        private void UpdateCharge(Fighter f, float dt)
+        {
+            if (f == null || !f.ChargingKi) return;
+            if (!CanCharge(f) && f.Stamina < f.MaxStamina - 1f)
+            {
+                SetCharging(f, false);
+                return;
+            }
+            f.IdleTimer = 0f;
+            // 엄폐/사거리 밖(궁수가 못 쏘는 곳)에서는 빠르고 안전하게,
+            // 사격 범위 안에서는 느리고 무방비하게 회복합니다.
+            bool safe = !InArcherDanger(f);
+            float rate = (safe ? 17f : 10f) +
+                         MightOf(f.Officer) * 0.06f;
+            f.Stamina = Math.Min(f.MaxStamina, f.Stamina + rate * dt);
+            if (f.ChargeAura != null)
+            {
+                float pulse = 1f + (float)Math.Sin(
+                    _duelElapsed * 8f) * 0.15f;
+                f.ChargeAura.localScale = new Vector3(pulse, pulse, 1f);
+            }
+            if (f.Stamina >= f.MaxStamina - 0.5f)
+            {
+                SetCharging(f, false);
+                if (f.PlayerSide && !_duelAuto) _touchCharging = false;
+                SetStatus(L.F("bs_charge_full", L.Name(f.Officer)));
+            }
+        }
+
+        // 손+발 동시 입력 판정: 짧게 누르면 필살기(일기토)/공격(후퇴전),
+        // 길게 누르면 기모으기. 터치 기모으기 토글도 함께 처리합니다.
+        // 입력이 소비됐으면 true (단일 공격 입력을 건너뜀)
+        private bool PollChargeInput(float dt, bool duel)
+        {
+            Fighter f = _playerFighter;
+            if (f == null) return false;
+            bool both = Input.GetKey(KeyCode.J) && Input.GetKey(KeyCode.K);
+            if (both)
+            {
+                if (_bothHoldTimer < 0f) _bothHoldTimer = 0f;
+                _bothHoldTimer += Time.deltaTime;
+                if (_bothHoldTimer >= 0.35f) SetCharging(f, true);
+                return true;
+            }
+            if (_bothHoldTimer >= 0f)
+            {
+                float held = _bothHoldTimer;
+                _bothHoldTimer = -1f;
+                if (held >= 0.35f)
+                {
+                    SetCharging(f, false); // 손 떼면 기모으기 종료
+                    return true;
+                }
+                if (held > 0.02f)
+                {
+                    // 짧게 눌렀다 뗌: 기존 필살기/공격으로 처리
+                    if (duel) FighterSpecial(f, _enemyFighter);
+                    else RetreatAttack();
+                    return true;
+                }
+            }
+            if (_touchCharging)
+            {
+                SetCharging(f, true);
+                return f.ChargingKi;
+            }
+            if (f.ChargingKi && !_duelAuto) SetCharging(f, false);
+            return false;
+        }
+
         // 기력/방치: 가만히 있으면 화살이 꽂히고 기력이 닳아
         // 결국 사로잡히거나 죽습니다. 이동/공격/튕겨내기/흘리기를
         // 계속 해야 생존합니다.
@@ -1079,7 +1360,11 @@ namespace ThreeDragons.UI
                     f.BodyImage.color = f.BodyColor;
             }
             bool aiControlled = !f.PlayerSide || _duelAuto;
-            if (acted || aiControlled)
+            if (f.ChargingKi)
+            {
+                f.IdleTimer = 0f; // 기모으기는 방치가 아님 (회복은 UpdateCharge)
+            }
+            else if (acted || aiControlled)
             {
                 f.IdleTimer = 0f;
                 // 움직이며 싸우면 기력이 조금씩 회복
@@ -1162,7 +1447,8 @@ namespace ThreeDragons.UI
         {
             if (self == null || self.AttackCooldown > 0f ||
                 self.Stagger > 0f || self.Thrown ||
-                self.HeldBy != null || self.Holding != null) return;
+                self.HeldBy != null || self.Holding != null ||
+                self.ChargingKi) return;
             if (!SpendFighterStamina(self, 12f))
             {
                 SetStatus(L.Get("bs_no_stamina"));
@@ -1182,7 +1468,10 @@ namespace ThreeDragons.UI
                 Math.Abs(foe.Pos.y - self.Pos.y) < 110f &&
                 foe.InvulnTimer <= 0f)
             {
-                foe.Hp -= 16f + might * 0.5f;
+                bool foeCharging = foe.ChargingKi;
+                InterruptCharge(foe);
+                foe.Hp -= (16f + might * 0.5f) *
+                    (foeCharging ? 1.3f : 1f);
                 foe.Vy = 560f; // 공중으로 띄움
                 foe.Stagger = Math.Max(foe.Stagger, 0.7f);
                 foe.PendingActive = false;
@@ -1207,7 +1496,8 @@ namespace ThreeDragons.UI
         {
             if (self == null || self.AttackCooldown > 0f ||
                 self.Stagger > 0f || self.Thrown ||
-                self.HeldBy != null || self.Holding != null) return;
+                self.HeldBy != null || self.Holding != null ||
+                self.ChargingKi) return;
             if (!SpendFighterStamina(self, 16f))
             {
                 SetStatus(L.Get("bs_no_stamina"));
@@ -1235,7 +1525,10 @@ namespace ThreeDragons.UI
                 Math.Abs(foe.Pos.y - self.Pos.y) < 130f &&
                 foe.InvulnTimer <= 0f)
             {
-                foe.Hp -= 20f + might * 0.65f;
+                bool foeCharging2 = foe.ChargingKi;
+                InterruptCharge(foe);
+                foe.Hp -= (20f + might * 0.65f) *
+                    (foeCharging2 ? 1.3f : 1f);
                 foe.Vy = 620f;
                 foe.Stagger = Math.Max(foe.Stagger, 0.8f);
                 foe.PendingActive = false;
@@ -1289,6 +1582,12 @@ namespace ThreeDragons.UI
                 weapon.Length, 8f);
             weaponRt.localRotation = Quaternion.Euler(0f, 0f,
                 playerSide ? -25f : 25f);
+            // 기모으기 오라 (기모으기 중에만 표시)
+            RectTransform aura = UiFactory.CreatePanel(root, "ChargeAura",
+                new Color(0.35f, 0.85f, 1f, 0.30f));
+            aura.GetComponent<Image>().raycastTarget = false;
+            Place(aura, 0, -20, 115, 155);
+            aura.gameObject.SetActive(false);
             Text name = UiFactory.CreateText(root, "Name",
                 L.Name(officer) + (weapon.Name != null
                     ? " · " + weapon.Name : ""),
@@ -1317,6 +1616,7 @@ namespace ThreeDragons.UI
                 BodyColor = bodyColor,
                 Stamina = startStamina,
                 MaxStamina = maxStamina,
+                ChargeAura = aura,
             };
         }
 
@@ -1413,6 +1713,7 @@ namespace ThreeDragons.UI
                     SetStatus(L.Get("bs_grab_struggle"));
                     return;
                 }
+                if (_playerFighter.ChargingKi) return; // 기모으기 중 무방비
                 if (TryParryInput(_playerFighter, _enemyFighter, foot))
                     return;
                 // 화살 튕겨내기: 날아오는 화살을 향해 휘두르면 튕겨냄
@@ -1440,8 +1741,9 @@ namespace ThreeDragons.UI
             if (Math.Abs(self.Pos.x - foe.Pos.x) > 190f)
                 return false; // 닿지 않는 거리면 흘릴 것도 없음
             if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
-                self.HeldBy != null || self.Holding != null)
-                return true; // 경직/만두/던져짐 중에는 흘리기 불가
+                self.HeldBy != null || self.Holding != null ||
+                self.ChargingKi)
+                return true; // 경직/만두/던져짐/기모으기 중에는 흘리기 불가
             if (foot == foe.PendingFoot)
             {
                 ExecuteParry(self, foe, foot);
@@ -1497,7 +1799,8 @@ namespace ThreeDragons.UI
             if (self.Holding != null || self.HeldBy != null ||
                 foe.Holding != null || foe.HeldBy != null) return;
             if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
-                foe.Thrown || self.GrabCooldown > 0f) return;
+                self.ChargingKi || foe.Thrown ||
+                self.GrabCooldown > 0f) return;
             // 상대(또는 나)가 공격 동작 중이면 잡기 불가: 붙으면 맞음
             if (foe.PendingActive || foe.AttackSwingTimer > 0f ||
                 self.PendingActive || self.AttackSwingTimer > 0f) return;
@@ -1511,11 +1814,13 @@ namespace ThreeDragons.UI
                 (MightOf(self.Officer) - MightOf(foe.Officer)) * 0.008;
             if (foe.Stagger > 0f) chance += 0.25;
             if (foe.EatingMantou) chance += 0.20;
+            if (foe.ChargingKi) chance += 0.20; // 기모으기 중 무방비
             // 정면/후방 판정: 상대가 나를 보고 있으면 정면,
             // 등지고 있으면 측면/후방으로 돌아 붙은 것입니다.
             bool frontal = (self.Pos.x >= foe.Pos.x ? 1 : -1) ==
                            foe.Facing;
-            bool foeVulnerable = foe.Stagger > 0f || foe.EatingMantou;
+            bool foeVulnerable = foe.Stagger > 0f || foe.EatingMantou ||
+                                 foe.ChargingKi;
             // 공격이 끝난 직후의 틈(휘두름 종료, 쿨다운 중)
             bool foeGap = foe.AttackCooldown > 0f;
             if (!frontal)
@@ -1544,6 +1849,7 @@ namespace ThreeDragons.UI
             foe.PendingActive = false;
             foe.AiParryPlanned = false;
             foe.EatingMantou = false;
+            SetCharging(foe, false);
             foe.Pos.x = self.Pos.x + self.Facing * 42f;
             foe.Facing = -self.Facing;
             SetStatus(L.F("bs_grabbed", L.Name(self.Officer),
@@ -1570,6 +1876,7 @@ namespace ThreeDragons.UI
                 Math.Abs(rel) <= FrontalRange &&
                 (foeApproaching || Math.Abs(rel) <= 120f) &&
                 self.Stagger <= 0f && !self.EatingMantou &&
+                !self.ChargingKi &&
                 !self.Thrown && self.HeldBy == null &&
                 self.Holding == null && !self.PendingActive &&
                 self.AttackSwingTimer <= 0f &&
@@ -1633,6 +1940,7 @@ namespace ThreeDragons.UI
             foe.PendingActive = false;
             foe.AiParryPlanned = false;
             foe.EatingMantou = false;
+            SetCharging(foe, false);
             foe.Thrown = true;
             foe.ThrowerMight = MightOf(self.Officer);
             foe.ThrowVx = dir * (360f + foe.ThrowerMight * 2.2f);
@@ -1695,6 +2003,7 @@ namespace ThreeDragons.UI
         {
             if (_mode != Mode.Duel || _playerFighter == null ||
                 _playerFighter.Thrown || _playerFighter.HeldBy != null ||
+                _playerFighter.ChargingKi ||
                 _playerFighter.Holding != null) return;
             if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
         }
@@ -1709,7 +2018,7 @@ namespace ThreeDragons.UI
         {
             if (self == null || foe == null || self.AttackCooldown > 0f ||
                 self.Thrown || foe.Thrown || self.Holding != null ||
-                self.HeldBy != null)
+                self.HeldBy != null || self.ChargingKi)
                 return;
             self.AttackCooldown = 0.9f;
             self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.35f);
@@ -1722,7 +2031,9 @@ namespace ThreeDragons.UI
             if (Math.Abs(self.Pos.x - foe.Pos.x) < range &&
                 foe.InvulnTimer <= 0f)
             {
-                float dmg = (30f + MightOf(self.Officer) * 0.9f);
+                float dmg = (30f + MightOf(self.Officer) * 0.9f) *
+                            (foe.ChargingKi ? 1.3f : 1f);
+                InterruptCharge(foe);
                 DealFighterDamage(foe, dmg, self);
                 FlashFighter(foe);
                 RegisterComboHit(self);
@@ -1748,7 +2059,7 @@ namespace ThreeDragons.UI
                 self.Stagger > 0f || self.EatingMantou || self.Thrown ||
                 foe.Thrown || self.Holding != null ||
                 self.HeldBy != null || self.PendingActive ||
-                self.Exhausted) return;
+                self.ChargingKi || self.Exhausted) return;
             // 공격에도 기력이 조금씩 닳음 (무력 높을수록 효율적)
             self.Stamina = Math.Max(0f, self.Stamina -
                 Math.Max(1f, 3.5f - MightOf(self.Officer) / 50f));
@@ -1846,6 +2157,8 @@ namespace ThreeDragons.UI
                 Math.Abs(self.Pos.y - foe.Pos.y) < 90f &&
                 foe.InvulnTimer <= 0f)
             {
+                if (foe.ChargingKi) dmg *= 1.35f; // 기모으기 중 추가 피해
+                InterruptCharge(foe);
                 foe.Hp -= dmg;
                 FlashFighter(foe);
                 RegisterComboHit(self);
@@ -1900,12 +2213,14 @@ namespace ThreeDragons.UI
                     move = _touchMoveDir;
                 }
                 _playerMoveDir = move;
+                if (move != 0) _touchCharging = false;
                 bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
                               Input.GetKey(KeyCode.W);
                 bool airborne = p.Pos.y > -115f;
-                if (Input.GetKeyDown(KeyCode.J) &&
-                    Input.GetKey(KeyCode.K))
-                { FighterSpecial(p, e); playerActed = true; }
+                // 손+발 짧게=필살기, 길게=기모으기 (무방비)
+                bool chargeConsumed = PollChargeInput(dt, true);
+                if (chargeConsumed)
+                { playerActed = true; }
                 else if (upHeld && Input.GetKeyDown(KeyCode.J))
                 { PlayerUppercut(); playerActed = true; } // 위+손 어퍼컷
                 else if (airborne && Input.GetKeyDown(KeyCode.J))
@@ -1915,8 +2230,8 @@ namespace ThreeDragons.UI
                 else if (Input.GetKeyDown(KeyCode.K))
                 { PlayerAttack(true); playerActed = true; }
                 if (Input.GetKeyDown(KeyCode.Space))
-                { PlayerJump(); playerActed = true; }
-                if (move != 0) playerActed = true;
+                { _touchCharging = false; PlayerJump(); playerActed = true; }
+                if (move != 0 || p.ChargingKi) playerActed = true;
             }
             int playerMoveForGrab = move;
             _playerMoveDir = _duelAuto ? 0 : move;
@@ -1939,6 +2254,9 @@ namespace ThreeDragons.UI
 
             // 병졸 다수전 + 기력/방치 판정
             UpdateMobs(dt, p, e);
+            UpdatePickups(dt, p, e);
+            UpdateCharge(p, dt);
+            UpdateCharge(e, dt);
             UpdateFighterStamina(p, playerActed, dt);
             UpdateFighterStamina(e, true, dt);
 
@@ -1992,7 +2310,43 @@ namespace ThreeDragons.UI
                 return foe.PlayerSide ? -1 : 1;
             // 체력 나쁘면 만두 쪽(자기 후방)으로 후퇴
             if (self.Hp < self.MaxHp * 0.35f && !self.EatingMantou)
+            {
+                SetCharging(self, false);
                 return self.PlayerSide ? -1 : 1;
+            }
+            // 기력 회복 판단: 만두 드랍을 노리거나, 궁수가 못 쏘는
+            // 엄폐/사거리 밖에서 기모으기. 상대가 가까이 붙으면 중단.
+            if (self.ChargingKi)
+            {
+                bool foeClose = Math.Abs(dist) < 150f &&
+                    foe.Stagger <= 0f && !foe.EatingMantou;
+                if (self.Stamina >= self.MaxStamina * 0.8f || foeClose ||
+                    (InArcherDanger(self) &&
+                     self.Stamina > self.MaxStamina * 0.55f))
+                    SetCharging(self, false);
+                else return 0;
+            }
+            if (self.Stamina < self.MaxStamina * 0.35f &&
+                !foe.PendingActive && foe.AttackSwingTimer <= 0f)
+            {
+                Pickup drop = NearestPickup(self, 430f);
+                if (drop != null &&
+                    Math.Abs(drop.Pos.x - self.Pos.x) > 40f)
+                    return drop.Pos.x > self.Pos.x ? 1 : -1;
+                if (drop == null)
+                {
+                    if (!InArcherDanger(self) && Math.Abs(dist) > 210f)
+                    {
+                        SetCharging(self, true);
+                        return 0;
+                    }
+                    // 엄폐 지대로 물러나 안전하게 기모으기 준비
+                    if (!InCover(self))
+                        return self.PlayerSide ? -1 : 1;
+                    SetCharging(self, true);
+                    return 0;
+                }
+            }
             // 상대가 공격 동작 중이면 붙어 잡으려 하지 않음:
             // 무력 우세가 크면 맞을 위험을 감수하고 붙지만,
             // 보통은 물러나거나 제자리에서 흘리기를 노립니다.
@@ -2017,6 +2371,7 @@ namespace ThreeDragons.UI
             // 나를 보고 준비된 상태면 공격 사거리에서 멈춥니다.
             bool foeFacingMe = (dist >= 0f ? -1 : 1) == foe.Facing;
             bool grabOpening = foe.Stagger > 0f || foe.EatingMantou ||
+                foe.ChargingKi ||
                 !foeFacingMe ||
                 (foe.AttackCooldown > 0f && !foe.PendingActive &&
                  foe.AttackSwingTimer <= 0f);
@@ -2078,7 +2433,7 @@ namespace ThreeDragons.UI
                         f.ThrowVx > 0f ? -35f : 35f);
             }
             else if (move != 0 && f.Stagger <= 0f && !f.EatingMantou &&
-                     f.HeldBy == null)
+                     !f.ChargingKi && f.HeldBy == null)
             {
                 bool manualPlayer = f.PlayerSide && !_duelAuto;
                 if (manualPlayer || f.Holding != null)
@@ -2148,6 +2503,7 @@ namespace ThreeDragons.UI
             if (!f.EatingMantou && f.Hp < f.MaxHp * 0.35f &&
                 Math.Abs(f.Pos.x - mantouX) < 40f)
             {
+                SetCharging(f, false);
                 f.EatingMantou = true;
                 SetStatus(L.Get("bs_mantou"));
             }
@@ -2167,6 +2523,9 @@ namespace ThreeDragons.UI
             if (comp != null && comp.Length > 2)
                 ranged = comp[1] + comp[2];
             if (_rng.NextDouble() > 0.3 + ranged) return;
+            Fighter arrowTarget = fromPlayerSide
+                ? _enemyFighter : _playerFighter;
+            if (InCover(arrowTarget)) return; // 엄폐 중에는 화살 불가
             RectTransform rt = UiFactory.CreatePanel(_field, "Arrow",
                 new Color(0.95f, 0.85f, 0.5f));
             float x = fromPlayerSide ? -540f : 540f;
@@ -2194,11 +2553,19 @@ namespace ThreeDragons.UI
                 {
                     a.Dead = true;
                     a.Root.gameObject.SetActive(false);
+                    if (InCover(target))
+                    {
+                        // 엄폐물이 화살을 막음 (안전한 기모으기 장소)
+                        if (target.PlayerSide)
+                            SetStatus(L.Get("bs_cover_block"));
+                        continue;
+                    }
                     if (target.InvulnTimer > 0f) continue;
                     // 움직이며 조종 중이면 무력 비례로 튕겨낼 확률.
                     // 가만히 있으면 그대로 꽂혀 고슴도치가 됩니다.
                     bool aiTarget = !target.PlayerSide || _duelAuto;
-                    double deflect = aiTarget || target.IdleTimer < 0.4f
+                    double deflect = target.ChargingKi ? 0.0
+                        : aiTarget || target.IdleTimer < 0.4f
                         ? 0.10 + MightOf(target.Officer) / 220.0 : 0.0;
                     if (_rng.NextDouble() < deflect)
                     {
@@ -2207,7 +2574,9 @@ namespace ThreeDragons.UI
                             SetStatus(L.Get("bs_arrow_deflect"));
                         continue;
                     }
-                    float dmg = target.IdleTimer > 1.2f ? 22f : 16f;
+                    float dmg = (target.IdleTimer > 1.2f ? 22f : 16f) *
+                                (target.ChargingKi ? 1.5f : 1f);
+                    InterruptCharge(target);
                     DealFighterDamage(target, dmg, null);
                     target.StuckArrows++;
                     target.Stamina = Math.Max(0f, target.Stamina - 6f);
@@ -2249,6 +2618,8 @@ namespace ThreeDragons.UI
                 if (a.Root != null) Destroy(a.Root.gameObject);
             _arrows.Clear();
             ClearMobs();
+            ClearPickups();
+            _touchCharging = false;
             _mode = Mode.Squad;
             _duelBar.gameObject.SetActive(false);
             _squadBar.gameObject.SetActive(true);
@@ -2285,7 +2656,7 @@ namespace ThreeDragons.UI
         {
             // 방향 반대로 칼 휘두르기: 날아오는 화살 튕겨내기
             Fighter self = _retreatPlayerSide ? _playerFighter : _enemyFighter;
-            if (self == null) return;
+            if (self == null || self.ChargingKi) return;
             self.Facing = 1; // 뒤(우측)를 향해 휘두름
             self.IdleTimer = 0f;
             TryDeflectArrows(self);
@@ -2342,17 +2713,23 @@ namespace ThreeDragons.UI
                     _touchMoveTimer -= dt;
                     move = _touchMoveDir;
                 }
+                if (move != 0) _touchCharging = false;
                 bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
                               Input.GetKey(KeyCode.W);
-                if (upHeld && Input.GetKeyDown(KeyCode.J))
+                // 손+발 길게=기모으기 (화살에 무방비, 엄폐에서는 안전)
+                bool chargeConsumed = PollChargeInput(dt, false);
+                if (chargeConsumed) { /* 기모으기/짧은 입력 처리됨 */ }
+                else if (upHeld && Input.GetKeyDown(KeyCode.J))
                     PlayerUppercut();
                 else if (retreating.Pos.y > -115f &&
                          Input.GetKeyDown(KeyCode.J))
                     PlayerRising();
                 else if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
                 else if (Input.GetKeyDown(KeyCode.K)) RetreatAttack();
-                if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
-                retreatActed = move != 0 ||
+                if (Input.GetKeyDown(KeyCode.Space))
+                { _touchCharging = false; PlayerJump(); }
+                retreatActed = move != 0 || chargeConsumed ||
+                    retreating.ChargingKi ||
                     Input.GetKeyDown(KeyCode.J) ||
                     Input.GetKeyDown(KeyCode.K) ||
                     Input.GetKeyDown(KeyCode.Space);
@@ -2375,9 +2752,12 @@ namespace ThreeDragons.UI
                     _touchMoveTimer -= dt;
                     pursueMove = _touchMoveDir;
                 }
+                if (pursueMove != 0) _touchCharging = false;
                 bool upHeld2 = Input.GetKey(KeyCode.UpArrow) ||
                                Input.GetKey(KeyCode.W);
-                if (upHeld2 && Input.GetKeyDown(KeyCode.J))
+                bool chargeConsumed2 = PollChargeInput(dt, false);
+                if (chargeConsumed2) { /* 기모으기 처리됨 */ }
+                else if (upHeld2 && Input.GetKeyDown(KeyCode.J))
                     PlayerUppercut();
                 else if (pursuer.Pos.y > -115f &&
                          Input.GetKeyDown(KeyCode.J))
@@ -2385,9 +2765,21 @@ namespace ThreeDragons.UI
                 else if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
                 if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
             }
+            // AI 추격자는 기력이 낮으면 만두 드랍을 노림
+            if (_retreatPlayerSide && !_duelAuto &&
+                pursuer.Stamina < pursuer.MaxStamina * 0.35f)
+            {
+                Pickup drop = NearestPickup(pursuer, 320f);
+                if (drop != null &&
+                    Math.Abs(drop.Pos.x - pursuer.Pos.x) > 40f)
+                    pursueMove = drop.Pos.x > pursuer.Pos.x ? 1 : -1;
+            }
             MoveFighter(pursuer, pursueMove, dt);
             // 추격 병졸 다수 + 기력/방치 판정
             UpdateMobs(dt, _playerFighter, _enemyFighter);
+            UpdatePickups(dt, _playerFighter, _enemyFighter);
+            UpdateCharge(retreating, dt);
+            UpdateCharge(pursuer, dt);
             UpdateFighterStamina(retreating, retreatActed, dt);
             UpdateFighterStamina(pursuer, true, dt);
 
@@ -2425,10 +2817,17 @@ namespace ThreeDragons.UI
                         retreatOfficer != null &&
                         OfficerLife.HasHorse(_setup.State,
                             retreatOfficer.id);
-                    if (!hasHorse)
+                    if (InCover(retreating))
+                    {
+                        // 엄폐물이 추격 화살을 막음
+                        SetStatus(L.Get("bs_cover_block"));
+                    }
+                    else if (!hasHorse)
                     {
                         retreating.Hp -=
-                            retreating.IdleTimer > 1.2f ? 26f : 20f;
+                            (retreating.IdleTimer > 1.2f ? 26f : 20f) *
+                            (retreating.ChargingKi ? 1.5f : 1f);
+                        InterruptCharge(retreating);
                         retreating.StuckArrows++;
                         retreating.Stamina = Math.Max(0f,
                             retreating.Stamina - 7f);
