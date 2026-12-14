@@ -15,6 +15,11 @@ namespace ThreeDragons.UI
     /// 기력이 소모됩니다. 개인돈이 바닥나면 빚(최대 200, 충성도 -1,
     /// 딴 돈·월급에서 상환)을 빌리거나 그만둘 수 있습니다.
     /// 패스/그만두기 버튼은 항상 보입니다.
+    /// 상대는 일반 손님입니다. 크게 물리면 아내/성인 딸을 담보로
+    /// 걸고, 오링나면 정실/측실 혼인관계로 맞이할 수 있어 무명/
+    /// 일반 장수도 아내를 구할 수 있습니다. 지력 90 초과 손님은
+    /// 판돈이 커지기 전에 떠나고, 플레이어가 크게 지면 가족 담보
+    /// 규칙이 반대로 적용됩니다. 성적 묘사는 없습니다.
     /// </summary>
     public class TavernGamblingView : MonoBehaviour
     {
@@ -38,6 +43,25 @@ namespace ThreeDragons.UI
         private Text _resultText;
         private Text _displayText;
         private Button _borrowButton;
+        private Button _playButton;
+        private Button[] _decisionButtons;
+
+        // 상대 일반 손님 상태
+        private string _guestNameKo = "";
+        private string _guestNameEn = "";
+        private string _guestSurnameKo = "";
+        private string _guestSurnameEn = "";
+        private int _guestIntel;
+        private int _guestPurse;
+        private int _guestInitialPurse;
+        private string _guestPledgedKind = ""; // wife / daughter
+        private int _guestPledgeAtLoss;
+        private bool _guestDecisionPending;
+        // 플레이어 가족 담보 상태
+        private bool _playerPledgeOffered;
+        private string _playerPledgedKind = "";
+        private int _playerPledgeAtNet;
+        private bool _playerSmartWarned;
 
         public static TavernGamblingView Show(RectTransform parent,
             GameState state, City city, Officer gambler,
@@ -59,6 +83,7 @@ namespace ThreeDragons.UI
             _city = city;
             _gambler = gambler;
             _onClose = onClose;
+            NewGuest();
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
@@ -73,7 +98,7 @@ namespace ThreeDragons.UI
 
             _infoText = UiFactory.CreateText(root, "Info", "", 18,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_infoText.rectTransform, 0, 278, 1140, 30);
+            Place(_infoText.rectTransform, 0, 282, 1140, 46);
 
             _displayText = UiFactory.CreateText(root, "Display",
                 "?  ?  ?", 64, UiFactory.Accent,
@@ -120,9 +145,9 @@ namespace ThreeDragons.UI
                     (i - 1.5f) * 190f, -35, 170, 44);
             }
 
-            Button play = UiFactory.CreateButton(root, "Play",
+            _playButton = UiFactory.CreateButton(root, "Play",
                 L.Get("gambling_play"), 21, UiFactory.Accent, Play);
-            Place(play.GetComponent<RectTransform>(), -220, -115,
+            Place(_playButton.GetComponent<RectTransform>(), -220, -115,
                 400, 56);
             _borrowButton = UiFactory.CreateButton(root, "Borrow",
                 L.Get("gambling_borrow"), 17,
@@ -135,6 +160,19 @@ namespace ThreeDragons.UI
             Place(quit.GetComponent<RectTransform>(), 0, -205,
                 520, 52);
 
+            // 담보 처우/가족 담보 선택 버튼(필요할 때만 표시)
+            _decisionButtons = new Button[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int captured = i;
+                _decisionButtons[i] = UiFactory.CreateButton(root,
+                    "Decision_" + i, "", 16, UiFactory.Accent,
+                    () => OnDecision(captured));
+                Place(_decisionButtons[i].GetComponent<RectTransform>(),
+                    (i - 1) * 385f, -282, 365, 48);
+                _decisionButtons[i].gameObject.SetActive(false);
+            }
+
             RefreshInfo();
         }
 
@@ -146,7 +184,7 @@ namespace ThreeDragons.UI
 
         private void Play()
         {
-            if (_gambler == null) return;
+            if (_gambler == null || _guestDecisionPending) return;
             if (!_state.SpendPersonalGold(_gambler.id, _bet))
             {
                 _resultText.text = L.Get("gambling_no_gold");
@@ -167,12 +205,14 @@ namespace ThreeDragons.UI
                 ? " " + L.Get("gambling_urge")
                 : _sessionPlays >= 10
                     ? " " + L.Get("gambling_addiction") : "";
+            string guestMsg = UpdateGuest(net);
             _resultText.text = (net > 0
                 ? L.F("gambling_win", _bet, payout, net)
                 : net == 0
                     ? L.F("gambling_even", _bet)
                     : L.F("gambling_lose", _bet)) + urge +
-                (crowdMsg != null ? "\n" + crowdMsg : "");
+                (crowdMsg != null ? "\n" + crowdMsg : "") +
+                (guestMsg != null ? "\n" + guestMsg : "");
             RefreshInfo();
         }
 
@@ -216,6 +256,273 @@ namespace ThreeDragons.UI
             return (int)Math.Round(_bet * multiplier * scale);
         }
 
+
+        private string GuestName()
+        {
+            return L.IsEnglish ? _guestNameEn : _guestNameKo;
+        }
+
+        private void NewGuest()
+        {
+            string[,] surnames =
+            {
+                { "왕", "Wang" }, { "이", "Li" }, { "장", "Zhang" },
+                { "유", "Liu" }, { "진", "Chen" }, { "양", "Yang" },
+                { "황", "Huang" }, { "주", "Zhou" }, { "오", "Wu" },
+                { "서", "Xu" }, { "손", "Sun" }, { "호", "Hu" },
+                { "주", "Zhu" }, { "고", "Gao" }, { "임", "Lin" },
+                { "하", "He" }, { "곽", "Guo" }, { "마", "Ma" },
+                { "나", "Luo" }, { "양", "Liang" },
+            };
+            string[,] given =
+            {
+                { "복", "Fu" }, { "재", "Cai" }, { "덕", "De" },
+                { "창", "Chang" }, { "흥", "Xing" }, { "만", "Man" },
+                { "귀", "Gui" }, { "순", "Shun" }, { "안", "An" },
+                { "평", "Ping" }, { "대", "Da" }, { "소", "Xiao" },
+            };
+            int si = _rng.Next(surnames.GetLength(0));
+            int gi = _rng.Next(given.GetLength(0));
+            _guestSurnameKo = surnames[si, 0];
+            _guestSurnameEn = surnames[si, 1];
+            _guestNameKo = _guestSurnameKo + given[gi, 0];
+            _guestNameEn = _guestSurnameEn + " " + given[gi, 1];
+            // 드물게 지력 90 초과 손님: 판돈 커지기 전에 떠납니다.
+            _guestIntel = _rng.Next(100) < 10
+                ? 91 + _rng.Next(6) : 35 + _rng.Next(55);
+            _guestInitialPurse = 400 + _rng.Next(301);
+            _guestPurse = _guestInitialPurse;
+            _guestPledgedKind = "";
+            _guestPledgeAtLoss = 0;
+            _guestDecisionPending = false;
+        }
+
+        private int GuestLoss()
+        {
+            return _guestInitialPurse - _guestPurse;
+        }
+
+        private string GuestWomanNameKo(string kind)
+        {
+            if (kind == "wife") return _guestSurnameKo + "씨";
+            string[] given = { "옥", "란", "향", "주", "련", "영",
+                "화", "월", "설", "금" };
+            return _guestSurnameKo +
+                given[(_guestNameKo.GetHashCode() & int.MaxValue) %
+                      given.Length];
+        }
+
+        private string GuestWomanNameEn(string kind)
+        {
+            if (kind == "wife") return "Lady " + _guestSurnameEn;
+            string[] given = { "Yu", "Lan", "Xiang", "Zhu", "Lian",
+                "Ying", "Hua", "Yue", "Xue", "Jin" };
+            return _guestSurnameEn + " " +
+                given[(_guestNameEn.GetHashCode() & int.MaxValue) %
+                      given.Length];
+        }
+
+        private string GuestWomanName(string kind)
+        {
+            return L.IsEnglish ? GuestWomanNameEn(kind)
+                : GuestWomanNameKo(kind);
+        }
+
+        /// <summary>
+        /// 한 판 결과(net=플레이어 순손익)를 일반 손님에게 반영합니다.
+        /// 크게 물린 손님은 아내/성인 딸을 담보로 걸고, 더 잃으면
+        /// 오링나 처우 선택이 뜹니다. 플레이어가 크게 지면 가족
+        /// 담보 제안이 반대로 뜹니다.
+        /// </summary>
+        private string UpdateGuest(int net)
+        {
+            _guestPurse -= net;
+            int loss = GuestLoss();
+
+            // 플레이어 가족 담보 이행/해제
+            if (!string.IsNullOrEmpty(_playerPledgedKind))
+            {
+                if (_sessionNet >= _playerPledgeAtNet)
+                {
+                    _playerPledgedKind = "";
+                    return L.Get("gambling_player_pledge_released");
+                }
+                if (_sessionNet <= _playerPledgeAtNet - 180)
+                {
+                    string kind = _playerPledgedKind;
+                    _playerPledgedKind = "";
+                    _state.OfficerFamilyHeldBy[_gambler.id] = "Neutral";
+                    _state.OfficerFamilyHostageKind[_gambler.id] = kind;
+                    _state.OfficerFamilyHostageSinceTurn[_gambler.id] =
+                        _state.TurnCount;
+                    _state.OfficerFamilyBond[_gambler.id] =
+                        Math.Max(-100, Math.Min(100,
+                            SpyStakeDuel.FamilyBondOf(_state,
+                                _gambler.id) - 20));
+                    _state.AddLoyalty(_gambler.id, -5);
+                    string msg = L.F(
+                        "gambling_player_pledge_forfeit",
+                        SpyStakeDuel.FamilyKindName(kind));
+                    _state.AddLog(msg);
+                    _state.Alerts.Add(msg);
+                    return msg;
+                }
+            }
+
+            // 지력 90 초과 손님 조기 이탈(판돈 커지기 전)
+            if (string.IsNullOrEmpty(_guestPledgedKind) &&
+                _guestIntel > 90 && loss >= 120)
+            {
+                string msg = L.F("gambling_guest_smart_leave",
+                    GuestName());
+                NewGuest();
+                return msg;
+            }
+
+            // 크게 물린 일반 손님 가족 담보 단계
+            if (string.IsNullOrEmpty(_guestPledgedKind) && loss >= 240)
+            {
+                _guestPledgedKind = _rng.Next(100) < 55
+                    ? "wife" : "daughter";
+                _guestPledgeAtLoss = loss;
+                if (_guestPurse > 0 && loss - _guestPledgeAtLoss < 160)
+                    return L.F("gambling_guest_pledged", GuestName(),
+                        SpyStakeDuel.FamilyKindName(_guestPledgedKind));
+            }
+            if (!string.IsNullOrEmpty(_guestPledgedKind) &&
+                (_guestPurse <= 0 ||
+                 loss - _guestPledgeAtLoss >= 160))
+            {
+                _guestDecisionPending = true;
+                ShowDecisionButtons(
+                    L.Get(MarriageSystem.HasPrimary(_state, _gambler.id)
+                        ? "stake_family_marry_replace"
+                        : "stake_family_marry_primary"),
+                    L.Get("stake_family_marry_secondary"),
+                    L.Get("gambling_guest_release_btn"));
+                return L.F("gambling_guest_bust", GuestName(),
+                    SpyStakeDuel.FamilyKindName(_guestPledgedKind),
+                    GuestWomanName(_guestPledgedKind));
+            }
+
+            // 플레이어가 크게 지면 반대 상황: 가족 담보 제안
+            if (!_playerPledgeOffered &&
+                string.IsNullOrEmpty(_playerPledgedKind) &&
+                _sessionNet <= -300)
+            {
+                _playerPledgeOffered = true;
+                string kind = PlayerNextFamilyKind();
+                if (kind != null)
+                {
+                    ShowDecisionButtons(
+                        L.Get("gambling_player_pledge"),
+                        L.Get("gambling_player_pledge_decline"), null);
+                    return L.F("gambling_player_pledge_offer",
+                        SpyStakeDuel.FamilyKindName(kind));
+                }
+            }
+            if (!_playerSmartWarned && Intelligence() > 90 &&
+                _sessionNet <= -120 && _sessionNet > -300)
+            {
+                _playerSmartWarned = true;
+                return L.Get("gambling_player_smart_warning");
+            }
+            return null;
+        }
+
+        private string PlayerNextFamilyKind()
+        {
+            string held;
+            _state.OfficerFamilyHostageKind.TryGetValue(_gambler.id,
+                out held);
+            if (held != "daughter" && held != "daughter_wife")
+                return "daughter";
+            if (held != "wife" && held != "daughter_wife")
+                return "wife";
+            return null;
+        }
+
+        private void ShowDecisionButtons(string a, string b, string c)
+        {
+            if (_decisionButtons == null) return;
+            string[] labels = { a, b, c };
+            for (int i = 0; i < 3; i++)
+            {
+                bool show = !string.IsNullOrEmpty(labels[i]);
+                _decisionButtons[i].gameObject.SetActive(show);
+                if (show)
+                {
+                    Text label = _decisionButtons[i]
+                        .GetComponentInChildren<Text>();
+                    if (label != null) label.text = labels[i];
+                }
+            }
+            if (_playButton != null)
+                _playButton.interactable = !_guestDecisionPending;
+        }
+
+        private void HideDecisionButtons()
+        {
+            if (_decisionButtons != null)
+                foreach (Button button in _decisionButtons)
+                    button.gameObject.SetActive(false);
+            if (_playButton != null) _playButton.interactable = true;
+        }
+
+        private void OnDecision(int index)
+        {
+            if (_gambler == null) return;
+            if (_guestDecisionPending)
+            {
+                string kind = _guestPledgedKind;
+                string womanKo = GuestWomanNameKo(kind);
+                string womanEn = GuestWomanNameEn(kind);
+                string guestKo = _guestNameKo;
+                string guestEn = _guestNameEn;
+                _guestDecisionPending = false;
+                HideDecisionButtons();
+                string msg;
+                if (index == 0 || index == 1)
+                {
+                    string rank = index == 0 ? "primary" : "secondary";
+                    string note = MarriageSystem.MarryCommon(_state,
+                        _gambler.id, kind, rank, womanKo, womanEn,
+                        guestKo, guestEn);
+                    _state.AddLoyalty(_gambler.id, 3);
+                    msg = L.F("gambling_guest_married",
+                        L.Name(_gambler), GuestName(),
+                        SpyStakeDuel.FamilyKindName(kind),
+                        GuestWomanName(kind),
+                        MarriageSystem.RankName(rank)) + note;
+                }
+                else
+                {
+                    msg = L.F("gambling_guest_released", GuestName(),
+                        GuestWomanName(kind));
+                }
+                _state.AddLog(msg);
+                _resultText.text = msg;
+                NewGuest();
+                RefreshInfo();
+                return;
+            }
+            // 플레이어 가족 담보 제안 응답
+            HideDecisionButtons();
+            if (index == 0)
+            {
+                string kind = PlayerNextFamilyKind();
+                if (kind != null)
+                {
+                    _playerPledgedKind = kind;
+                    _playerPledgeAtNet = _sessionNet;
+                    _state.AddPersonalGold(_gambler.id, 300);
+                    _resultText.text = L.F("gambling_player_pledged",
+                        SpyStakeDuel.FamilyKindName(kind));
+                }
+            }
+            RefreshInfo();
+        }
+
         private void Borrow()
         {
             if (_gambler == null) return;
@@ -251,7 +558,13 @@ namespace ThreeDragons.UI
                     _state.GamblingDebtOf(_gambler.id), _bet,
                     L.Get(_roulette ? "gambling_roulette"
                                     : "gambling_slot"),
-                    _crowd, _sessionPlays, _sessionNet)
+                    _crowd, _sessionPlays, _sessionNet) +
+                    "\n" + L.F("gambling_guest_info", GuestName(),
+                        _guestIntel, Math.Max(0, _guestPurse)) +
+                    (!string.IsNullOrEmpty(_guestPledgedKind)
+                        ? " · " + SpyStakeDuel.FamilyKindName(
+                            _guestPledgedKind)
+                        : "")
                 : L.Get("life_no_officer");
             if (_borrowButton != null)
                 _borrowButton.interactable = _gambler != null &&

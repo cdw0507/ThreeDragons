@@ -126,6 +126,9 @@ namespace ThreeDragons.Core
         public string rank; public int since_turn; public int children;
         // v19: 배우자 본인 여성 장수 id(없으면 빈 값, 구버전은 유도)
         public string spouse_officer;
+        // v20: 일반 여성 배우자/원래 집안 이름(주점 도박 일반 손님)
+        public string spouse_name_ko; public string spouse_name_en;
+        public string origin_name_ko; public string origin_name_en;
     }
 
     [Serializable]
@@ -155,7 +158,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 19;
+        public int version = 20;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -219,6 +222,7 @@ namespace ThreeDragons.Core
         // v18: 포로/세력 멸망 혼인관계 선택 대기열
         public List<SaveCaptureMarriage> pending_capture_marriages =
             new List<SaveCaptureMarriage>();
+        // v20: 일반 여성 배우자 이름은 spouses 항목에 포함(구버전 빈 값)
         // v19: 유명 여성 혼인 특별 연출 발생 기록/대기열
         public List<string> shown_marriage_scenes =
             new List<string>();
@@ -465,6 +469,10 @@ namespace ThreeDragons.Core
                         children = Math.Max(0, spouse.Children),
                         spouse_officer =
                             spouse.SpouseOfficerId ?? "",
+                        spouse_name_ko = spouse.SpouseNameKo ?? "",
+                        spouse_name_en = spouse.SpouseNameEn ?? "",
+                        origin_name_ko = spouse.OriginNameKo ?? "",
+                        origin_name_en = spouse.OriginNameEn ?? "",
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1014,10 +1022,14 @@ namespace ThreeDragons.Core
             if (d.version >= 17 && d.spouses != null)
                 foreach (SaveSpouse ss in d.spouses)
                 {
+                    bool commonSpouse = d.version >= 20 &&
+                        (!string.IsNullOrEmpty(ss.spouse_name_ko) ||
+                         !string.IsNullOrEmpty(ss.spouse_name_en));
                     if (ss == null ||
                         !data.OfficerById.ContainsKey(ss.holder ?? "") ||
-                        !data.OfficerById.ContainsKey(
-                            ss.origin_officer ?? "") ||
+                        (!commonSpouse &&
+                         !data.OfficerById.ContainsKey(
+                             ss.origin_officer ?? "")) ||
                         (ss.kind != "wife" && ss.kind != "daughter"))
                         continue;
                     string rank = ss.rank == "primary" &&
@@ -1036,6 +1048,14 @@ namespace ThreeDragons.Core
                                 : famous != null
                                     ? famous.SpouseOfficerId ?? ""
                                     : "",
+                        SpouseNameKo = d.version >= 20
+                            ? ss.spouse_name_ko ?? "" : "",
+                        SpouseNameEn = d.version >= 20
+                            ? ss.spouse_name_en ?? "" : "",
+                        OriginNameKo = d.version >= 20
+                            ? ss.origin_name_ko ?? "" : "",
+                        OriginNameEn = d.version >= 20
+                            ? ss.origin_name_en ?? "" : "",
                         OriginFactionId =
                             state.Factions.ContainsKey(
                                 ss.origin_faction ?? "")

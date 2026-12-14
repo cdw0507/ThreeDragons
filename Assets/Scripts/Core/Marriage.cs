@@ -18,6 +18,12 @@ namespace ThreeDragons.Core
         // 배우자 본인이 여성 장수 데이터에 있으면 그 장수 id
         // (예: 손책의 부인=대교). 없으면 빈 문자열.
         public string SpouseOfficerId = "";
+        // 여성 장수가 아닌 일반 여성(주점 도박 일반 손님의 아내/성인 딸)
+        // 이름과 원래 집안(일반 손님) 이름. 장수 기록이면 빈 값.
+        public string SpouseNameKo = "";
+        public string SpouseNameEn = "";
+        public string OriginNameKo = "";
+        public string OriginNameEn = "";
         public string OriginFactionId = "";
         public string Kind = "";              // wife / daughter
         public string Rank = "secondary";     // primary(정실) / secondary(측실)
@@ -298,10 +304,26 @@ namespace ThreeDragons.Core
             SpouseRecord r)
         {
             Officer o;
-            return state != null && state.Data != null &&
-                   state.Data.OfficerById.TryGetValue(
-                       r.OriginOfficerId ?? "", out o)
-                ? L.Name(o) : "";
+            if (state != null && state.Data != null &&
+                state.Data.OfficerById.TryGetValue(
+                    r.OriginOfficerId ?? "", out o))
+                return L.Name(o);
+            // 일반 손님 집안 등 장수 데이터에 없는 원래 집안 이름
+            return L.IsEnglish
+                ? (r.OriginNameEn ?? "") : (r.OriginNameKo ?? "");
+        }
+
+        private static string SpouseDisplayName(GameState state,
+            SpouseRecord r)
+        {
+            Officer spouse;
+            if (state != null && state.Data != null &&
+                !string.IsNullOrEmpty(r.SpouseOfficerId) &&
+                state.Data.OfficerById.TryGetValue(
+                    r.SpouseOfficerId, out spouse))
+                return L.Name(spouse);
+            return L.IsEnglish
+                ? (r.SpouseNameEn ?? "") : (r.SpouseNameKo ?? "");
         }
 
         /// <summary>장수 상세에 표시할 배우자 상태 한 줄(없으면 빈 문자열).</summary>
@@ -312,12 +334,9 @@ namespace ThreeDragons.Core
             var parts = new List<string>();
             foreach (SpouseRecord r in SpousesOf(state, officerId))
             {
-                Officer spouse;
-                string spouseName = state.Data != null &&
-                    !string.IsNullOrEmpty(r.SpouseOfficerId) &&
-                    state.Data.OfficerById.TryGetValue(
-                        r.SpouseOfficerId, out spouse)
-                    ? L.Name(spouse) + " " : "";
+                string displayName = SpouseDisplayName(state, r);
+                string spouseName = !string.IsNullOrEmpty(displayName)
+                    ? displayName + " " : "";
                 parts.Add(spouseName + L.F("marriage_spouse_status",
                     OriginName(state, r),
                     SpyStakeDuel.FamilyKindName(r.Kind),
@@ -346,6 +365,30 @@ namespace ThreeDragons.Core
         /// 내려가고 그 가문 관계와 세력 관계에 페널티가 붙습니다.
         /// 반환값은 결과 문장에 붙일 설명입니다.
         /// </summary>
+        private static string ReplacePrimaryIfNeeded(GameState state,
+            string holderOfficerId, string rank)
+        {
+            if (rank != "primary") return "";
+            SpouseRecord old = PrimaryOf(state, holderOfficerId);
+            if (old == null) return "";
+            old.Rank = "secondary";
+            // 정실 교체 페널티: 기존 가문 관계와 세력 관계 악화
+            if (!string.IsNullOrEmpty(old.OriginOfficerId))
+                state.OfficerFamilyBond[old.OriginOfficerId] =
+                    Math.Max(-100, Math.Min(100,
+                        SpyStakeDuel.FamilyBondOf(state,
+                            old.OriginOfficerId) - 15));
+            string holderFaction;
+            if (state.OfficerFaction.TryGetValue(
+                    holderOfficerId, out holderFaction) &&
+                !string.IsNullOrEmpty(old.OriginFactionId))
+                state.AddRelation(holderFaction,
+                    old.OriginFactionId, -10);
+            return "\n" + L.F("marriage_primary_replaced",
+                OriginName(state, old),
+                SpyStakeDuel.FamilyKindName(old.Kind));
+        }
+
         public static string Marry(GameState state, string holderOfficerId,
             string originOfficerId, string originFactionId, string kind,
             string rank)
@@ -362,31 +405,9 @@ namespace ThreeDragons.Core
                     existing.Kind == kind)
                     return ""; // 이미 혼인관계
 
-            string note = "";
-            if (rank == "primary")
-            {
-                SpouseRecord old = PrimaryOf(state, holderOfficerId);
-                if (old != null)
-                {
-                    old.Rank = "secondary";
-                    // 정실 교체 페널티: 기존 가문 관계와 세력 관계 악화
-                    state.OfficerFamilyBond[old.OriginOfficerId] =
-                        Math.Max(-100, Math.Min(100,
-                            SpyStakeDuel.FamilyBondOf(state,
-                                old.OriginOfficerId) - 15));
-                    string holderFaction;
-                    if (state.OfficerFaction.TryGetValue(
-                            holderOfficerId, out holderFaction) &&
-                        !string.IsNullOrEmpty(old.OriginFactionId))
-                        state.AddRelation(holderFaction,
-                            old.OriginFactionId, -10);
-                    note = "\n" + L.F("marriage_primary_replaced",
-                        OriginName(state, old),
-                        SpyStakeDuel.FamilyKindName(old.Kind));
-                }
-            }
-            else rank = "secondary";
-
+            if (rank != "primary") rank = "secondary";
+            string note = ReplacePrimaryIfNeeded(state,
+                holderOfficerId, rank);
             FamousSpouseDef famous = FamousSpouseFor(
                 originOfficerId, kind);
             var record = new SpouseRecord
@@ -403,6 +424,52 @@ namespace ThreeDragons.Core
             };
             state.OfficerSpouses.Add(record);
             TryQueueFamousScene(state, record);
+            return note;
+        }
+
+        /// <summary>
+        /// 여성 장수가 아닌 일반 여성(주점 도박에서 크게 물린 일반
+        /// 손님의 아내/성인 딸)을 holder 장수의 혼인관계로 맞이합니다.
+        /// 무명/일반 장수도 이 경로로 아내를 구할 수 있습니다. 정실/
+        /// 측실 규칙은 기존과 같고, 유명 여성 눈물 연출은 뜨지 않으며
+        /// 가문 수치와 화면 밖 자식(후계) 이벤트로만 반영됩니다.
+        /// </summary>
+        public static string MarryCommon(GameState state,
+            string holderOfficerId, string kind, string rank,
+            string spouseNameKo, string spouseNameEn,
+            string originNameKo, string originNameEn)
+        {
+            if (state == null ||
+                string.IsNullOrEmpty(holderOfficerId) ||
+                (kind != "wife" && kind != "daughter") ||
+                (string.IsNullOrEmpty(spouseNameKo) &&
+                 string.IsNullOrEmpty(spouseNameEn)))
+                return "";
+            foreach (SpouseRecord existing in state.OfficerSpouses)
+                if (existing != null &&
+                    existing.HolderOfficerId == holderOfficerId &&
+                    existing.SpouseNameKo == (spouseNameKo ?? "") &&
+                    existing.SpouseNameEn == (spouseNameEn ?? "") &&
+                    existing.Kind == kind)
+                    return ""; // 이미 혼인관계
+            if (rank != "primary") rank = "secondary";
+            string note = ReplacePrimaryIfNeeded(state,
+                holderOfficerId, rank);
+            state.OfficerSpouses.Add(new SpouseRecord
+            {
+                HolderOfficerId = holderOfficerId,
+                OriginOfficerId = "",
+                SpouseOfficerId = "",
+                SpouseNameKo = spouseNameKo ?? "",
+                SpouseNameEn = spouseNameEn ?? "",
+                OriginNameKo = originNameKo ?? "",
+                OriginNameEn = originNameEn ?? "",
+                OriginFactionId = "",
+                Kind = kind,
+                Rank = rank,
+                SinceTurn = state.TurnCount,
+                Children = 0,
+            });
             return note;
         }
 
@@ -686,10 +753,11 @@ namespace ThreeDragons.Core
                     if (holderFaction == state.PlayerFactionId)
                         state.Alerts.Add(msg);
                 }
-                state.OfficerFamilyBond[r.OriginOfficerId] =
-                    Math.Max(-100, Math.Min(100,
-                        SpyStakeDuel.FamilyBondOf(state,
-                            r.OriginOfficerId) + 5));
+                if (!string.IsNullOrEmpty(r.OriginOfficerId))
+                    state.OfficerFamilyBond[r.OriginOfficerId] =
+                        Math.Max(-100, Math.Min(100,
+                            SpyStakeDuel.FamilyBondOf(state,
+                                r.OriginOfficerId) + 5));
             }
         }
     }

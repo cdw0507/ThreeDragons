@@ -199,7 +199,7 @@ namespace ThreeDragons.UI
             "지력이 높을수록 같은 무늬가 겹치거나 유리한 룰렛 칸이 나올 확률과 배당이 오릅니다. " +
             "구경꾼이 모이면 재야 인물이 주점에 나타날 수 있습니다. 반복하면 기력이 소모되고, " +
             "개인돈이 바닥나면 빚(최대 200, 충성도 -1)을 빌릴 수 있으며 딴 돈과 월급에서 상환됩니다. " +
-            "패스/그만두기는 항상 가능합니다.\n\n" +
+            "패스/그만두기는 항상 가능합니다. 상대는 일반 손님이라, 크게 물리면 아내나 성인 딸을 담보로 걸고 오링나면 정실/측실 혼인관계로 맞이할 수 있어 무명 장수도 아내를 구할 수 있습니다. 지력 90 초과 손님은 판돈이 커지기 전에 떠나고, 내가 크게 지면 가족 담보 제안이 반대로 뜹니다. 일반 여성은 눈물 연출 없이 담담한 문구로만 처리됩니다.\n\n" +
             "■ 적국 첩자 조우와 판돈 대결\n" +
             "치안 등 내정을 수행하다 드물게 적국 첩자 장수와 조우할 수 있습니다. " +
             "첩자 임무를 막거나, 개인돈을 걸고 오링 날 때까지 슬롯식 판돈 대결을 하거나, 패스해 놓아줄 수 있습니다. " +
@@ -363,7 +363,7 @@ namespace ThreeDragons.UI
             "■ Travel Events\n" +
             "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
             "■ Tavern Gambling\n" +
-            "In the tavern, slot and roulette gambling can earn personal gold. Choose a bet and play repeatedly; higher intelligence improves matching symbols, favorable roulette pockets and payouts. A growing crowd may draw a free officer. Repeated play drains stamina, and if gold runs out you may borrow debt (max 200, loyalty -1), repaid from winnings and salary. Pass/Quit is always available.\n\n" +
+            "In the tavern, slot and roulette gambling can earn personal gold. Choose a bet and play repeatedly; higher intelligence improves matching symbols, favorable roulette pockets and payouts. A growing crowd may draw a free officer. Repeated play drains stamina, and if gold runs out you may borrow debt (max 200, loyalty -1), repaid from winnings and salary. Pass/Quit is always available. Your opponent is a common guest: badly hooked, he pledges his wife or adult daughter, and if he goes bust you may take her into marriage as primary/secondary spouse, so even an obscure officer can gain a wife this way. A guest with INT over 90 leaves before the stakes grow, and if you lose heavily the family-pledge offer comes to you instead. Common women get a calm line only, with no tear scene.\n\n" +
             "■ Enemy Spy Encounters and Stake Duels\n" +
             "During security and other domestic work, you may rarely encounter an enemy spy officer. " +
             "Block the mission, stake personal gold in a slot-style duel until one side is broke, or pass and let them go. " +
