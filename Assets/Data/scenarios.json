@@ -1,2905 +1,2906 @@
 {
-  "version": 1,
-  "note": "게임용 시나리오 배정입니다. 역사적 대세를 참고했지만 정확한 고증이 아니며, 다른 게임의 시나리오 구성을 복사하지 않았습니다. 장수는 officers.json의 faction을 officer_source_factions로 매핑하고 생존 연도로 거른 뒤, officer_overrides가 우선합니다.",
-  "scenarios": [
+ "version": 1,
+ "note": "게임용 시나리오 배정입니다. 역사적 대세를 참고했지만 정확한 고증이 아니며, 다른 게임의 시나리오 구성을 복사하지 않았습니다. 장수는 officers.json의 faction을 officer_source_factions로 매핑하고 생존 연도로 거른 뒤, officer_overrides가 우선합니다.",
+ "scenarios": [
+  {
+   "id": "anti_dong_zhuo_190",
+   "name_ko": "반동탁 연합",
+   "name_en": "Coalition Against Dong Zhuo",
+   "year": 190,
+   "start_month": 1,
+   "description_ko": "190년, 동탁이 낙양을 장악하고 제후들이 연합을 결성한 무렵입니다.",
+   "factions": [
     {
-      "id": "anti_dong_zhuo_190",
-      "name_ko": "반동탁 연합",
-      "name_en": "Coalition Against Dong Zhuo",
-      "year": 190,
-      "start_month": 1,
-      "description_ko": "190년, 동탁이 낙양을 장악하고 제후들이 연합을 결성한 무렵입니다.",
-      "factions": [
-        {
-          "id": "DongZhuo",
-          "name_ko": "동탁",
-          "name_en": "Dong Zhuo",
-          "ruler_officer_id": "dong_zhuo",
-          "color": "#7a1f1f",
-          "capital_city_id": "luoyang",
-          "playable": true,
-          "officer_source_factions": [
-            "DongZhuo",
-            "LiJue",
-            "GuoSi"
-          ]
-        },
-        {
-          "id": "YuanShao",
-          "name_ko": "원소",
-          "name_en": "Yuan Shao",
-          "ruler_officer_id": "yuan_shao",
-          "color": "#c9a227",
-          "capital_city_id": "bohai",
-          "playable": true,
-          "officer_source_factions": [
-            "YuanShao"
-          ]
-        },
-        {
-          "id": "HanFu",
-          "name_ko": "한복",
-          "name_en": "Han Fu",
-          "ruler_officer_id": "han_fu",
-          "color": "#6b8e4e",
-          "capital_city_id": "ye",
-          "playable": true,
-          "officer_source_factions": [
-            "HanFu"
-          ]
-        },
-        {
-          "id": "CaoCao",
-          "name_ko": "조조",
-          "name_en": "Cao Cao",
-          "ruler_officer_id": "cao_cao",
-          "color": "#2e5fa3",
-          "capital_city_id": "chenliu",
-          "playable": true,
-          "officer_source_factions": [
-            "Wei"
-          ]
-        },
-        {
-          "id": "LiuBei",
-          "name_ko": "유비",
-          "name_en": "Liu Bei",
-          "ruler_officer_id": "liu_bei",
-          "color": "#3f9e4d",
-          "capital_city_id": "pingyuan",
-          "playable": true,
-          "officer_source_factions": [
-            "Shu"
-          ]
-        },
-        {
-          "id": "GongsunZan",
-          "name_ko": "공손찬",
-          "name_en": "Gongsun Zan",
-          "ruler_officer_id": "gongsun_zan",
-          "color": "#d8d8d8",
-          "capital_city_id": "youbeiping",
-          "playable": true,
-          "officer_source_factions": [
-            "GongsunZan"
-          ]
-        },
-        {
-          "id": "LiuYu",
-          "name_ko": "유우",
-          "name_en": "Liu Yu",
-          "ruler_officer_id": "liu_yu",
-          "color": "#9a7b4f",
-          "capital_city_id": "ji",
-          "playable": true,
-          "officer_source_factions": [
-            "LiuYu"
-          ]
-        },
-        {
-          "id": "GongsunDu",
-          "name_ko": "공손도",
-          "name_en": "Gongsun Du",
-          "ruler_officer_id": "gongsun_kang",
-          "color": "#5f6f7a",
-          "capital_city_id": "liaodong",
-          "playable": true,
-          "officer_source_factions": [
-            "GongsunDu",
-            "GongsunYuan"
-          ]
-        },
-        {
-          "id": "KongRong",
-          "name_ko": "공융",
-          "name_en": "Kong Rong",
-          "ruler_officer_id": "kong_rong",
-          "color": "#b08968",
-          "capital_city_id": "beihai",
-          "playable": true,
-          "officer_source_factions": [
-            "KongRong"
-          ]
-        },
-        {
-          "id": "TaoQian",
-          "name_ko": "도겸",
-          "name_en": "Tao Qian",
-          "ruler_officer_id": "tao_qian",
-          "color": "#a3b18a",
-          "capital_city_id": "xiapi",
-          "playable": true,
-          "officer_source_factions": [
-            "TaoQian"
-          ]
-        },
-        {
-          "id": "YuanShu",
-          "name_ko": "원술",
-          "name_en": "Yuan Shu",
-          "ruler_officer_id": "yuan_shu",
-          "color": "#b5651d",
-          "capital_city_id": "nanyang",
-          "playable": true,
-          "officer_source_factions": [
-            "YuanShu"
-          ]
-        },
-        {
-          "id": "SunJian",
-          "name_ko": "손견",
-          "name_en": "Sun Jian",
-          "ruler_officer_id": "sun_jian",
-          "color": "#c0392b",
-          "capital_city_id": "changsha",
-          "playable": true,
-          "officer_source_factions": [
-            "Wu"
-          ]
-        },
-        {
-          "id": "LiuBiao",
-          "name_ko": "유표",
-          "name_en": "Liu Biao",
-          "ruler_officer_id": "liu_biao",
-          "color": "#6c5ce7",
-          "capital_city_id": "xiangyang",
-          "playable": true,
-          "officer_source_factions": [
-            "LiuBiao"
-          ]
-        },
-        {
-          "id": "LiuYan",
-          "name_ko": "유언",
-          "name_en": "Liu Yan",
-          "ruler_officer_id": "liu_yan",
-          "color": "#4a7c59",
-          "capital_city_id": "chengdu",
-          "playable": true,
-          "officer_source_factions": [
-            "LiuZhang"
-          ]
-        },
-        {
-          "id": "MaTeng",
-          "name_ko": "마등",
-          "name_en": "Ma Teng",
-          "ruler_officer_id": "ma_teng",
-          "color": "#8e6e53",
-          "capital_city_id": "wuwei",
-          "playable": true,
-          "officer_source_factions": [
-            "MaChao",
-            "HanSui"
-          ]
-        },
-        {
-          "id": "ShiXie",
-          "name_ko": "사섭",
-          "name_en": "Shi Xie",
-          "ruler_officer_id": "shi_xie",
-          "color": "#2a9d8f",
-          "capital_city_id": "jiaozhi",
-          "playable": true,
-          "officer_source_factions": [
-            "ShiXie"
-          ]
-        },
-        {
-          "id": "Neutral",
-          "name_ko": "중립",
-          "name_en": "Neutral",
-          "ruler_officer_id": "",
-          "color": "#8a8a8a",
-          "capital_city_id": "",
-          "playable": false,
-          "officer_source_factions": []
-        }
-      ],
-      "city_owners": [
-        {
-          "city_id": "luoyang",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "changan",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "hongnong",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "henei",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "hedong",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "tongguan",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "xuchang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "runan",
-          "faction_id": "YuanShu"
-        },
-        {
-          "city_id": "chenliu",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "qiao",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yingchuan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "liang_guo",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "chen_guo",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "ruyin",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "ye",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "julu",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "changshan",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "zhongshan",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "hejian",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "bohai",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "qinghe",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "zhao_guo",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "anping",
-          "faction_id": "HanFu"
-        },
-        {
-          "city_id": "puyang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jiyin",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "shanyang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "taishan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "dongping",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "xiapi",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "pengcheng",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "donghai",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "langya",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "guangling",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "xiaopei",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "huaiyin",
-          "faction_id": "TaoQian"
-        },
-        {
-          "city_id": "linzi",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "beihai",
-          "faction_id": "KongRong"
-        },
-        {
-          "city_id": "donglai",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "lean",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jinan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "pingyuan",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "ji",
-          "faction_id": "LiuYu"
-        },
-        {
-          "city_id": "zhuo",
-          "faction_id": "LiuYu"
-        },
-        {
-          "city_id": "yuyang",
-          "faction_id": "LiuYu"
-        },
-        {
-          "city_id": "youbeiping",
-          "faction_id": "GongsunZan"
-        },
-        {
-          "city_id": "liaoxi",
-          "faction_id": "GongsunZan"
-        },
-        {
-          "city_id": "liaodong",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "xuantu",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "lelang",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "daifang",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "shanggu",
-          "faction_id": "LiuYu"
-        },
-        {
-          "city_id": "dai",
-          "faction_id": "LiuYu"
-        },
-        {
-          "city_id": "jinyang",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "shangdang",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "xihe",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "yanmen",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yunzhong",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "shuofang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "wuyuan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jianye",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "wu_jun",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "kuaiji",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "danyang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "lujiang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jiujiang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yuzhang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "luling",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "poyang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "xindu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "linhai",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jianan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "chaisang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "hefei",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "xiangyang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "jiangling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "changsha",
-          "faction_id": "SunJian"
-        },
-        {
-          "city_id": "wuling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "lingling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "guiyang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "nanyang",
-          "faction_id": "YuanShu"
-        },
-        {
-          "city_id": "jiangxia",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "yiling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "xinye",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "wuchang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "gongan",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "chengdu",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "hanzhong",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "zitong",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "guanghan",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "jiangzhou",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "qianwei",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "yuesui",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "dianchi",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "yongchang",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "jianning",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "zangke",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "wudu",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "yinping",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "langzhong",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "mianzhu",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "baidi",
-          "faction_id": "LiuYan"
-        },
-        {
-          "city_id": "wuwei",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jincheng",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "longxi",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "tianshui",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "anding",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "beidi",
-          "faction_id": "DongZhuo"
-        },
-        {
-          "city_id": "dunhuang",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jiuquan",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "zhangye",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "xiping",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "panyu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "cangwu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yulin",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "hepu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "jiaozhi",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiuzhen",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "rinan",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "gaoliang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "zhuya",
-          "faction_id": "Neutral"
-        }
-      ],
-      "officer_overrides": [
-        {
-          "officer_id": "lu_bu",
-          "faction_id": "DongZhuo",
-          "city_id": "luoyang"
-        },
-        {
-          "officer_id": "zhang_liao",
-          "faction_id": "DongZhuo",
-          "city_id": "luoyang"
-        },
-        {
-          "officer_id": "guan_yu",
-          "faction_id": "LiuBei",
-          "city_id": "pingyuan"
-        },
-        {
-          "officer_id": "zhang_fei",
-          "faction_id": "LiuBei",
-          "city_id": "pingyuan"
-        },
-        {
-          "officer_id": "zhao_yun",
-          "faction_id": "GongsunZan",
-          "city_id": "youbeiping"
-        },
-        {
-          "officer_id": "sun_ce",
-          "faction_id": "SunJian",
-          "city_id": "changsha"
-        },
-        {
-          "officer_id": "zhou_yu",
-          "faction_id": "SunJian",
-          "city_id": "changsha"
-        },
-        {
-          "officer_id": "huang_zhong",
-          "faction_id": "LiuBiao",
-          "city_id": "changsha"
-        },
-        {
-          "officer_id": "han_fu",
-          "faction_id": "HanFu",
-          "city_id": "ye"
-        },
-        {
-          "officer_id": "ju_shou",
-          "faction_id": "HanFu",
-          "city_id": "ye"
-        },
-        {
-          "officer_id": "guo_tu",
-          "faction_id": "HanFu",
-          "city_id": "ye"
-        },
-        {
-          "officer_id": "liu_yan",
-          "faction_id": "LiuYan",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "jia_long",
-          "faction_id": "LiuYan",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "pang_xi",
-          "faction_id": "LiuYan",
-          "city_id": "langzhong"
-        },
-        {
-          "officer_id": "huang_quan",
-          "faction_id": "LiuYan",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "zhang_song",
-          "faction_id": "LiuYan",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "ma_teng",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "pang_de",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "wang_xiu",
-          "faction_id": "KongRong",
-          "city_id": "beihai"
-        },
-        {
-          "officer_id": "mi_zhu",
-          "faction_id": "TaoQian",
-          "city_id": "xiapi"
-        },
-        {
-          "officer_id": "sun_qian",
-          "faction_id": "TaoQian",
-          "city_id": "xiapi"
-        },
-        {
-          "officer_id": "cai_mao",
-          "faction_id": "LiuBiao",
-          "city_id": "xiangyang"
-        },
-        {
-          "officer_id": "kuai_yue",
-          "faction_id": "LiuBiao",
-          "city_id": "xiangyang"
-        },
-        {
-          "officer_id": "gan_ning",
-          "faction_id": "LiuBiao",
-          "city_id": "jiangxia"
-        }
-      ],
-      "description_en": "190 AD. Dong Zhuo holds Luoyang while the warlords form a coalition against him."
+     "id": "DongZhuo",
+     "name_ko": "동탁",
+     "name_en": "Dong Zhuo",
+     "ruler_officer_id": "dong_zhuo",
+     "color": "#7a1f1f",
+     "capital_city_id": "luoyang",
+     "playable": true,
+     "officer_source_factions": [
+      "DongZhuo",
+      "LiJue",
+      "GuoSi"
+     ]
     },
     {
-      "id": "guandu_200",
-      "name_ko": "관도대전",
-      "name_en": "Battle of Guandu",
-      "year": 200,
-      "start_month": 1,
-      "description_ko": "200년, 조조와 원소가 황하를 사이에 두고 대치한 관도대전 무렵입니다.",
-      "factions": [
-        {
-          "id": "CaoCao",
-          "name_ko": "조조",
-          "name_en": "Cao Cao",
-          "ruler_officer_id": "cao_cao",
-          "color": "#2e5fa3",
-          "capital_city_id": "xuchang",
-          "playable": true,
-          "officer_source_factions": [
-            "Wei"
-          ]
-        },
-        {
-          "id": "YuanShao",
-          "name_ko": "원소",
-          "name_en": "Yuan Shao",
-          "ruler_officer_id": "yuan_shao",
-          "color": "#c9a227",
-          "capital_city_id": "ye",
-          "playable": true,
-          "officer_source_factions": [
-            "YuanShao",
-            "HanFu"
-          ]
-        },
-        {
-          "id": "LiuBei",
-          "name_ko": "유비",
-          "name_en": "Liu Bei",
-          "ruler_officer_id": "liu_bei",
-          "color": "#3f9e4d",
-          "capital_city_id": "runan",
-          "playable": true,
-          "officer_source_factions": [
-            "Shu"
-          ]
-        },
-        {
-          "id": "SunCe",
-          "name_ko": "손책",
-          "name_en": "Sun Ce",
-          "ruler_officer_id": "sun_ce",
-          "color": "#c0392b",
-          "capital_city_id": "jianye",
-          "playable": true,
-          "officer_source_factions": [
-            "Wu"
-          ]
-        },
-        {
-          "id": "LiuBiao",
-          "name_ko": "유표",
-          "name_en": "Liu Biao",
-          "ruler_officer_id": "liu_biao",
-          "color": "#6c5ce7",
-          "capital_city_id": "xiangyang",
-          "playable": true,
-          "officer_source_factions": [
-            "LiuBiao"
-          ]
-        },
-        {
-          "id": "LiuZhang",
-          "name_ko": "유장",
-          "name_en": "Liu Zhang",
-          "ruler_officer_id": "liu_zhang",
-          "color": "#4a7c59",
-          "capital_city_id": "chengdu",
-          "playable": true,
-          "officer_source_factions": [
-            "LiuZhang"
-          ]
-        },
-        {
-          "id": "ZhangLu",
-          "name_ko": "장로",
-          "name_en": "Zhang Lu",
-          "ruler_officer_id": "shen_dan",
-          "color": "#7f5539",
-          "capital_city_id": "hanzhong",
-          "playable": true,
-          "officer_source_factions": []
-        },
-        {
-          "id": "MaTeng",
-          "name_ko": "마등",
-          "name_en": "Ma Teng",
-          "ruler_officer_id": "ma_teng",
-          "color": "#8e6e53",
-          "capital_city_id": "wuwei",
-          "playable": true,
-          "officer_source_factions": [
-            "MaChao",
-            "HanSui"
-          ]
-        },
-        {
-          "id": "ZhangXiu",
-          "name_ko": "장수",
-          "name_en": "Zhang Xiu",
-          "ruler_officer_id": "zhang_xiu",
-          "color": "#935116",
-          "capital_city_id": "nanyang",
-          "playable": true,
-          "officer_source_factions": [
-            "ZhangXiu"
-          ]
-        },
-        {
-          "id": "GongsunDu",
-          "name_ko": "공손도",
-          "name_en": "Gongsun Du",
-          "ruler_officer_id": "gongsun_kang",
-          "color": "#5f6f7a",
-          "capital_city_id": "liaodong",
-          "playable": true,
-          "officer_source_factions": [
-            "GongsunDu",
-            "GongsunYuan"
-          ]
-        },
-        {
-          "id": "ShiXie",
-          "name_ko": "사섭",
-          "name_en": "Shi Xie",
-          "ruler_officer_id": "shi_xie",
-          "color": "#2a9d8f",
-          "capital_city_id": "jiaozhi",
-          "playable": true,
-          "officer_source_factions": [
-            "ShiXie"
-          ]
-        },
-        {
-          "id": "Neutral",
-          "name_ko": "중립",
-          "name_en": "Neutral",
-          "ruler_officer_id": "",
-          "color": "#8a8a8a",
-          "capital_city_id": "",
-          "playable": false,
-          "officer_source_factions": []
-        }
-      ],
-      "city_owners": [
-        {
-          "city_id": "luoyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "changan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "hongnong",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "henei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "hedong",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "tongguan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xuchang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "runan",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "chenliu",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "qiao",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yingchuan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "liang_guo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "chen_guo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "ruyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "ye",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "julu",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "changshan",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "zhongshan",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "hejian",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "bohai",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "qinghe",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "zhao_guo",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "anping",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "puyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "shanyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "taishan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "dongping",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiapi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "pengcheng",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "donghai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "langya",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "guangling",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiaopei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "huaiyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "linzi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "beihai",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "donglai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "lean",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jinan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "pingyuan",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "ji",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "zhuo",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "yuyang",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "youbeiping",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "liaoxi",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "liaodong",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "xuantu",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "lelang",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "daifang",
-          "faction_id": "GongsunDu"
-        },
-        {
-          "city_id": "shanggu",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "dai",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "jinyang",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "shangdang",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "xihe",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "yanmen",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "yunzhong",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "shuofang",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "wuyuan",
-          "faction_id": "YuanShao"
-        },
-        {
-          "city_id": "jianye",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "wu_jun",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "kuaiji",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "danyang",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "lujiang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiujiang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yuzhang",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "luling",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "poyang",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "xindu",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "linhai",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "jianan",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "chaisang",
-          "faction_id": "SunCe"
-        },
-        {
-          "city_id": "hefei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiangyang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "jiangling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "changsha",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "wuling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "lingling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "guiyang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "nanyang",
-          "faction_id": "ZhangXiu"
-        },
-        {
-          "city_id": "jiangxia",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "yiling",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "xinye",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "wuchang",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "gongan",
-          "faction_id": "LiuBiao"
-        },
-        {
-          "city_id": "chengdu",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "hanzhong",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "zitong",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "guanghan",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "jiangzhou",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "qianwei",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "yuesui",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "dianchi",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "yongchang",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "jianning",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "zangke",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "wudu",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "yinping",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "langzhong",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "mianzhu",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "baidi",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "wuwei",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jincheng",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "longxi",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "tianshui",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "anding",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "beidi",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "dunhuang",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jiuquan",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "zhangye",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "xiping",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "panyu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "cangwu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yulin",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "hepu",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiaozhi",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiuzhen",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "rinan",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "gaoliang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "zhuya",
-          "faction_id": "Neutral"
-        }
-      ],
-      "officer_overrides": [
-        {
-          "officer_id": "guan_yu",
-          "faction_id": "CaoCao",
-          "city_id": "xuchang"
-        },
-        {
-          "officer_id": "zhang_fei",
-          "faction_id": "LiuBei",
-          "city_id": "runan"
-        },
-        {
-          "officer_id": "zhao_yun",
-          "faction_id": "LiuBei",
-          "city_id": "runan"
-        },
-        {
-          "officer_id": "zhuge_liang",
-          "faction_id": "Neutral",
-          "city_id": "xiangyang"
-        },
-        {
-          "officer_id": "sun_quan",
-          "faction_id": "SunCe",
-          "city_id": "jianye"
-        },
-        {
-          "officer_id": "jia_xu",
-          "faction_id": "ZhangXiu",
-          "city_id": "nanyang"
-        },
-        {
-          "officer_id": "liu_zhang",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "huang_quan",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "zhang_song",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "fa_zheng",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "meng_da",
-          "faction_id": "LiuZhang",
-          "city_id": "jiangzhou"
-        },
-        {
-          "officer_id": "pang_xi",
-          "faction_id": "LiuZhang",
-          "city_id": "langzhong"
-        },
-        {
-          "officer_id": "dong_he",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "yan_yan",
-          "faction_id": "LiuZhang",
-          "city_id": "jiangzhou"
-        },
-        {
-          "officer_id": "lei_tong",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "wu_lan",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "fei_shi",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "zhang_yi_2",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "yin_mo",
-          "faction_id": "LiuZhang",
-          "city_id": "zitong"
-        },
-        {
-          "officer_id": "shen_dan",
-          "faction_id": "ZhangLu",
-          "city_id": "hanzhong"
-        },
-        {
-          "officer_id": "ma_teng",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "pang_de",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "ma_xiu",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "ma_tie",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "ma_chao",
-          "faction_id": "MaTeng",
-          "city_id": "tianshui"
-        },
-        {
-          "officer_id": "zhang_xiu",
-          "faction_id": "ZhangXiu",
-          "city_id": "nanyang"
-        },
-        {
-          "officer_id": "cai_mao",
-          "faction_id": "LiuBiao",
-          "city_id": "xiangyang"
-        },
-        {
-          "officer_id": "kuai_yue",
-          "faction_id": "LiuBiao",
-          "city_id": "xiangyang"
-        },
-        {
-          "officer_id": "gan_ning",
-          "faction_id": "LiuBiao",
-          "city_id": "jiangxia"
-        },
-        {
-          "officer_id": "huang_zhong",
-          "faction_id": "LiuBiao",
-          "city_id": "changsha"
-        }
-      ],
-      "description_en": "200 AD. Cao Cao and Yuan Shao face off across the Yellow River at Guandu."
+     "id": "YuanShao",
+     "name_ko": "원소",
+     "name_en": "Yuan Shao",
+     "ruler_officer_id": "yuan_shao",
+     "color": "#c9a227",
+     "capital_city_id": "bohai",
+     "playable": true,
+     "officer_source_factions": [
+      "YuanShao"
+     ]
     },
     {
-      "id": "red_cliffs_208",
-      "name_ko": "적벽대전",
-      "name_en": "Battle of Red Cliffs",
-      "year": 208,
-      "start_month": 1,
-      "description_ko": "208년, 조조가 북방을 장악하고 남하를 노리며 손권·유비가 장강에서 맞서는 무렵입니다. 역사적 대세를 참고한 게임용 배정입니다.",
-      "factions": [
-        {
-          "id": "CaoCao",
-          "name_ko": "조조",
-          "name_en": "Cao Cao",
-          "ruler_officer_id": "cao_cao",
-          "color": "#2e5fa3",
-          "capital_city_id": "xuchang",
-          "playable": true,
-          "officer_source_factions": [
-            "Wei"
-          ]
-        },
-        {
-          "id": "SunQuan",
-          "name_ko": "손권",
-          "name_en": "Sun Quan",
-          "ruler_officer_id": "sun_quan",
-          "color": "#c0392b",
-          "capital_city_id": "jianye",
-          "playable": true,
-          "officer_source_factions": [
-            "Wu"
-          ]
-        },
-        {
-          "id": "LiuBei",
-          "name_ko": "유비",
-          "name_en": "Liu Bei",
-          "ruler_officer_id": "liu_bei",
-          "color": "#3f9e4d",
-          "capital_city_id": "changsha",
-          "playable": true,
-          "officer_source_factions": [
-            "Shu"
-          ]
-        },
-        {
-          "id": "LiuZhang",
-          "name_ko": "유장",
-          "name_en": "Liu Zhang",
-          "ruler_officer_id": "liu_zhang",
-          "color": "#8e6cc8",
-          "capital_city_id": "chengdu",
-          "playable": true,
-          "officer_source_factions": []
-        },
-        {
-          "id": "ZhangLu",
-          "name_ko": "장로",
-          "name_en": "Zhang Lu",
-          "ruler_officer_id": "shen_dan",
-          "color": "#7f8c8d",
-          "capital_city_id": "hanzhong",
-          "playable": true,
-          "officer_source_factions": []
-        },
-        {
-          "id": "MaTeng",
-          "name_ko": "마등",
-          "name_en": "Ma Teng",
-          "ruler_officer_id": "ma_teng",
-          "color": "#b5651d",
-          "capital_city_id": "wuwei",
-          "playable": true,
-          "officer_source_factions": [
-            "MaChao",
-            "HanSui"
-          ]
-        },
-        {
-          "id": "GongsunKang",
-          "name_ko": "공손강",
-          "name_en": "Gongsun Kang",
-          "ruler_officer_id": "gongsun_kang",
-          "color": "#5f6f7a",
-          "capital_city_id": "liaodong",
-          "playable": true,
-          "officer_source_factions": [
-            "GongsunDu",
-            "GongsunYuan"
-          ]
-        },
-        {
-          "id": "ShiXie",
-          "name_ko": "사섭",
-          "name_en": "Shi Xie",
-          "ruler_officer_id": "shi_xie",
-          "color": "#4a6c7d",
-          "capital_city_id": "jiaozhi",
-          "playable": true,
-          "officer_source_factions": [
-            "ShiXie"
-          ]
-        },
-        {
-          "id": "Neutral",
-          "name_ko": "중립",
-          "name_en": "Neutral",
-          "ruler_officer_id": "",
-          "color": "#888888",
-          "capital_city_id": "",
-          "playable": false,
-          "officer_source_factions": []
-        }
-      ],
-      "city_owners": [
-        {
-          "city_id": "luoyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "changan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "hongnong",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "henei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "hedong",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "tongguan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xuchang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "runan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "chenliu",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "qiao",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yingchuan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "liang_guo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "chen_guo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "ruyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "ye",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "julu",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "changshan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "zhongshan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "hejian",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "bohai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "qinghe",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "zhao_guo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "anping",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "puyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "shanyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "taishan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "dongping",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiapi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "pengcheng",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "donghai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "langya",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "guangling",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiaopei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "huaiyin",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "linzi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "beihai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "donglai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "lean",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jinan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "pingyuan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "ji",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "zhuo",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yuyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "youbeiping",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "liaoxi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "liaodong",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "xuantu",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "lelang",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "daifang",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "shanggu",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "dai",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jinyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "shangdang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xihe",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yanmen",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "yunzhong",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "shuofang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "wuyuan",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jianye",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "wu_jun",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "kuaiji",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "danyang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "lujiang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiujiang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "yuzhang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "luling",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "poyang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "xindu",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "linhai",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "jianan",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "chaisang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "hefei",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "xiangyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiangling",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "changsha",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "wuling",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "lingling",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "guiyang",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "nanyang",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "jiangxia",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "yiling",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "xinye",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "wuchang",
-          "faction_id": "SunQuan"
-        },
-        {
-          "city_id": "gongan",
-          "faction_id": "LiuBei"
-        },
-        {
-          "city_id": "chengdu",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "hanzhong",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "zitong",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "guanghan",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "jiangzhou",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "qianwei",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "yuesui",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "dianchi",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "yongchang",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "jianning",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "zangke",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "wudu",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "yinping",
-          "faction_id": "ZhangLu"
-        },
-        {
-          "city_id": "langzhong",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "mianzhu",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "baidi",
-          "faction_id": "LiuZhang"
-        },
-        {
-          "city_id": "wuwei",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jincheng",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "longxi",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "tianshui",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "anding",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "beidi",
-          "faction_id": "CaoCao"
-        },
-        {
-          "city_id": "dunhuang",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "jiuquan",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "zhangye",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "xiping",
-          "faction_id": "MaTeng"
-        },
-        {
-          "city_id": "panyu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "cangwu",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "yulin",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "hepu",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiaozhi",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiuzhen",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "rinan",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "gaoliang",
-          "faction_id": "Neutral"
-        },
-        {
-          "city_id": "zhuya",
-          "faction_id": "Neutral"
-        }
-      ],
-      "officer_overrides": [
-        {
-          "officer_id": "ma_teng",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "han_sui",
-          "faction_id": "MaTeng",
-          "city_id": "jincheng"
-        },
-        {
-          "officer_id": "ma_chao",
-          "faction_id": "MaTeng",
-          "city_id": "tianshui"
-        },
-        {
-          "officer_id": "liu_zhang",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "huang_zhong",
-          "faction_id": "LiuBei",
-          "city_id": "changsha"
-        },
-        {
-          "officer_id": "gongsun_kang",
-          "faction_id": "GongsunKang",
-          "city_id": "liaodong"
-        },
-        {
-          "officer_id": "huang_quan",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "zhang_song",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "fa_zheng",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "meng_da",
-          "faction_id": "LiuZhang",
-          "city_id": "jiangzhou"
-        },
-        {
-          "officer_id": "pang_xi",
-          "faction_id": "LiuZhang",
-          "city_id": "langzhong"
-        },
-        {
-          "officer_id": "dong_he",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "yan_yan",
-          "faction_id": "LiuZhang",
-          "city_id": "jiangzhou"
-        },
-        {
-          "officer_id": "lei_tong",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "wu_lan",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "fei_shi",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "zhang_yi_2",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "liu_ba",
-          "faction_id": "LiuZhang",
-          "city_id": "chengdu"
-        },
-        {
-          "officer_id": "shen_dan",
-          "faction_id": "ZhangLu",
-          "city_id": "hanzhong"
-        },
-        {
-          "officer_id": "pang_de",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "ma_xiu",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        },
-        {
-          "officer_id": "ma_tie",
-          "faction_id": "MaTeng",
-          "city_id": "wuwei"
-        }
-      ],
-      "description_en": "208 AD. Cao Cao has unified the north and marches south; Sun Quan and Liu Bei resist along the Yangtze. A game assignment based on the historical situation."
+     "id": "HanFu",
+     "name_ko": "한복",
+     "name_en": "Han Fu",
+     "ruler_officer_id": "han_fu",
+     "color": "#6b8e4e",
+     "capital_city_id": "ye",
+     "playable": true,
+     "officer_source_factions": [
+      "HanFu"
+     ]
     },
     {
-      "id": "three_kingdoms_220",
-      "name_ko": "삼국 정립",
-      "name_en": "Three Kingdoms Established",
-      "year": 220,
-      "start_month": 1,
-      "description_ko": "220년, 위·촉·오 삼국이 정립해 가는 무렵입니다. 역사적 대세를 참고한 게임용 배정입니다.",
-      "factions": [
-        {
-          "id": "Wei",
-          "name_ko": "위",
-          "name_en": "Wei",
-          "ruler_officer_id": "cao_pi",
-          "color": "#2e5fa3",
-          "capital_city_id": "luoyang",
-          "playable": true,
-          "officer_source_factions": [
-            "Wei"
-          ]
-        },
-        {
-          "id": "Shu",
-          "name_ko": "촉",
-          "name_en": "Shu",
-          "ruler_officer_id": "liu_bei",
-          "color": "#3f9e4d",
-          "capital_city_id": "chengdu",
-          "playable": true,
-          "officer_source_factions": [
-            "Shu"
-          ]
-        },
-        {
-          "id": "Wu",
-          "name_ko": "오",
-          "name_en": "Wu",
-          "ruler_officer_id": "sun_quan",
-          "color": "#c0392b",
-          "capital_city_id": "jianye",
-          "playable": true,
-          "officer_source_factions": [
-            "Wu"
-          ]
-        },
-        {
-          "id": "GongsunKang",
-          "name_ko": "공손강",
-          "name_en": "Gongsun Kang",
-          "ruler_officer_id": "gongsun_kang",
-          "color": "#5f6f7a",
-          "capital_city_id": "liaodong",
-          "playable": true,
-          "officer_source_factions": [
-            "GongsunDu",
-            "GongsunYuan"
-          ]
-        },
-        {
-          "id": "ShiXie",
-          "name_ko": "사섭",
-          "name_en": "Shi Xie",
-          "ruler_officer_id": "shi_xie",
-          "color": "#4a6c7d",
-          "capital_city_id": "jiaozhi",
-          "playable": true,
-          "officer_source_factions": [
-            "ShiXie"
-          ]
-        },
-        {
-          "id": "Neutral",
-          "name_ko": "중립",
-          "name_en": "Neutral",
-          "ruler_officer_id": "",
-          "color": "#888888",
-          "capital_city_id": "",
-          "playable": false,
-          "officer_source_factions": []
-        }
-      ],
-      "city_owners": [
-        {
-          "city_id": "luoyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "changan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "hongnong",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "henei",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "hedong",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "tongguan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xuchang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "runan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "chenliu",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "qiao",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "yingchuan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "liang_guo",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "chen_guo",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "ruyin",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "ye",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "julu",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "changshan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "zhongshan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "hejian",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "bohai",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "qinghe",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "zhao_guo",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "anping",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "puyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jiyin",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "shanyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "taishan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "dongping",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xiapi",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "pengcheng",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "donghai",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "langya",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "guangling",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xiaopei",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "huaiyin",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "linzi",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "beihai",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "donglai",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "lean",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jinan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "pingyuan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "ji",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "zhuo",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "yuyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "youbeiping",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "liaoxi",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "liaodong",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "xuantu",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "lelang",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "daifang",
-          "faction_id": "GongsunKang"
-        },
-        {
-          "city_id": "shanggu",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "dai",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jinyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "shangdang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xihe",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "yanmen",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "yunzhong",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "shuofang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "wuyuan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jianye",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "wu_jun",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "kuaiji",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "danyang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "lujiang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jiujiang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "yuzhang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "luling",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "poyang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "xindu",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "linhai",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "jianan",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "chaisang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "hefei",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xiangyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jiangling",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "changsha",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "wuling",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "lingling",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "guiyang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "nanyang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jiangxia",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "yiling",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "xinye",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "wuchang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "gongan",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "chengdu",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "hanzhong",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "zitong",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "guanghan",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "jiangzhou",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "qianwei",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "yuesui",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "dianchi",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "yongchang",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "jianning",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "zangke",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "wudu",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "yinping",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "langzhong",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "mianzhu",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "baidi",
-          "faction_id": "Shu"
-        },
-        {
-          "city_id": "wuwei",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jincheng",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "longxi",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "tianshui",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "anding",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "beidi",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "dunhuang",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "jiuquan",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "zhangye",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "xiping",
-          "faction_id": "Wei"
-        },
-        {
-          "city_id": "panyu",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "cangwu",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "yulin",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "hepu",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "jiaozhi",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "jiuzhen",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "rinan",
-          "faction_id": "ShiXie"
-        },
-        {
-          "city_id": "gaoliang",
-          "faction_id": "Wu"
-        },
-        {
-          "city_id": "zhuya",
-          "faction_id": "Wu"
-        }
-      ],
-      "officer_overrides": [
-        {
-          "officer_id": "gongsun_kang",
-          "faction_id": "GongsunKang",
-          "city_id": "liaodong"
-        },
-        {
-          "officer_id": "gongsun_gong",
-          "faction_id": "GongsunKang",
-          "city_id": "liaodong"
-        },
-        {
-          "officer_id": "gongsun_yuan",
-          "faction_id": "GongsunKang",
-          "city_id": "liaodong"
-        }
-      ],
-      "description_en": "220 AD. The Three Kingdoms of Wei, Shu and Wu are taking shape. A game assignment based on the historical situation."
+     "id": "CaoCao",
+     "name_ko": "조조",
+     "name_en": "Cao Cao",
+     "ruler_officer_id": "cao_cao",
+     "color": "#2e5fa3",
+     "capital_city_id": "chenliu",
+     "playable": true,
+     "officer_source_factions": [
+      "Wei"
+     ]
+    },
+    {
+     "id": "LiuBei",
+     "name_ko": "유비",
+     "name_en": "Liu Bei",
+     "ruler_officer_id": "liu_bei",
+     "color": "#3f9e4d",
+     "capital_city_id": "pingyuan",
+     "playable": true,
+     "officer_source_factions": [
+      "Shu"
+     ]
+    },
+    {
+     "id": "GongsunZan",
+     "name_ko": "공손찬",
+     "name_en": "Gongsun Zan",
+     "ruler_officer_id": "gongsun_zan",
+     "color": "#d8d8d8",
+     "capital_city_id": "youbeiping",
+     "playable": true,
+     "officer_source_factions": [
+      "GongsunZan"
+     ]
+    },
+    {
+     "id": "LiuYu",
+     "name_ko": "유우",
+     "name_en": "Liu Yu",
+     "ruler_officer_id": "liu_yu",
+     "color": "#9a7b4f",
+     "capital_city_id": "ji",
+     "playable": true,
+     "officer_source_factions": [
+      "LiuYu"
+     ]
+    },
+    {
+     "id": "GongsunDu",
+     "name_ko": "공손도",
+     "name_en": "Gongsun Du",
+     "ruler_officer_id": "gongsun_du",
+     "color": "#5f6f7a",
+     "capital_city_id": "liaodong",
+     "playable": true,
+     "officer_source_factions": [
+      "GongsunDu"
+     ]
+    },
+    {
+     "id": "KongRong",
+     "name_ko": "공융",
+     "name_en": "Kong Rong",
+     "ruler_officer_id": "kong_rong",
+     "color": "#b08968",
+     "capital_city_id": "beihai",
+     "playable": true,
+     "officer_source_factions": [
+      "KongRong"
+     ]
+    },
+    {
+     "id": "TaoQian",
+     "name_ko": "도겸",
+     "name_en": "Tao Qian",
+     "ruler_officer_id": "tao_qian",
+     "color": "#a3b18a",
+     "capital_city_id": "xiapi",
+     "playable": true,
+     "officer_source_factions": [
+      "TaoQian"
+     ]
+    },
+    {
+     "id": "YuanShu",
+     "name_ko": "원술",
+     "name_en": "Yuan Shu",
+     "ruler_officer_id": "yuan_shu",
+     "color": "#b5651d",
+     "capital_city_id": "nanyang",
+     "playable": true,
+     "officer_source_factions": [
+      "YuanShu"
+     ]
+    },
+    {
+     "id": "SunJian",
+     "name_ko": "손견",
+     "name_en": "Sun Jian",
+     "ruler_officer_id": "sun_jian",
+     "color": "#c0392b",
+     "capital_city_id": "changsha",
+     "playable": true,
+     "officer_source_factions": [
+      "Wu"
+     ]
+    },
+    {
+     "id": "LiuBiao",
+     "name_ko": "유표",
+     "name_en": "Liu Biao",
+     "ruler_officer_id": "liu_biao",
+     "color": "#6c5ce7",
+     "capital_city_id": "xiangyang",
+     "playable": true,
+     "officer_source_factions": [
+      "LiuBiao"
+     ]
+    },
+    {
+     "id": "LiuYan",
+     "name_ko": "유언",
+     "name_en": "Liu Yan",
+     "ruler_officer_id": "liu_yan",
+     "color": "#4a7c59",
+     "capital_city_id": "chengdu",
+     "playable": true,
+     "officer_source_factions": [
+      "LiuZhang"
+     ]
+    },
+    {
+     "id": "MaTeng",
+     "name_ko": "마등",
+     "name_en": "Ma Teng",
+     "ruler_officer_id": "ma_teng",
+     "color": "#8e6e53",
+     "capital_city_id": "wuwei",
+     "playable": true,
+     "officer_source_factions": [
+      "MaChao",
+      "HanSui"
+     ]
+    },
+    {
+     "id": "ShiXie",
+     "name_ko": "사섭",
+     "name_en": "Shi Xie",
+     "ruler_officer_id": "shi_xie",
+     "color": "#2a9d8f",
+     "capital_city_id": "jiaozhi",
+     "playable": true,
+     "officer_source_factions": [
+      "ShiXie"
+     ]
+    },
+    {
+     "id": "Neutral",
+     "name_ko": "중립",
+     "name_en": "Neutral",
+     "ruler_officer_id": "",
+     "color": "#8a8a8a",
+     "capital_city_id": "",
+     "playable": false,
+     "officer_source_factions": []
     }
-  ]
+   ],
+   "city_owners": [
+    {
+     "city_id": "luoyang",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "changan",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "hongnong",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "henei",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "hedong",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "tongguan",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "xuchang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "runan",
+     "faction_id": "YuanShu"
+    },
+    {
+     "city_id": "chenliu",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "qiao",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yingchuan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "liang_guo",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "chen_guo",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "ruyin",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "ye",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "julu",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "changshan",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "zhongshan",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "hejian",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "bohai",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "qinghe",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "zhao_guo",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "anping",
+     "faction_id": "HanFu"
+    },
+    {
+     "city_id": "puyang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jiyin",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "shanyang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "taishan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "dongping",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "xiapi",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "pengcheng",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "donghai",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "langya",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "guangling",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "xiaopei",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "huaiyin",
+     "faction_id": "TaoQian"
+    },
+    {
+     "city_id": "linzi",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "beihai",
+     "faction_id": "KongRong"
+    },
+    {
+     "city_id": "donglai",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "lean",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jinan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "pingyuan",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "ji",
+     "faction_id": "LiuYu"
+    },
+    {
+     "city_id": "zhuo",
+     "faction_id": "LiuYu"
+    },
+    {
+     "city_id": "yuyang",
+     "faction_id": "LiuYu"
+    },
+    {
+     "city_id": "youbeiping",
+     "faction_id": "GongsunZan"
+    },
+    {
+     "city_id": "liaoxi",
+     "faction_id": "GongsunZan"
+    },
+    {
+     "city_id": "liaodong",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "xuantu",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "lelang",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "daifang",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "shanggu",
+     "faction_id": "LiuYu"
+    },
+    {
+     "city_id": "dai",
+     "faction_id": "LiuYu"
+    },
+    {
+     "city_id": "jinyang",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "shangdang",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "xihe",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "yanmen",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yunzhong",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "shuofang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "wuyuan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jianye",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "wu_jun",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "kuaiji",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "danyang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "lujiang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jiujiang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yuzhang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "luling",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "poyang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "xindu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "linhai",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jianan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "chaisang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "hefei",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "xiangyang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "jiangling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "changsha",
+     "faction_id": "SunJian"
+    },
+    {
+     "city_id": "wuling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "lingling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "guiyang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "nanyang",
+     "faction_id": "YuanShu"
+    },
+    {
+     "city_id": "jiangxia",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "yiling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "xinye",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "wuchang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "gongan",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "chengdu",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "hanzhong",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "zitong",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "guanghan",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "jiangzhou",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "qianwei",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "yuesui",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "dianchi",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "yongchang",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "jianning",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "zangke",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "wudu",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "yinping",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "langzhong",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "mianzhu",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "baidi",
+     "faction_id": "LiuYan"
+    },
+    {
+     "city_id": "wuwei",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jincheng",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "longxi",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "tianshui",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "anding",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "beidi",
+     "faction_id": "DongZhuo"
+    },
+    {
+     "city_id": "dunhuang",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jiuquan",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "zhangye",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "xiping",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "panyu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "cangwu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yulin",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "hepu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "jiaozhi",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiuzhen",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "rinan",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "gaoliang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "zhuya",
+     "faction_id": "Neutral"
+    }
+   ],
+   "officer_overrides": [
+    {
+     "officer_id": "lu_bu",
+     "faction_id": "DongZhuo",
+     "city_id": "luoyang"
+    },
+    {
+     "officer_id": "zhang_liao",
+     "faction_id": "DongZhuo",
+     "city_id": "luoyang"
+    },
+    {
+     "officer_id": "guan_yu",
+     "faction_id": "LiuBei",
+     "city_id": "pingyuan"
+    },
+    {
+     "officer_id": "zhang_fei",
+     "faction_id": "LiuBei",
+     "city_id": "pingyuan"
+    },
+    {
+     "officer_id": "zhao_yun",
+     "faction_id": "GongsunZan",
+     "city_id": "youbeiping"
+    },
+    {
+     "officer_id": "sun_ce",
+     "faction_id": "SunJian",
+     "city_id": "changsha"
+    },
+    {
+     "officer_id": "zhou_yu",
+     "faction_id": "SunJian",
+     "city_id": "changsha"
+    },
+    {
+     "officer_id": "huang_zhong",
+     "faction_id": "LiuBiao",
+     "city_id": "changsha"
+    },
+    {
+     "officer_id": "han_fu",
+     "faction_id": "HanFu",
+     "city_id": "ye"
+    },
+    {
+     "officer_id": "ju_shou",
+     "faction_id": "HanFu",
+     "city_id": "ye"
+    },
+    {
+     "officer_id": "guo_tu",
+     "faction_id": "HanFu",
+     "city_id": "ye"
+    },
+    {
+     "officer_id": "liu_yan",
+     "faction_id": "LiuYan",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "jia_long",
+     "faction_id": "LiuYan",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "pang_xi",
+     "faction_id": "LiuYan",
+     "city_id": "langzhong"
+    },
+    {
+     "officer_id": "huang_quan",
+     "faction_id": "LiuYan",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "zhang_song",
+     "faction_id": "LiuYan",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "ma_teng",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "pang_de",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "wang_xiu",
+     "faction_id": "KongRong",
+     "city_id": "beihai"
+    },
+    {
+     "officer_id": "mi_zhu",
+     "faction_id": "TaoQian",
+     "city_id": "xiapi"
+    },
+    {
+     "officer_id": "sun_qian",
+     "faction_id": "TaoQian",
+     "city_id": "xiapi"
+    },
+    {
+     "officer_id": "cai_mao",
+     "faction_id": "LiuBiao",
+     "city_id": "xiangyang"
+    },
+    {
+     "officer_id": "kuai_yue",
+     "faction_id": "LiuBiao",
+     "city_id": "xiangyang"
+    },
+    {
+     "officer_id": "gan_ning",
+     "faction_id": "LiuBiao",
+     "city_id": "jiangxia"
+    }
+   ],
+   "description_en": "190 AD. Dong Zhuo holds Luoyang while the warlords form a coalition against him."
+  },
+  {
+   "id": "guandu_200",
+   "name_ko": "관도대전",
+   "name_en": "Battle of Guandu",
+   "year": 200,
+   "start_month": 1,
+   "description_ko": "200년, 조조와 원소가 황하를 사이에 두고 대치한 관도대전 무렵입니다.",
+   "factions": [
+    {
+     "id": "CaoCao",
+     "name_ko": "조조",
+     "name_en": "Cao Cao",
+     "ruler_officer_id": "cao_cao",
+     "color": "#2e5fa3",
+     "capital_city_id": "xuchang",
+     "playable": true,
+     "officer_source_factions": [
+      "Wei"
+     ]
+    },
+    {
+     "id": "YuanShao",
+     "name_ko": "원소",
+     "name_en": "Yuan Shao",
+     "ruler_officer_id": "yuan_shao",
+     "color": "#c9a227",
+     "capital_city_id": "ye",
+     "playable": true,
+     "officer_source_factions": [
+      "YuanShao",
+      "HanFu"
+     ]
+    },
+    {
+     "id": "LiuBei",
+     "name_ko": "유비",
+     "name_en": "Liu Bei",
+     "ruler_officer_id": "liu_bei",
+     "color": "#3f9e4d",
+     "capital_city_id": "runan",
+     "playable": true,
+     "officer_source_factions": [
+      "Shu"
+     ]
+    },
+    {
+     "id": "SunCe",
+     "name_ko": "손책",
+     "name_en": "Sun Ce",
+     "ruler_officer_id": "sun_ce",
+     "color": "#c0392b",
+     "capital_city_id": "jianye",
+     "playable": true,
+     "officer_source_factions": [
+      "Wu"
+     ]
+    },
+    {
+     "id": "LiuBiao",
+     "name_ko": "유표",
+     "name_en": "Liu Biao",
+     "ruler_officer_id": "liu_biao",
+     "color": "#6c5ce7",
+     "capital_city_id": "xiangyang",
+     "playable": true,
+     "officer_source_factions": [
+      "LiuBiao"
+     ]
+    },
+    {
+     "id": "LiuZhang",
+     "name_ko": "유장",
+     "name_en": "Liu Zhang",
+     "ruler_officer_id": "liu_zhang",
+     "color": "#4a7c59",
+     "capital_city_id": "chengdu",
+     "playable": true,
+     "officer_source_factions": [
+      "LiuZhang"
+     ]
+    },
+    {
+     "id": "ZhangLu",
+     "name_ko": "장로",
+     "name_en": "Zhang Lu",
+     "ruler_officer_id": "zhang_lu",
+     "color": "#7f5539",
+     "capital_city_id": "hanzhong",
+     "playable": true,
+     "officer_source_factions": [
+      "ZhangLu"
+     ]
+    },
+    {
+     "id": "MaTeng",
+     "name_ko": "마등",
+     "name_en": "Ma Teng",
+     "ruler_officer_id": "ma_teng",
+     "color": "#8e6e53",
+     "capital_city_id": "wuwei",
+     "playable": true,
+     "officer_source_factions": [
+      "MaChao",
+      "HanSui"
+     ]
+    },
+    {
+     "id": "ZhangXiu",
+     "name_ko": "장수",
+     "name_en": "Zhang Xiu",
+     "ruler_officer_id": "zhang_xiu",
+     "color": "#935116",
+     "capital_city_id": "nanyang",
+     "playable": true,
+     "officer_source_factions": [
+      "ZhangXiu"
+     ]
+    },
+    {
+     "id": "GongsunDu",
+     "name_ko": "공손도",
+     "name_en": "Gongsun Du",
+     "ruler_officer_id": "gongsun_du",
+     "color": "#5f6f7a",
+     "capital_city_id": "liaodong",
+     "playable": true,
+     "officer_source_factions": [
+      "GongsunDu"
+     ]
+    },
+    {
+     "id": "ShiXie",
+     "name_ko": "사섭",
+     "name_en": "Shi Xie",
+     "ruler_officer_id": "shi_xie",
+     "color": "#2a9d8f",
+     "capital_city_id": "jiaozhi",
+     "playable": true,
+     "officer_source_factions": [
+      "ShiXie"
+     ]
+    },
+    {
+     "id": "Neutral",
+     "name_ko": "중립",
+     "name_en": "Neutral",
+     "ruler_officer_id": "",
+     "color": "#8a8a8a",
+     "capital_city_id": "",
+     "playable": false,
+     "officer_source_factions": []
+    }
+   ],
+   "city_owners": [
+    {
+     "city_id": "luoyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "changan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "hongnong",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "henei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "hedong",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "tongguan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xuchang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "runan",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "chenliu",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "qiao",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yingchuan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "liang_guo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "chen_guo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "ruyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "ye",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "julu",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "changshan",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "zhongshan",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "hejian",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "bohai",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "qinghe",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "zhao_guo",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "anping",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "puyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "shanyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "taishan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "dongping",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiapi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "pengcheng",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "donghai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "langya",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "guangling",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiaopei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "huaiyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "linzi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "beihai",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "donglai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "lean",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jinan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "pingyuan",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "ji",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "zhuo",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "yuyang",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "youbeiping",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "liaoxi",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "liaodong",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "xuantu",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "lelang",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "daifang",
+     "faction_id": "GongsunDu"
+    },
+    {
+     "city_id": "shanggu",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "dai",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "jinyang",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "shangdang",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "xihe",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "yanmen",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "yunzhong",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "shuofang",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "wuyuan",
+     "faction_id": "YuanShao"
+    },
+    {
+     "city_id": "jianye",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "wu_jun",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "kuaiji",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "danyang",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "lujiang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiujiang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yuzhang",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "luling",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "poyang",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "xindu",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "linhai",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "jianan",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "chaisang",
+     "faction_id": "SunCe"
+    },
+    {
+     "city_id": "hefei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiangyang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "jiangling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "changsha",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "wuling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "lingling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "guiyang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "nanyang",
+     "faction_id": "ZhangXiu"
+    },
+    {
+     "city_id": "jiangxia",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "yiling",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "xinye",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "wuchang",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "gongan",
+     "faction_id": "LiuBiao"
+    },
+    {
+     "city_id": "chengdu",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "hanzhong",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "zitong",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "guanghan",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "jiangzhou",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "qianwei",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "yuesui",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "dianchi",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "yongchang",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "jianning",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "zangke",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "wudu",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "yinping",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "langzhong",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "mianzhu",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "baidi",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "wuwei",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jincheng",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "longxi",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "tianshui",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "anding",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "beidi",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "dunhuang",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jiuquan",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "zhangye",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "xiping",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "panyu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "cangwu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yulin",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "hepu",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiaozhi",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiuzhen",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "rinan",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "gaoliang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "zhuya",
+     "faction_id": "Neutral"
+    }
+   ],
+   "officer_overrides": [
+    {
+     "officer_id": "guan_yu",
+     "faction_id": "CaoCao",
+     "city_id": "xuchang"
+    },
+    {
+     "officer_id": "zhang_fei",
+     "faction_id": "LiuBei",
+     "city_id": "runan"
+    },
+    {
+     "officer_id": "zhao_yun",
+     "faction_id": "LiuBei",
+     "city_id": "runan"
+    },
+    {
+     "officer_id": "zhuge_liang",
+     "faction_id": "Neutral",
+     "city_id": "xiangyang"
+    },
+    {
+     "officer_id": "sun_quan",
+     "faction_id": "SunCe",
+     "city_id": "jianye"
+    },
+    {
+     "officer_id": "jia_xu",
+     "faction_id": "ZhangXiu",
+     "city_id": "nanyang"
+    },
+    {
+     "officer_id": "liu_zhang",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "huang_quan",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "zhang_song",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "fa_zheng",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "meng_da",
+     "faction_id": "LiuZhang",
+     "city_id": "jiangzhou"
+    },
+    {
+     "officer_id": "pang_xi",
+     "faction_id": "LiuZhang",
+     "city_id": "langzhong"
+    },
+    {
+     "officer_id": "dong_he",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "yan_yan",
+     "faction_id": "LiuZhang",
+     "city_id": "jiangzhou"
+    },
+    {
+     "officer_id": "lei_tong",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "wu_lan",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "fei_shi",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "zhang_yi_2",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "yin_mo",
+     "faction_id": "LiuZhang",
+     "city_id": "zitong"
+    },
+    {
+     "officer_id": "shen_dan",
+     "faction_id": "ZhangLu",
+     "city_id": "hanzhong"
+    },
+    {
+     "officer_id": "ma_teng",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "pang_de",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "ma_xiu",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "ma_tie",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "ma_chao",
+     "faction_id": "MaTeng",
+     "city_id": "tianshui"
+    },
+    {
+     "officer_id": "zhang_xiu",
+     "faction_id": "ZhangXiu",
+     "city_id": "nanyang"
+    },
+    {
+     "officer_id": "cai_mao",
+     "faction_id": "LiuBiao",
+     "city_id": "xiangyang"
+    },
+    {
+     "officer_id": "kuai_yue",
+     "faction_id": "LiuBiao",
+     "city_id": "xiangyang"
+    },
+    {
+     "officer_id": "gan_ning",
+     "faction_id": "LiuBiao",
+     "city_id": "jiangxia"
+    },
+    {
+     "officer_id": "huang_zhong",
+     "faction_id": "LiuBiao",
+     "city_id": "changsha"
+    }
+   ],
+   "description_en": "200 AD. Cao Cao and Yuan Shao face off across the Yellow River at Guandu."
+  },
+  {
+   "id": "red_cliffs_208",
+   "name_ko": "적벽대전",
+   "name_en": "Battle of Red Cliffs",
+   "year": 208,
+   "start_month": 1,
+   "description_ko": "208년, 조조가 북방을 장악하고 남하를 노리며 손권·유비가 장강에서 맞서는 무렵입니다. 역사적 대세를 참고한 게임용 배정입니다.",
+   "factions": [
+    {
+     "id": "CaoCao",
+     "name_ko": "조조",
+     "name_en": "Cao Cao",
+     "ruler_officer_id": "cao_cao",
+     "color": "#2e5fa3",
+     "capital_city_id": "xuchang",
+     "playable": true,
+     "officer_source_factions": [
+      "Wei"
+     ]
+    },
+    {
+     "id": "SunQuan",
+     "name_ko": "손권",
+     "name_en": "Sun Quan",
+     "ruler_officer_id": "sun_quan",
+     "color": "#c0392b",
+     "capital_city_id": "jianye",
+     "playable": true,
+     "officer_source_factions": [
+      "Wu"
+     ]
+    },
+    {
+     "id": "LiuBei",
+     "name_ko": "유비",
+     "name_en": "Liu Bei",
+     "ruler_officer_id": "liu_bei",
+     "color": "#3f9e4d",
+     "capital_city_id": "changsha",
+     "playable": true,
+     "officer_source_factions": [
+      "Shu"
+     ]
+    },
+    {
+     "id": "LiuZhang",
+     "name_ko": "유장",
+     "name_en": "Liu Zhang",
+     "ruler_officer_id": "liu_zhang",
+     "color": "#8e6cc8",
+     "capital_city_id": "chengdu",
+     "playable": true,
+     "officer_source_factions": []
+    },
+    {
+     "id": "ZhangLu",
+     "name_ko": "장로",
+     "name_en": "Zhang Lu",
+     "ruler_officer_id": "zhang_lu",
+     "color": "#7f8c8d",
+     "capital_city_id": "hanzhong",
+     "playable": true,
+     "officer_source_factions": [
+      "ZhangLu"
+     ]
+    },
+    {
+     "id": "MaTeng",
+     "name_ko": "마등",
+     "name_en": "Ma Teng",
+     "ruler_officer_id": "ma_teng",
+     "color": "#b5651d",
+     "capital_city_id": "wuwei",
+     "playable": true,
+     "officer_source_factions": [
+      "MaChao",
+      "HanSui"
+     ]
+    },
+    {
+     "id": "GongsunKang",
+     "name_ko": "공손강",
+     "name_en": "Gongsun Kang",
+     "ruler_officer_id": "gongsun_kang",
+     "color": "#5f6f7a",
+     "capital_city_id": "liaodong",
+     "playable": true,
+     "officer_source_factions": [
+      "GongsunDu"
+     ]
+    },
+    {
+     "id": "ShiXie",
+     "name_ko": "사섭",
+     "name_en": "Shi Xie",
+     "ruler_officer_id": "shi_xie",
+     "color": "#4a6c7d",
+     "capital_city_id": "jiaozhi",
+     "playable": true,
+     "officer_source_factions": [
+      "ShiXie"
+     ]
+    },
+    {
+     "id": "Neutral",
+     "name_ko": "중립",
+     "name_en": "Neutral",
+     "ruler_officer_id": "",
+     "color": "#888888",
+     "capital_city_id": "",
+     "playable": false,
+     "officer_source_factions": []
+    }
+   ],
+   "city_owners": [
+    {
+     "city_id": "luoyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "changan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "hongnong",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "henei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "hedong",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "tongguan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xuchang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "runan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "chenliu",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "qiao",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yingchuan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "liang_guo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "chen_guo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "ruyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "ye",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "julu",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "changshan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "zhongshan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "hejian",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "bohai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "qinghe",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "zhao_guo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "anping",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "puyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "shanyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "taishan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "dongping",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiapi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "pengcheng",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "donghai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "langya",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "guangling",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiaopei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "huaiyin",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "linzi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "beihai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "donglai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "lean",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jinan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "pingyuan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "ji",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "zhuo",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yuyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "youbeiping",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "liaoxi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "liaodong",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "xuantu",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "lelang",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "daifang",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "shanggu",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "dai",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jinyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "shangdang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xihe",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yanmen",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "yunzhong",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "shuofang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "wuyuan",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jianye",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "wu_jun",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "kuaiji",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "danyang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "lujiang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiujiang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "yuzhang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "luling",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "poyang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "xindu",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "linhai",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "jianan",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "chaisang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "hefei",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "xiangyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiangling",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "changsha",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "wuling",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "lingling",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "guiyang",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "nanyang",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "jiangxia",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "yiling",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "xinye",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "wuchang",
+     "faction_id": "SunQuan"
+    },
+    {
+     "city_id": "gongan",
+     "faction_id": "LiuBei"
+    },
+    {
+     "city_id": "chengdu",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "hanzhong",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "zitong",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "guanghan",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "jiangzhou",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "qianwei",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "yuesui",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "dianchi",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "yongchang",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "jianning",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "zangke",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "wudu",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "yinping",
+     "faction_id": "ZhangLu"
+    },
+    {
+     "city_id": "langzhong",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "mianzhu",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "baidi",
+     "faction_id": "LiuZhang"
+    },
+    {
+     "city_id": "wuwei",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jincheng",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "longxi",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "tianshui",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "anding",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "beidi",
+     "faction_id": "CaoCao"
+    },
+    {
+     "city_id": "dunhuang",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "jiuquan",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "zhangye",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "xiping",
+     "faction_id": "MaTeng"
+    },
+    {
+     "city_id": "panyu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "cangwu",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "yulin",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "hepu",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiaozhi",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiuzhen",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "rinan",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "gaoliang",
+     "faction_id": "Neutral"
+    },
+    {
+     "city_id": "zhuya",
+     "faction_id": "Neutral"
+    }
+   ],
+   "officer_overrides": [
+    {
+     "officer_id": "ma_teng",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "han_sui",
+     "faction_id": "MaTeng",
+     "city_id": "jincheng"
+    },
+    {
+     "officer_id": "ma_chao",
+     "faction_id": "MaTeng",
+     "city_id": "tianshui"
+    },
+    {
+     "officer_id": "liu_zhang",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "huang_zhong",
+     "faction_id": "LiuBei",
+     "city_id": "changsha"
+    },
+    {
+     "officer_id": "gongsun_kang",
+     "faction_id": "GongsunKang",
+     "city_id": "liaodong"
+    },
+    {
+     "officer_id": "huang_quan",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "zhang_song",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "fa_zheng",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "meng_da",
+     "faction_id": "LiuZhang",
+     "city_id": "jiangzhou"
+    },
+    {
+     "officer_id": "pang_xi",
+     "faction_id": "LiuZhang",
+     "city_id": "langzhong"
+    },
+    {
+     "officer_id": "dong_he",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "yan_yan",
+     "faction_id": "LiuZhang",
+     "city_id": "jiangzhou"
+    },
+    {
+     "officer_id": "lei_tong",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "wu_lan",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "fei_shi",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "zhang_yi_2",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "liu_ba",
+     "faction_id": "LiuZhang",
+     "city_id": "chengdu"
+    },
+    {
+     "officer_id": "shen_dan",
+     "faction_id": "ZhangLu",
+     "city_id": "hanzhong"
+    },
+    {
+     "officer_id": "pang_de",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "ma_xiu",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    },
+    {
+     "officer_id": "ma_tie",
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    }
+   ],
+   "description_en": "208 AD. Cao Cao has unified the north and marches south; Sun Quan and Liu Bei resist along the Yangtze. A game assignment based on the historical situation."
+  },
+  {
+   "id": "three_kingdoms_220",
+   "name_ko": "삼국 정립",
+   "name_en": "Three Kingdoms Established",
+   "year": 220,
+   "start_month": 1,
+   "description_ko": "220년, 위·촉·오 삼국이 정립해 가는 무렵입니다. 역사적 대세를 참고한 게임용 배정입니다.",
+   "factions": [
+    {
+     "id": "Wei",
+     "name_ko": "위",
+     "name_en": "Wei",
+     "ruler_officer_id": "cao_pi",
+     "color": "#2e5fa3",
+     "capital_city_id": "luoyang",
+     "playable": true,
+     "officer_source_factions": [
+      "Wei"
+     ]
+    },
+    {
+     "id": "Shu",
+     "name_ko": "촉",
+     "name_en": "Shu",
+     "ruler_officer_id": "liu_bei",
+     "color": "#3f9e4d",
+     "capital_city_id": "chengdu",
+     "playable": true,
+     "officer_source_factions": [
+      "Shu"
+     ]
+    },
+    {
+     "id": "Wu",
+     "name_ko": "오",
+     "name_en": "Wu",
+     "ruler_officer_id": "sun_quan",
+     "color": "#c0392b",
+     "capital_city_id": "jianye",
+     "playable": true,
+     "officer_source_factions": [
+      "Wu"
+     ]
+    },
+    {
+     "id": "GongsunKang",
+     "name_ko": "공손강",
+     "name_en": "Gongsun Kang",
+     "ruler_officer_id": "gongsun_kang",
+     "color": "#5f6f7a",
+     "capital_city_id": "liaodong",
+     "playable": true,
+     "officer_source_factions": [
+      "GongsunDu",
+      "GongsunYuan"
+     ]
+    },
+    {
+     "id": "ShiXie",
+     "name_ko": "사섭",
+     "name_en": "Shi Xie",
+     "ruler_officer_id": "shi_xie",
+     "color": "#4a6c7d",
+     "capital_city_id": "jiaozhi",
+     "playable": true,
+     "officer_source_factions": [
+      "ShiXie"
+     ]
+    },
+    {
+     "id": "Neutral",
+     "name_ko": "중립",
+     "name_en": "Neutral",
+     "ruler_officer_id": "",
+     "color": "#888888",
+     "capital_city_id": "",
+     "playable": false,
+     "officer_source_factions": []
+    }
+   ],
+   "city_owners": [
+    {
+     "city_id": "luoyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "changan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "hongnong",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "henei",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "hedong",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "tongguan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xuchang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "runan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "chenliu",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "qiao",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "yingchuan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "liang_guo",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "chen_guo",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "ruyin",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "ye",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "julu",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "changshan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "zhongshan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "hejian",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "bohai",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "qinghe",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "zhao_guo",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "anping",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "puyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jiyin",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "shanyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "taishan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "dongping",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xiapi",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "pengcheng",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "donghai",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "langya",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "guangling",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xiaopei",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "huaiyin",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "linzi",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "beihai",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "donglai",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "lean",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jinan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "pingyuan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "ji",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "zhuo",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "yuyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "youbeiping",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "liaoxi",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "liaodong",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "xuantu",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "lelang",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "daifang",
+     "faction_id": "GongsunKang"
+    },
+    {
+     "city_id": "shanggu",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "dai",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jinyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "shangdang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xihe",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "yanmen",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "yunzhong",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "shuofang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "wuyuan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jianye",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "wu_jun",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "kuaiji",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "danyang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "lujiang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jiujiang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "yuzhang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "luling",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "poyang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "xindu",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "linhai",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "jianan",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "chaisang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "hefei",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xiangyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jiangling",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "changsha",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "wuling",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "lingling",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "guiyang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "nanyang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jiangxia",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "yiling",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "xinye",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "wuchang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "gongan",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "chengdu",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "hanzhong",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "zitong",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "guanghan",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "jiangzhou",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "qianwei",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "yuesui",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "dianchi",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "yongchang",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "jianning",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "zangke",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "wudu",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "yinping",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "langzhong",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "mianzhu",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "baidi",
+     "faction_id": "Shu"
+    },
+    {
+     "city_id": "wuwei",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jincheng",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "longxi",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "tianshui",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "anding",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "beidi",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "dunhuang",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "jiuquan",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "zhangye",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "xiping",
+     "faction_id": "Wei"
+    },
+    {
+     "city_id": "panyu",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "cangwu",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "yulin",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "hepu",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "jiaozhi",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "jiuzhen",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "rinan",
+     "faction_id": "ShiXie"
+    },
+    {
+     "city_id": "gaoliang",
+     "faction_id": "Wu"
+    },
+    {
+     "city_id": "zhuya",
+     "faction_id": "Wu"
+    }
+   ],
+   "officer_overrides": [
+    {
+     "officer_id": "gongsun_kang",
+     "faction_id": "GongsunKang",
+     "city_id": "liaodong"
+    },
+    {
+     "officer_id": "gongsun_gong",
+     "faction_id": "GongsunKang",
+     "city_id": "liaodong"
+    },
+    {
+     "officer_id": "gongsun_yuan",
+     "faction_id": "GongsunKang",
+     "city_id": "liaodong"
+    }
+   ],
+   "description_en": "220 AD. The Three Kingdoms of Wei, Shu and Wu are taking shape. A game assignment based on the historical situation."
+  }
+ ]
 }

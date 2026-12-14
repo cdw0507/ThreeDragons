@@ -59,6 +59,32 @@ def max_stat(o):
     return max(o["stats"].values())
 
 
+def skill_of(data, o):
+    """GameData.SkillOf 재현: 고유 배정 우선, 없으면 능력치 기반 일반 특기."""
+    if o is None:
+        return None
+    sid = data["skill_assignments"].get(o["id"])
+    if sid:
+        return data["skills"].get(sid)
+    s = o["stats"]
+    threshold = data["skill_generic"].get("stat_threshold", 85)
+    generic, best = None, threshold - 1
+    for stat, gid in [("leadership", "commander"), ("might", "brave"),
+                      ("intelligence", "strategist"), ("politics", "administrator"),
+                      ("charm", "charismatic")]:
+        if s[stat] > best:
+            best, generic = s[stat], gid
+    if generic is None and total_stats(o) >= \
+            data["skill_generic"].get("loyal_total_threshold", 350):
+        generic = "loyal"
+    return data["skills"].get(generic) if generic else None
+
+
+def skill_effects(data, o):
+    sk = skill_of(data, o)
+    return sk["effects"] if sk else {}
+
+
 def alive_in(o, year):
     if o.get("birth") and o["birth"] > year - 15:
         return False
@@ -71,6 +97,7 @@ class Sim:
     def __init__(self, data, scenario, params, seed):
         self.p = params
         self.rng = random.Random(seed)
+        self.data = data
         self.officers = {o["id"]: o for o in data["officers"]}
         self.officer_list = data["officers"]
         self.scenario = scenario
@@ -189,7 +216,14 @@ class Sim:
     def monthly_income(self, cs):
         base = (cs["def"]["importance"] * self.p["income_importance"]
                 + cs["development"] * self.p["income_development"])
-        return base * (40 + cs["morale"]) // 110  # 민심 보정 (GameState.EffectiveIncome)
+        income = base * (40 + cs["morale"]) // 110  # 민심 보정 (GameState.EffectiveIncome)
+        # 특기 income_pct: 배치된 소유 세력 장수 중 최고값 (GameState.CityIncomeMultiplier)
+        best = 0
+        for oid, cid in self.officer_city.items():
+            if cid != cs["def"]["id"] or self.officer_faction.get(oid) != cs["owner"]:
+                continue
+            best = max(best, skill_effects(self.data, self.officers[oid]).get("income_pct", 0))
+        return income * (100 + best) // 100
 
     def cities_of(self, fid):
         lst = [cs for cs in self.cities.values() if cs["owner"] == fid]
@@ -239,7 +273,9 @@ class Sim:
         return 0.6 if o is None else 0.6 + battle_power(o) / 250.0
 
     def effective_power(self, officer, troops, defender):
-        p = troops * self.officer_factor(officer)
+        eff = skill_effects(self.data, officer)
+        pct = eff.get("defense_pct", 0) if defender else eff.get("attack_pct", 0)
+        p = troops * self.officer_factor(officer) * (1 + pct / 100.0)
         return p * self.p["defender_bonus"] if defender else p
 
     def resolve_battle(self, atk_officer, atk_troops, def_officer, def_troops):
@@ -247,13 +283,16 @@ class Sim:
             * (0.85 + self.rng.random() * 0.3)
         dfn = self.effective_power(def_officer, def_troops, True) \
             * (0.85 + self.rng.random() * 0.3)
+        atk_loss_red = skill_effects(self.data, atk_officer).get("loss_reduction_pct", 0)
+        def_loss_red = skill_effects(self.data, def_officer).get("loss_reduction_pct", 0)
         if atk > dfn:
-            loss_rate = min(0.7, dfn / max(1.0, atk) * 0.6)
+            loss_rate = min(0.7, dfn / max(1.0, atk) * 0.6) * (1 - atk_loss_red / 100.0)
             losses = int(atk_troops * loss_rate)
             return True, max(1, atk_troops - losses), 0
-        loss_rate = min(0.8, atk / max(1.0, dfn) * 0.7)
+        loss_rate = min(0.8, atk / max(1.0, dfn) * 0.7) * (1 - atk_loss_red / 100.0)
         atk_remaining = max(0, atk_troops - int(atk_troops * loss_rate))
-        def_losses = int(def_troops * min(0.6, atk / max(1.0, dfn) * 0.5))
+        def_losses = int(def_troops * min(0.6, atk / max(1.0, dfn) * 0.5)
+                         * (1 - def_loss_red / 100.0))
         return False, atk_remaining, max(1, def_troops - def_losses)
 
     # ---------- 이동/공격 (GameState.OrderMove 재현) ----------
@@ -317,7 +356,9 @@ class Sim:
             del self.officer_city[oid]
             del self.officer_faction[oid]
             self.loyalty.pop(oid, None)
-            if self.rng.randrange(100) < self.p["prisoner_capture_rate"]:
+            capture_chance = self.p["prisoner_capture_rate"] - \
+                skill_effects(self.data, self.officers[oid]).get("capture_avoid", 0)
+            if self.rng.randrange(100) < max(0, capture_chance):
                 self.prisoners_taken += 1
                 self.prisoner_of[oid] = captor
                 self.prisoner_origin[oid] = defender_faction
@@ -336,7 +377,10 @@ class Sim:
         charm = ruler["stats"]["charm"] if ruler else 50
         origin = self.prisoner_origin.get(officer["id"])
         bonus = 10 if origin in self.factions and not self.factions[origin]["alive"] else 0
-        return max(5, min(85, 15 + charm // 2 - max_stat(officer) // 3 + bonus))
+        chance = 15 + charm // 2 - max_stat(officer) // 3 + bonus
+        chance += skill_effects(self.data, ruler).get("recruit_bonus", 0)
+        chance -= skill_effects(self.data, officer).get("recruit_resist", 0)
+        return max(5, min(85, chance))
 
     def _join_faction(self, oid, fid, loyalty):
         city_id = self.factions[fid]["def"].get("capital_city_id")
@@ -425,6 +469,8 @@ class Sim:
         ruler = self.ruler_of(fid)
         ruler_charm = ruler["stats"]["charm"] if ruler else 50
         chance = 25 + ruler_charm // 2 - max_stat(officer) // 3 + cost // 50
+        chance += skill_effects(self.data, ruler).get("recruit_bonus", 0)
+        chance -= skill_effects(self.data, officer).get("recruit_resist", 0)
         chance = max(5, min(90, chance))
         if self.rng.randrange(100) < chance:
             if not self.cities_of(fid):
@@ -474,25 +520,31 @@ class Sim:
         cs["last_command_turn"] = self.turn
         executor = self.best_officer_for_command(city_id, fid, command)
         stat = executor["stats"][self.COMMAND_STAT[command]] if executor else 40
+        exec_eff = skill_effects(self.data, executor)
         if executor:
             self.last_active[executor["id"]] = self.turn
             self.add_loyalty(executor["id"], 1)
         if command == "develop":
-            cs["development"] = min(100, cs["development"] + 3 + stat // 20)
+            cs["development"] = min(100, cs["development"] + 3 + stat // 20
+                                    + exec_eff.get("develop_bonus", 0))
             cs["morale"] = min(100, cs["morale"] + 2)
         elif command == "conscript":
             cap = self.troop_cap(cs) * 13 // 10
-            cs["troops"] = min(cap, cs["troops"] + 300 + stat * 8)
+            gain = (300 + stat * 8) * (100 + exec_eff.get("conscript_pct", 0)) // 100
+            cs["troops"] = min(cap, cs["troops"] + gain)
             cs["morale"] = max(5, cs["morale"] - 3)
         elif command == "pacify":
-            cs["morale"] = min(100, cs["morale"] + 8 + stat // 10)
+            cs["morale"] = min(100, cs["morale"] + 8 + stat // 10
+                               + exec_eff.get("pacify_bonus", 0))
         else:  # search
             free = self.free_officers()
-            if free and self.rng.randrange(100) < 30 + stat // 3:
+            if free and self.rng.randrange(100) < 30 + stat // 3 + exec_eff.get("search_bonus", 0):
                 found = free[self.rng.randrange(min(50, len(free)))]
                 ruler = self.ruler_of(fid)
                 charm = ruler["stats"]["charm"] if ruler else 50
-                chance = max(5, min(90, 25 + charm // 2 - max_stat(found) // 3)) + 10
+                chance = max(5, min(90, 25 + charm // 2 - max_stat(found) // 3
+                                    + skill_effects(self.data, ruler).get("recruit_bonus", 0)
+                                    - skill_effects(self.data, found).get("recruit_resist", 0))) + 10
                 if self.rng.randrange(100) < chance:
                     self.officer_faction[found["id"]] = fid
                     self.officer_city[found["id"]] = city_id
@@ -528,6 +580,8 @@ class Sim:
                 loyalty -= 2
             if self.turn - self.last_active.get(oid, 0) > 24:
                 loyalty -= 1
+            loyalty += skill_effects(self.data, self.officers[oid]).get("loyalty_drift", 0)
+            loyalty += skill_effects(self.data, self.ruler_of(fid)).get("faction_loyalty_drift", 0)
             loyalty = max(0, min(100, loyalty))
             self.loyalty[oid] = loyalty
             if loyalty < 35 and self.rng.randrange(100) < 35 - loyalty:
@@ -790,9 +844,14 @@ def main():
     if changed:
         print("실험 수치:", changed)
 
+    skill_file = load("skills.json")
     data = {
         "officers": load("officers.json")["officers"],
         "cities": load("cities.json")["cities"],
+        "skills": {s["id"]: s for s in skill_file["skills"]},
+        "skill_assignments": {a["officer_id"]: a["skill_id"]
+                              for a in skill_file["assignments"]},
+        "skill_generic": skill_file.get("generic_rule") or {},
     }
     scenarios = load("scenarios.json")["scenarios"]
     if args.scenario:

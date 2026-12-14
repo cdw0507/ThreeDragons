@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 선별 기준과 생성 규칙은 docs/DATA_SOURCES.md 참고.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 총 1,015명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -17999,6 +17999,276 @@
     "leadership": 34,
     "might": 26,
     "politics": 56
+   }
+  },
+  {
+   "id": "zhang_lu",
+   "name_ko": "장로",
+   "name_en": "Zhang Lu",
+   "name_hanja": "張魯",
+   "courtesy_ko": "공기",
+   "courtesy_en": "Gongqi",
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": 216,
+   "stats": {
+    "leadership": 72,
+    "might": 55,
+    "intelligence": 74,
+    "politics": 78,
+    "charm": 82
+   }
+  },
+  {
+   "id": "zhang_wei",
+   "name_ko": "장위",
+   "name_en": "Zhang Wei",
+   "name_hanja": "張衛",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 68,
+    "might": 72,
+    "intelligence": 52,
+    "politics": 48,
+    "charm": 60
+   }
+  },
+  {
+   "id": "yang_ren",
+   "name_ko": "양임",
+   "name_en": "Yang Ren",
+   "name_hanja": "楊任",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": 215,
+   "stats": {
+    "leadership": 70,
+    "might": 78,
+    "intelligence": 55,
+    "politics": 50,
+    "charm": 62
+   }
+  },
+  {
+   "id": "yan_pu",
+   "name_ko": "염포",
+   "name_en": "Yan Pu",
+   "name_hanja": "閻圃",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 58,
+    "might": 35,
+    "intelligence": 82,
+    "politics": 76,
+    "charm": 70
+   }
+  },
+  {
+   "id": "yang_song",
+   "name_ko": "양송",
+   "name_en": "Yang Song",
+   "name_hanja": "楊松",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": 215,
+   "stats": {
+    "leadership": 45,
+    "might": 30,
+    "intelligence": 68,
+    "politics": 72,
+    "charm": 55
+   }
+  },
+  {
+   "id": "yang_bo",
+   "name_ko": "양백",
+   "name_en": "Yang Bo",
+   "name_hanja": "楊柏",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 62,
+    "might": 70,
+    "intelligence": 50,
+    "politics": 52,
+    "charm": 58
+   }
+  },
+  {
+   "id": "yang_ang",
+   "name_ko": "양앙",
+   "name_en": "Yang Ang",
+   "name_hanja": "楊昂",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 64,
+    "might": 74,
+    "intelligence": 48,
+    "politics": 45,
+    "charm": 56
+   }
+  },
+  {
+   "id": "yang_qi",
+   "name_ko": "양기",
+   "name_en": "Yang Qi",
+   "name_hanja": "楊琪",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "ZhangLu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 55,
+    "might": 58,
+    "intelligence": 60,
+    "politics": 64,
+    "charm": 62
+   }
+  },
+  {
+   "id": "gongsun_du",
+   "name_ko": "공손도",
+   "name_en": "Gongsun Du",
+   "name_hanja": "公孫度",
+   "courtesy_ko": "승제",
+   "courtesy_en": "Shengji",
+   "faction": "GongsunDu",
+   "birth": 150,
+   "death": 204,
+   "stats": {
+    "leadership": 78,
+    "might": 62,
+    "intelligence": 76,
+    "politics": 80,
+    "charm": 74
+   }
+  },
+  {
+   "id": "gongsun_mo",
+   "name_ko": "공손모",
+   "name_en": "Gongsun Mo",
+   "name_hanja": "公孫模",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "GongsunDu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 60,
+    "might": 68,
+    "intelligence": 55,
+    "politics": 58,
+    "charm": 60
+   }
+  },
+  {
+   "id": "liu_yi_gongsun",
+   "name_ko": "유의",
+   "name_en": "Liu Yi",
+   "name_hanja": "柳毅",
+   "courtesy_ko": "공시",
+   "courtesy_en": "Gongsi",
+   "faction": "GongsunDu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 66,
+    "might": 70,
+    "intelligence": 62,
+    "politics": 66,
+    "charm": 64
+   }
+  },
+  {
+   "id": "yang_yi_gongsun",
+   "name_ko": "양의",
+   "name_en": "Yang Yi",
+   "name_hanja": "陽儀",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "GongsunDu",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 52,
+    "might": 40,
+    "intelligence": 74,
+    "politics": 78,
+    "charm": 66
+   }
+  },
+  {
+   "id": "bei_yan",
+   "name_ko": "비연",
+   "name_en": "Bei Yan",
+   "name_hanja": "卑衍",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "GongsunYuan",
+   "birth": null,
+   "death": 238,
+   "stats": {
+    "leadership": 68,
+    "might": 72,
+    "intelligence": 54,
+    "politics": 50,
+    "charm": 58
+   }
+  },
+  {
+   "id": "yang_zuo",
+   "name_ko": "양조",
+   "name_en": "Yang Zuo",
+   "name_hanja": "楊祚",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "GongsunYuan",
+   "birth": null,
+   "death": null,
+   "stats": {
+    "leadership": 62,
+    "might": 66,
+    "intelligence": 56,
+    "politics": 60,
+    "charm": 60
+   }
+  },
+  {
+   "id": "li_min_gongsun",
+   "name_ko": "이민",
+   "name_en": "Li Min",
+   "name_hanja": "李敏",
+   "courtesy_ko": null,
+   "courtesy_en": null,
+   "faction": "GongsunDu",
+   "birth": null,
+   "death": 199,
+   "stats": {
+    "leadership": 48,
+    "might": 35,
+    "intelligence": 70,
+    "politics": 72,
+    "charm": 68
    }
   }
  ],

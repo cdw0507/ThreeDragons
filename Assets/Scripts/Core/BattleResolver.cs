@@ -33,24 +33,47 @@ namespace ThreeDragons.Core
 
         public static float EffectivePower(Officer officer, int troops, bool defender)
         {
-            float p = troops * OfficerFactor(officer);
+            return EffectivePower(officer, troops, defender, 1f);
+        }
+
+        /// <summary>skillMultiplier는 장수 특기의 공격/수비 전력 보정입니다.</summary>
+        public static float EffectivePower(Officer officer, int troops,
+            bool defender, float skillMultiplier)
+        {
+            float p = troops * OfficerFactor(officer) * skillMultiplier;
             return defender ? p * DefenderBonus : p;
         }
 
         public static BattleResult Resolve(Officer attacker, int attackerTroops,
             Officer defender, int defenderTroops, Random rng)
         {
+            return Resolve(attacker, attackerTroops, defender, defenderTroops,
+                rng, 1f, 1f, 0, 0);
+        }
+
+        /// <summary>
+        /// 특기 보정을 받는 전투 판정. atk/defSkillMultiplier는 전력 배율,
+        /// atk/defLossReductionPct는 승리·패배 시 손실 감소율(%)입니다.
+        /// </summary>
+        public static BattleResult Resolve(Officer attacker, int attackerTroops,
+            Officer defender, int defenderTroops, Random rng,
+            float atkSkillMultiplier, float defSkillMultiplier,
+            int atkLossReductionPct, int defLossReductionPct)
+        {
             if (rng == null) rng = new Random();
-            float atk = EffectivePower(attacker, attackerTroops, false) *
+            float atk = EffectivePower(attacker, attackerTroops, false,
+                            atkSkillMultiplier) *
                         (0.85f + (float)rng.NextDouble() * 0.3f);
-            float def = EffectivePower(defender, defenderTroops, true) *
+            float def = EffectivePower(defender, defenderTroops, true,
+                            defSkillMultiplier) *
                         (0.85f + (float)rng.NextDouble() * 0.3f);
 
             BattleResult r = new BattleResult();
             if (atk > def)
             {
                 r.AttackerWon = true;
-                float lossRate = Math.Min(0.7f, def / Math.Max(1f, atk) * 0.6f);
+                float lossRate = Math.Min(0.7f, def / Math.Max(1f, atk) * 0.6f) *
+                                 (1f - Math.Max(0, Math.Min(90, atkLossReductionPct)) / 100f);
                 r.AttackerLosses = (int)(attackerTroops * lossRate);
                 r.AttackerRemaining = Math.Max(1, attackerTroops - r.AttackerLosses);
                 r.DefenderLosses = defenderTroops;
@@ -59,11 +82,13 @@ namespace ThreeDragons.Core
             else
             {
                 r.AttackerWon = false;
-                float lossRate = Math.Min(0.8f, atk / Math.Max(1f, def) * 0.7f);
+                float lossRate = Math.Min(0.8f, atk / Math.Max(1f, def) * 0.7f) *
+                                 (1f - Math.Max(0, Math.Min(90, atkLossReductionPct)) / 100f);
                 r.AttackerLosses = (int)(attackerTroops * lossRate);
                 r.AttackerRemaining = Math.Max(0, attackerTroops - r.AttackerLosses);
                 r.DefenderLosses = (int)(defenderTroops *
-                    Math.Min(0.6f, atk / Math.Max(1f, def) * 0.5f));
+                    Math.Min(0.6f, atk / Math.Max(1f, def) * 0.5f) *
+                    (1f - Math.Max(0, Math.Min(90, defLossReductionPct)) / 100f));
                 r.DefenderRemaining = Math.Max(1, defenderTroops - r.DefenderLosses);
             }
             return r;

@@ -40,6 +40,61 @@ namespace ThreeDragons.Data
     }
 
     [Serializable]
+    public class SkillEffects
+    {
+        public int attack_pct;
+        public int defense_pct;
+        public int loss_reduction_pct;
+        public int develop_bonus;
+        public int conscript_pct;
+        public int search_bonus;
+        public int pacify_bonus;
+        public int income_pct;
+        public int recruit_bonus;
+        public int recruit_resist;
+        public int loyalty_drift;
+        public int faction_loyalty_drift;
+        public int capture_avoid;
+    }
+
+    [Serializable]
+    public class OfficerSkill
+    {
+        public string id;
+        public string name_ko;
+        public string name_en;
+        public string category; // unique / generic
+        public string description_ko;
+        public string description_en;
+        public SkillEffects effects;
+    }
+
+    [Serializable]
+    public class SkillAssignment
+    {
+        public string officer_id;
+        public string skill_id;
+    }
+
+    [Serializable]
+    public class SkillGenericRule
+    {
+        public int stat_threshold;
+        public int loyal_total_threshold;
+        public string fallback;
+    }
+
+    [Serializable]
+    public class SkillFile
+    {
+        public int version;
+        public string note;
+        public SkillGenericRule generic_rule;
+        public List<OfficerSkill> skills;
+        public List<SkillAssignment> assignments;
+    }
+
+    [Serializable]
     public class CityConnection
     {
         public string to;
@@ -92,6 +147,12 @@ namespace ThreeDragons.Data
         public List<City> Cities = new List<City>();
         public List<Province> Provinces = new List<Province>();
         public List<Scenario> Scenarios = new List<Scenario>();
+        public List<OfficerSkill> Skills = new List<OfficerSkill>();
+        public SkillGenericRule SkillGenericRule;
+        public Dictionary<string, OfficerSkill> SkillById =
+            new Dictionary<string, OfficerSkill>();
+        public Dictionary<string, string> SkillIdByOfficer =
+            new Dictionary<string, string>();
         public Dictionary<string, Officer> OfficerById = new Dictionary<string, Officer>();
         public Dictionary<string, City> CityById = new Dictionary<string, City>();
         public Dictionary<string, Province> ProvinceById = new Dictionary<string, Province>();
@@ -104,6 +165,47 @@ namespace ThreeDragons.Data
             foreach (City c in Cities) CityById[c.id] = c;
             ProvinceById.Clear();
             foreach (Province p in Provinces) ProvinceById[p.id] = p;
+            SkillById.Clear();
+            foreach (OfficerSkill sk in Skills) SkillById[sk.id] = sk;
+        }
+
+        /// <summary>
+        /// 장수의 특기. 고유 특기 배정이 있으면 그것을, 없으면 능력치 기반
+        /// 일반 특기(최고 능력치 85 이상, 합 350 이상이면 충신)를 반환합니다.
+        /// 해당 없으면 null입니다. (tools/simulate.py와 동일 규칙)
+        /// </summary>
+        public OfficerSkill SkillOf(Officer o)
+        {
+            if (o == null) return null;
+            string skillId;
+            OfficerSkill skill;
+            if (SkillIdByOfficer.TryGetValue(o.id, out skillId) &&
+                SkillById.TryGetValue(skillId, out skill))
+                return skill;
+            if (o.stats == null) return null;
+            int threshold = SkillGenericRule != null &&
+                            SkillGenericRule.stat_threshold > 0
+                ? SkillGenericRule.stat_threshold : 85;
+            string genericId = null;
+            int best = threshold - 1;
+            if (o.stats.leadership > best) { best = o.stats.leadership; genericId = "commander"; }
+            if (o.stats.might > best) { best = o.stats.might; genericId = "brave"; }
+            if (o.stats.intelligence > best) { best = o.stats.intelligence; genericId = "strategist"; }
+            if (o.stats.politics > best) { best = o.stats.politics; genericId = "administrator"; }
+            if (o.stats.charm > best) { best = o.stats.charm; genericId = "charismatic"; }
+            if (genericId == null)
+            {
+                int total = o.stats.leadership + o.stats.might +
+                            o.stats.intelligence + o.stats.politics +
+                            o.stats.charm;
+                int loyalThreshold = SkillGenericRule != null &&
+                                     SkillGenericRule.loyal_total_threshold > 0
+                    ? SkillGenericRule.loyal_total_threshold : 350;
+                if (total >= loyalThreshold) genericId = "loyal";
+            }
+            if (genericId != null && SkillById.TryGetValue(genericId, out skill))
+                return skill;
+            return null;
         }
     }
 
@@ -122,6 +224,7 @@ namespace ThreeDragons.Data
             { "LiuYao", "유요" }, { "LiuZhang", "유장" }, { "MaChao", "마초" },
             { "TaoQian", "도겸" }, { "ZhangYang", "장양" }, { "ZhangXiu", "장수" },
             { "KongRong", "공융" }, { "GuoSi", "곽사" }, { "YuanShang", "원상" },
+            { "ZhangLu", "장로" },
             { "Other", "기타" }, { "Miscellaneous", "잡항" },
         };
 

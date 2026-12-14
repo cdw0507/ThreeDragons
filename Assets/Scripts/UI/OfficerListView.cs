@@ -316,7 +316,19 @@ namespace ThreeDragons.UI
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), o.stats.might, y); y -= 34f;
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), o.stats.intelligence, y); y -= 34f;
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), o.stats.politics, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), o.stats.charm, y);
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), o.stats.charm, y); y -= 40f;
+
+            OfficerSkill skill = _data != null ? _data.SkillOf(o) : null;
+            string skillText = skill == null
+                ? L.Get("skill") + ": " + L.Get("skill_none")
+                : L.Get("skill") + ": " +
+                  (L.IsEnglish ? skill.name_en : skill.name_ko) + "\n" +
+                  (L.IsEnglish ? skill.description_en : skill.description_ko);
+            Text skillLabel = UiFactory.CreateText(_detailPanel, "Skill",
+                skillText, 17, UiFactory.TextSub);
+            UiFactory.SetRect(skillLabel.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 64f), true);
         }
     }
 }

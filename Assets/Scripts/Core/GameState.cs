@@ -305,6 +305,52 @@ namespace ThreeDragons.Core
             return o.stats.leadership * 2 + o.stats.might + o.stats.intelligence / 2;
         }
 
+        // ---------- 장수 특기 ----------
+
+        public OfficerSkill SkillOf(Officer o)
+        {
+            return Data != null ? Data.SkillOf(o) : null;
+        }
+
+        public SkillEffects SkillEffectsOf(Officer o)
+        {
+            OfficerSkill skill = SkillOf(o);
+            return skill != null ? skill.effects : null;
+        }
+
+        /// <summary>특기 공격/수비 전력 배율 (특기 없으면 1).</summary>
+        public float SkillPowerMultiplier(Officer o, bool defender)
+        {
+            SkillEffects e = SkillEffectsOf(o);
+            if (e == null) return 1f;
+            int pct = defender ? e.defense_pct : e.attack_pct;
+            return 1f + pct / 100f;
+        }
+
+        public int SkillLossReduction(Officer o)
+        {
+            SkillEffects e = SkillEffectsOf(o);
+            return e != null ? e.loss_reduction_pct : 0;
+        }
+
+        /// <summary>
+        /// 도시 수입 배율: 소유 세력 장수가 배치된 도시에서 가장 높은
+        /// 특기 income_pct를 적용합니다 (중첩 없음).
+        /// </summary>
+        public float CityIncomeMultiplier(CityState cs)
+        {
+            int best = 0;
+            foreach (Officer o in OfficersIn(cs.Id))
+            {
+                string f;
+                if (!OfficerFaction.TryGetValue(o.id, out f) ||
+                    f != cs.OwnerFactionId) continue;
+                SkillEffects e = SkillEffectsOf(o);
+                if (e != null && e.income_pct > best) best = e.income_pct;
+            }
+            return 1f + best / 100f;
+        }
+
         public Officer BestOfficerIn(string cityId, string factionId)
         {
             Officer best = null;
@@ -397,7 +443,11 @@ namespace ThreeDragons.Core
                 AddRelation(factionId, defenderFaction, -20);
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
             BattleResult r = BattleResolver.Resolve(
-                attacker, troops, defender, to.Troops, rng);
+                attacker, troops, defender, to.Troops, rng,
+                SkillPowerMultiplier(attacker, false),
+                SkillPowerMultiplier(defender, true),
+                SkillLossReduction(attacker),
+                SkillLossReduction(defender));
 
             string result;
             if (r.AttackerWon)
@@ -473,7 +523,9 @@ namespace ThreeDragons.Core
                 OfficerCity.Remove(id);
                 OfficerFaction.Remove(id);
                 OfficerLoyalty.Remove(id);
-                if (rng.Next(100) < 40)
+                SkillEffects capEff = SkillEffectsOf(o);
+                int captureChance = 40 - (capEff != null ? capEff.capture_avoid : 0);
+                if (rng.Next(100) < Math.Max(0, captureChance))
                 {
                     PrisonerOf[id] = captorFaction;
                     PrisonerOrigin[id] = defenderFaction;
@@ -539,6 +591,10 @@ namespace ThreeDragons.Core
                 Factions.TryGetValue(origin, out of) && !of.Alive)
                 bonus = 10; // 원래 세력이 멸망했으면 귀순하기 쉬움
             int chance = 15 + rulerCharm / 2 - MaxStat(o) / 3 + bonus;
+            SkillEffects rulerEff = SkillEffectsOf(ruler);
+            if (rulerEff != null) chance += rulerEff.recruit_bonus;
+            SkillEffects targetEff = SkillEffectsOf(o);
+            if (targetEff != null) chance -= targetEff.recruit_resist;
             return Math.Max(5, Math.Min(85, chance));
         }
 
@@ -789,6 +845,10 @@ namespace ThreeDragons.Core
             if (ruler != null && ruler.stats != null)
                 rulerCharm = ruler.stats.charm;
             int chance = 25 + rulerCharm / 2 - MaxStat(o) / 3 + goldSpend / 50;
+            SkillEffects rulerEff = SkillEffectsOf(ruler);
+            if (rulerEff != null) chance += rulerEff.recruit_bonus;
+            SkillEffects targetEff = SkillEffectsOf(o);
+            if (targetEff != null) chance -= targetEff.recruit_resist;
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -928,6 +988,14 @@ namespace ThreeDragons.Core
                 if (!OfficerLastActiveTurn.TryGetValue(id, out lastActive))
                     lastActive = 0;
                 if (TurnCount - lastActive > 24) loyalty--;
+                Officer officer;
+                if (Data.OfficerById.TryGetValue(id, out officer))
+                {
+                    SkillEffects eff = SkillEffectsOf(officer);
+                    if (eff != null) loyalty += eff.loyalty_drift;
+                }
+                SkillEffects rulerEff = SkillEffectsOf(RulerOf(factionId));
+                if (rulerEff != null) loyalty += rulerEff.faction_loyalty_drift;
                 loyalty = Math.Max(0, Math.Min(100, loyalty));
                 OfficerLoyalty[id] = loyalty;
 
@@ -1140,6 +1208,7 @@ namespace ThreeDragons.Core
 
             Officer executor = BestOfficerForCommand(cityId, factionId, command);
             int stat = CommandStat(executor, command);
+            SkillEffects execEff = SkillEffectsOf(executor);
             string who = executor != null ? L.Name(executor) : L.Get("executor_official");
             if (executor != null)
             {
@@ -1152,7 +1221,8 @@ namespace ThreeDragons.Core
             {
                 case CityCommand.Develop:
                 {
-                    int gain = 3 + stat / 20;
+                    int gain = 3 + stat / 20 +
+                        (execEff != null ? execEff.develop_bonus : 0);
                     cs.Development = Math.Min(100, cs.Development + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 2);
                     msg = L.F("log_cmd_develop", L.Name(cs.Def), who,
@@ -1162,6 +1232,8 @@ namespace ThreeDragons.Core
                 case CityCommand.Conscript:
                 {
                     int gain = 300 + stat * 8;
+                    if (execEff != null)
+                        gain = gain * (100 + execEff.conscript_pct) / 100;
                     int cap = cs.TroopCap * 13 / 10;
                     cs.Troops = Math.Min(cap, cs.Troops + gain);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
@@ -1171,7 +1243,8 @@ namespace ThreeDragons.Core
                 }
                 case CityCommand.Pacify:
                 {
-                    int gain = 8 + stat / 10;
+                    int gain = 8 + stat / 10 +
+                        (execEff != null ? execEff.pacify_bonus : 0);
                     cs.Morale = Math.Min(100, cs.Morale + gain);
                     msg = L.F("log_cmd_pacify", L.Name(cs.Def), who,
                         cs.Morale);
@@ -1180,7 +1253,9 @@ namespace ThreeDragons.Core
                 default: // Search
                 {
                     List<Officer> free = FreeOfficers();
-                    if (free.Count == 0 || rng.Next(100) >= 30 + stat / 3)
+                    int searchChance = 30 + stat / 3 +
+                        (execEff != null ? execEff.search_bonus : 0);
+                    if (free.Count == 0 || rng.Next(100) >= searchChance)
                     {
                         msg = L.F("log_cmd_search_none", L.Name(cs.Def), who);
                         break;

@@ -122,7 +122,8 @@ namespace ThreeDragons.Core
                 Officer atkOfficer = state.BestOfficerIn(from.Id, faction.Id);
                 if (atkOfficer == null) continue;
                 int send = from.Troops * 2 / 3;
-                float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false);
+                float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false,
+                    state.SkillPowerMultiplier(atkOfficer, false));
 
                 City def = from.Def;
                 if (def.connections == null) continue;
@@ -138,7 +139,8 @@ namespace ThreeDragons.Core
                     Officer defOfficer =
                         state.BestOfficerIn(to.Id, to.OwnerFactionId);
                     float defPower =
-                        BattleResolver.EffectivePower(defOfficer, to.Troops, true);
+                        BattleResolver.EffectivePower(defOfficer, to.Troops, true,
+                            state.SkillPowerMultiplier(defOfficer, true));
                     float ratio = atkPower / Math.Max(1f, defPower);
                     // 중립 도시를 약간 선호
                     if (to.OwnerFactionId == "Neutral") ratio *= 1.1f;

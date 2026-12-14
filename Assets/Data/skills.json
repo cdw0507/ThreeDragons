@@ -1,0 +1,950 @@
+{
+ "version": 1,
+ "note": "장수 특기는 이 프로젝트의 자체 설계입니다. 유명 장수에게 고유 특기를 배정하고, 나머지는 최고 능력치가 85 이상이면 일반 특기(통솔=지휘, 무력=용맹, 지력=모략, 정치=행정, 매력=인망), 능력치 합 350 이상이면 충신을 자동으로 받습니다.",
+ "generic_rule": {
+  "stat_threshold": 85,
+  "loyal_total_threshold": 350,
+  "by_stat": {
+   "leadership": "commander",
+   "might": "brave",
+   "intelligence": "strategist",
+   "politics": "administrator",
+   "charm": "charismatic"
+  },
+  "fallback": "loyal"
+ },
+ "skills": [
+  {
+   "id": "peerless_warrior",
+   "name_ko": "천하무쌍",
+   "name_en": "Peerless Warrior",
+   "category": "unique",
+   "description_ko": "공격 전력 +12%, 전투 손실 +10%, 포로 회피 +10%p",
+   "description_en": "attack power +12%, battle losses +10%, capture avoidance +10%p",
+   "effects": {
+    "attack_pct": 12,
+    "loss_reduction_pct": 10,
+    "capture_avoid": 10
+   }
+  },
+  {
+   "id": "eight_arrays",
+   "name_ko": "팔진도",
+   "name_en": "Eight Arrays",
+   "category": "unique",
+   "description_ko": "수비 전력 +15%, 개발 효과 +2, 수색 성공률 +10%p",
+   "description_en": "defense power +15%, development gain +2, search chance +10%p",
+   "effects": {
+    "defense_pct": 15,
+    "develop_bonus": 2,
+    "search_bonus": 10
+   }
+  },
+  {
+   "id": "hegemon",
+   "name_ko": "패왕",
+   "name_en": "Hegemon",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 군주일 때 등용 성공률 +10%p, 군주일 때 전 장수 충성도 +1, 배치 도시 수입 +5%",
+   "description_en": "attack power +8%, recruit chance as ruler +10%p, all officers' loyalty as ruler +1, stationed city income +5%",
+   "effects": {
+    "attack_pct": 8,
+    "recruit_bonus": 10,
+    "faction_loyalty_drift": 1,
+    "income_pct": 5
+   }
+  },
+  {
+   "id": "benevolence",
+   "name_ko": "인덕",
+   "name_en": "Benevolence",
+   "category": "unique",
+   "description_ko": "군주일 때 등용 성공률 +15%p, 군주일 때 전 장수 충성도 +1, 민심 안정 효과 +5",
+   "description_en": "recruit chance as ruler +15%p, all officers' loyalty as ruler +1, pacify gain +5",
+   "effects": {
+    "recruit_bonus": 15,
+    "faction_loyalty_drift": 1,
+    "pacify_bonus": 5
+   }
+  },
+  {
+   "id": "war_god",
+   "name_ko": "무신",
+   "name_en": "God of War",
+   "category": "unique",
+   "description_ko": "공격 전력 +10%, 수비 전력 +5%, 매월 충성도 +1",
+   "description_en": "attack power +10%, defense power +5%, monthly loyalty +1",
+   "effects": {
+    "attack_pct": 10,
+    "defense_pct": 5,
+    "loyalty_drift": 1
+   }
+  },
+  {
+   "id": "mighty_roar",
+   "name_ko": "호걸의 함성",
+   "name_en": "Mighty Roar",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 수비 전력 +8%",
+   "description_en": "attack power +8%, defense power +8%",
+   "effects": {
+    "attack_pct": 8,
+    "defense_pct": 8
+   }
+  },
+  {
+   "id": "lone_rider",
+   "name_ko": "단기",
+   "name_en": "Lone Rider",
+   "category": "unique",
+   "description_ko": "공격 전력 +5%, 전투 손실 +15%, 포로 회피 +25%p",
+   "description_en": "attack power +5%, battle losses +15%, capture avoidance +25%p",
+   "effects": {
+    "attack_pct": 5,
+    "loss_reduction_pct": 15,
+    "capture_avoid": 25
+   }
+  },
+  {
+   "id": "fire_attack",
+   "name_ko": "화공",
+   "name_en": "Fire Attack",
+   "category": "unique",
+   "description_ko": "공격 전력 +12%",
+   "description_en": "attack power +12%",
+   "effects": {
+    "attack_pct": 12
+   }
+  },
+  {
+   "id": "endurance",
+   "name_ko": "인내",
+   "name_en": "Endurance",
+   "category": "unique",
+   "description_ko": "수비 전력 +12%, 전투 손실 +10%, 개발 효과 +1",
+   "description_en": "defense power +12%, battle losses +10%, development gain +1",
+   "effects": {
+    "defense_pct": 12,
+    "loss_reduction_pct": 10,
+    "develop_bonus": 1
+   }
+  },
+  {
+   "id": "hold_fast",
+   "name_ko": "수성",
+   "name_en": "Hold Fast",
+   "category": "unique",
+   "description_ko": "수비 전력 +12%, 배치 도시 수입 +5%",
+   "description_en": "defense power +12%, stationed city income +5%",
+   "effects": {
+    "defense_pct": 12,
+    "income_pct": 5
+   }
+  },
+  {
+   "id": "little_conqueror",
+   "name_ko": "소패왕",
+   "name_en": "Little Conqueror",
+   "category": "unique",
+   "description_ko": "공격 전력 +10%, 군주일 때 등용 성공률 +5%p",
+   "description_en": "attack power +10%, recruit chance as ruler +5%p",
+   "effects": {
+    "attack_pct": 10,
+    "recruit_bonus": 5
+   }
+  },
+  {
+   "id": "tiger_of_jiangdong",
+   "name_ko": "강동의 호랑이",
+   "name_en": "Tiger of Jiangdong",
+   "category": "unique",
+   "description_ko": "공격 전력 +9%",
+   "description_en": "attack power +9%",
+   "effects": {
+    "attack_pct": 9
+   }
+  },
+  {
+   "id": "bodyguard",
+   "name_ko": "호위",
+   "name_en": "Bodyguard",
+   "category": "unique",
+   "description_ko": "수비 전력 +10%, 포로 회피 +10%p",
+   "description_en": "defense power +10%, capture avoidance +10%p",
+   "effects": {
+    "defense_pct": 10,
+    "capture_avoid": 10
+   }
+  },
+  {
+   "id": "tiger_guard",
+   "name_ko": "호치",
+   "name_en": "Tiger Guard",
+   "category": "unique",
+   "description_ko": "수비 전력 +10%, 공격 전력 +5%",
+   "description_en": "defense power +10%, attack power +5%",
+   "effects": {
+    "defense_pct": 10,
+    "attack_pct": 5
+   }
+  },
+  {
+   "id": "foresight",
+   "name_ko": "선견",
+   "name_en": "Foresight",
+   "category": "unique",
+   "description_ko": "수색 성공률 +15%p, 공격 전력 +5%",
+   "description_en": "search chance +15%p, attack power +5%",
+   "effects": {
+    "search_bonus": 15,
+    "attack_pct": 5
+   }
+  },
+  {
+   "id": "self_preservation",
+   "name_ko": "보신",
+   "name_en": "Self-Preservation",
+   "category": "unique",
+   "description_ko": "포로 회피 +20%p, 등용 저항 +10%p, 수비 전력 +5%",
+   "description_en": "capture avoidance +20%p, recruit resistance +10%p, defense power +5%",
+   "effects": {
+    "capture_avoid": 20,
+    "recruit_resist": 10,
+    "defense_pct": 5
+   }
+  },
+  {
+   "id": "fledgling_phoenix",
+   "name_ko": "봉추",
+   "name_en": "Fledgling Phoenix",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 수색 성공률 +10%p",
+   "description_en": "attack power +8%, search chance +10%p",
+   "effects": {
+    "attack_pct": 8,
+    "search_bonus": 10
+   }
+  },
+  {
+   "id": "fire_strategy",
+   "name_ko": "화계",
+   "name_en": "Fire Stratagem",
+   "category": "unique",
+   "description_ko": "공격 전력 +10%, 수비 전력 +8%",
+   "description_en": "attack power +10%, defense power +8%",
+   "effects": {
+    "attack_pct": 10,
+    "defense_pct": 8
+   }
+  },
+  {
+   "id": "studious",
+   "name_ko": "학구",
+   "name_en": "Studious",
+   "category": "unique",
+   "description_ko": "개발 효과 +2, 공격 전력 +6%",
+   "description_en": "development gain +2, attack power +6%",
+   "effects": {
+    "develop_bonus": 2,
+    "attack_pct": 6
+   }
+  },
+  {
+   "id": "raider",
+   "name_ko": "습격",
+   "name_en": "Raider",
+   "category": "unique",
+   "description_ko": "공격 전력 +10%, 전투 손실 +5%",
+   "description_en": "attack power +10%, battle losses +5%",
+   "effects": {
+    "attack_pct": 10,
+    "loss_reduction_pct": 5
+   }
+  },
+  {
+   "id": "marksman",
+   "name_ko": "명궁",
+   "name_en": "Marksman",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 수비 전력 +5%",
+   "description_en": "attack power +8%, defense power +5%",
+   "effects": {
+    "attack_pct": 8,
+    "defense_pct": 5
+   }
+  },
+  {
+   "id": "cavalry_charge",
+   "name_ko": "기병 돌격",
+   "name_en": "Cavalry Charge",
+   "category": "unique",
+   "description_ko": "공격 전력 +10%",
+   "description_en": "attack power +10%",
+   "effects": {
+    "attack_pct": 10
+   }
+  },
+  {
+   "id": "hefei_terror",
+   "name_ko": "합비의 위엄",
+   "name_en": "Terror of Hefei",
+   "category": "unique",
+   "description_ko": "수비 전력 +12%, 공격 전력 +5%",
+   "description_en": "defense power +12%, attack power +5%",
+   "effects": {
+    "defense_pct": 12,
+    "attack_pct": 5
+   }
+  },
+  {
+   "id": "one_eyed",
+   "name_ko": "독안",
+   "name_en": "One-Eyed",
+   "category": "unique",
+   "description_ko": "공격 전력 +7%, 매월 충성도 +1",
+   "description_en": "attack power +7%, monthly loyalty +1",
+   "effects": {
+    "attack_pct": 7,
+    "loyalty_drift": 1
+   }
+  },
+  {
+   "id": "swift_march",
+   "name_ko": "신속",
+   "name_en": "Swift March",
+   "category": "unique",
+   "description_ko": "공격 전력 +7%, 징병량 +10%",
+   "description_en": "attack power +7%, conscript gain +10%",
+   "effects": {
+    "attack_pct": 7,
+    "conscript_pct": 10
+   }
+  },
+  {
+   "id": "fortress",
+   "name_ko": "요새",
+   "name_en": "Fortress",
+   "category": "unique",
+   "description_ko": "수비 전력 +14%",
+   "description_en": "defense power +14%",
+   "effects": {
+    "defense_pct": 14
+   }
+  },
+  {
+   "id": "mountain_path",
+   "name_ko": "산길",
+   "name_en": "Mountain Path",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 개발 효과 +1",
+   "description_en": "attack power +8%, development gain +1",
+   "effects": {
+    "attack_pct": 8,
+    "develop_bonus": 1
+   }
+  },
+  {
+   "id": "successor",
+   "name_ko": "계승자",
+   "name_en": "Successor",
+   "category": "unique",
+   "description_ko": "공격 전력 +7%, 매월 충성도 +1, 군주일 때 등용 성공률 +5%p",
+   "description_en": "attack power +7%, monthly loyalty +1, recruit chance as ruler +5%p",
+   "effects": {
+    "attack_pct": 7,
+    "loyalty_drift": 1,
+    "recruit_bonus": 5
+   }
+  },
+  {
+   "id": "vanguard",
+   "name_ko": "선봉",
+   "name_en": "Vanguard",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%, 매월 충성도 -1",
+   "description_en": "attack power +8%, monthly loyalty -1",
+   "effects": {
+    "attack_pct": 8,
+    "loyalty_drift": -1
+   }
+  },
+  {
+   "id": "retribution",
+   "name_ko": "복수",
+   "name_en": "Retribution",
+   "category": "unique",
+   "description_ko": "공격 전력 +6%, 수색 성공률 +8%p",
+   "description_en": "attack power +6%, search chance +8%p",
+   "effects": {
+    "attack_pct": 6,
+    "search_bonus": 8
+   }
+  },
+  {
+   "id": "kingmaker",
+   "name_ko": "왕좌지재",
+   "name_en": "Kingmaker",
+   "category": "unique",
+   "description_ko": "개발 효과 +3, 배치 도시 수입 +8%, 군주일 때 등용 성공률 +5%p",
+   "description_en": "development gain +3, stationed city income +8%, recruit chance as ruler +5%p",
+   "effects": {
+    "develop_bonus": 3,
+    "income_pct": 8,
+    "recruit_bonus": 5
+   }
+  },
+  {
+   "id": "stern",
+   "name_ko": "엄정",
+   "name_en": "Stern",
+   "category": "unique",
+   "description_ko": "수비 전력 +6%, 개발 효과 +2",
+   "description_en": "defense power +6%, development gain +2",
+   "effects": {
+    "defense_pct": 6,
+    "develop_bonus": 2
+   }
+  },
+  {
+   "id": "ambition",
+   "name_ko": "야심",
+   "name_en": "Ambition",
+   "category": "unique",
+   "description_ko": "공격 전력 +6%, 군주일 때 등용 성공률 +5%p",
+   "description_en": "attack power +6%, recruit chance as ruler +5%p",
+   "effects": {
+    "attack_pct": 6,
+    "recruit_bonus": 5
+   }
+  },
+  {
+   "id": "promise",
+   "name_ko": "신의",
+   "name_en": "Promise",
+   "category": "unique",
+   "description_ko": "공격 전력 +6%, 매월 충성도 +2",
+   "description_en": "attack power +6%, monthly loyalty +2",
+   "effects": {
+    "attack_pct": 6,
+    "loyalty_drift": 2
+   }
+  },
+  {
+   "id": "formation",
+   "name_ko": "진형",
+   "name_en": "Formation",
+   "category": "unique",
+   "description_ko": "수비 전력 +8%, 공격 전력 +4%",
+   "description_en": "defense power +8%, attack power +4%",
+   "effects": {
+    "defense_pct": 8,
+    "attack_pct": 4
+   }
+  },
+  {
+   "id": "steady",
+   "name_ko": "견실",
+   "name_en": "Steady",
+   "category": "unique",
+   "description_ko": "수비 전력 +8%, 징병량 +10%",
+   "description_en": "defense power +8%, conscript gain +10%",
+   "effects": {
+    "defense_pct": 8,
+    "conscript_pct": 10
+   }
+  },
+  {
+   "id": "assault",
+   "name_ko": "돌격",
+   "name_en": "Assault",
+   "category": "unique",
+   "description_ko": "공격 전력 +8%",
+   "description_en": "attack power +8%",
+   "effects": {
+    "attack_pct": 8
+   }
+  },
+  {
+   "id": "discipline",
+   "name_ko": "군율",
+   "name_en": "Discipline",
+   "category": "unique",
+   "description_ko": "수비 전력 +7%, 징병량 +5%, 매월 충성도 +1",
+   "description_en": "defense power +7%, conscript gain +5%, monthly loyalty +1",
+   "effects": {
+    "defense_pct": 7,
+    "conscript_pct": 5,
+    "loyalty_drift": 1
+   }
+  },
+  {
+   "id": "literary_emperor",
+   "name_ko": "문무",
+   "name_en": "Literary Emperor",
+   "category": "unique",
+   "description_ko": "개발 효과 +2, 군주일 때 등용 성공률 +5%p, 배치 도시 수입 +5%",
+   "description_en": "development gain +2, recruit chance as ruler +5%p, stationed city income +5%",
+   "effects": {
+    "develop_bonus": 2,
+    "recruit_bonus": 5,
+    "income_pct": 5
+   }
+  },
+  {
+   "id": "tyrant",
+   "name_ko": "폭군",
+   "name_en": "Tyrant",
+   "category": "unique",
+   "description_ko": "공격 전력 +6%, 배치 도시 수입 +10%, 군주일 때 등용 성공률 -10%p, 군주일 때 전 장수 충성도 -1",
+   "description_en": "attack power +6%, stationed city income +10%, recruit chance as ruler -10%p, all officers' loyalty as ruler -1",
+   "effects": {
+    "attack_pct": 6,
+    "income_pct": 10,
+    "recruit_bonus": -10,
+    "faction_loyalty_drift": -1
+   }
+  },
+  {
+   "id": "prestige",
+   "name_ko": "명문",
+   "name_en": "Prestige",
+   "category": "unique",
+   "description_ko": "군주일 때 등용 성공률 +10%p, 군주일 때 전 장수 충성도 +1",
+   "description_en": "recruit chance as ruler +10%p, all officers' loyalty as ruler +1",
+   "effects": {
+    "recruit_bonus": 10,
+    "faction_loyalty_drift": 1
+   }
+  },
+  {
+   "id": "white_horse",
+   "name_ko": "백마의종",
+   "name_en": "White Horse Cavalry",
+   "category": "unique",
+   "description_ko": "공격 전력 +9%",
+   "description_en": "attack power +9%",
+   "effects": {
+    "attack_pct": 9
+   }
+  },
+  {
+   "id": "frontier_cavalry",
+   "name_ko": "변방 기병",
+   "name_en": "Frontier Cavalry",
+   "category": "unique",
+   "description_ko": "공격 전력 +7%, 수비 전력 +5%",
+   "description_en": "attack power +7%, defense power +5%",
+   "effects": {
+    "attack_pct": 7,
+    "defense_pct": 5
+   }
+  },
+  {
+   "id": "southern_governor",
+   "name_ko": "교주의 덕망",
+   "name_en": "Southern Governor",
+   "category": "unique",
+   "description_ko": "개발 효과 +2, 배치 도시 수입 +8%, 민심 안정 효과 +5",
+   "description_en": "development gain +2, stationed city income +8%, pacify gain +5",
+   "effects": {
+    "develop_bonus": 2,
+    "income_pct": 8,
+    "pacify_bonus": 5
+   }
+  },
+  {
+   "id": "five_pecks",
+   "name_ko": "오두미도",
+   "name_en": "Way of the Five Pecks",
+   "category": "unique",
+   "description_ko": "민심 안정 효과 +8, 군주일 때 전 장수 충성도 +1, 군주일 때 등용 성공률 +5%p, 수비 전력 +15%",
+   "description_en": "pacify gain +8, all officers' loyalty as ruler +1, recruit chance as ruler +5%p, defense power +15%",
+   "effects": {
+    "pacify_bonus": 8,
+    "faction_loyalty_drift": 1,
+    "recruit_bonus": 5,
+    "defense_pct": 15
+   }
+  },
+  {
+   "id": "liaodong_lord",
+   "name_ko": "요동의 지배자",
+   "name_en": "Lord of Liaodong",
+   "category": "unique",
+   "description_ko": "수비 전력 +8%, 배치 도시 수입 +8%, 개발 효과 +1",
+   "description_en": "defense power +8%, stationed city income +8%, development gain +1",
+   "effects": {
+    "defense_pct": 8,
+    "income_pct": 8,
+    "develop_bonus": 1
+   }
+  },
+  {
+   "id": "scholar_ruler",
+   "name_ko": "형주의 문치",
+   "name_en": "Scholar Ruler",
+   "category": "unique",
+   "description_ko": "개발 효과 +2, 배치 도시 수입 +6%",
+   "description_en": "development gain +2, stationed city income +6%",
+   "effects": {
+    "develop_bonus": 2,
+    "income_pct": 6
+   }
+  },
+  {
+   "id": "literary_fame",
+   "name_ko": "문장",
+   "name_en": "Literary Fame",
+   "category": "unique",
+   "description_ko": "군주일 때 등용 성공률 +8%p, 수색 성공률 +5%p",
+   "description_en": "recruit chance as ruler +8%p, search chance +5%p",
+   "effects": {
+    "recruit_bonus": 8,
+    "search_bonus": 5
+   }
+  },
+  {
+   "id": "kind_administrator",
+   "name_ko": "인자한 목민관",
+   "name_en": "Kind Administrator",
+   "category": "unique",
+   "description_ko": "민심 안정 효과 +6, 개발 효과 +2",
+   "description_en": "pacify gain +6, development gain +2",
+   "effects": {
+    "pacify_bonus": 6,
+    "develop_bonus": 2
+   }
+  },
+  {
+   "id": "veteran",
+   "name_ko": "노련",
+   "name_en": "Veteran",
+   "category": "unique",
+   "description_ko": "수비 전력 +6%, 포로 회피 +10%p",
+   "description_en": "defense power +6%, capture avoidance +10%p",
+   "effects": {
+    "defense_pct": 6,
+    "capture_avoid": 10
+   }
+  },
+  {
+   "id": "spear_master",
+   "name_ko": "창술",
+   "name_en": "Spear Master",
+   "category": "unique",
+   "description_ko": "공격 전력 +7%",
+   "description_en": "attack power +7%",
+   "effects": {
+    "attack_pct": 7
+   }
+  },
+  {
+   "id": "brave",
+   "name_ko": "용맹",
+   "name_en": "Brave",
+   "category": "generic",
+   "description_ko": "공격 전력 +5%",
+   "description_en": "attack power +5%",
+   "effects": {
+    "attack_pct": 5
+   }
+  },
+  {
+   "id": "strategist",
+   "name_ko": "모략",
+   "name_en": "Strategist",
+   "category": "generic",
+   "description_ko": "수색 성공률 +8%p, 공격 전력 +3%",
+   "description_en": "search chance +8%p, attack power +3%",
+   "effects": {
+    "search_bonus": 8,
+    "attack_pct": 3
+   }
+  },
+  {
+   "id": "administrator",
+   "name_ko": "행정",
+   "name_en": "Administrator",
+   "category": "generic",
+   "description_ko": "개발 효과 +2, 배치 도시 수입 +5%",
+   "description_en": "development gain +2, stationed city income +5%",
+   "effects": {
+    "develop_bonus": 2,
+    "income_pct": 5
+   }
+  },
+  {
+   "id": "charismatic",
+   "name_ko": "인망",
+   "name_en": "Charismatic",
+   "category": "generic",
+   "description_ko": "군주일 때 등용 성공률 +8%p, 민심 안정 효과 +3",
+   "description_en": "recruit chance as ruler +8%p, pacify gain +3",
+   "effects": {
+    "recruit_bonus": 8,
+    "pacify_bonus": 3
+   }
+  },
+  {
+   "id": "commander",
+   "name_ko": "지휘",
+   "name_en": "Commander",
+   "category": "generic",
+   "description_ko": "수비 전력 +5%, 징병량 +10%",
+   "description_en": "defense power +5%, conscript gain +10%",
+   "effects": {
+    "defense_pct": 5,
+    "conscript_pct": 10
+   }
+  },
+  {
+   "id": "loyal",
+   "name_ko": "충신",
+   "name_en": "Loyal",
+   "category": "generic",
+   "description_ko": "매월 충성도 +2",
+   "description_en": "monthly loyalty +2",
+   "effects": {
+    "loyalty_drift": 2
+   }
+  },
+  {
+   "id": "yangping_guard",
+   "name_ko": "양평관 수비",
+   "name_en": "Yangping Guard",
+   "category": "unique",
+   "description_ko": "수비 전력 +12%, 전투 손실 -10%",
+   "description_en": "defense power +12%, battle losses -10%",
+   "effects": {
+    "defense_pct": 12,
+    "loss_reduction_pct": 10
+   }
+  },
+  {
+   "id": "hanzhong_gate",
+   "name_ko": "한중의 문지기",
+   "name_en": "Gatekeeper of Hanzhong",
+   "category": "unique",
+   "description_ko": "수비 전력 +10%, 포로 회피 +10%p",
+   "description_en": "defense power +10%, capture avoidance +10%p",
+   "effects": {
+    "defense_pct": 10,
+    "capture_avoid": 10
+   }
+  }
+ ],
+ "assignments": [
+  {
+   "officer_id": "lu_bu",
+   "skill_id": "peerless_warrior"
+  },
+  {
+   "officer_id": "zhuge_liang",
+   "skill_id": "eight_arrays"
+  },
+  {
+   "officer_id": "cao_cao",
+   "skill_id": "hegemon"
+  },
+  {
+   "officer_id": "liu_bei",
+   "skill_id": "benevolence"
+  },
+  {
+   "officer_id": "guan_yu",
+   "skill_id": "war_god"
+  },
+  {
+   "officer_id": "zhang_fei",
+   "skill_id": "mighty_roar"
+  },
+  {
+   "officer_id": "zhao_yun",
+   "skill_id": "lone_rider"
+  },
+  {
+   "officer_id": "zhou_yu",
+   "skill_id": "fire_attack"
+  },
+  {
+   "officer_id": "sima_yi",
+   "skill_id": "endurance"
+  },
+  {
+   "officer_id": "sun_quan",
+   "skill_id": "hold_fast"
+  },
+  {
+   "officer_id": "sun_ce",
+   "skill_id": "little_conqueror"
+  },
+  {
+   "officer_id": "sun_jian",
+   "skill_id": "tiger_of_jiangdong"
+  },
+  {
+   "officer_id": "dian_wei",
+   "skill_id": "bodyguard"
+  },
+  {
+   "officer_id": "xu_chu",
+   "skill_id": "tiger_guard"
+  },
+  {
+   "officer_id": "guo_jia",
+   "skill_id": "foresight"
+  },
+  {
+   "officer_id": "jia_xu",
+   "skill_id": "self_preservation"
+  },
+  {
+   "officer_id": "pang_tong",
+   "skill_id": "fledgling_phoenix"
+  },
+  {
+   "officer_id": "lu_xun",
+   "skill_id": "fire_strategy"
+  },
+  {
+   "officer_id": "lu_meng",
+   "skill_id": "studious"
+  },
+  {
+   "officer_id": "gan_ning",
+   "skill_id": "raider"
+  },
+  {
+   "officer_id": "huang_zhong",
+   "skill_id": "marksman"
+  },
+  {
+   "officer_id": "ma_chao",
+   "skill_id": "cavalry_charge"
+  },
+  {
+   "officer_id": "zhang_liao",
+   "skill_id": "hefei_terror"
+  },
+  {
+   "officer_id": "xiahou_dun",
+   "skill_id": "one_eyed"
+  },
+  {
+   "officer_id": "xiahou_yuan",
+   "skill_id": "swift_march"
+  },
+  {
+   "officer_id": "cao_ren",
+   "skill_id": "fortress"
+  },
+  {
+   "officer_id": "deng_ai",
+   "skill_id": "mountain_path"
+  },
+  {
+   "officer_id": "jiang_wei",
+   "skill_id": "successor"
+  },
+  {
+   "officer_id": "wei_yan",
+   "skill_id": "vanguard"
+  },
+  {
+   "officer_id": "fa_zheng",
+   "skill_id": "retribution"
+  },
+  {
+   "officer_id": "xun_yu",
+   "skill_id": "kingmaker"
+  },
+  {
+   "officer_id": "cheng_yu",
+   "skill_id": "stern"
+  },
+  {
+   "officer_id": "sima_zhao",
+   "skill_id": "ambition"
+  },
+  {
+   "officer_id": "taishi_ci",
+   "skill_id": "promise"
+  },
+  {
+   "officer_id": "zhang_he",
+   "skill_id": "formation"
+  },
+  {
+   "officer_id": "xu_huang",
+   "skill_id": "steady"
+  },
+  {
+   "officer_id": "yue_jin",
+   "skill_id": "assault"
+  },
+  {
+   "officer_id": "yu_jin",
+   "skill_id": "discipline"
+  },
+  {
+   "officer_id": "cao_pi",
+   "skill_id": "literary_emperor"
+  },
+  {
+   "officer_id": "dong_zhuo",
+   "skill_id": "tyrant"
+  },
+  {
+   "officer_id": "yuan_shao",
+   "skill_id": "prestige"
+  },
+  {
+   "officer_id": "gongsun_zan",
+   "skill_id": "white_horse"
+  },
+  {
+   "officer_id": "ma_teng",
+   "skill_id": "frontier_cavalry"
+  },
+  {
+   "officer_id": "shi_xie",
+   "skill_id": "southern_governor"
+  },
+  {
+   "officer_id": "zhang_lu",
+   "skill_id": "five_pecks"
+  },
+  {
+   "officer_id": "gongsun_du",
+   "skill_id": "liaodong_lord"
+  },
+  {
+   "officer_id": "liu_biao",
+   "skill_id": "scholar_ruler"
+  },
+  {
+   "officer_id": "kong_rong",
+   "skill_id": "literary_fame"
+  },
+  {
+   "officer_id": "tao_qian",
+   "skill_id": "kind_administrator"
+  },
+  {
+   "officer_id": "han_sui",
+   "skill_id": "veteran"
+  },
+  {
+   "officer_id": "zhang_xiu",
+   "skill_id": "spear_master"
+  },
+  {
+   "officer_id": "yang_ren",
+   "skill_id": "yangping_guard"
+  },
+  {
+   "officer_id": "zhang_wei",
+   "skill_id": "hanzhong_gate"
+  }
+ ]
+}

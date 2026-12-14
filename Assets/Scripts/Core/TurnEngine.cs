@@ -45,7 +45,10 @@ namespace ThreeDragons.Core
                 FactionState owner;
                 if (state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
                     owner.Gold = Math.Max(0,
-                        owner.Gold + cs.EffectiveIncome - cs.MonthlyUpkeep);
+                        owner.Gold +
+                        (int)(cs.EffectiveIncome *
+                              state.CityIncomeMultiplier(cs)) -
+                        cs.MonthlyUpkeep);
 
                 // 민심은 60을 향해 월 1씩 수렴
                 if (cs.Morale < 60) cs.Morale++;

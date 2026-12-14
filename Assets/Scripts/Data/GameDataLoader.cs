@@ -22,6 +22,7 @@ namespace ThreeDragons.Data
             string officersJson = null;
             string citiesJson = null;
             string scenariosJson = null;
+            string skillsJson = null;
             string error = null;
 
             yield return LoadText("officers.json", t => officersJson = t, e => error = e);
@@ -29,6 +30,8 @@ namespace ThreeDragons.Data
                 yield return LoadText("cities.json", t => citiesJson = t, e => error = e);
             if (error == null)
                 yield return LoadText("scenarios.json", t => scenariosJson = t, e => error = e);
+            if (error == null)
+                yield return LoadText("skills.json", t => skillsJson = t, e => error = e);
 
             if (error != null)
             {
@@ -42,6 +45,15 @@ namespace ThreeDragons.Data
                 OfficerFile officerFile = JsonUtility.FromJson<OfficerFile>(officersJson);
                 CityFile cityFile = JsonUtility.FromJson<CityFile>(citiesJson);
                 ScenarioFile scenarioFile = JsonUtility.FromJson<ScenarioFile>(scenariosJson);
+                SkillFile skillFile = JsonUtility.FromJson<SkillFile>(skillsJson);
+                if (skillFile != null)
+                {
+                    if (skillFile.skills != null) data.Skills = skillFile.skills;
+                    data.SkillGenericRule = skillFile.generic_rule;
+                    if (skillFile.assignments != null)
+                        foreach (SkillAssignment a in skillFile.assignments)
+                            data.SkillIdByOfficer[a.officer_id] = a.skill_id;
+                }
                 if (scenarioFile != null && scenarioFile.scenarios != null)
                     data.Scenarios = scenarioFile.scenarios;
                 if (officerFile != null && officerFile.officers != null)
