@@ -245,6 +245,10 @@ namespace ThreeDragons.Core
         // 세력을 마지막으로 점령한 세력(멸망 시 귀속 판정용)
         public List<PendingCaptureMarriage> PendingCaptureMarriages =
             new List<PendingCaptureMarriage>();
+        // 과부 혼인관계 선택 대기열: 배우자 있는 장수가 사망하면
+        // 같은 세력 군주가 처우를 정합니다.
+        public List<PendingWidowMarriage> PendingWidowMarriages =
+            new List<PendingWidowMarriage>();
         public Dictionary<string, string> LastConquerorOf =
             new Dictionary<string, string>();
         // 유명 여성 혼인 특별 연출: 이미 발생한 여성 키 집합과
@@ -2062,7 +2066,13 @@ namespace ThreeDragons.Core
                     PrisonerOrigin.Remove(o.id);
                     PendingPrisoners.Remove(o.id);
                 }
-                if (!assigned && !wasPrisoner) continue; // 재야 장수 사망은 조용히
+                if (!assigned && !wasPrisoner)
+                {
+                    // 재야 장수 사망은 조용히, 배우자 기록만 정리
+                    MarriageSystem.OnOfficerDeath(this, o.id, null,
+                        "natural", rng);
+                    continue;
+                }
 
                 OfficerFaction.Remove(o.id);
                 OfficerCity.Remove(o.id);
@@ -2076,6 +2086,9 @@ namespace ThreeDragons.Core
                 if (assigned && Factions.TryGetValue(factionId, out f) &&
                     f.RulerOfficerId == o.id)
                     ChooseSuccessor(factionId, L.F("reason_death", L.Name(o)));
+                // 과부 혼인관계 이벤트(후계자 선정 뒤 군주 기준)
+                MarriageSystem.OnOfficerDeath(this, o.id,
+                    assigned ? factionId : null, "natural", rng);
             }
             UpdateFactionAlive();
         }

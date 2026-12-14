@@ -761,6 +761,9 @@ namespace ThreeDragons.Core
                 f.RulerOfficerId == officer.id)
                 state.ChooseSuccessor(factionId,
                     L.F("reason_death", L.Name(officer)));
+            // 전쟁 중 사망한 장수의 과부 혼인관계 이벤트
+            MarriageSystem.OnOfficerDeath(state, officer.id,
+                factionId, "war", rng);
             return true;
         }
 

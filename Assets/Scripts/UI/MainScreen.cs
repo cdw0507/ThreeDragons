@@ -478,6 +478,10 @@ namespace ThreeDragons.UI
             {
                 ShowCaptureMarriage();
             }
+            else if (_state.PendingWidowMarriages.Count > 0)
+            {
+                ShowWidowMarriage();
+            }
             else if (_state.Alerts.Count > 0)
             {
                 List<string> alerts = new List<string>(_state.Alerts);
@@ -489,6 +493,10 @@ namespace ThreeDragons.UI
                     AddRow(content, L.Get("capture_marriage_title") +
                         " (" + _state.PendingCaptureMarriages.Count + ")",
                         UiFactory.Accent, ShowCaptureMarriage, 56f);
+                if (_state.PendingWidowMarriages.Count > 0)
+                    AddRow(content, L.Get("widow_marriage_title") +
+                        " (" + _state.PendingWidowMarriages.Count + ")",
+                        UiFactory.Accent, ShowWidowMarriage, 56f);
                 if (_state.PendingPrisoners.Count > 0)
                     AddRow(content, L.Get("prisoner_title") + " (" +
                         _state.PendingPrisoners.Count + ")", UiFactory.Accent,
@@ -636,6 +644,68 @@ namespace ThreeDragons.UI
                             ShowCaptureMarriage();
                         else if (_state.PendingCaptureMarriages.Count > 0)
                             ShowCaptureMarriage();
+                        else
+                        {
+                            ClosePanel();
+                            CheckEventPanels();
+                        }
+                    }, 52f);
+            }
+        }
+
+        /// <summary>
+        /// 과부 혼인관계 선택 패널. 같은 세력이므로 석방은 없고,
+        /// 군주가 측실/정실로 들이기, 가문으로 돌려보내기, 의탁
+        /// 유지, 같은 세력 다른 장수에게 혼인 제안 중 고릅니다.
+        /// 여성 무장 본인은 장수로서 계속 활동합니다.
+        /// </summary>
+        private void ShowWidowMarriage()
+        {
+            if (_state == null ||
+                _state.PendingWidowMarriages.Count == 0) return;
+            PendingWidowMarriage ev =
+                _state.PendingWidowMarriages[0];
+            RectTransform content = OpenPanel(
+                L.Get("widow_marriage_title"));
+            _eventPanelOpen = true;
+            AddInfoRow(content,
+                MarriageSystem.WidowEventDescription(_state, ev));
+            string primaryLabel = MarriageSystem.HasPrimary(_state,
+                    ev.HolderOfficerId)
+                ? L.Get("widow_marry_replace")
+                : L.Get("widow_marry_primary");
+            Officer candidate =
+                MarriageSystem.WidowProposalCandidate(_state, ev);
+            string proposeLabel = candidate != null
+                ? L.F("widow_propose", L.Name(candidate),
+                    MarriageSystem.WidowProposalChance(_state, ev,
+                        candidate))
+                : L.Get("widow_propose_none");
+            var choices = new[]
+            {
+                new[] { "marry_secondary",
+                    L.Get("widow_marry_secondary") },
+                new[] { "marry_primary", primaryLabel },
+                new[] { "propose", proposeLabel },
+                new[] { "return", L.F("widow_return",
+                    MarriageSystem.WidowReturnCost) },
+                new[] { "hold", L.Get("widow_hold") },
+            };
+            foreach (string[] choice in choices)
+            {
+                string capturedChoice = choice[0];
+                AddRow(content, choice[1],
+                    capturedChoice.StartsWith("marry")
+                        ? UiFactory.Accent : UiFactory.PanelLight,
+                    () =>
+                    {
+                        MarriageSystem.ResolveWidowEvent(_state, ev,
+                            capturedChoice, new System.Random());
+                        RefreshStatus();
+                        if (_state.PendingWidowMarriages.Contains(ev))
+                            ShowWidowMarriage();
+                        else if (_state.PendingWidowMarriages.Count > 0)
+                            ShowWidowMarriage();
                         else
                         {
                             ClosePanel();

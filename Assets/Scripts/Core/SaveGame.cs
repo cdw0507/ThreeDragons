@@ -178,6 +178,18 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveWidowMarriage
+    {
+        public string faction; public string holder;
+        public string dead_officer; public string spouse_officer;
+        public string spouse_name_ko; public string spouse_name_en;
+        public string record_kind; public string previous_rank;
+        public string cause; public int turn;
+        public int face_seed; public int charm; public int intelligence;
+        public int politics; public int housekeeping;
+    }
+
+    [Serializable]
     public class SaveOfficerAsset
     {
         public string id; public int personal_gold; public int merit;
@@ -187,7 +199,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 24;
+        public int version = 25;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -251,6 +263,9 @@ namespace ThreeDragons.Core
         // v18: 포로/세력 멸망 혼인관계 선택 대기열
         public List<SaveCaptureMarriage> pending_capture_marriages =
             new List<SaveCaptureMarriage>();
+        // v25: 과부 혼인관계 선택 대기열 (구버전은 빈 값 기본)
+        public List<SaveWidowMarriage> pending_widow_marriages =
+            new List<SaveWidowMarriage>();
         // v20: 일반 여성 배우자 이름은 spouses 항목에 포함(구버전 빈 값)
         // v19: 유명 여성 혼인 특별 연출 발생 기록/대기열
         public List<string> shown_marriage_scenes =
@@ -570,6 +585,30 @@ namespace ThreeDragons.Core
                             kind = ev.Kind ?? "",
                             source = ev.Source ?? "",
                             turn = ev.Turn,
+                        });
+            foreach (PendingWidowMarriage ev in
+                     state.PendingWidowMarriages)
+                if (ev != null)
+                    d.pending_widow_marriages.Add(
+                        new SaveWidowMarriage
+                        {
+                            faction = ev.FactionId ?? "",
+                            holder = ev.HolderOfficerId ?? "",
+                            dead_officer = ev.DeadOfficerId ?? "",
+                            spouse_officer =
+                                ev.SpouseOfficerId ?? "",
+                            spouse_name_ko = ev.SpouseNameKo ?? "",
+                            spouse_name_en = ev.SpouseNameEn ?? "",
+                            record_kind = ev.RecordKind ?? "",
+                            previous_rank =
+                                ev.PreviousRank ?? "secondary",
+                            cause = ev.Cause ?? "natural",
+                            turn = ev.Turn,
+                            face_seed = ev.FaceSeed,
+                            charm = ev.Charm,
+                            intelligence = ev.Intelligence,
+                            politics = ev.Politics,
+                            housekeeping = ev.Housekeeping,
                         });
             foreach (string key in state.ShownMarriageScenes)
                 if (!string.IsNullOrEmpty(key))
@@ -1258,6 +1297,44 @@ namespace ThreeDragons.Core
                             Source = ev.source == "faction_fall"
                                 ? "faction_fall" : "prisoner",
                             Turn = ev.turn,
+                        });
+                }
+            state.PendingWidowMarriages.Clear();
+            if (d.version >= 25 && d.pending_widow_marriages != null)
+                foreach (SaveWidowMarriage ev in
+                         d.pending_widow_marriages)
+                {
+                    if (ev == null ||
+                        !state.Factions.ContainsKey(ev.faction ?? "") ||
+                        !data.OfficerById.ContainsKey(ev.holder ?? "") ||
+                        !data.OfficerById.ContainsKey(
+                            ev.dead_officer ?? ""))
+                        continue;
+                    state.PendingWidowMarriages.Add(
+                        new PendingWidowMarriage
+                        {
+                            FactionId = ev.faction,
+                            HolderOfficerId = ev.holder,
+                            DeadOfficerId = ev.dead_officer,
+                            SpouseOfficerId =
+                                data.OfficerById.ContainsKey(
+                                    ev.spouse_officer ?? "")
+                                    ? ev.spouse_officer : "",
+                            SpouseNameKo = ev.spouse_name_ko ?? "",
+                            SpouseNameEn = ev.spouse_name_en ?? "",
+                            RecordKind = ev.record_kind ?? "",
+                            PreviousRank =
+                                ev.previous_rank == "primary"
+                                    ? "primary" : "secondary",
+                            Cause = ev.cause == "war" ||
+                                    ev.cause == "illness"
+                                ? ev.cause : "natural",
+                            Turn = ev.turn,
+                            FaceSeed = ev.face_seed,
+                            Charm = ev.charm,
+                            Intelligence = ev.intelligence,
+                            Politics = ev.politics,
+                            Housekeeping = ev.housekeeping,
                         });
                 }
             state.ShownMarriageScenes.Clear();

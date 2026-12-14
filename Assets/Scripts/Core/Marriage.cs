@@ -139,6 +139,37 @@ namespace ThreeDragons.Core
     }
 
     /// <summary>
+    /// 배우자가 있는 장수가 전쟁/병/자연사 등 특정 사유로 사망해
+    /// 그 부인이 과부가 됐을 때, 같은 세력 군주가 측실(또는 기존
+    /// 규칙 안에서 정실)로 들일지 정하는 선택 대기 이벤트.
+    /// 가문으로 돌려보내기/의탁 유지/같은 세력 다른 장수에게
+    /// 혼인 제안도 대안입니다(같은 세력이므로 석방은 없습니다). 성적 묘사
+    /// 없이 가문 관계·평판(장수 충성도) 수치로만 처리합니다.
+    /// </summary>
+    public class PendingWidowMarriage
+    {
+        public string FactionId = "";         // 남편이 속했던 세력
+        public string HolderOfficerId = "";   // 맞이할 장수(군주)
+        public string DeadOfficerId = "";     // 사망한 남편
+        // 과부 본인이 여성 장수 데이터에 있으면 그 장수 id.
+        // 일반 여성이면 이름과 랜덤 얼굴/능력치를 함께 보관합니다.
+        public string SpouseOfficerId = "";
+        public string SpouseNameKo = "";
+        public string SpouseNameEn = "";
+        // 기존 배우자 기록에서 온 경우 그 기록의 종류/등급
+        // (wife/daughter, primary/secondary). 기록이 없으면 빈 값.
+        public string RecordKind = "";
+        public string PreviousRank = "";
+        public string Cause = "";  // war / illness / natural
+        public int Turn;
+        public int FaceSeed;
+        public int Charm;
+        public int Intelligence;
+        public int Politics;
+        public int Housekeeping;
+    }
+
+    /// <summary>
     /// 유명 여성(대교·소교·초선·두씨·변씨 등)이 판돈 담보 몰수나
     /// 포로/멸망 등으로 혼인관계가 될 때 한 번만 뜨는 특별 연출
     /// 대기 항목. 초상화 눈물 오버레이와 대사로만 표현합니다.
@@ -922,6 +953,566 @@ namespace ThreeDragons.Core
                 Math.Max(-100, Math.Min(100,
                     SpyStakeDuel.FamilyBondOf(state, officerId) + delta));
         }
+
+        // ---------- 과부 혼인관계 이벤트 ----------
+        // 배우자가 있는 장수가 전쟁/병/자연사 등 특정 사유로 사망하면
+        // 그 부인(정실/측실)이 과부가 됩니다. 같은 세력 군주는 측실
+        // (또는 기존 규칙 안에서 정실)로 들일 수 있고, 대안으로
+        // 가문으로 돌려보내기(위로금), 의탁 유지, 같은 세력 다른
+        // 장수에게 혼인 제안이 있습니다. 같은 세력이므로 석방은
+        // 없습니다. 성적 묘사 없이 가문 관계·평판 수치로만 처리합니다.
+
+        public const int WidowReturnCost = 200;
+
+        private static readonly string[] WidowSurnameKo =
+        {
+            "왕", "이", "장", "유", "진", "양", "황", "주", "오", "서",
+            "손", "호", "곽", "하", "고", "임", "나", "정", "사", "송",
+        };
+
+        private static readonly string[] WidowSurnameEn =
+        {
+            "Wang", "Li", "Zhang", "Liu", "Chen", "Yang", "Huang",
+            "Zhou", "Wu", "Xu", "Sun", "Hu", "Guo", "He", "Gao",
+            "Lin", "Luo", "Zheng", "Xie", "Song",
+        };
+
+        private static int StableHash(string s)
+        {
+            int h = 17;
+            if (s != null)
+                foreach (char c in s) h = h * 31 + c;
+            return h & 0x7fffffff;
+        }
+
+        /// <summary>
+        /// 장수 사망 시 과부 혼인관계 이벤트를 발생시킵니다. 사망
+        /// 처리와 후계자 선정이 끝난 뒤 호출하세요. 플레이어 세력이면
+        /// 선택 대기열에 넣고, AI 세력이면 수치로 즉시 선택합니다.
+        /// 맞이할 군주가 없으면(세력 멸망 등) 배우자 기록만 정리합니다.
+        /// </summary>
+        public static void OnOfficerDeath(GameState state,
+            string deadOfficerId, string factionId, string cause,
+            Random rng)
+        {
+            if (state == null ||
+                string.IsNullOrEmpty(deadOfficerId)) return;
+            if (rng == null) rng = new Random();
+            List<SpouseRecord> records = SpousesOf(state, deadOfficerId);
+            FactionState faction;
+            Officer ruler = null;
+            bool canEvent =
+                !string.IsNullOrEmpty(factionId) &&
+                factionId != "Neutral" &&
+                state.Factions.TryGetValue(factionId, out faction) &&
+                faction.Alive &&
+                (ruler = state.RulerOf(factionId)) != null &&
+                ruler.id != deadOfficerId &&
+                !state.DeadOfficers.Contains(ruler.id) &&
+                !state.PrisonerOf.ContainsKey(ruler.id);
+            if (!canEvent)
+            {
+                // 맞이할 군주가 없으면 과부 기록을 정리합니다.
+                foreach (SpouseRecord r in records)
+                    state.OfficerSpouses.Remove(r);
+                return;
+            }
+
+            var events = new List<PendingWidowMarriage>();
+            foreach (SpouseRecord r in records)
+            {
+                // 배우자 본인이 이미 사망했거나 본인이 군주가 됐으면
+                // 혼인관계만 풀고 기록을 정리합니다. 여성 무장 본인은
+                // 장수로서 계속 활동합니다.
+                if ((!string.IsNullOrEmpty(r.SpouseOfficerId) &&
+                     state.DeadOfficers.Contains(r.SpouseOfficerId)) ||
+                    r.SpouseOfficerId == ruler.id)
+                {
+                    state.OfficerSpouses.Remove(r);
+                    continue;
+                }
+                events.Add(new PendingWidowMarriage
+                {
+                    FactionId = factionId,
+                    HolderOfficerId = ruler.id,
+                    DeadOfficerId = deadOfficerId,
+                    SpouseOfficerId = r.SpouseOfficerId ?? "",
+                    SpouseNameKo = r.SpouseNameKo ?? "",
+                    SpouseNameEn = r.SpouseNameEn ?? "",
+                    RecordKind = r.Kind ?? "",
+                    PreviousRank = r.Rank ?? "secondary",
+                    Cause = cause ?? "natural",
+                    Turn = state.TurnCount,
+                    FaceSeed = r.FaceSeed,
+                    Charm = r.Charm,
+                    Intelligence = r.Intelligence,
+                    Politics = r.Politics,
+                    Housekeeping = r.Housekeeping,
+                });
+            }
+            if (events.Count == 0)
+            {
+                Officer dead;
+                int age = state.Data != null &&
+                    state.Data.OfficerById.TryGetValue(deadOfficerId,
+                        out dead) ? state.AgeOf(dead) : -1;
+                FamousSpouseDef famous = FamousSpouseFor(
+                    deadOfficerId, "wife");
+                if (famous != null &&
+                    !AlreadyMarried(state, deadOfficerId, "wife") &&
+                    famous.SpouseOfficerId != ruler.id &&
+                    (string.IsNullOrEmpty(famous.SpouseOfficerId) ||
+                     !state.DeadOfficers.Contains(
+                         famous.SpouseOfficerId)))
+                {
+                    events.Add(new PendingWidowMarriage
+                    {
+                        FactionId = factionId,
+                        HolderOfficerId = ruler.id,
+                        DeadOfficerId = deadOfficerId,
+                        SpouseOfficerId =
+                            famous.SpouseOfficerId ?? "",
+                        PreviousRank = "primary",
+                        Cause = cause ?? "natural",
+                        Turn = state.TurnCount,
+                    });
+                }
+                else if ((age < 0 || age >= 24) &&
+                         StableHash(deadOfficerId) % 100 < 55)
+                {
+                    // 기록에 없는 일반 부인: 이름과 얼굴/능력치를
+                    // 랜덤으로 확정합니다.
+                    CommonWomanProfile profile =
+                        CommonWomanProfile.Roll(rng);
+                    int si = StableHash(deadOfficerId + "|widow") %
+                        WidowSurnameKo.Length;
+                    events.Add(new PendingWidowMarriage
+                    {
+                        FactionId = factionId,
+                        HolderOfficerId = ruler.id,
+                        DeadOfficerId = deadOfficerId,
+                        SpouseNameKo = WidowSurnameKo[si] + "씨",
+                        SpouseNameEn =
+                            "Lady " + WidowSurnameEn[si],
+                        PreviousRank = "primary",
+                        Cause = cause ?? "natural",
+                        Turn = state.TurnCount,
+                        FaceSeed = profile.FaceSeed,
+                        Charm = profile.Charm,
+                        Intelligence = profile.Intelligence,
+                        Politics = profile.Politics,
+                        Housekeeping = profile.Housekeeping,
+                    });
+                }
+            }
+
+            foreach (PendingWidowMarriage ev in events)
+            {
+                bool duplicate = false;
+                foreach (PendingWidowMarriage p in
+                         state.PendingWidowMarriages)
+                    if (p != null &&
+                        p.DeadOfficerId == ev.DeadOfficerId &&
+                        p.SpouseOfficerId == ev.SpouseOfficerId &&
+                        p.SpouseNameKo == ev.SpouseNameKo)
+                        duplicate = true;
+                if (duplicate) continue;
+                if (factionId == state.PlayerFactionId)
+                {
+                    state.PendingWidowMarriages.Add(ev);
+                    string msg = L.F("widow_marriage_alert",
+                        OfficerName(state, deadOfficerId),
+                        WidowDisplayName(state, ev));
+                    state.AddLog(msg);
+                    state.Alerts.Add(msg);
+                }
+                else
+                {
+                    ResolveWidowEvent(state, ev,
+                        AiWidowChoice(state, ev, rng), rng);
+                }
+            }
+        }
+
+        private static string OfficerName(GameState state,
+            string officerId)
+        {
+            Officer o;
+            return state != null && state.Data != null &&
+                state.Data.OfficerById.TryGetValue(officerId ?? "",
+                    out o) ? L.Name(o) : "";
+        }
+
+        /// <summary>
+        /// 과부가 여성 무장 본인인지 여부. 이 경우 그녀는 장수로서
+        /// 계속 활동하고, 남편 사망으로 혼인관계만 풀린 상태라
+        /// 군주의 측실/정실로 들일 수 있습니다. 일반 부인의 과부
+        /// 이벤트와 구분됩니다.
+        /// </summary>
+        public static bool IsWidowOfficer(PendingWidowMarriage ev)
+        {
+            return ev != null && IsFemaleOfficer(ev.SpouseOfficerId);
+        }
+
+        public static string WidowDisplayName(GameState state,
+            PendingWidowMarriage ev)
+        {
+            if (ev == null) return "";
+            string name = OfficerName(state, ev.SpouseOfficerId);
+            if (!string.IsNullOrEmpty(name)) return name;
+            name = L.IsEnglish ? ev.SpouseNameEn : ev.SpouseNameKo;
+            if (!string.IsNullOrEmpty(name)) return name;
+            FamousSpouseDef famous = FamousSpouseFor(
+                ev.DeadOfficerId, "wife");
+            if (famous != null &&
+                !string.IsNullOrEmpty(famous.SpouseNameKey))
+                return L.Get(famous.SpouseNameKey);
+            return L.F("widow_generic_name",
+                OfficerName(state, ev.DeadOfficerId));
+        }
+
+        private static SpouseRecord FindWidowRecord(GameState state,
+            PendingWidowMarriage ev)
+        {
+            foreach (SpouseRecord r in
+                     SpousesOf(state, ev.DeadOfficerId))
+            {
+                if (!string.IsNullOrEmpty(ev.SpouseOfficerId) &&
+                    r.SpouseOfficerId == ev.SpouseOfficerId)
+                    return r;
+                if (!string.IsNullOrEmpty(ev.SpouseNameKo) &&
+                    r.SpouseNameKo == ev.SpouseNameKo &&
+                    r.SpouseNameEn == ev.SpouseNameEn)
+                    return r;
+                if (string.IsNullOrEmpty(ev.SpouseOfficerId) &&
+                    string.IsNullOrEmpty(ev.SpouseNameKo) &&
+                    r.Kind == ev.RecordKind)
+                    return r;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 과부를 같은 세력 다른 장수에게 혼인 제안할 때의 대상.
+        /// 배우자 없는 장수를 우선하고 친밀도·공적이 높은 순입니다.
+        /// </summary>
+        public static Officer WidowProposalCandidate(GameState state,
+            PendingWidowMarriage ev)
+        {
+            if (state == null || ev == null) return null;
+            Officer best = null;
+            int bestScore = int.MinValue;
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (kv.Value != ev.FactionId ||
+                    kv.Key == ev.HolderOfficerId ||
+                    kv.Key == ev.DeadOfficerId ||
+                    kv.Key == ev.SpouseOfficerId ||
+                    state.DeadOfficers.Contains(kv.Key) ||
+                    state.PrisonerOf.ContainsKey(kv.Key))
+                    continue;
+                Officer o;
+                if (state.Data == null ||
+                    !state.Data.OfficerById.TryGetValue(kv.Key, out o))
+                    continue;
+                int score = OfficerLife.Affinity(state,
+                        ev.HolderOfficerId, kv.Key) * 2 +
+                    Math.Min(100, state.MeritOf(kv.Key) / 10) +
+                    (HasPrimary(state, kv.Key) ? 0 : 60) -
+                    SpousesOf(state, kv.Key).Count * 15;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = o;
+                }
+            }
+            return best;
+        }
+
+        public static int WidowProposalChance(GameState state,
+            PendingWidowMarriage ev, Officer candidate)
+        {
+            if (state == null || ev == null || candidate == null)
+                return 0;
+            int charm = ev.Charm;
+            Officer spouse;
+            if (charm <= 0 && state.Data != null &&
+                state.Data.OfficerById.TryGetValue(
+                    ev.SpouseOfficerId ?? "", out spouse) &&
+                spouse.stats != null)
+                charm = spouse.stats.charm;
+            int chance = 40 + charm / 5 +
+                OfficerLife.Affinity(state, ev.HolderOfficerId,
+                    candidate.id) / 4 +
+                (HasPrimary(state, candidate.id) ? -10 : 15);
+            return Math.Max(5, Math.Min(90, chance));
+        }
+
+        public static string WidowEventDescription(GameState state,
+            PendingWidowMarriage ev)
+        {
+            if (state == null || ev == null) return "";
+            string causeText = L.Get(ev.Cause == "war"
+                ? "widow_cause_war"
+                : ev.Cause == "illness"
+                    ? "widow_cause_illness" : "widow_cause_natural");
+            Officer candidate = WidowProposalCandidate(state, ev);
+            string proposeText = candidate != null
+                ? L.F("widow_desc_propose", L.Name(candidate),
+                    WidowProposalChance(state, ev, candidate))
+                : L.Get("widow_desc_no_candidate");
+            string desc = L.F("widow_marriage_desc", causeText,
+                OfficerName(state, ev.DeadOfficerId),
+                WidowDisplayName(state, ev),
+                RankName(ev.PreviousRank),
+                OfficerName(state, ev.HolderOfficerId),
+                proposeText);
+            if (IsWidowOfficer(ev))
+                desc += L.F("widow_officer_note",
+                    WidowDisplayName(state, ev));
+            return desc;
+        }
+
+        private static string AiWidowChoice(GameState state,
+            PendingWidowMarriage ev, Random rng)
+        {
+            FactionState faction;
+            bool canReturn = state.Factions.TryGetValue(
+                    ev.FactionId ?? "", out faction) &&
+                faction.Gold >= WidowReturnCost;
+            int roll = rng.Next(100);
+            if (roll < 25)
+                return HasPrimary(state, ev.HolderOfficerId)
+                    ? "marry_secondary" : "marry_primary";
+            if (canReturn && roll < 55) return "return";
+            if (WidowProposalCandidate(state, ev) != null &&
+                roll < 80)
+                return "propose";
+            return "hold";
+        }
+
+        private static void AdjustFactionLoyalty(GameState state,
+            string factionId, string exceptOfficerId, int delta)
+        {
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+                if (kv.Value == factionId &&
+                    kv.Key != exceptOfficerId)
+                    state.AddLoyalty(kv.Key, delta);
+        }
+
+        /// <summary>
+        /// 과부 혼인관계 이벤트 해결:
+        /// marry_primary·marry_secondary(군주가 정실/측실로 들임) /
+        /// return(위로금을 주고 가문으로 돌려보내기) /
+        /// hold(의탁 유지) / propose(같은 세력 다른 장수에게
+        /// 혼인 제안, 거절하면 의탁 유지로 정리).
+        /// 위로금이 부족하면 이벤트를 대기열에 남깁니다.
+        /// </summary>
+        public static string ResolveWidowEvent(GameState state,
+            PendingWidowMarriage ev, string choice, Random rng)
+        {
+            if (state == null || ev == null) return "";
+            if (rng == null) rng = new Random();
+            string deadName = OfficerName(state, ev.DeadOfficerId);
+            string widowName = WidowDisplayName(state, ev);
+            string holderName = OfficerName(state,
+                ev.HolderOfficerId);
+            SpouseRecord record = FindWidowRecord(state, ev);
+            string msg;
+
+            if (choice == "return")
+            {
+                FactionState faction;
+                if (!state.Factions.TryGetValue(ev.FactionId ?? "",
+                        out faction) ||
+                    faction.Gold < WidowReturnCost)
+                    return L.F("widow_return_no_gold",
+                        WidowReturnCost);
+                faction.Gold -= WidowReturnCost;
+                if (record != null)
+                    state.OfficerSpouses.Remove(record);
+                AdjustFamilyBond(state, ev.DeadOfficerId, 15);
+                if (record != null &&
+                    !string.IsNullOrEmpty(record.OriginFactionId) &&
+                    record.OriginFactionId != ev.FactionId)
+                    state.AddRelation(ev.FactionId,
+                        record.OriginFactionId, 5);
+                AdjustFactionLoyalty(state, ev.FactionId,
+                    ev.HolderOfficerId, 1);
+                msg = L.F("widow_returned", holderName, deadName,
+                    widowName, WidowReturnCost);
+            }
+            else if (choice == "marry_primary" ||
+                     choice == "marry_secondary")
+            {
+                string rank = choice == "marry_primary"
+                    ? "primary" : "secondary";
+                string note;
+                if (record != null)
+                {
+                    note = ReplacePrimaryIfNeeded(state,
+                        ev.HolderOfficerId, rank);
+                    record.HolderOfficerId = ev.HolderOfficerId;
+                    record.Rank = rank;
+                    record.SinceTurn = state.TurnCount;
+                    record.HeirDueTurn = -1;
+                    record.HeirWillSucceed = false;
+                    record.ArrangedByOfficerId = "";
+                    TryQueueFamousScene(state, record);
+                }
+                else if (!string.IsNullOrEmpty(ev.SpouseNameKo) ||
+                         !string.IsNullOrEmpty(ev.SpouseNameEn))
+                {
+                    var profile = new CommonWomanProfile
+                    {
+                        FaceSeed = ev.FaceSeed,
+                        Charm = ev.Charm,
+                        Intelligence = ev.Intelligence,
+                        Politics = ev.Politics,
+                        Housekeeping = ev.Housekeeping,
+                    };
+                    note = MarryCommon(state, ev.HolderOfficerId,
+                        "wife", rank, ev.SpouseNameKo,
+                        ev.SpouseNameEn, deadName, deadName, profile);
+                }
+                else
+                {
+                    note = Marry(state, ev.HolderOfficerId,
+                        ev.DeadOfficerId, ev.FactionId, "wife", rank);
+                }
+                // 전사한 부하의 과부를 들이는 것은 평판이 소폭
+                // 떨어지고 가문 관계도 나빠집니다.
+                AdjustFamilyBond(state, ev.DeadOfficerId, -10);
+                AdjustFactionLoyalty(state, ev.FactionId,
+                    ev.HolderOfficerId, -1);
+                msg = L.F("widow_married", holderName, deadName,
+                    widowName, RankName(rank)) + note;
+            }
+            else if (choice == "propose")
+            {
+                Officer candidate = WidowProposalCandidate(state, ev);
+                if (candidate == null)
+                {
+                    msg = L.F("widow_propose_no_candidate",
+                        widowName);
+                    // 후보가 없으면 의탁 유지로 정리합니다.
+                    if (record != null)
+                        state.OfficerSpouses.Remove(record);
+                    state.OfficerFamilyHeldBy[ev.DeadOfficerId] =
+                        ev.FactionId;
+                    state.OfficerFamilyHostageKind[
+                        ev.DeadOfficerId] = "wife";
+                    state.OfficerFamilyHostageSinceTurn[
+                        ev.DeadOfficerId] = state.TurnCount;
+                }
+                else if (rng.Next(100) <
+                         WidowProposalChance(state, ev, candidate))
+                {
+                    string rank = HasPrimary(state, candidate.id)
+                        ? "secondary" : "primary";
+                    if (record != null)
+                    {
+                        record.HolderOfficerId = candidate.id;
+                        record.Rank = rank;
+                        record.SinceTurn = state.TurnCount;
+                        record.HeirDueTurn = -1;
+                        record.HeirWillSucceed = false;
+                        record.ArrangedByOfficerId =
+                            ev.HolderOfficerId;
+                    }
+                    else if (!string.IsNullOrEmpty(
+                                 ev.SpouseNameKo) ||
+                             !string.IsNullOrEmpty(
+                                 ev.SpouseNameEn))
+                    {
+                        var profile = new CommonWomanProfile
+                        {
+                            FaceSeed = ev.FaceSeed,
+                            Charm = ev.Charm,
+                            Intelligence = ev.Intelligence,
+                            Politics = ev.Politics,
+                            Housekeeping = ev.Housekeeping,
+                        };
+                        MarryCommon(state, candidate.id, "wife",
+                            rank, ev.SpouseNameKo, ev.SpouseNameEn,
+                            deadName, deadName, profile);
+                        SpouseRecord created = null;
+                        foreach (SpouseRecord r in
+                                 SpousesOf(state, candidate.id))
+                            if (r.SpouseNameKo == ev.SpouseNameKo)
+                                created = r;
+                        if (created != null)
+                            created.ArrangedByOfficerId =
+                                ev.HolderOfficerId;
+                    }
+                    else
+                    {
+                        Marry(state, candidate.id, ev.DeadOfficerId,
+                            ev.FactionId, "wife", rank, false);
+                        foreach (SpouseRecord r in
+                                 SpousesOf(state, candidate.id))
+                            if (r.OriginOfficerId ==
+                                ev.DeadOfficerId)
+                                r.ArrangedByOfficerId =
+                                    ev.HolderOfficerId;
+                    }
+                    // 군주와 상대 장수 사이에 인척 관계가 생깁니다.
+                    state.OfficerInLawRelations.Add(
+                        new InLawRelationRecord
+                        {
+                            OfficerAId = ev.HolderOfficerId,
+                            OfficerBId = candidate.id,
+                            WomanNameKo = ev.SpouseNameKo ?? "",
+                            WomanNameEn = ev.SpouseNameEn ?? "",
+                            Rank = rank,
+                            SinceTurn = state.TurnCount,
+                        });
+                    OfficerLife.AddAffinity(state,
+                        ev.HolderOfficerId, candidate.id, 20);
+                    state.AddLoyalty(candidate.id, 4);
+                    AdjustFamilyBond(state, ev.DeadOfficerId, 5);
+                    msg = L.F("widow_propose_accepted", holderName,
+                        widowName, L.Name(candidate),
+                        RankName(rank));
+                }
+                else
+                {
+                    if (record != null)
+                        state.OfficerSpouses.Remove(record);
+                    state.OfficerFamilyHeldBy[ev.DeadOfficerId] =
+                        ev.FactionId;
+                    state.OfficerFamilyHostageKind[
+                        ev.DeadOfficerId] = "wife";
+                    state.OfficerFamilyHostageSinceTurn[
+                        ev.DeadOfficerId] = state.TurnCount;
+                    AdjustFamilyBond(state, ev.DeadOfficerId, -5);
+                    msg = L.F("widow_propose_refused",
+                        L.Name(candidate), widowName);
+                }
+            }
+            else // hold: 의탁 유지
+            {
+                if (record != null)
+                    state.OfficerSpouses.Remove(record);
+                state.OfficerFamilyHeldBy[ev.DeadOfficerId] =
+                    ev.FactionId;
+                state.OfficerFamilyHostageKind[ev.DeadOfficerId] =
+                    "wife";
+                state.OfficerFamilyHostageSinceTurn[
+                    ev.DeadOfficerId] = state.TurnCount;
+                AdjustFamilyBond(state, ev.DeadOfficerId, -5);
+                msg = L.F("widow_held", holderName, deadName,
+                    widowName);
+            }
+            state.PendingWidowMarriages.Remove(ev);
+            state.AddLog(msg);
+            if (ev.FactionId == state.PlayerFactionId)
+                state.Alerts.Add(msg);
+            return msg;
+        }
+
 
 
 
