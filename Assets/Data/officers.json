@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 총 1,023명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 총 1,026명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18413,6 +18413,60 @@
     "leadership": 68,
     "might": 72,
     "politics": 48
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": 219,
+   "faction": "Shu",
+   "id": "zhou_cang",
+   "name_en": "Zhou Cang",
+   "name_hanja": "周倉",
+   "name_ko": "주창",
+   "stats": {
+    "charm": 62,
+    "intelligence": 48,
+    "leadership": 70,
+    "might": 82,
+    "politics": 40
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "Shu",
+   "id": "guan_suo",
+   "name_en": "Guan Suo",
+   "name_hanja": "關索",
+   "name_ko": "관색",
+   "stats": {
+    "charm": 78,
+    "intelligence": 60,
+    "leadership": 74,
+    "might": 85,
+    "politics": 52
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "Nanman",
+   "id": "zhu_rong",
+   "name_en": "Lady Zhurong",
+   "name_hanja": "祝融夫人",
+   "name_ko": "축융부인",
+   "stats": {
+    "charm": 80,
+    "intelligence": 58,
+    "leadership": 76,
+    "might": 84,
+    "politics": 50
    }
   }
  ],
