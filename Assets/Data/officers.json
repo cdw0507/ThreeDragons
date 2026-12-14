@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 총 1,031명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 총 1,033명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18557,6 +18557,42 @@
     "leadership": 88,
     "might": 70,
     "politics": 84
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "Jin",
+   "id": "zhou_zhi",
+   "name_en": "Zhou Zhi",
+   "name_hanja": "周旨",
+   "name_ko": "주지",
+   "stats": {
+    "charm": 66,
+    "intelligence": 72,
+    "leadership": 80,
+    "might": 76,
+    "politics": 62
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Xiaoxing",
+   "courtesy_ko": "효흥",
+   "death": null,
+   "faction": "Jin",
+   "id": "ma_long",
+   "name_en": "Ma Long",
+   "name_hanja": "馬隆",
+   "name_ko": "마륭",
+   "stats": {
+    "charm": 70,
+    "intelligence": 80,
+    "leadership": 86,
+    "might": 78,
+    "politics": 68
    }
   }
  ],
