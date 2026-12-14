@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System;
+using ThreeDragons.Core;
 using ThreeDragons.Data;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -53,8 +55,32 @@ namespace ThreeDragons.UI
 
         private float _minLon, _maxLon, _minLat, _maxLat;
         private readonly Dictionary<string, Vector2> _cityPos = new Dictionary<string, Vector2>();
+        private readonly Dictionary<string, Image> _cityDots = new Dictionary<string, Image>();
+        private GameState _state;
+        private Action _onStateChanged;
+        private City _selected;
 
-        public void Build(RectTransform root, GameData data)
+        /// <summary>게임 시작 후 호출: 도시 점을 소유 세력 색으로 바꾸고 공격 UI를 켭니다.</summary>
+        public void SetGameState(GameState state, Action onStateChanged)
+        {
+            _state = state;
+            _onStateChanged = onStateChanged;
+            RefreshColors();
+            if (_selected != null) ShowCity(_selected);
+        }
+
+        public void RefreshColors()
+        {
+            if (_state == null) return;
+            foreach (KeyValuePair<string, Image> kv in _cityDots)
+            {
+                CityState cs;
+                if (_state.Cities.TryGetValue(kv.Key, out cs))
+                    kv.Value.color = _state.FactionColor(cs.OwnerFactionId);
+            }
+        }
+
+        public MapView Build(RectTransform root, GameData data)
         {
             _data = data;
             ComputeBounds();
@@ -101,9 +127,13 @@ namespace ThreeDragons.UI
             _detailPanel.offsetMax = new Vector2(-12f, -12f);
             handler._detailPanel = _detailPanel;
 
+            handler._cityDots.Clear();
+            foreach (KeyValuePair<string, Image> kv in _cityDots)
+                handler._cityDots[kv.Key] = kv.Value;
             ShowCity(null);
             FitToViewport();
             handler._zoom = _zoom; // 스크롤 줌이 초기 배율에서 이어지도록 동기화
+            return handler;
         }
 
         private void CopyStateFrom(MapView other)
@@ -217,6 +247,7 @@ namespace ThreeDragons.UI
                     : c.importance >= 4 ? new Color(0.9f, 0.85f, 0.7f)
                     : new Color(0.75f, 0.75f, 0.75f);
 
+                _cityDots[c.id] = img;
                 Button button = go.AddComponent<Button>();
                 button.targetGraphic = img;
                 City captured = c;
@@ -279,6 +310,7 @@ namespace ThreeDragons.UI
 
         private void ShowCity(City c)
         {
+            _selected = c;
             if (_detailPanel == null) return;
             foreach (Transform child in _detailPanel)
                 Destroy(child.gameObject);
@@ -317,6 +349,30 @@ namespace ThreeDragons.UI
                 new Vector2(16f, y), new Vector2(-16f, 180f), true);
             y -= 190f;
 
+            if (_state != null)
+            {
+                CityState cs = _state.Cities[c.id];
+                string officers = "";
+                int shown = 0;
+                foreach (Officer o in _state.OfficersIn(c.id))
+                {
+                    string f;
+                    if (!_state.OfficerFaction.TryGetValue(o.id, out f) ||
+                        f != cs.OwnerFactionId) continue;
+                    if (shown++ >= 6) { officers += " 외"; break; }
+                    officers += (officers.Length > 0 ? ", " : "") + o.name_ko;
+                }
+                Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
+                    "소유: " + _state.FactionName(cs.OwnerFactionId) +
+                    " · 병력 " + cs.Troops + " / " + cs.TroopCap +
+                    "\n개발도 " + cs.Development + " · 월수입 " + cs.MonthlyIncome +
+                    "\n장수: " + (officers.Length > 0 ? officers : "없음"),
+                    17, UiFactory.Accent);
+                UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
+                y -= 84f;
+            }
+
             Text connTitle = UiFactory.CreateText(_detailPanel, "ConnTitle",
                 "연결된 도시", 19, UiFactory.TextMain);
             UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -331,9 +387,31 @@ namespace ThreeDragons.UI
                     if (!_data.CityById.TryGetValue(conn.to, out other)) continue;
                     string crossing = string.IsNullOrEmpty(conn.crossing)
                         ? "" : "  (" + CrossingKorean(conn.crossing) + ")";
+                    bool canOrder = _state != null &&
+                        _state.Cities[c.id].OwnerFactionId == _state.PlayerFactionId;
+                    string label = other.name_ko + crossing;
+                    if (canOrder)
+                        label += _state.Cities[other.id].OwnerFactionId ==
+                            _state.PlayerFactionId ? "  [이동]" : "  [공격]";
+                    City capturedFrom = c;
+                    City capturedTo = other;
                     Button b = UiFactory.CreateButton(_detailPanel, "Conn_" + other.id,
-                        other.name_ko + crossing, 17, UiFactory.PanelLight,
-                        () => ShowCity(other));
+                        label, 17, UiFactory.PanelLight,
+                        () =>
+                        {
+                            if (canOrder)
+                            {
+                                CityState from = _state.Cities[capturedFrom.id];
+                                _state.OrderMove(_state.PlayerFactionId,
+                                    capturedFrom.id, capturedTo.id,
+                                    Math.Max(1, from.Troops * 2 / 3),
+                                    new System.Random());
+                                RefreshColors();
+                                if (_onStateChanged != null) _onStateChanged();
+                                ShowCity(capturedFrom);
+                            }
+                            else ShowCity(capturedTo);
+                        });
                     UiFactory.SetRect(b.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
                         new Vector2(16f, y), new Vector2(-16f, 34f), true);

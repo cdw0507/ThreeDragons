@@ -20,7 +20,7 @@ namespace ThreeDragons.EditorTools
             string dstDir = Path.Combine(Application.dataPath, "StreamingAssets", "Data");
             Directory.CreateDirectory(dstDir);
 
-            foreach (string fileName in new[] { "officers.json", "cities.json" })
+            foreach (string fileName in new[] { "officers.json", "cities.json", "scenarios.json" })
             {
                 string src = Path.Combine(srcDir, fileName);
                 string dst = Path.Combine(dstDir, fileName);

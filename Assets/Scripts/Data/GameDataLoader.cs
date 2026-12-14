@@ -20,11 +20,14 @@ namespace ThreeDragons.Data
         {
             string officersJson = null;
             string citiesJson = null;
+            string scenariosJson = null;
             string error = null;
 
             yield return LoadText("officers.json", t => officersJson = t, e => error = e);
             if (error == null)
                 yield return LoadText("cities.json", t => citiesJson = t, e => error = e);
+            if (error == null)
+                yield return LoadText("scenarios.json", t => scenariosJson = t, e => error = e);
 
             if (error != null)
             {
@@ -37,6 +40,9 @@ namespace ThreeDragons.Data
             {
                 OfficerFile officerFile = JsonUtility.FromJson<OfficerFile>(officersJson);
                 CityFile cityFile = JsonUtility.FromJson<CityFile>(citiesJson);
+                ScenarioFile scenarioFile = JsonUtility.FromJson<ScenarioFile>(scenariosJson);
+                if (scenarioFile != null && scenarioFile.scenarios != null)
+                    data.Scenarios = scenarioFile.scenarios;
                 if (officerFile != null && officerFile.officers != null)
                     data.Officers = officerFile.officers;
                 if (cityFile != null)
@@ -53,7 +59,7 @@ namespace ThreeDragons.Data
             }
 
             Debug.Log("[ThreeDragons] 데이터 로드 완료: 장수 " + data.Officers.Count +
-                      "명, 도시 " + data.Cities.Count + "개, 주 " + data.Provinces.Count + "개");
+                      "명, 도시 " + data.Cities.Count + "개, 주 " + data.Provinces.Count + "개, 시나리오 " + data.Scenarios.Count + "개");
             if (onLoaded != null) onLoaded(data);
         }
 

@@ -91,11 +91,15 @@ namespace ThreeDragons.Data
         public List<Officer> Officers = new List<Officer>();
         public List<City> Cities = new List<City>();
         public List<Province> Provinces = new List<Province>();
+        public List<Scenario> Scenarios = new List<Scenario>();
+        public Dictionary<string, Officer> OfficerById = new Dictionary<string, Officer>();
         public Dictionary<string, City> CityById = new Dictionary<string, City>();
         public Dictionary<string, Province> ProvinceById = new Dictionary<string, Province>();
 
         public void BuildIndexes()
         {
+            OfficerById.Clear();
+            foreach (Officer o in Officers) OfficerById[o.id] = o;
             CityById.Clear();
             foreach (City c in Cities) CityById[c.id] = c;
             ProvinceById.Clear();
