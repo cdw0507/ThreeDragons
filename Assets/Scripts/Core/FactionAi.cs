@@ -8,7 +8,7 @@ namespace ThreeDragons.Core
     /// 최소 AI: 매 턴 각 AI 세력이
     /// 1) 자금으로 개발도가 낮은 도시를 개발하고,
     /// 2) 병력이 충분한 국경 도시에서 인접한 가장 약한 적/중립 도시를 공격합니다.
-    /// 세력당 턴에 최대 1회 공격으로 제한해 급격한 팽창을 막습니다.
+    /// 공격 횟수는 도시 20개당 1회로 제한해 급격한 팽창과 교착을 함께 막습니다.
     /// </summary>
     public static class FactionAi
     {
@@ -57,9 +57,18 @@ namespace ThreeDragons.Core
                 }
             }
 
-            // 확장: 가장 유리한 공격 한 번 (동맹 세력은 공격하지 않음)
+            // 확장: 가장 유리한 공격을 세력 규모만큼 반복 (동맹 세력은 공격하지 않음)
+            // 큰 세력이 턴당 1회 공격 제한에 묶여 교착되는 것을 막기 위해
+            // 도시 20개당 1회씩 공격합니다 (tools/simulate.py와 동일 규칙).
+            int maxAttacks = Math.Max(1, state.CitiesOf(faction.Id).Count / 20);
+            for (int i = 0; i < maxAttacks; i++)
+                if (!AttackOnce(state, faction, rng)) break;
+        }
+
+        private static bool AttackOnce(GameState state, FactionState faction, Random rng)
+        {
             string bestFrom = null, bestTo = null;
-            float bestRatio = 1.35f; // 이 비율 이상 유리할 때만 공격
+            float bestRatio = 1.2f; // 이 비율 이상 유리할 때만 공격
             foreach (CityState from in state.CitiesOf(faction.Id))
             {
                 if (from.Troops < 2500) continue;
@@ -100,7 +109,9 @@ namespace ThreeDragons.Core
                 CityState from = state.Cities[bestFrom];
                 state.OrderMove(faction.Id, bestFrom, bestTo,
                     from.Troops * 2 / 3, rng);
+                return true;
             }
+            return false;
         }
     }
 }

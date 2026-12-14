@@ -22,7 +22,9 @@ namespace ThreeDragons.Core
         public int Development; // 0~100, 수입과 병력 상한에 영향
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
-        public int MonthlyIncome { get { return Def.importance * 120 + Development * 2; } }
+        public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
+        // 병력 유지비: 병력 1,000당 월 25자금 (자금 무한 누적 방지, tools/simulate.py와 동일 수치)
+        public int MonthlyUpkeep { get { return Troops * 25 / 1000; } }
     }
 
     /// <summary>

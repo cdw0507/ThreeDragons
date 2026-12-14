@@ -34,19 +34,20 @@ namespace ThreeDragons.Core
             state.CheckGameEnd();
         }
 
-        /// <summary>도시 수입을 세력 자금으로, 병력을 상한까지 점진 회복.</summary>
+        /// <summary>도시 수입에서 병력 유지비를 빼 자금에 반영하고, 병력을 상한까지 점진 회복.</summary>
         public static void ApplyMonthlyEconomy(GameState state)
         {
             foreach (CityState cs in state.Cities.Values)
             {
                 FactionState owner;
                 if (state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
-                    owner.Gold += cs.MonthlyIncome;
+                    owner.Gold = Math.Max(0,
+                        owner.Gold + cs.MonthlyIncome - cs.MonthlyUpkeep);
 
                 int cap = cs.TroopCap;
                 if (cs.Troops < cap)
                 {
-                    int recover = Math.Max(100, cap / 20); // 월 5% 회복
+                    int recover = Math.Max(100, cap / 30); // 월 약 3.3% 회복
                     cs.Troops = Math.Min(cap, cs.Troops + recover);
                 }
                 else if (cs.Troops > cap)
