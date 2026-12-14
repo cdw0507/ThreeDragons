@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using ThreeDragons.Core;
 using ThreeDragons.Data;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ThreeDragons.UI
@@ -16,11 +18,20 @@ namespace ThreeDragons.UI
     /// 만날 확률이 오릅니다(연고지가 이 도시/지역에 가까울수록 우선).
     /// 개인돈 베팅으로 추가 플레이를 할 수 있습니다. 성과 등급에 따라
     /// 공적과 지력 경험치가 쌓입니다.
+    ///
+    /// 화면은 캐비닛+마퀴+전구+릴 창+페이라인+오른쪽 당김 레버로 구성된
+    /// 슬롯머신 형태입니다. 심볼은 글자가 아니라 코드로 그린 아이콘
+    /// (용/봉황/금괴/보석/종/행운7)이고, 릴은 심볼 스트립이 실제로
+    /// 돌아가다 왼쪽부터 차례로 멈춥니다.
     /// </summary>
     public class SearchSlotView : MonoBehaviour
     {
-        private static readonly string[] Symbols =
-            { "용", "호", "봉", "귀", "금", "쌀" };
+        private static readonly string[] SymbolNames =
+            { "용", "봉황", "금괴", "보석", "종", "행운7" };
+
+        private const float CellH = 132f;
+        private const float LeverTopY = 150f;
+        private const float LeverBottomY = -60f;
 
         private GameState _state;
         private City _city;
@@ -37,10 +48,32 @@ namespace ThreeDragons.UI
 
         private Text _status;
         private Text _info;
-        private readonly Text[] _reels = new Text[3];
         private Button _spinButton;
         private Button _extraButton;
         private Button _finishButton;
+        private readonly Button[] _betButtons = new Button[3];
+
+        // 릴 스트립
+        private readonly RectTransform[] _strips = new RectTransform[3];
+        private readonly Image[] _windowFrames = new Image[3];
+        private readonly int[] _stripFinalIndex = new int[3];
+        private Sprite[] _symbolSprites;
+
+        // 전구/레버
+        private readonly Image[] _lights = new Image[14];
+        private RectTransform _leverKnob;
+        private RectTransform _leverRod;
+        private float _leverY = LeverTopY;
+        private bool _leverBusy;
+
+        // 회전 상태
+        private bool _spinning;
+        private int[] _pendingResult;
+        private int _pendingBet;
+        private Coroutine _spinRoutine;
+        private bool _spinCancelled;
+        private float _winFlashUntil;
+        private bool _lastWin;
 
         public static SearchSlotView Show(RectTransform parent,
             GameState state, City city, Action<string> onComplete)
@@ -61,80 +94,248 @@ namespace ThreeDragons.UI
             _onComplete = onComplete;
             _executor = _state.BestOfficerForCommand(_city.id,
                 _state.PlayerFactionId, GameState.CityCommand.Search);
+            _symbolSprites = SlotSymbolArt.BuildAll();
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
             Image bg = gameObject.AddComponent<Image>();
-            bg.color = new Color(0.09f, 0.07f, 0.12f, 0.98f);
+            bg.color = new Color(0.05f, 0.04f, 0.08f, 1f);
 
-            Text title = UiFactory.CreateText(root, "Title",
-                L.F("slot_title", L.Name(_city)), 28, UiFactory.Accent,
-                TextAnchor.MiddleCenter);
-            Place(title.rectTransform, 0, 322, 1000, 38);
+            // 캐비닛 (레버 자리를 오른쪽에 비워 둠)
+            RectTransform cabinetOuter = UiFactory.CreatePanel(root,
+                "CabinetOuter", new Color(0.55f, 0.38f, 0.12f));
+            Place(cabinetOuter, -70, -8, 896, 648);
+            RectTransform cabinet = UiFactory.CreatePanel(root,
+                "Cabinet", new Color(0.16f, 0.10f, 0.22f));
+            Place(cabinet, -70, -8, 880, 632);
 
-            Text intro = UiFactory.CreateText(root, "Intro",
-                L.F("slot_intro",
-                    GameState.CommandCost(GameState.CityCommand.Search)),
-                17, UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(intro.rectTransform, 0, 262, 1120, 56);
+            // 마퀴 헤더
+            RectTransform marquee = UiFactory.CreatePanel(cabinet,
+                "Marquee", new Color(0.35f, 0.08f, 0.16f));
+            Place(marquee, 0, 272, 820, 64);
+            Text title = UiFactory.CreateText(marquee, "Title",
+                "★ " + L.F("slot_title", L.Name(_city)) + " ★", 30,
+                new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter);
+            Place(title.rectTransform, 0, 0, 820, 64);
 
-            for (int i = 0; i < 3; i++)
+            // 전구 줄
+            for (int i = 0; i < _lights.Length; i++)
             {
-                RectTransform cell = UiFactory.CreatePanel(root,
-                    "Reel_" + i, new Color(0.18f, 0.15f, 0.24f));
-                Place(cell, (i - 1) * 220f, 120, 190, 170);
-                _reels[i] = UiFactory.CreateText(cell, "Symbol", "?",
-                    72, UiFactory.Accent, TextAnchor.MiddleCenter);
-                Place(_reels[i].rectTransform, 0, 0, 190, 170);
+                RectTransform lamp = UiFactory.CreatePanel(cabinet,
+                    "Lamp_" + i, Color.white);
+                lamp.GetComponent<Image>().sprite =
+                    UiFactory.CircleSprite();
+                lamp.GetComponent<Image>().raycastTarget = false;
+                Place(lamp, -390f + i * 60f, 228, 20, 20);
+                _lights[i] = lamp.GetComponent<Image>();
             }
 
-            _info = UiFactory.CreateText(root, "Info", "", 19,
+            Text intro = UiFactory.CreateText(cabinet, "Intro",
+                L.F("slot_intro",
+                    GameState.CommandCost(GameState.CityCommand.Search)),
+                15, UiFactory.TextSub, TextAnchor.MiddleCenter);
+            intro.verticalOverflow = VerticalWrapMode.Truncate;
+            Place(intro.rectTransform, 0, 188, 800, 52);
+
+            // 릴 창 3개
+            for (int i = 0; i < 3; i++)
+            {
+                float x = (i - 1) * 232f;
+                RectTransform frame = UiFactory.CreatePanel(cabinet,
+                    "ReelFrame_" + i, new Color(0.72f, 0.52f, 0.16f));
+                Place(frame, x, 58, 216, 196);
+                _windowFrames[i] = frame.GetComponent<Image>();
+
+                RectTransform window = UiFactory.CreatePanel(frame,
+                    "ReelWindow_" + i, new Color(0.96f, 0.93f, 0.85f));
+                Place(window, 0, 0, 200, 180);
+                window.gameObject.AddComponent<RectMask2D>();
+
+                RectTransform strip = CreateStrip(window, i);
+                _strips[i] = strip;
+                FillStrip(i, _rng.Next(SymbolNames.Length), 1);
+
+                // 유리 반사
+                RectTransform glass = UiFactory.CreatePanel(frame,
+                    "Glass_" + i, new Color(1f, 1f, 1f, 0.10f));
+                Place(glass, -48, 0, 56, 180);
+                glass.localRotation = Quaternion.Euler(0, 0, 12f);
+                glass.GetComponent<Image>().raycastTarget = false;
+            }
+
+            // 페이라인
+            RectTransform payline = UiFactory.CreatePanel(cabinet,
+                "Payline", new Color(1f, 0.25f, 0.25f, 0.85f));
+            Place(payline, 0, 58, 716, 4);
+            payline.GetComponent<Image>().raycastTarget = false;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Text marker = UiFactory.CreateText(cabinet,
+                    "PayMarker", s < 0 ? "▶" : "◀", 22,
+                    new Color(1f, 0.35f, 0.35f),
+                    TextAnchor.MiddleCenter);
+                Place(marker.rectTransform, s * 372f, 58, 32, 32);
+                marker.raycastTarget = false;
+            }
+
+            _info = UiFactory.CreateText(cabinet, "Info", "", 19,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_info.rectTransform, 0, 0, 1120, 32);
-            _status = UiFactory.CreateText(root, "Status", "", 18,
-                UiFactory.TextSub, TextAnchor.MiddleCenter);
-            Place(_status.rectTransform, 0, -42, 1120, 32);
+            Place(_info.rectTransform, 0, -66, 820, 30);
+            _status = UiFactory.CreateText(cabinet, "Status", "", 19,
+                new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
+            Place(_status.rectTransform, 0, -100, 820, 30);
 
             int[] bets = { 10, 30, 50 };
             for (int i = 0; i < bets.Length; i++)
             {
                 int captured = bets[i];
-                Button betButton = UiFactory.CreateButton(root,
+                int index = i;
+                Button betButton = UiFactory.CreateButton(cabinet,
                     "Bet_" + captured,
                     L.F("slot_bet", captured), 16, UiFactory.PanelLight,
                     () => { _bet = captured; RefreshInfo(); });
                 Place(betButton.GetComponent<RectTransform>(),
-                    (i - 1) * 200f, -110, 180, 44);
+                    (i - 1) * 200f, -148, 180, 42);
+                _betButtons[index] = betButton;
             }
 
-            _spinButton = UiFactory.CreateButton(root, "Spin",
-                L.Get("slot_spin"), 20, UiFactory.Accent, Spin);
+            _spinButton = UiFactory.CreateButton(cabinet, "Spin",
+                "▶ " + L.Get("slot_spin"), 22,
+                new Color(0.75f, 0.16f, 0.20f), () => StartSpin(false));
             Place(_spinButton.GetComponent<RectTransform>(),
-                -220, -190, 400, 54);
-            _extraButton = UiFactory.CreateButton(root, "Extra",
+                -215, -208, 410, 56);
+            _extraButton = UiFactory.CreateButton(cabinet, "Extra",
                 L.Get("slot_extra"), 17, UiFactory.PanelLight, ExtraSpin);
             Place(_extraButton.GetComponent<RectTransform>(),
-                220, -190, 400, 54);
-            _finishButton = UiFactory.CreateButton(root, "Finish",
-                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight, Finish);
+                215, -208, 410, 56);
+            _finishButton = UiFactory.CreateButton(cabinet, "Finish",
+                L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
+                Finish);
             Place(_finishButton.GetComponent<RectTransform>(),
-                0, -268, 460, 50);
+                0, -272, 460, 48);
 
+            BuildLever(root);
             RefreshInfo();
         }
 
-        private void RefreshInfo()
+        private void BuildLever(RectTransform root)
         {
-            int gold = _executor != null
-                ? _state.PersonalGoldOf(_executor.id) : 0;
-            _info.text = L.F("slot_info",
-                _executor != null ? L.Name(_executor) : "-",
-                gold, _bet, _spinsLeft, _crowd, _totalWon);
+            // 받침대
+            RectTransform basePlate = UiFactory.CreatePanel(root,
+                "LeverBase", new Color(0.30f, 0.30f, 0.34f));
+            Place(basePlate, 472, -8, 84, 420);
+            RectTransform slot = UiFactory.CreatePanel(root,
+                "LeverSlot", new Color(0.10f, 0.10f, 0.12f));
+            Place(slot, 472, 45, 18, 250);
+
+            _leverRod = UiFactory.CreatePanel(root, "LeverRod",
+                new Color(0.78f, 0.80f, 0.84f));
+            _leverRod.GetComponent<Image>().raycastTarget = false;
+
+            RectTransform knob = UiFactory.CreatePanel(root,
+                "LeverKnob", new Color(0.85f, 0.12f, 0.16f));
+            knob.GetComponent<Image>().sprite = UiFactory.CircleSprite();
+            Place(knob, 472, LeverTopY, 76, 76);
+            _leverKnob = knob;
+
+            RectTransform shine = UiFactory.CreatePanel(knob,
+                "KnobShine", new Color(1f, 1f, 1f, 0.45f));
+            shine.GetComponent<Image>().sprite = UiFactory.CircleSprite();
+            shine.GetComponent<Image>().raycastTarget = false;
+            Place(shine, -16, 16, 24, 24);
+
+            Text hint = UiFactory.CreateText(root, "LeverHint",
+                "당겨서\n돌리기", 16, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            Place(hint.rectTransform, 472, -150, 110, 52);
+            hint.raycastTarget = false;
+
+            LeverHandle handle = knob.gameObject.AddComponent<LeverHandle>();
+            handle.Init(this);
+            SetLeverY(LeverTopY);
         }
 
-        private void Spin()
+        private void SetLeverY(float y)
         {
-            if (_applied || _spinsLeft <= 0) return;
+            _leverY = Mathf.Clamp(y, LeverBottomY, LeverTopY);
+            if (_leverKnob != null)
+                _leverKnob.anchoredPosition = new Vector2(472, _leverY);
+            if (_leverRod != null)
+            {
+                float top = LeverTopY + 30f;
+                Place(_leverRod, 472, (top + _leverY) * 0.5f, 14,
+                    Mathf.Max(10f, top - _leverY));
+            }
+        }
+
+        // ---- 릴 스트립 ----
+
+        private RectTransform CreateStrip(RectTransform window, int reel)
+        {
+            GameObject go = new GameObject("Strip_" + reel,
+                typeof(RectTransform));
+            go.transform.SetParent(window, false);
+            RectTransform strip = go.GetComponent<RectTransform>();
+            strip.anchorMin = new Vector2(0.5f, 0.5f);
+            strip.anchorMax = new Vector2(0.5f, 0.5f);
+            strip.pivot = new Vector2(0.5f, 0.5f);
+            strip.anchoredPosition = Vector2.zero;
+            strip.sizeDelta = new Vector2(200, CellH);
+            return strip;
+        }
+
+        /// <summary>스트립을 채우고 마지막 칸이 finalSymbol이 되게 합니다.
+        /// cells=1이면 정지 상태 표시용입니다.</summary>
+        private void FillStrip(int reel, int finalSymbol, int cells)
+        {
+            RectTransform strip = _strips[reel];
+            for (int i = strip.childCount - 1; i >= 0; i--)
+                Destroy(strip.GetChild(i).gameObject);
+            _stripFinalIndex[reel] = cells - 1;
+            for (int i = 0; i < cells; i++)
+            {
+                int symbol = i == cells - 1
+                    ? finalSymbol
+                    : _rng.Next(SymbolNames.Length);
+                RectTransform cell = UiFactory.CreatePanel(strip,
+                    "Cell_" + i, new Color(0f, 0f, 0f, 0f));
+                cell.GetComponent<Image>().raycastTarget = false;
+                Place(cell, 0, -i * CellH, 200, CellH);
+
+                RectTransform icon = UiFactory.CreatePanel(cell,
+                    "Icon", Color.white);
+                icon.GetComponent<Image>().sprite =
+                    _symbolSprites[symbol];
+                icon.GetComponent<Image>().raycastTarget = false;
+                Place(icon, 0, 14, 104, 104);
+
+                Text label = UiFactory.CreateText(cell, "Label",
+                    SymbolNames[symbol], 17,
+                    new Color(0.25f, 0.18f, 0.10f),
+                    TextAnchor.MiddleCenter);
+                Place(label.rectTransform, 0, -52, 200, 24);
+                label.raycastTarget = false;
+            }
+            strip.anchoredPosition = Vector2.zero;
+            strip.localScale = Vector3.one;
+        }
+
+        private void SnapReelsToResult()
+        {
+            if (_pendingResult == null) return;
+            for (int i = 0; i < 3; i++)
+            {
+                _strips[i].anchoredPosition =
+                    new Vector2(0, _stripFinalIndex[i] * CellH);
+                _strips[i].localScale = Vector3.one;
+            }
+        }
+
+        // ---- 회전 ----
+
+        private void StartSpin(bool fromLever)
+        {
+            if (_applied || _spinning || _spinsLeft <= 0) return;
             if (_executor == null ||
                 !_state.SpendPersonalGold(_executor.id, _bet))
             {
@@ -142,12 +343,73 @@ namespace ThreeDragons.UI
                 return;
             }
             _spinsLeft--;
-            int[] result = new int[3];
+            _pendingBet = _bet;
+            _pendingResult = new int[3];
+            int[] cellCounts = { 11, 15, 19 };
             for (int i = 0; i < 3; i++)
             {
-                result[i] = _rng.Next(Symbols.Length);
-                _reels[i].text = Symbols[result[i]];
+                _pendingResult[i] = _rng.Next(SymbolNames.Length);
+                FillStrip(i, _pendingResult[i], cellCounts[i]);
+                _windowFrames[i].color =
+                    new Color(0.72f, 0.52f, 0.16f);
             }
+            _spinning = true;
+            _spinCancelled = false;
+            _status.text = "돌아갑니다…";
+            SetControlsEnabled(false);
+            RefreshInfo();
+            if (SoundManager.Instance != null)
+                SoundManager.Instance.PlaySfx("click");
+            _spinRoutine = StartCoroutine(SpinRoutine());
+        }
+
+        private IEnumerator SpinRoutine()
+        {
+            float[] durations = { 1.05f, 1.45f, 1.9f };
+            float elapsed = 0f;
+            float total = durations[2];
+            float[] prevY = new float[3];
+            while (elapsed < total && !_spinCancelled)
+            {
+                elapsed += Time.deltaTime;
+                for (int i = 0; i < 3; i++)
+                {
+                    float p = Mathf.Clamp01(elapsed / durations[i]);
+                    float eased = EaseOutBack(p);
+                    float y = eased * _stripFinalIndex[i] * CellH;
+                    _strips[i].anchoredPosition = new Vector2(0, y);
+                    float speed = Mathf.Abs(y - prevY[i]) /
+                        Mathf.Max(Time.deltaTime, 0.001f);
+                    prevY[i] = y;
+                    // 빠른 구간에서는 세로로 늘려 잔상 느낌을 냅니다
+                    float stretch = 1f + Mathf.Clamp01(speed / 2600f)
+                        * 0.16f;
+                    _strips[i].localScale =
+                        new Vector3(1f, stretch, 1f);
+                }
+                yield return null;
+            }
+            if (_spinCancelled) yield break;
+            SnapReelsToResult();
+            _spinRoutine = null;
+            ApplySpinResult();
+        }
+
+        private static float EaseOutBack(float p)
+        {
+            const float c = 1.35f;
+            float q = p - 1f;
+            return 1f + (c + 1f) * q * q * q + c * q * q;
+        }
+
+        private void ApplySpinResult()
+        {
+            if (!_spinning || _pendingResult == null) return;
+            _spinning = false;
+            int[] result = _pendingResult;
+            int bet = _pendingBet;
+            _pendingResult = null;
+
             int match = 1;
             if (result[0] == result[1] && result[1] == result[2])
                 match = 3;
@@ -159,32 +421,61 @@ namespace ThreeDragons.UI
             int crowdGain = 2;
             if (match == 3)
             {
-                payout = _bet * 10;
-                crowdGain = 30 + _bet / 2;
+                payout = bet * 10;
+                crowdGain = 30 + bet / 2;
             }
             else if (match == 2)
             {
-                payout = _bet * 2;
-                crowdGain = 10 + _bet / 5;
+                payout = bet * 2;
+                crowdGain = 10 + bet / 5;
             }
             if (payout > 0)
             {
                 _state.AddPersonalGold(_executor.id, payout);
-                _totalWon += payout - _bet;
+                _totalWon += payout - bet;
             }
-            else _totalWon -= _bet;
+            else _totalWon -= bet;
             _crowd += crowdGain;
             _status.text = match == 3
                 ? L.F("slot_jackpot", payout, crowdGain)
                 : match == 2
                     ? L.F("slot_pair", payout, crowdGain)
                     : L.F("slot_miss", crowdGain);
+
+            _lastWin = match >= 2;
+            _winFlashUntil = Time.time + (_lastWin ? 2.2f : 0.6f);
+            for (int i = 0; i < 3; i++)
+            {
+                bool inMatch = match == 3 ||
+                    (match == 2 &&
+                     (result[i] == result[(i + 1) % 3] ||
+                      result[i] == result[(i + 2) % 3]));
+                _windowFrames[i].color = _lastWin && inMatch
+                    ? new Color(1f, 0.82f, 0.25f)
+                    : _lastWin
+                        ? new Color(0.72f, 0.52f, 0.16f)
+                        : new Color(0.42f, 0.36f, 0.30f);
+            }
+            SetControlsEnabled(true);
             RefreshInfo();
+        }
+
+        private void SetControlsEnabled(bool enabled)
+        {
+            if (_spinButton != null)
+                _spinButton.interactable = enabled && !_applied;
+            if (_extraButton != null)
+                _extraButton.interactable = enabled && !_applied;
+            foreach (Button b in _betButtons)
+                if (b != null) b.interactable = enabled && !_applied;
+            // 패스/마치기는 회전 중에도 항상 가능
+            if (_finishButton != null)
+                _finishButton.interactable = true;
         }
 
         private void ExtraSpin()
         {
-            if (_applied || _executor == null) return;
+            if (_applied || _spinning || _executor == null) return;
             if (!_state.SpendPersonalGold(_executor.id, 20))
             {
                 _status.text = L.Get("life_no_personal_gold");
@@ -195,12 +486,38 @@ namespace ThreeDragons.UI
             RefreshInfo();
         }
 
+        private void RefreshInfo()
+        {
+            int gold = _executor != null
+                ? _state.PersonalGoldOf(_executor.id) : 0;
+            _info.text = L.F("slot_info",
+                _executor != null ? L.Name(_executor) : "-",
+                gold, _bet, _spinsLeft, _crowd, _totalWon);
+            for (int i = 0; i < _betButtons.Length; i++)
+            {
+                if (_betButtons[i] == null) continue;
+                int value = i == 0 ? 10 : i == 1 ? 30 : 50;
+                _betButtons[i].GetComponent<Image>().color =
+                    value == _bet
+                        ? UiFactory.Accent
+                        : UiFactory.PanelLight;
+            }
+        }
+
         private void Finish()
         {
             if (_applied)
             {
                 Close(null);
                 return;
+            }
+            // 회전 중 패스: 결과를 즉시 확정하고 진행
+            if (_spinning)
+            {
+                _spinCancelled = true;
+                _spinRoutine = null;
+                SnapReelsToResult();
+                ApplySpinResult();
             }
             _applied = true;
             string msg;
@@ -228,9 +545,10 @@ namespace ThreeDragons.UI
                 L.Get(GameState.GradeKey(GameState.GradeOf(score)));
             _spinButton.gameObject.SetActive(false);
             _extraButton.gameObject.SetActive(false);
+            foreach (Button b in _betButtons)
+                if (b != null) b.gameObject.SetActive(false);
             _finishButton.GetComponentInChildren<Text>().text =
                 L.Get("confirm");
-            _applied = true;
             // 확인 버튼을 다시 누르면 닫힙니다
             _finishButton.onClick.RemoveAllListeners();
             _finishButton.onClick.AddListener(() => Close(msg));
@@ -243,6 +561,81 @@ namespace ThreeDragons.UI
             Destroy(gameObject);
         }
 
+        private void Update()
+        {
+            // 전구 점멸: 대기 중엔 천천히, 당첨 시 빠르게 번갈아
+            bool flashing = Time.time < _winFlashUntil;
+            float speed = _spinning ? 10f : flashing && _lastWin ? 14f : 3f;
+            int phase = (int)(Time.time * speed) % 2;
+            Color on = new Color(1f, 0.80f, 0.25f);
+            Color onAlt = new Color(1f, 0.35f, 0.30f);
+            Color off = new Color(0.45f, 0.32f, 0.18f);
+            for (int i = 0; i < _lights.Length; i++)
+            {
+                if (_lights[i] == null) continue;
+                bool lit = (i % 2 == phase);
+                _lights[i].color = lit
+                    ? (i % 4 < 2 ? on : onAlt)
+                    : off;
+            }
+        }
+
+        // ---- 레버 입력 ----
+
+        internal void OnLeverDrag(float deltaY)
+        {
+            if (_leverBusy || _spinning || _applied) return;
+            SetLeverY(_leverY + deltaY);
+        }
+
+        internal void OnLeverRelease(bool draggedFar)
+        {
+            if (_leverBusy || _spinning || _applied)
+            {
+                StartCoroutine(LeverSpringBack());
+                return;
+            }
+            // 충분히 당겼거나 그냥 클릭했으면 당김 애니메이션 후 회전
+            StartCoroutine(LeverPullAndSpin());
+        }
+
+        private IEnumerator LeverPullAndSpin()
+        {
+            _leverBusy = true;
+            float from = _leverY;
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / 0.16f;
+                SetLeverY(Mathf.Lerp(from, LeverBottomY,
+                    Mathf.Clamp01(t)));
+                yield return null;
+            }
+            StartSpin(true);
+            yield return LeverSpringBackRoutine();
+            _leverBusy = false;
+        }
+
+        private IEnumerator LeverSpringBack()
+        {
+            yield return LeverSpringBackRoutine();
+        }
+
+        private IEnumerator LeverSpringBackRoutine()
+        {
+            float from = _leverY;
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / 0.38f;
+                float p = Mathf.Clamp01(t);
+                float bounce = 1f - Mathf.Pow(1f - p, 3f);
+                SetLeverY(Mathf.Lerp(from, LeverTopY, bounce));
+                yield return null;
+            }
+            SetLeverY(LeverTopY);
+        }
+
         private static void Place(RectTransform rt, float x, float y,
             float w, float h)
         {
@@ -251,6 +644,337 @@ namespace ThreeDragons.UI
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(x, y);
             rt.sizeDelta = new Vector2(w, h);
+        }
+
+        /// <summary>레버 손잡이 드래그/클릭 입력.</summary>
+        public class LeverHandle : MonoBehaviour,
+            IPointerDownHandler, IDragHandler, IPointerUpHandler
+        {
+            private SearchSlotView _view;
+            private bool _dragging;
+            private float _dragTotal;
+
+            public void Init(SearchSlotView view)
+            {
+                _view = view;
+            }
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                _dragging = true;
+                _dragTotal = 0f;
+            }
+
+            public void OnDrag(PointerEventData eventData)
+            {
+                if (!_dragging || _view == null) return;
+                // 화면 픽셀 델타를 캔버스 단위로 대략 환산
+                float scale = 720f / Mathf.Max(1f, Screen.height);
+                float dy = eventData.delta.y * scale;
+                _dragTotal += dy;
+                _view.OnLeverDrag(dy);
+            }
+
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!_dragging) return;
+                _dragging = false;
+                if (_view != null)
+                    _view.OnLeverRelease(_dragTotal < -40f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 슬롯 심볼 아이콘을 코드로 그립니다. 글자 대신 도형으로 그린
+    /// 용/봉황/금괴/보석/종/행운7 텍스처를 만듭니다.
+    /// </summary>
+    internal static class SlotSymbolArt
+    {
+        private const int S = 128;
+
+        public static Sprite[] BuildAll()
+        {
+            return new[]
+            {
+                Make(DrawDragon),
+                Make(DrawPhoenix),
+                Make(DrawGold),
+                Make(DrawGem),
+                Make(DrawBell),
+                Make(DrawSeven),
+            };
+        }
+
+        private delegate void Painter(Texture2D tex);
+
+        private static Sprite Make(Painter painter)
+        {
+            Texture2D tex = new Texture2D(S, S);
+            for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++)
+                tex.SetPixel(x, y, Color.clear);
+            painter(tex);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, S, S),
+                new Vector2(0.5f, 0.5f));
+        }
+
+        // 좌표계: x 오른쪽, y 위쪽 (0~127)
+        private static void Disc(Texture2D tex, float cx, float cy,
+            float r, Color color)
+        {
+            int x0 = Mathf.Max(0, (int)(cx - r - 1));
+            int x1 = Mathf.Min(S - 1, (int)(cx + r + 1));
+            int y0 = Mathf.Max(0, (int)(cy - r - 1));
+            int y1 = Mathf.Min(S - 1, (int)(cy + r + 1));
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float dx = x - cx;
+                float dy = y - cy;
+                if (dx * dx + dy * dy <= r * r)
+                    tex.SetPixel(x, y, color);
+            }
+        }
+
+        private static void Ellipse(Texture2D tex, float cx, float cy,
+            float rx, float ry, Color color)
+        {
+            int x0 = Mathf.Max(0, (int)(cx - rx - 1));
+            int x1 = Mathf.Min(S - 1, (int)(cx + rx + 1));
+            int y0 = Mathf.Max(0, (int)(cy - ry - 1));
+            int y1 = Mathf.Min(S - 1, (int)(cy + ry + 1));
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float dx = (x - cx) / rx;
+                float dy = (y - cy) / ry;
+                if (dx * dx + dy * dy <= 1f)
+                    tex.SetPixel(x, y, color);
+            }
+        }
+
+        private static void ThickLine(Texture2D tex, float x1, float y1,
+            float x2, float y2, float width, Color color)
+        {
+            int steps = Mathf.Max(2,
+                (int)(Vector2.Distance(new Vector2(x1, y1),
+                    new Vector2(x2, y2)) * 2f));
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                Disc(tex, Mathf.Lerp(x1, x2, t),
+                    Mathf.Lerp(y1, y2, t), width * 0.5f, color);
+            }
+        }
+
+        private static void Polygon(Texture2D tex, Color color,
+            params Vector2[] points)
+        {
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            foreach (Vector2 p in points)
+            {
+                minY = Mathf.Min(minY, p.y);
+                maxY = Mathf.Max(maxY, p.y);
+            }
+            int y0 = Mathf.Max(0, (int)minY);
+            int y1 = Mathf.Min(S - 1, (int)maxY);
+            for (int y = y0; y <= y1; y++)
+            {
+                float minX = float.MaxValue;
+                float maxX = float.MinValue;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    Vector2 a = points[i];
+                    Vector2 b = points[(i + 1) % points.Length];
+                    if ((a.y <= y && b.y > y) ||
+                        (b.y <= y && a.y > y))
+                    {
+                        float x = a.x + (y - a.y) / (b.y - a.y) *
+                            (b.x - a.x);
+                        minX = Mathf.Min(minX, x);
+                        maxX = Mathf.Max(maxX, x);
+                    }
+                }
+                if (maxX < minX) continue;
+                int x0 = Mathf.Max(0, (int)minX);
+                int x1 = Mathf.Min(S - 1, (int)maxX);
+                for (int x = x0; x <= x1; x++)
+                    tex.SetPixel(x, y, color);
+            }
+        }
+
+        private static void DrawDragon(Texture2D tex)
+        {
+            Color body = new Color(0.12f, 0.55f, 0.30f);
+            Color belly = new Color(0.85f, 0.80f, 0.45f);
+            Color horn = new Color(0.95f, 0.85f, 0.55f);
+            // 몸통 곡선
+            Vector2[] spine =
+            {
+                new Vector2(24, 30), new Vector2(44, 52),
+                new Vector2(38, 78), new Vector2(58, 96),
+                new Vector2(84, 92),
+            };
+            for (int i = 0; i < spine.Length - 1; i++)
+                ThickLine(tex, spine[i].x, spine[i].y,
+                    spine[i + 1].x, spine[i + 1].y, 20f, body);
+            for (int i = 0; i < spine.Length - 1; i++)
+                ThickLine(tex, spine[i].x + 4, spine[i].y - 4,
+                    spine[i + 1].x + 4, spine[i + 1].y - 4, 8f, belly);
+            // 꼬리
+            Polygon(tex, body, new Vector2(24, 30),
+                new Vector2(8, 16), new Vector2(34, 14));
+            // 머리
+            Disc(tex, 92, 94, 17f, body);
+            Ellipse(tex, 106, 88, 13f, 9f, body);
+            Disc(tex, 112, 84, 4f, new Color(0.75f, 0.20f, 0.20f));
+            // 뿔/수염
+            ThickLine(tex, 84, 108, 74, 122, 6f, horn);
+            ThickLine(tex, 94, 110, 90, 124, 6f, horn);
+            ThickLine(tex, 114, 92, 126, 98, 4f, horn);
+            ThickLine(tex, 114, 84, 126, 78, 4f, horn);
+            // 눈
+            Disc(tex, 94, 99, 5f, Color.white);
+            Disc(tex, 95, 99, 2.6f, Color.black);
+            // 다리
+            ThickLine(tex, 52, 44, 62, 28, 9f, body);
+            ThickLine(tex, 44, 76, 30, 64, 9f, body);
+        }
+
+        private static void DrawPhoenix(Texture2D tex)
+        {
+            Color body = new Color(0.85f, 0.30f, 0.16f);
+            Color wing = new Color(0.95f, 0.55f, 0.15f);
+            Color tail = new Color(0.90f, 0.70f, 0.20f);
+            // 꼬리 깃
+            ThickLine(tex, 56, 52, 26, 14, 9f, tail);
+            ThickLine(tex, 62, 50, 46, 10, 9f, body);
+            ThickLine(tex, 68, 50, 66, 12, 9f, tail);
+            ThickLine(tex, 52, 54, 14, 34, 8f, wing);
+            // 몸통
+            Ellipse(tex, 66, 66, 20f, 26f, body);
+            // 날개
+            Polygon(tex, wing, new Vector2(58, 78),
+                new Vector2(18, 104), new Vector2(30, 70),
+                new Vector2(16, 62), new Vector2(52, 52));
+            Polygon(tex, wing, new Vector2(74, 80),
+                new Vector2(110, 108), new Vector2(102, 72),
+                new Vector2(116, 66), new Vector2(82, 54));
+            // 머리/벼슬/부리
+            Disc(tex, 72, 98, 13f, body);
+            ThickLine(tex, 66, 108, 58, 122, 6f, tail);
+            ThickLine(tex, 74, 110, 72, 125, 6f, tail);
+            ThickLine(tex, 80, 108, 86, 121, 6f, tail);
+            Polygon(tex, tail, new Vector2(83, 100),
+                new Vector2(100, 94), new Vector2(83, 90));
+            Disc(tex, 75, 101, 4f, Color.white);
+            Disc(tex, 76, 101, 2f, Color.black);
+        }
+
+        private static void DrawGold(Texture2D tex)
+        {
+            Color gold = new Color(0.96f, 0.76f, 0.22f);
+            Color dark = new Color(0.78f, 0.55f, 0.10f);
+            Color light = new Color(1f, 0.90f, 0.45f);
+            // 금괴 본체 (원보)
+            Polygon(tex, gold, new Vector2(24, 34),
+                new Vector2(104, 34), new Vector2(92, 62),
+                new Vector2(36, 62));
+            Polygon(tex, dark, new Vector2(24, 34),
+                new Vector2(104, 34), new Vector2(100, 44),
+                new Vector2(28, 44));
+            Ellipse(tex, 64, 70, 30f, 18f, gold);
+            Ellipse(tex, 64, 76, 20f, 12f, light);
+            // 동전
+            Disc(tex, 34, 96, 15f, gold);
+            Disc(tex, 34, 96, 11f, light);
+            Polygon(tex, dark, new Vector2(29, 91),
+                new Vector2(39, 91), new Vector2(39, 101),
+                new Vector2(29, 101));
+            Disc(tex, 94, 98, 13f, gold);
+            Disc(tex, 94, 98, 9f, light);
+            Polygon(tex, dark, new Vector2(90, 94),
+                new Vector2(98, 94), new Vector2(98, 102),
+                new Vector2(90, 102));
+            // 반짝임
+            ThickLine(tex, 64, 104, 64, 118, 5f, light);
+            ThickLine(tex, 57, 111, 71, 111, 5f, light);
+        }
+
+        private static void DrawGem(Texture2D tex)
+        {
+            Color main = new Color(0.20f, 0.75f, 0.90f);
+            Color light = new Color(0.65f, 0.95f, 1f);
+            Color dark = new Color(0.08f, 0.45f, 0.70f);
+            Polygon(tex, main, new Vector2(34, 92),
+                new Vector2(94, 92), new Vector2(64, 22));
+            Polygon(tex, light, new Vector2(34, 92),
+                new Vector2(52, 92), new Vector2(64, 22));
+            Polygon(tex, dark, new Vector2(76, 92),
+                new Vector2(94, 92), new Vector2(64, 22));
+            Polygon(tex, light, new Vector2(34, 92),
+                new Vector2(46, 108), new Vector2(82, 108),
+                new Vector2(94, 92));
+            ThickLine(tex, 34, 92, 94, 92, 4f, Color.white);
+            ThickLine(tex, 46, 108, 64, 92, 3f, Color.white);
+            ThickLine(tex, 82, 108, 64, 92, 3f, Color.white);
+            // 반짝임
+            ThickLine(tex, 100, 104, 100, 120, 5f, light);
+            ThickLine(tex, 92, 112, 108, 112, 5f, light);
+        }
+
+        private static void DrawBell(Texture2D tex)
+        {
+            Color gold = new Color(0.95f, 0.72f, 0.20f);
+            Color dark = new Color(0.72f, 0.48f, 0.08f);
+            Color light = new Color(1f, 0.88f, 0.42f);
+            // 고리
+            Disc(tex, 64, 112, 9f, dark);
+            Disc(tex, 64, 112, 5f, new Color(0.96f, 0.93f, 0.85f));
+            // 종 몸통
+            Ellipse(tex, 64, 88, 26f, 22f, gold);
+            Polygon(tex, gold, new Vector2(40, 88),
+                new Vector2(88, 88), new Vector2(98, 44),
+                new Vector2(30, 44));
+            Polygon(tex, dark, new Vector2(30, 44),
+                new Vector2(98, 44), new Vector2(102, 34),
+                new Vector2(26, 34));
+            Ellipse(tex, 50, 76, 8f, 20f, light);
+            ThickLine(tex, 38, 62, 90, 62, 5f, dark);
+            // 추
+            Disc(tex, 64, 26, 9f, dark);
+            // 리본
+            Polygon(tex, new Color(0.80f, 0.16f, 0.22f),
+                new Vector2(64, 104), new Vector2(42, 116),
+                new Vector2(46, 98));
+            Polygon(tex, new Color(0.80f, 0.16f, 0.22f),
+                new Vector2(64, 104), new Vector2(86, 116),
+                new Vector2(82, 98));
+        }
+
+        private static void DrawSeven(Texture2D tex)
+        {
+            Color red = new Color(0.85f, 0.14f, 0.20f);
+            Color dark = new Color(0.55f, 0.06f, 0.12f);
+            Color light = new Color(1f, 0.45f, 0.42f);
+            // 그림자
+            ThickLine(tex, 36, 102, 98, 102, 20f, dark);
+            ThickLine(tex, 94, 100, 58, 26, 20f, dark);
+            // 본체
+            ThickLine(tex, 32, 106, 94, 106, 20f, red);
+            ThickLine(tex, 90, 104, 54, 30, 20f, red);
+            ThickLine(tex, 32, 111, 94, 111, 6f, light);
+            // 별 장식
+            Disc(tex, 30, 34, 7f, new Color(0.96f, 0.76f, 0.22f));
+            Disc(tex, 102, 44, 6f, new Color(0.96f, 0.76f, 0.22f));
+            ThickLine(tex, 30, 22, 30, 46, 4f,
+                new Color(0.96f, 0.76f, 0.22f));
+            ThickLine(tex, 18, 34, 42, 34, 4f,
+                new Color(0.96f, 0.76f, 0.22f));
         }
     }
 }
