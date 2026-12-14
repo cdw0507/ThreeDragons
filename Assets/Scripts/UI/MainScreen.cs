@@ -466,6 +466,10 @@ namespace ThreeDragons.UI
             {
                 ShowMarriageScene();
             }
+            else if (MarriageSystem.PendingNamingChild(_state) != null)
+            {
+                ShowChildNaming();
+            }
             else if (_state.PendingEventIds.Count > 0)
             {
                 ShowHistoricalEvent();
@@ -528,6 +532,69 @@ namespace ThreeDragons.UI
                 _eventPanelOpen = false;
                 RefreshStatus();
             });
+        }
+
+        /// <summary>
+        /// 출산 이벤트 이름 짓기 패널. 역사적 자식이 아니면 기본
+        /// 이름 제안이 함께 표시되고, 유저가 입력한 이름으로
+        /// 바꾸거나 기본 이름을 확정하거나 나중에 정할 수 있습니다.
+        /// </summary>
+        private void ShowChildNaming()
+        {
+            ChildRecord child =
+                MarriageSystem.PendingNamingChild(_state);
+            if (_state == null || child == null) return;
+            RectTransform content = OpenPanel(
+                L.Get("child_naming_title"));
+            _eventPanelOpen = true;
+            Officer father;
+            string fatherName = _state.Data != null &&
+                _state.Data.OfficerById.TryGetValue(
+                    child.FatherOfficerId ?? "", out father)
+                ? L.Name(father) : "";
+            string defaultName = L.IsEnglish
+                ? child.DefaultNameEn : child.DefaultNameKo;
+            AddInfoRow(content, L.F("child_naming_desc", fatherName,
+                defaultName, MarriageSystem.ChildStatsText(child),
+                child.Potential));
+            if (!string.IsNullOrEmpty(child.TalentStat))
+                AddInfoRow(content, L.F("child_talent",
+                    MarriageSystem.ChildStatName(child.TalentStat),
+                    MarriageSystem.ChildStatValue(child,
+                        child.TalentStat)));
+            InputField nameField = UiFactory.CreateInputField(
+                content, "ChildNameInput",
+                L.Get("child_naming_placeholder"));
+            nameField.text = defaultName ?? "";
+            nameField.GetComponent<RectTransform>().sizeDelta =
+                new Vector2(0f, 52f);
+            LayoutElement nameLayout =
+                nameField.gameObject.AddComponent<LayoutElement>();
+            nameLayout.preferredHeight = 52f;
+            AddRow(content, L.F("child_naming_use_default",
+                    defaultName), UiFactory.Accent, () =>
+                {
+                    MarriageSystem.ConfirmChildName(_state, child,
+                        "");
+                    ClosePanel();
+                    RefreshStatus();
+                }, 56f);
+            AddRow(content, L.Get("child_naming_use_input"),
+                UiFactory.Accent, () =>
+                {
+                    MarriageSystem.ConfirmChildName(_state, child,
+                        nameField.text);
+                    ClosePanel();
+                    RefreshStatus();
+                }, 56f);
+            AddRow(content, L.Get("child_naming_later"),
+                UiFactory.PanelLight, () =>
+                {
+                    MarriageSystem.ConfirmChildName(_state, child,
+                        "");
+                    ClosePanel();
+                    RefreshStatus();
+                }, 56f);
         }
 
         /// <summary>역사 이벤트 팝업: 제목/설명과 선택지(없으면 확인) 버튼.</summary>

@@ -190,6 +190,22 @@ namespace ThreeDragons.Core
     }
 
     [Serializable]
+    public class SaveChild
+    {
+        public string father; public string mother_officer;
+        public string mother_name_ko; public string mother_name_en;
+        public string mother_rank; public int birth_turn;
+        public int birth_year; public int leadership; public int might;
+        public int intelligence; public int politics; public int charm;
+        public int potential; public string talent_stat;
+        public bool matured;
+        public string name_ko; public string name_en;
+        public string default_name_ko; public string default_name_en;
+        public bool is_historical; public bool naming_pending;
+        public string historical_child_officer;
+    }
+
+    [Serializable]
     public class SaveOfficerAsset
     {
         public string id; public int personal_gold; public int merit;
@@ -199,7 +215,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 25;
+        public int version = 26;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -281,6 +297,9 @@ namespace ThreeDragons.Core
         // v24: 하녀 혼인 제안으로 생긴 인척 관계 (구버전은 빈 값 기본)
         public List<SaveInLaw> inlaw_relations =
             new List<SaveInLaw>();
+        // v26: 자식 유전 능력치 기록 (구버전은 빈 값 기본)
+        public List<SaveChild> children_records =
+            new List<SaveChild>();
     }
 
     /// <summary>
@@ -571,6 +590,37 @@ namespace ThreeDragons.Core
                         woman_name_en = rel.WomanNameEn ?? "",
                         rank = rel.Rank ?? "secondary",
                         since_turn = rel.SinceTurn,
+                    });
+            foreach (ChildRecord child in state.OfficerChildren)
+                if (child != null)
+                    d.children_records.Add(new SaveChild
+                    {
+                        father = child.FatherOfficerId ?? "",
+                        mother_officer =
+                            child.MotherOfficerId ?? "",
+                        mother_name_ko = child.MotherNameKo ?? "",
+                        mother_name_en = child.MotherNameEn ?? "",
+                        mother_rank = child.MotherRank ?? "secondary",
+                        birth_turn = child.BirthTurn,
+                        birth_year = child.BirthYear,
+                        leadership = child.Leadership,
+                        might = child.Might,
+                        intelligence = child.Intelligence,
+                        politics = child.Politics,
+                        charm = child.Charm,
+                        potential = child.Potential,
+                        talent_stat = child.TalentStat ?? "",
+                        matured = child.Matured,
+                        name_ko = child.NameKo ?? "",
+                        name_en = child.NameEn ?? "",
+                        default_name_ko =
+                            child.DefaultNameKo ?? "",
+                        default_name_en =
+                            child.DefaultNameEn ?? "",
+                        is_historical = child.IsHistorical,
+                        naming_pending = child.NamingPending,
+                        historical_child_officer =
+                            child.HistoricalChildOfficerId ?? "",
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1270,6 +1320,59 @@ namespace ThreeDragons.Core
                                 ? "primary" : "secondary",
                             SinceTurn = rel.since_turn,
                         });
+                }
+            state.OfficerChildren.Clear();
+            if (d.version >= 26 && d.children_records != null)
+                foreach (SaveChild sc in d.children_records)
+                {
+                    if (sc == null ||
+                        !data.OfficerById.ContainsKey(
+                            sc.father ?? ""))
+                        continue;
+                    string talent = sc.talent_stat == "leadership" ||
+                        sc.talent_stat == "might" ||
+                        sc.talent_stat == "intelligence" ||
+                        sc.talent_stat == "politics" ||
+                        sc.talent_stat == "charm"
+                        ? sc.talent_stat : "";
+                    state.OfficerChildren.Add(new ChildRecord
+                    {
+                        FatherOfficerId = sc.father,
+                        MotherOfficerId =
+                            data.OfficerById.ContainsKey(
+                                sc.mother_officer ?? "")
+                                ? sc.mother_officer : "",
+                        MotherNameKo = sc.mother_name_ko ?? "",
+                        MotherNameEn = sc.mother_name_en ?? "",
+                        MotherRank = sc.mother_rank == "primary" ||
+                            sc.mother_rank == "servant"
+                            ? sc.mother_rank : "secondary",
+                        BirthTurn = sc.birth_turn,
+                        BirthYear = sc.birth_year,
+                        Leadership = Math.Max(5,
+                            Math.Min(100, sc.leadership)),
+                        Might = Math.Max(5,
+                            Math.Min(100, sc.might)),
+                        Intelligence = Math.Max(5,
+                            Math.Min(100, sc.intelligence)),
+                        Politics = Math.Max(5,
+                            Math.Min(100, sc.politics)),
+                        Charm = Math.Max(5,
+                            Math.Min(100, sc.charm)),
+                        Potential = Math.Max(5,
+                            Math.Min(100, sc.potential)),
+                        TalentStat = talent,
+                        Matured = sc.matured,
+                        NameKo = sc.name_ko ?? "",
+                        NameEn = sc.name_en ?? "",
+                        DefaultNameKo = sc.default_name_ko ?? "",
+                        DefaultNameEn = sc.default_name_en ?? "",
+                        IsHistorical = sc.is_historical,
+                        HistoricalChildOfficerId =
+                            sc.historical_child_officer ?? "",
+                        NamingPending = sc.naming_pending &&
+                            !sc.is_historical,
+                    });
                 }
             state.PendingCaptureMarriages.Clear();
             if (d.version >= 18 && d.pending_capture_marriages != null)

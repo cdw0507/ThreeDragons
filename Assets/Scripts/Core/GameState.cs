@@ -265,6 +265,10 @@ namespace ThreeDragons.Core
         // 생기는 혈연/인척 관계. 친밀도·충성도·이반 수치에 반영.
         public List<InLawRelationRecord> OfficerInLawRelations =
             new List<InLawRelationRecord>();
+        // 자식 기록: 항목별 부모 유전으로 확정된 예상 능력치와
+        // 드문 재능(부모 둘보다 나은 한 항목)을 보관합니다.
+        public List<ChildRecord> OfficerChildren =
+            new List<ChildRecord>();
 
         public FactionState PlayerFaction
         {

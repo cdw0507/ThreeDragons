@@ -132,6 +132,55 @@ namespace ThreeDragons.Core
     }
 
     /// <summary>
+    /// 화면 밖 가문 이벤트로 태어난 자식 기록. 능력치는 출산 시점에
+    /// 항목별로 부모 중 한 명을 따라가는 유전으로 확정되는 성인
+    /// 예상 능력치이며, 드물게 한 항목이 부모 둘보다 나은 재능이
+    /// 발생합니다(하녀 자식도 같은 기회). 성장하면 후계 후보로
+    /// 실제 장수 능력치에 반영할 수 있도록 OfficerStats로 변환할
+    /// 수 있습니다. 성적 묘사는 없습니다.
+    /// </summary>
+    public class ChildRecord
+    {
+        public string FatherOfficerId = "";
+        public string MotherOfficerId = ""; // 여성 장수면 그 id
+        public string MotherNameKo = "";
+        public string MotherNameEn = "";
+        public string MotherRank = "secondary"; // primary/secondary/servant
+        public int BirthTurn;
+        public int BirthYear;
+        public int Leadership;
+        public int Might;
+        public int Intelligence;
+        public int Politics;
+        public int Charm;
+        public int Potential;      // 다섯 능력 평균
+        public string TalentStat = ""; // 부모 둘보다 나은 항목 키(없으면 빈 값)
+        public bool Matured;       // 15세 성장 완료 여부
+        // 역사적 자식이 아니면 적당한 기본 이름이 정해지고,
+        // 유저 세력 자식은 출산 이벤트에서 이름을 바꿀 수 있습니다.
+        public string NameKo = "";
+        public string NameEn = "";
+        public string DefaultNameKo = "";
+        public string DefaultNameEn = "";
+        public bool IsHistorical;  // 역사적 자식이면 이름 고정
+        public string HistoricalChildOfficerId = "";
+        public bool NamingPending; // 유저 이름 입력 대기
+    }
+
+    /// <summary>
+    /// 역사적 자식 정의(아버지+어머니 -> 자식 장수). 역사적
+    /// 자식은 어머니가 해당 남편과 같은 세력에서 혼인관계일
+    /// 때만 태어나고, 아니면 그 역사적 자식은 태어나지 않습니다
+    /// (일반 자식으로 대체되어 기본 이름이 제안됩니다).
+    /// </summary>
+    public class HistoricalChildDef
+    {
+        public string FatherOfficerId;
+        public string MotherOfficerId;
+        public string ChildOfficerId;
+    }
+
+    /// <summary>
     /// 적장 포로/세력 멸망 시 그 가문의 부인/성인 딸을 혼인관계로
     /// 맞이할지 정하는 선택 대기 이벤트. 유부녀인 경우 원래 남편/
     /// 가문의 원한이 크게 남습니다. 성적 묘사 없이 가문 관계·
@@ -410,6 +459,479 @@ namespace ThreeDragons.Core
                    holder.stats.politics + holder.stats.charm) / 5
                 : 50;
             return Math.Max(20, Math.Min(99, (mother + father) / 2));
+        }
+
+        // 자식 능력치 유전: 항목마다 부모 중 한 명을 따라가고
+        // 소폭 변동이 붙습니다. 드물게 한 항목은 부모 둘보다
+        // 나은 재능이 발생합니다. 하녀 자식도 같은 확률입니다.
+        public const int ChildTalentChance = 12; // %
+        public const int ChildMatureMonths = 15 * 12;
+
+        private static readonly string[] ChildStatKeys =
+        {
+            "leadership", "might", "intelligence", "politics", "charm",
+        };
+
+        private static int[] FatherStats(GameState state,
+            string holderOfficerId)
+        {
+            Officer holder = null;
+            if (state != null && state.Data != null)
+                state.Data.OfficerById.TryGetValue(
+                    holderOfficerId ?? "", out holder);
+            if (holder == null || holder.stats == null)
+                return new[] { 50, 50, 50, 50, 50 };
+            return new[]
+            {
+                holder.stats.leadership, holder.stats.might,
+                holder.stats.intelligence, holder.stats.politics,
+                holder.stats.charm,
+            };
+        }
+
+        private static int[] MotherStats(GameState state,
+            SpouseRecord spouse)
+        {
+            if (IsOfficerSpouse(spouse))
+            {
+                Officer o = SpouseOfficer(state, spouse);
+                int leadership = o != null && o.stats != null
+                    ? o.stats.leadership : 50;
+                int might = o != null && o.stats != null
+                    ? o.stats.might : 50;
+                return new[]
+                {
+                    leadership, might,
+                    EffectiveSpouseIntelligence(state, spouse),
+                    EffectiveSpousePolitics(state, spouse),
+                    EffectiveSpouseCharm(state, spouse),
+                };
+            }
+            int intel = EffectiveSpouseIntelligence(state, spouse);
+            int pol = EffectiveSpousePolitics(state, spouse);
+            int charm = EffectiveSpouseCharm(state, spouse);
+            int house = EffectiveSpouseHousekeeping(state, spouse);
+            // 일반 여성은 통솔·무력 기록이 없어 지력·정치·가사에서
+            // 유도합니다. 그래서 평균은 낮지만 재능 기회는 같습니다.
+            return new[]
+            {
+                (intel + pol) / 2, (house + charm) / 3,
+                intel, pol, charm,
+            };
+        }
+
+        private static int[] MotherStats(HouseholdServantRecord servant)
+        {
+            int intel = Math.Min(
+                CommonWomanProfile.CommonIntelligenceCap,
+                Math.Max(5, servant.Intelligence));
+            int pol = Math.Min(CommonWomanProfile.CommonPoliticsCap,
+                Math.Max(5, servant.Politics));
+            int charm = Math.Min(CommonWomanProfile.CommonCharmCap,
+                Math.Max(5, servant.Charm));
+            int house = Math.Min(
+                CommonWomanProfile.CommonHousekeepingCap,
+                Math.Max(5, servant.Housekeeping));
+            return new[]
+            {
+                (intel + pol) / 2, (house + charm) / 3,
+                intel, pol, charm,
+            };
+        }
+
+        private static readonly HistoricalChildDef[] HistoricalChildren =
+        {
+            new HistoricalChildDef { FatherOfficerId = "cao_cao",
+                MotherOfficerId = "bian_furen",
+                ChildOfficerId = "cao_pi" },
+            new HistoricalChildDef { FatherOfficerId = "cao_pi",
+                MotherOfficerId = "zhen_ji",
+                ChildOfficerId = "cao_rui" },
+            new HistoricalChildDef { FatherOfficerId = "sima_yi",
+                MotherOfficerId = "zhang_chunhua",
+                ChildOfficerId = "sima_shi" },
+            new HistoricalChildDef { FatherOfficerId = "zhou_yu",
+                MotherOfficerId = "xiao_qiao",
+                ChildOfficerId = "zhou_xun" },
+        };
+
+        private static HistoricalChildDef HistoricalChildFor(
+            string fatherOfficerId, string motherOfficerId)
+        {
+            foreach (HistoricalChildDef def in HistoricalChildren)
+                if (def.FatherOfficerId == fatherOfficerId &&
+                    def.MotherOfficerId == motherOfficerId)
+                    return def;
+            return null;
+        }
+
+        /// <summary>
+        /// 역사적 자식 출생 가능 여부. 어머니가 해당 남편과 같은
+        /// 세력에서 혼인관계(배우자 기록의 맞이한 장수=남편)일
+        /// 때만 가능합니다. 어머니가 다른 남편과 혼인했거나
+        /// 세력이 다르면 역사적 자식은 태어나지 않습니다.
+        /// 이미 태어난 역사적 자식은 다시 태어나지 않습니다.
+        /// </summary>
+        public static bool HistoricalChildEligible(GameState state,
+            SpouseRecord spouse)
+        {
+            if (state == null || spouse == null) return false;
+            HistoricalChildDef def = HistoricalChildFor(
+                spouse.HolderOfficerId, spouse.SpouseOfficerId);
+            if (def == null) return false;
+            string fatherFaction, motherFaction;
+            if (!state.OfficerFaction.TryGetValue(
+                    def.FatherOfficerId, out fatherFaction) ||
+                !state.OfficerFaction.TryGetValue(
+                    def.MotherOfficerId, out motherFaction) ||
+                string.IsNullOrEmpty(fatherFaction) ||
+                fatherFaction != motherFaction)
+                return false;
+            foreach (ChildRecord c in state.OfficerChildren)
+                if (c != null && c.IsHistorical &&
+                    c.HistoricalChildOfficerId == def.ChildOfficerId)
+                    return false;
+            return true;
+        }
+
+        private static ChildRecord RollChild(GameState state,
+            string fatherOfficerId, string motherOfficerId,
+            string motherNameKo, string motherNameEn,
+            string motherRank, int[] motherStats, Random rng,
+            HistoricalChildDef historical = null)
+        {
+            if (rng == null) rng = new Random();
+            int[] father = FatherStats(state, fatherOfficerId);
+            var stats = new int[5];
+            for (int i = 0; i < 5; i++)
+            {
+                // 항목별로 부모 중 한 명을 따라갑니다.
+                int inherited = rng.Next(2) == 0
+                    ? father[i] : motherStats[i];
+                int variation = (rng.Next(11) - 5 +
+                    rng.Next(11) - 5) / 2;
+                stats[i] = Math.Max(5, Math.Min(100,
+                    inherited + variation));
+            }
+            string talent = "";
+            if (rng.Next(100) < ChildTalentChance)
+            {
+                var candidates = new List<int>();
+                for (int i = 0; i < 5; i++)
+                    if (Math.Max(father[i], motherStats[i]) < 98)
+                        candidates.Add(i);
+                if (candidates.Count > 0)
+                {
+                    int idx = candidates[rng.Next(candidates.Count)];
+                    int parentBest = Math.Max(father[idx],
+                        motherStats[idx]);
+                    stats[idx] = Math.Min(100, Math.Max(
+                        parentBest + 2 + rng.Next(8),
+                        stats[idx] + 6));
+                    if (stats[idx] > parentBest)
+                        talent = ChildStatKeys[idx];
+                }
+            }
+            var child = new ChildRecord
+            {
+                FatherOfficerId = fatherOfficerId ?? "",
+                MotherOfficerId = motherOfficerId ?? "",
+                MotherNameKo = motherNameKo ?? "",
+                MotherNameEn = motherNameEn ?? "",
+                MotherRank = motherRank ?? "secondary",
+                BirthTurn = state != null ? state.TurnCount : 0,
+                BirthYear = state != null ? state.Year : 0,
+                Leadership = stats[0],
+                Might = stats[1],
+                Intelligence = stats[2],
+                Politics = stats[3],
+                Charm = stats[4],
+                TalentStat = talent,
+                Matured = false,
+            };
+            child.Potential = (stats[0] + stats[1] + stats[2] +
+                stats[3] + stats[4]) / 5;
+            if (historical != null)
+            {
+                // 어머니가 해당 남편과 같은 세력에서 혼인관계일
+                // 때만 여기 도달합니다. 이름은 역사적 이름으로
+                // 고정되고 능력치는 자식 장수 데이터를 씁니다.
+                child.IsHistorical = true;
+                child.HistoricalChildOfficerId =
+                    historical.ChildOfficerId;
+                Officer historicalChild = null;
+                if (state != null && state.Data != null)
+                    state.Data.OfficerById.TryGetValue(
+                        historical.ChildOfficerId,
+                        out historicalChild);
+                if (historicalChild != null)
+                {
+                    child.NameKo = historicalChild.name_ko ?? "";
+                    child.NameEn = historicalChild.name_en ?? "";
+                    child.DefaultNameKo = child.NameKo;
+                    child.DefaultNameEn = child.NameEn;
+                    if (historicalChild.stats != null)
+                    {
+                        child.Leadership =
+                            historicalChild.stats.leadership;
+                        child.Might = historicalChild.stats.might;
+                        child.Intelligence =
+                            historicalChild.stats.intelligence;
+                        child.Politics =
+                            historicalChild.stats.politics;
+                        child.Charm = historicalChild.stats.charm;
+                        child.Potential = (child.Leadership +
+                            child.Might + child.Intelligence +
+                            child.Politics + child.Charm) / 5;
+                        child.TalentStat = "";
+                    }
+                }
+                child.NamingPending = false;
+            }
+            else
+            {
+                // 역사적 자식이 아니므로 기본 이름을 제안하고, 유저
+                // 세력 자식은 출산 이벤트에서 이름을 바꿀 수 있습니다.
+                AssignDefaultChildName(state, child, rng);
+                child.NamingPending =
+                    IsPlayerHolder(state, fatherOfficerId);
+            }
+            if (state != null) state.OfficerChildren.Add(child);
+            return child;
+        }
+
+        private static readonly string[] TwoCharSurnames =
+        {
+            "사마", "제갈", "하후", "황보", "동방", "남궁", "독고",
+            "상관", "공손", "선우", "사손", "태사",
+        };
+
+        private static readonly string[,] ChildGivenNames =
+        {
+            { "준", "Jun" }, { "현", "Hyeon" }, { "우", "Woo" },
+            { "민", "Min" }, { "서", "Seo" }, { "윤", "Yoon" },
+            { "재", "Jae" }, { "훈", "Hun" }, { "경", "Gyeong" },
+            { "태", "Tae" }, { "영", "Yeong" }, { "수", "Soo" },
+            { "원", "Won" }, { "호", "Ho" }, { "진", "Jin" },
+            { "승", "Seung" }, { "혁", "Hyeok" }, { "찬", "Chan" },
+            { "범", "Beom" }, { "린", "Rin" },
+        };
+
+        private static void AssignDefaultChildName(GameState state,
+            ChildRecord child, Random rng)
+        {
+            Officer father = null;
+            if (state != null && state.Data != null)
+                state.Data.OfficerById.TryGetValue(
+                    child.FatherOfficerId ?? "", out father);
+            string surnameKo = "김";
+            string surnameEn = "Kim";
+            if (father != null && !string.IsNullOrEmpty(father.name_ko))
+            {
+                surnameKo = father.name_ko.Substring(0, 1);
+                foreach (string two in TwoCharSurnames)
+                    if (father.name_ko.StartsWith(two) &&
+                        father.name_ko.Length > 2)
+                        surnameKo = two;
+            }
+            if (father != null && !string.IsNullOrEmpty(father.name_en))
+                surnameEn = father.name_en.Split(' ')[0];
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                int first = rng.Next(ChildGivenNames.GetLength(0));
+                string givenKo = ChildGivenNames[first, 0];
+                string givenEn = ChildGivenNames[first, 1];
+                if (rng.Next(2) == 0)
+                {
+                    int second = rng.Next(
+                        ChildGivenNames.GetLength(0));
+                    givenKo += ChildGivenNames[second, 0];
+                    givenEn += ChildGivenNames[second, 1]
+                        .ToLowerInvariant();
+                }
+                string nameKo = surnameKo + givenKo;
+                bool duplicate = false;
+                if (state != null && state.Data != null)
+                    foreach (Officer o in state.Data.Officers)
+                        if (o != null && o.name_ko == nameKo)
+                        { duplicate = true; break; }
+                if (!duplicate && state != null)
+                    foreach (ChildRecord c in state.OfficerChildren)
+                        if (c != null && c != child &&
+                            c.NameKo == nameKo)
+                        { duplicate = true; break; }
+                child.DefaultNameKo = nameKo;
+                child.DefaultNameEn = surnameEn + " " + givenEn;
+                if (!duplicate) break;
+            }
+            child.NameKo = child.DefaultNameKo;
+            child.NameEn = child.DefaultNameEn;
+        }
+
+        public static string ChildDisplayName(ChildRecord child)
+        {
+            if (child == null) return "";
+            string name = L.IsEnglish ? child.NameEn : child.NameKo;
+            if (!string.IsNullOrEmpty(name)) return name;
+            return L.IsEnglish
+                ? child.DefaultNameEn ?? "" : child.DefaultNameKo ?? "";
+        }
+
+        /// <summary>유저 이름 입력을 기다리는 첫 자식(없으면 null).</summary>
+        public static ChildRecord PendingNamingChild(GameState state)
+        {
+            if (state == null) return null;
+            foreach (ChildRecord c in state.OfficerChildren)
+                if (c != null && c.NamingPending && !c.IsHistorical)
+                    return c;
+            return null;
+        }
+
+        /// <summary>
+        /// 출산 이벤트에서 유저가 정한 이름으로 확정합니다.
+        /// 입력이 비면 기본 이름 제안을 그대로 씁니다.
+        /// </summary>
+        public static string ConfirmChildName(GameState state,
+            ChildRecord child, string input)
+        {
+            if (state == null || child == null) return "";
+            string trimmed = (input ?? "").Trim();
+            if (!child.IsHistorical && trimmed.Length > 0)
+            {
+                if (trimmed.Length > 12)
+                    trimmed = trimmed.Substring(0, 12);
+                child.NameKo = trimmed;
+                child.NameEn = trimmed;
+            }
+            else if (string.IsNullOrEmpty(child.NameKo))
+            {
+                child.NameKo = child.DefaultNameKo;
+                child.NameEn = child.DefaultNameEn;
+            }
+            child.NamingPending = false;
+            string msg = L.F("child_named",
+                ChildDisplayName(child));
+            state.AddLog(msg);
+            return msg;
+        }
+
+        public static ChildRecord RegisterChild(GameState state,
+            SpouseRecord spouse, Random rng)
+        {
+            if (spouse == null) return null;
+            string nameKo = spouse.SpouseNameKo ?? "";
+            string nameEn = spouse.SpouseNameEn ?? "";
+            Officer mother = SpouseOfficer(state, spouse);
+            if (mother != null)
+            {
+                nameKo = mother.name_ko ?? nameKo;
+                nameEn = mother.name_en ?? nameEn;
+            }
+            // 역사적 자식은 어머니가 해당 남편과 같은 세력에서
+            // 혼인관계일 때만 태어납니다. 어머니가 다른 무장과
+            // 혼인관계여서 임신한 경우 역사적 자식은 막히지만,
+            // 현재 남편과의 일반 자녀는 그대로 태어납니다.
+            HistoricalChildDef historical =
+                HistoricalChildEligible(state, spouse)
+                    ? HistoricalChildFor(spouse.HolderOfficerId,
+                        spouse.SpouseOfficerId)
+                    : null;
+            return RollChild(state, spouse.HolderOfficerId,
+                spouse.SpouseOfficerId, nameKo, nameEn, spouse.Rank,
+                MotherStats(state, spouse), rng, historical);
+        }
+
+        public static ChildRecord RegisterChild(GameState state,
+            HouseholdServantRecord servant, Random rng)
+        {
+            if (servant == null) return null;
+            return RollChild(state, servant.HolderOfficerId, "",
+                servant.NameKo, servant.NameEn, "servant",
+                MotherStats(servant), rng);
+        }
+
+        public static List<ChildRecord> ChildrenRecordsOf(
+            GameState state, string fatherOfficerId)
+        {
+            var result = new List<ChildRecord>();
+            if (state == null || string.IsNullOrEmpty(fatherOfficerId))
+                return result;
+            foreach (ChildRecord c in state.OfficerChildren)
+                if (c != null && c.FatherOfficerId == fatherOfficerId)
+                    result.Add(c);
+            return result;
+        }
+
+        /// <summary>성장한 자식 중 잠재력이 가장 높은 후계 후보.</summary>
+        public static ChildRecord BestMatureChild(GameState state,
+            string fatherOfficerId)
+        {
+            ChildRecord best = null;
+            foreach (ChildRecord c in
+                     ChildrenRecordsOf(state, fatherOfficerId))
+                if (c.Matured &&
+                    (best == null || c.Potential > best.Potential))
+                    best = c;
+            return best;
+        }
+
+        /// <summary>
+        /// 자식 예상 능력치를 실제 장수 능력치 구조로 변환합니다.
+        /// 후계 후보가 장수로 등장할 때 이 값을 그대로 씁니다.
+        /// </summary>
+        public static OfficerStats ChildOfficerStats(ChildRecord child)
+        {
+            if (child == null) return new OfficerStats();
+            return new OfficerStats
+            {
+                leadership = child.Leadership,
+                might = child.Might,
+                intelligence = child.Intelligence,
+                politics = child.Politics,
+                charm = child.Charm,
+            };
+        }
+
+        public static string ChildStatName(string statKey)
+        {
+            return L.Get("stat_" + (statKey ?? ""));
+        }
+
+        public static int ChildStatValue(ChildRecord child,
+            string statKey)
+        {
+            if (child == null) return 0;
+            switch (statKey)
+            {
+                case "leadership": return child.Leadership;
+                case "might": return child.Might;
+                case "intelligence": return child.Intelligence;
+                case "politics": return child.Politics;
+                case "charm": return child.Charm;
+                default: return 0;
+            }
+        }
+
+        public static string ChildStatsText(ChildRecord child)
+        {
+            if (child == null) return "";
+            return L.F("child_stats_short", child.Leadership,
+                child.Might, child.Intelligence, child.Politics,
+                child.Charm);
+        }
+
+        private static string ChildBirthSuffix(ChildRecord child)
+        {
+            if (child == null) return "";
+            string suffix = " " + L.F("child_inherited_stats",
+                ChildDisplayName(child), ChildStatsText(child));
+            if (child.IsHistorical)
+                suffix += " " + L.Get("child_historical_born");
+            if (!string.IsNullOrEmpty(child.TalentStat))
+                suffix += " " + L.F("child_talent",
+                    ChildStatName(child.TalentStat),
+                    ChildStatValue(child, child.TalentStat));
+            return suffix;
         }
 
         /// <summary>장수 종합 능력 점수(혼인 후보 추천용).</summary>
@@ -707,6 +1229,25 @@ namespace ThreeDragons.Core
                     L.Get(sv.Duty == "kitchen"
                         ? "servant_duty_kitchen" : "servant_duty_yard"),
                     sv.Housekeeping));
+            }
+            var childRecords = ChildrenRecordsOf(state, officerId);
+            if (childRecords.Count > 0)
+            {
+                ChildRecord best = childRecords[0];
+                int talentCount = 0;
+                foreach (ChildRecord c in childRecords)
+                {
+                    if (c.Potential > best.Potential) best = c;
+                    if (!string.IsNullOrEmpty(c.TalentStat))
+                        talentCount++;
+                }
+                string childSummary = L.F("child_family_summary",
+                    childRecords.Count, ChildDisplayName(best),
+                    best.Potential, ChildStatsText(best));
+                if (talentCount > 0)
+                    childSummary += " " + L.F(
+                        "child_family_talent_count", talentCount);
+                parts.Add(childSummary);
             }
             return string.Join(" / ", parts.ToArray());
         }
@@ -2741,6 +3282,29 @@ namespace ThreeDragons.Core
         {
             if (state == null || rng == null) return;
 
+            // 자식이 15세가 되면 후계 후보로 성장합니다. 예상
+            // 능력치는 출산 시 유전으로 확정된 값을 그대로 씁니다.
+            foreach (ChildRecord child in
+                     new List<ChildRecord>(state.OfficerChildren))
+            {
+                if (child == null || child.Matured ||
+                    state.TurnCount - child.BirthTurn <
+                        ChildMatureMonths)
+                    continue;
+                child.Matured = true;
+                Officer father;
+                string fatherName = state.Data != null &&
+                    state.Data.OfficerById.TryGetValue(
+                        child.FatherOfficerId ?? "", out father)
+                    ? L.Name(father) : "";
+                string matureMsg = L.F("child_matured", fatherName,
+                    ChildDisplayName(child), child.Potential,
+                    ChildStatsText(child));
+                state.AddLog(matureMsg);
+                if (IsPlayerHolder(state, child.FatherOfficerId))
+                    state.Alerts.Add(matureMsg);
+            }
+
             // AI 장수도 드물게 자기 하녀를 같은 세력 장수에게 혼인
             // 제안해 인척 관계를 만듭니다(플레이어 장수는 수동 선택).
             foreach (HouseholdServantRecord sv in
@@ -2830,9 +3394,12 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         r.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
-                int potential = ChildPotential(state, r);
+                ChildRecord child = RegisterChild(state, r, rng);
+                int potential = child != null ? child.Potential
+                    : ChildPotential(state, r);
                 string msg = L.F("marriage_child_born", holderName,
-                    RankName(r.Rank), r.Children, potential);
+                    RankName(r.Rank), r.Children, potential) +
+                    ChildBirthSuffix(child);
                 state.AddLog(msg);
                 if (!state.DeadOfficers.Contains(r.HolderOfficerId) &&
                     !state.PrisonerOf.ContainsKey(r.HolderOfficerId))
@@ -2901,9 +3468,12 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         sv.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
+                ChildRecord child = RegisterChild(state, sv, rng);
                 string msg = L.F("servant_child_promoted",
                     holderName, ServantDisplayName(sv),
-                    ChildPotential(state, sv));
+                    child != null ? child.Potential
+                        : ChildPotential(state, sv)) +
+                    ChildBirthSuffix(child);
                 state.AddLog(msg);
                 state.AddLoyalty(sv.HolderOfficerId, 2);
                 if (IsPlayerHolder(state, sv.HolderOfficerId))
