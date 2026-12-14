@@ -351,7 +351,7 @@ namespace ThreeDragons.UI
             if (_closed) return;
             _closed = true;
             string msg = _session != null ? _session.ResultText : "";
-            Destroy(gameObject);
+            UiTransitions.PopOutAndDestroy(gameObject);
             if (_onClose != null) _onClose(msg);
         }
 

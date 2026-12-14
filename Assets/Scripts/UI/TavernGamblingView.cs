@@ -685,7 +685,7 @@ namespace ThreeDragons.UI
                     _state.GamblingDebtOf(_gambler.id));
                 _state.AddLog(msg);
             }
-            Destroy(gameObject);
+            UiTransitions.PopOutAndDestroy(gameObject);
             if (_onClose != null) _onClose(msg);
         }
 

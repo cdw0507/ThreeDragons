@@ -277,6 +277,7 @@ namespace ThreeDragons.UI
             }
             foreach (Transform child in _detailPanel)
                 Destroy(child.gameObject);
+            UiTransitions.ContentFade(_detailPanel);
 
             if (o == null)
             {

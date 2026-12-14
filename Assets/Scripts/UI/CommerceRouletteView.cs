@@ -436,7 +436,7 @@ namespace ThreeDragons.UI
         private void Close(string msg)
         {
             if (_onComplete != null) _onComplete(msg);
-            Destroy(gameObject);
+            UiTransitions.PopOutAndDestroy(gameObject);
         }
 
         private static void Place(RectTransform rt, float x, float y,

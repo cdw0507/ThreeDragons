@@ -689,7 +689,7 @@ namespace ThreeDragons.UI
         private void Close()
         {
             string msg = _resultMsg;
-            Destroy(gameObject);
+            UiTransitions.PopOutAndDestroy(gameObject);
             if (_onComplete != null) _onComplete(msg);
         }
 

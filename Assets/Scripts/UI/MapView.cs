@@ -677,6 +677,9 @@ namespace ThreeDragons.UI
             if (_detailPanel == null) return;
             RectTransform panel = _detailContent != null
                 ? _detailContent : _detailPanel;
+            // 도시 선택: 오른쪽 패널 슬라이드인
+            if (c != null)
+                UiTransitions.SlideInFromRight(_detailPanel);
             foreach (Transform child in panel)
                 Destroy(child.gameObject);
 

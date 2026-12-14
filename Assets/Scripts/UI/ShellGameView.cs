@@ -550,7 +550,7 @@ namespace ThreeDragons.UI
         {
             if (!_applied && _betSpent) RefundBet();
             string msg = _resultMsg;
-            Destroy(gameObject);
+            UiTransitions.PopOutAndDestroy(gameObject);
             if (_onComplete != null) _onComplete(msg);
         }
 

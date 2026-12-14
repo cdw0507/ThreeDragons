@@ -12,6 +12,7 @@ namespace ThreeDragons.UI
         {
             RectTransform root = UiFactory.CreateFullPanel(parent, "HelpPanel",
                 new Color(0.07f, 0.07f, 0.09f, 0.97f));
+            UiTransitions.PopIn(root, 0.28f);
 
             Text title = UiFactory.CreateText(root, "HelpTitle",
                 L.Get("help_title"), 32, UiFactory.TextMain,
@@ -24,7 +25,7 @@ namespace ThreeDragons.UI
                 L.Get("close"), 18, UiFactory.PanelLight,
                 () =>
                 {
-                    UnityEngine.Object.Destroy(root.gameObject);
+                    UiTransitions.PopOutAndDestroy(root.gameObject);
                     if (onClose != null) onClose();
                 });
             UiFactory.SetRect(close.GetComponent<RectTransform>(),
@@ -32,7 +33,7 @@ namespace ThreeDragons.UI
                 new Vector2(90f, 42f));
             UiFactory.CreateBackButton(root, () =>
             {
-                UnityEngine.Object.Destroy(root.gameObject);
+                UiTransitions.PopOutAndDestroy(root.gameObject);
                 if (onClose != null) onClose();
             });
 

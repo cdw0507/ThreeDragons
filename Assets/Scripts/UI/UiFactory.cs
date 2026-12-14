@@ -185,6 +185,8 @@ namespace ThreeDragons.UI
             {
                 if (SoundManager.Instance != null)
                     SoundManager.Instance.PlaySfx("click");
+                // 눌림 펀치: 상업용 게임식 버튼 피드백
+                UiTransitions.Punch(rt);
             });
             if (onClick != null) button.onClick.AddListener(onClick);
 
@@ -304,7 +306,10 @@ namespace ThreeDragons.UI
         /// </summary>
         public static void FitModal(RectTransform root, float scale = 0.9f)
         {
-            if (root != null) root.localScale = Vector3.one * scale;
+            if (root == null) return;
+            root.localScale = Vector3.one * scale;
+            // 모든 미니게임/모달이 팝인으로 열립니다(기준 크기는 위 축소값).
+            UiTransitions.PopIn(root);
         }
 
         public static InputField CreateInputField(Transform parent, string name, string placeholder)

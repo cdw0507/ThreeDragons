@@ -175,6 +175,8 @@ namespace ThreeDragons.UI
         {
             _officerRoot.gameObject.SetActive(officers);
             _mapRoot.gameObject.SetActive(!officers);
+            // 탭 전환 크로스페이드+슬라이드
+            UiTransitions.TabIn(officers ? _officerRoot : _mapRoot);
             UiTheme.SetButtonColor(_officerTab,
                 officers ? UiFactory.Accent : UiFactory.PanelLight);
             UiTheme.SetButtonColor(_mapTab,
@@ -184,7 +186,12 @@ namespace ThreeDragons.UI
         // ---------- 시나리오 / 세력 선택 ----------
 
         /// <summary>타이틀 화면. 새 게임/불러오기/장수 도감/지도 보기 메뉴.</summary>
-        private void ShowTitle(RectTransform bg)
+                private void ShowTitle(RectTransform bg)
+        {
+            UiTransitions.Wipe(_bg, () => ShowTitleNow(bg));
+        }
+
+        private void ShowTitleNow(RectTransform bg)
         {
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
@@ -299,7 +306,12 @@ namespace ThreeDragons.UI
             }
         }
 
-        private void ShowLoadSelect(RectTransform bg)
+                private void ShowLoadSelect(RectTransform bg)
+        {
+            UiTransitions.Wipe(_bg, () => ShowLoadSelectNow(bg));
+        }
+
+        private void ShowLoadSelectNow(RectTransform bg)
         {
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _selectRoot = UiFactory.CreateFullPanel(bg, "LoadSelect",
@@ -339,7 +351,12 @@ namespace ThreeDragons.UI
                 new Vector2(110f, 44f));
         }
 
-        private void ShowScenarioSelect(RectTransform bg)
+                private void ShowScenarioSelect(RectTransform bg)
+        {
+            UiTransitions.Wipe(_bg, () => ShowScenarioSelectNow(bg));
+        }
+
+        private void ShowScenarioSelectNow(RectTransform bg)
         {
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _selectRoot = UiFactory.CreateFullPanel(bg, "ScenarioSelect",
@@ -372,6 +389,11 @@ namespace ThreeDragons.UI
 
         private void LoadSlot(int slot)
         {
+            UiTransitions.Wipe(_bg, () => LoadSlotNow(slot), 0.6f);
+        }
+
+        private void LoadSlotNow(int slot)
+        {
             GameState loaded = SaveGame.Load(_data, slot);
             if (loaded == null) return;
             _state = loaded;
@@ -387,6 +409,12 @@ namespace ThreeDragons.UI
         }
 
         private void ShowFactionSelect(Scenario scenario)
+        {
+            UiTransitions.Wipe(_bg, () => ShowFactionSelectNow(scenario),
+                0.45f);
+        }
+
+        private void ShowFactionSelectNow(Scenario scenario)
         {
             foreach (Transform child in _selectRoot)
                 Destroy(child.gameObject);
@@ -442,6 +470,12 @@ namespace ThreeDragons.UI
         /// 장수 목록은 미리 만든 게임 상태의 실제 배정 그대로입니다.
         /// </summary>
         private void ShowStartModeSelect(Scenario scenario, string factionId)
+        {
+            UiTransitions.Wipe(_bg,
+                () => ShowStartModeSelectNow(scenario, factionId), 0.45f);
+        }
+
+        private void ShowStartModeSelectNow(Scenario scenario, string factionId)
         {
             _pendingScenario = scenario;
             _pendingFactionId = factionId;
@@ -559,6 +593,11 @@ namespace ThreeDragons.UI
         /// <summary>미리 만든 상태로 게임을 시작합니다(군주/장수 공통).</summary>
         private void BeginGame(GameState state)
         {
+            UiTransitions.Wipe(_bg, () => BeginGameNow(state), 0.6f);
+        }
+
+        private void BeginGameNow(GameState state)
+        {
             if (state == null) return;
             _state = state;
             _pendingState = null;
@@ -581,6 +620,10 @@ namespace ThreeDragons.UI
             TurnEngine.EndTurn(_state, new System.Random());
             if (_mapView != null) _mapView.RefreshColors();
             RefreshStatus();
+            // 턴 종료: 먹 붓질 월 배너 (이벤트 팝업 위에 떠도 입력 무방해)
+            if (_state != null)
+                UiTransitions.MonthBanner(_bg,
+                    L.YearMonthText(_state.Year, _state.Month));
         }
 
         private void RefreshStatus()
@@ -628,6 +671,8 @@ namespace ThreeDragons.UI
             // 등용/외교/내정 등 공통 모달도 왼쪽 위 뒤로 버튼 + ESC
             UiFactory.CreateBackButton(_panelRoot, ClosePanel);
 
+            // 모달 열림: 배경 페이드 + 목록 팝인 (이벤트 팝업 포함)
+            UiTransitions.FadeIn(_panelRoot, 0.22f);
             RectTransform content = UiFactory.CreateScrollList(_panelRoot, "PanelList");
             RectTransform listRoot = content.parent.parent.GetComponent<RectTransform>();
             listRoot.anchorMin = new Vector2(0.5f, 0f);
@@ -635,12 +680,14 @@ namespace ThreeDragons.UI
             listRoot.pivot = new Vector2(0.5f, 0.5f);
             listRoot.offsetMin = new Vector2(-430f, 30f);
             listRoot.offsetMax = new Vector2(430f, -100f);
+            UiTransitions.PopIn(listRoot, 0.3f);
             return content;
         }
 
         private void ClosePanel()
         {
-            if (_panelRoot != null) Destroy(_panelRoot.gameObject);
+            if (_panelRoot != null)
+                UiTransitions.PopOutAndDestroy(_panelRoot.gameObject);
             _panelRoot = null;
             _eventPanelOpen = false;
         }

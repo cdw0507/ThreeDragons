@@ -18,6 +18,7 @@ namespace ThreeDragons.UI
             GameSettings.Load();
             RectTransform root = UiFactory.CreateFullPanel(parent, "SettingsPanel",
                 new Color(0.07f, 0.07f, 0.09f, 0.97f));
+            UiTransitions.PopIn(root, 0.28f);
 
             Text title = UiFactory.CreateText(root, "SettingsTitle",
                 L.Get("settings_title"), 32, UiFactory.TextMain,
@@ -137,7 +138,7 @@ namespace ThreeDragons.UI
 
         private static void DestroyRoot(RectTransform root)
         {
-            if (root != null) UnityEngine.Object.Destroy(root.gameObject);
+            if (root != null) UiTransitions.PopOutAndDestroy(root.gameObject);
         }
 
         private static string Percent(float v)
