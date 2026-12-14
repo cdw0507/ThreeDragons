@@ -922,17 +922,61 @@ namespace ThreeDragons.Core
                                 (r.Politics >= 80 ? 2 : 0)));
             }
             // 하녀 가사: 솜씨가 좋으면 살림이 절약돼 개인돈이
-            // 가끔 소폭 늘고, 가문이 정돈됩니다.
+            // 가끔 소폭 늘고, 가문이 정돈됩니다. 드물게 화면 밖
+            // 가문 관계 이벤트로 자식이 생기면 측실로 승격되고,
+            // 생기지 않으면 하녀 NPC로 계속 남습니다.
+            // 성적 미니게임/묘사 없이 수치 이벤트로만 처리합니다.
             foreach (HouseholdServantRecord sv in
                      new List<HouseholdServantRecord>(
                          state.OfficerServants))
             {
-                if (sv == null || sv.Housekeeping < 60) continue;
+                if (sv == null) continue;
                 if (state.DeadOfficers.Contains(sv.HolderOfficerId) ||
                     state.PrisonerOf.ContainsKey(sv.HolderOfficerId))
                     continue;
-                if (rng.Next(100) < (sv.Housekeeping - 50) / 5)
+                if (sv.Housekeeping >= 60 &&
+                    rng.Next(100) < (sv.Housekeeping - 50) / 5)
                     state.AddPersonalGold(sv.HolderOfficerId, 5);
+                if (state.TurnCount - sv.SinceTurn < 9) continue;
+                int childChance = 1 + (sv.Charm >= 80 ? 1 : 0);
+                if (rng.Next(100) >= childChance) continue;
+                // 자식이 생겨 측실로 승격
+                state.OfficerServants.Remove(sv);
+                state.OfficerSpouses.Add(new SpouseRecord
+                {
+                    HolderOfficerId = sv.HolderOfficerId,
+                    OriginOfficerId = "",
+                    SpouseOfficerId = "",
+                    SpouseNameKo = sv.NameKo ?? "",
+                    SpouseNameEn = sv.NameEn ?? "",
+                    OriginNameKo = sv.OriginNameKo ?? "",
+                    OriginNameEn = sv.OriginNameEn ?? "",
+                    OriginFactionId = "",
+                    Kind = sv.Kind,
+                    Rank = "secondary",
+                    SinceTurn = state.TurnCount,
+                    Children = 1,
+                    FaceSeed = sv.FaceSeed,
+                    Charm = sv.Charm,
+                    Intelligence = sv.Intelligence,
+                    Politics = sv.Politics,
+                    Housekeeping = sv.Housekeeping,
+                });
+                Officer holder;
+                string holderName = state.Data != null &&
+                    state.Data.OfficerById.TryGetValue(
+                        sv.HolderOfficerId ?? "", out holder)
+                    ? L.Name(holder) : "";
+                string womanName = L.IsEnglish ? sv.NameEn : sv.NameKo;
+                string msg = L.F("servant_child_promoted",
+                    holderName, womanName);
+                state.AddLog(msg);
+                state.AddLoyalty(sv.HolderOfficerId, 2);
+                string holderFaction;
+                if (state.OfficerFaction.TryGetValue(
+                        sv.HolderOfficerId, out holderFaction) &&
+                    holderFaction == state.PlayerFactionId)
+                    state.Alerts.Add(msg);
             }
         }
     }

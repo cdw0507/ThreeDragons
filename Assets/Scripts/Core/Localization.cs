@@ -217,6 +217,7 @@ namespace ThreeDragons.Core
             { "servant_status", new[] { "하녀: {0} · {1} 담당 · 가사 {2}", "Servant: {0} · {1} duty · Housekeeping {2}" } },
             { "servant_duty_yard", new[] { "마당 쓸기", "sweeping the yard" } },
             { "servant_duty_kitchen", new[] { "부엌", "the kitchen" } },
+            { "servant_child_promoted", new[] { "{0}의 가문에 하녀 {1}의 자식이 태어났습니다. {1}은(는) 측실로 승격됐습니다. (후계 후보)", "A child was born to {1}, a servant in {0}'s household. {1} was raised to secondary spouse. (heir candidate)" } },
             { "gambling_player_pledge_forfeit", new[] { "담보 판에서 오링나 가족({0})이 상대 집안에 의탁 상태가 됐습니다. 가문 관계와 충성도에 반영됩니다.", "Bust on the pledged game, your family ({0}) became dependents of the guest household, affecting family bond and loyalty." } },
             { "travel_title_bandit", new[] { "이동 중 이벤트 — 도적 급습", "Travel Event — Bandit Raid" } },
             { "travel_title_huatuo", new[] { "이동 중 이벤트 — 화타와의 만남", "Travel Event — Meeting Hua Tuo" } },
