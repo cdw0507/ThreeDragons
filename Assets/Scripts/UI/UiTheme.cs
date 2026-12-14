@@ -420,11 +420,12 @@ namespace ThreeDragons.UI
             if (label != null)
             {
                 label.fontStyle = FontStyle.Bold;
+                // 작은 버튼 글자에 진한 그림자는 뭉개져 보여 옅게만 둡니다.
                 Shadow shadow = label.gameObject.GetComponent<Shadow>();
                 if (shadow == null)
                     shadow = label.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = new Color(0f, 0f, 0f, 0.65f);
-                shadow.effectDistance = new Vector2(1f, -1.5f);
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.35f);
+                shadow.effectDistance = new Vector2(0.75f, -1f);
             }
             // 호버 시 살짝 커지는 손맛
             EventTrigger trigger =

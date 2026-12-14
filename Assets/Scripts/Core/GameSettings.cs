@@ -19,7 +19,7 @@ namespace ThreeDragons.Core
         public static float BgmVolume = 0.6f;
         public static float SfxVolume = 0.8f;
         public static bool Muted;
-        public static int ResolutionIndex = 1; // 아래 목록 기준, 기본 1280x720
+        public static int ResolutionIndex = 3; // 아래 목록 기준, 기본 1920x1080 (720p 기본값은 큰 화면에서 확대되어 글자가 뭉개짐)
         public static bool Fullscreen;
 
         /// <summary>PC 빌드에서 고를 수 있는 해상도 목록.</summary>

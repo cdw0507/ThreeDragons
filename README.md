@@ -57,7 +57,7 @@ Play하면 타이틀 화면(새 게임/불러오기/장수 도감/지도 보기/
 
 ## 한글 폰트
 
-TextMeshPro 기본 폰트에는 한글이 없어서, 현재 UI는 legacy UI Text와 Unity 기본 폰트를 씁니다. 기본 폰트는 실행 환경의 폰트로 대체되어 한글·한자가 표시됩니다.
+TextMeshPro 기본 폰트에는 한글이 없어서, 현재 UI는 legacy UI Text를 씁니다. 폰트는 OS에 설치된 한글 폰트(Windows 맑은 고딕, Android/리눅스 Noto Sans CJK KR, macOS Apple SD Gothic Neo 순)를 동적 폰트로 불러 씁니다. 기기마다 폰트가 달라질 수 있고, 한글 폰트가 없는 기기에서는 내장 폰트로 떨어져 한글이 깨질 수 있으니 출시 빌드(Steam/Android)에서는 전용 폰트 동봉을 권장합니다. UI 기준 해상도는 1280x720이고 CanvasScaler의 dynamicPixelsPerUnit=3으로 큰 화면에서도 글자가 선명하게 렌더링됩니다.
 
 전용 한글 폰트(예: 나눔고딕, 본고딕 등 라이선스 확인 필요)로 바꾸려면:
 

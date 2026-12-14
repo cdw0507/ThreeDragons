@@ -8,13 +8,25 @@ namespace ThreeDragons.UI
 {
     /// <summary>
     /// 코드만으로 UI를 만드는 헬퍼. 씬 세팅 없이 GameBootstrap 하나로 화면이 뜨게 합니다.
-    /// 한글 표시를 위해 TextMeshPro 대신 legacy UI Text(기본 폰트)를 씁니다.
-    /// 기본 폰트는 OS 폰트로 대체되어 한글/한자가 보입니다. 전용 한글 폰트로 바꾸려면
-    /// 폰트 파일을 Assets에 넣고 UiFactory.Font를 그 폰트로 교체하세요(README 참고).
+    /// 한글 표시를 위해 TextMeshPro 대신 legacy UI Text를 씁니다.
+    /// 폰트는 OS에 설치된 한글 폰트(맑은 고딕 등)를 동적 폰트로 불러 씁니다.
+    /// 내장 LegacyRuntime 폰트는 한글 글리프가 없어 OS 대체 폰트로 떨어지는데,
+    /// 그 대체가 뭉개져 보이는 원인이었습니다. 출시 빌드에서는 기기마다 폰트가
+    /// 달라질 수 있으니 전용 한글 폰트 파일 동봉을 권장합니다(docs/BUILD.md 참고).
     /// </summary>
     public static class UiFactory
     {
         private static Font _font;
+
+        // 선호 순서: Windows 맑은 고딕 → Noto 계열(Android/리눅스) → macOS/iOS.
+        // 한자(장수·도시명)도 함께 나오는 폰트만 골랐습니다.
+        private static readonly string[] KoreanFontNames =
+        {
+            "Malgun Gothic", "맑은 고딕",
+            "Noto Sans CJK KR", "Noto Sans KR", "Noto Sans CJK",
+            "Apple SD Gothic Neo",
+            "Microsoft YaHei", "SimHei",
+        };
 
         public static Font Font
         {
@@ -22,7 +34,30 @@ namespace ThreeDragons.UI
             {
                 if (_font == null)
                 {
-                    _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    // 설치된 폰트만 골라 동적 폰트 생성. 기준 크기 32로 잡아
+                    // 글리프 아틀라스가 넉넉한 해상도로 만들어지게 합니다.
+                    string[] installed = Font.GetOSInstalledFontNames();
+                    var available = new System.Collections.Generic.List<string>();
+                    if (installed != null)
+                    {
+                        foreach (string wanted in KoreanFontNames)
+                        {
+                            foreach (string name in installed)
+                            {
+                                if (string.Equals(name, wanted,
+                                        System.StringComparison.OrdinalIgnoreCase))
+                                {
+                                    available.Add(wanted);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (available.Count > 0)
+                        _font = Font.CreateDynamicFontFromOSFont(
+                            available.ToArray(), 32);
+                    if (_font == null)
+                        _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                     if (_font == null)
                         _font = Resources.GetBuiltinResource<Font>("Arial.ttf");
                 }
@@ -44,8 +79,13 @@ namespace ThreeDragons.UI
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             CanvasScaler scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            // 레이아웃은 1280x720 기준으로 짜여 있어 기준 해상도는 유지합니다.
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.matchWidthOrHeight = 0.5f;
+            // 1920x1080 화면에서는 캔버스가 1.5배로 확대되는데, 기본값 1이면
+            // 글자 비트맵이 원래 크기(예: 17px)로 그려진 뒤 확대되어 뭉개집니다.
+            // 동적 비트맵 해상도를 3배로 올려 확대해도 글자가 선명하게 합니다.
+            scaler.dynamicPixelsPerUnit = 3f;
             go.AddComponent<GraphicRaycaster>();
 
             if (Object.FindObjectOfType<EventSystem>() == null)
@@ -115,17 +155,19 @@ namespace ThreeDragons.UI
             go.transform.SetParent(parent, false);
             Text text = go.AddComponent<Text>();
             text.font = Font;
-            text.fontSize = fontSize;
+            // 작은 글자는 1px 키워 가독성 확보 (행 높이는 대부분 여유가 있음).
+            text.fontSize = fontSize <= 16 ? fontSize + 1 : fontSize;
             text.color = color;
             text.alignment = anchor;
             text.text = content ?? "";
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
-            if (fontSize >= 20)
+            // 그림자는 큰 제목에만 옅게. 작은 글자에 진한 그림자는 뭉개져 보입니다.
+            if (fontSize >= 28)
             {
                 Shadow shadow = go.AddComponent<Shadow>();
-                shadow.effectColor = new Color(0f, 0f, 0f, 0.7f);
-                shadow.effectDistance = new Vector2(1.5f, -2f);
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
+                shadow.effectDistance = new Vector2(1f, -1.5f);
             }
             return text;
         }
