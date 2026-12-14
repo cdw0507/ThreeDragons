@@ -10,10 +10,13 @@ Python으로 재현해 AI 세력끼리만 돌려 밸런스를 검증합니다.
   python3 tools/simulate.py --seeds 10 --turns 240
   python3 tools/simulate.py --scenario guandu_200
   python3 tools/simulate.py --set ai_attack_ratio=1.05   # 수치 실험용
+  python3 tools/simulate.py --economy                    # 새 경제 설계 검증
+  python3 tools/simulate.py --economy --set auto_cost_scale=0.5
 """
 import argparse
 import collections
 import json
+import math
 import os
 import random
 import statistics
@@ -37,6 +40,19 @@ PARAMS = {
     "ai_attacks_divisor": 20,   # 0이면 턴당 1회, N이면 도시 N개당 1회 공격
     "prisoner_capture_rate": 40,  # 점령 시 수비 장수 포로 확률(%)
     "command_reserve": 1500,     # 도시 명령 후 남겨둘 자금
+    # --- 새 경제 설계 (기본 꺼짐, --economy 로 켬) ---
+    "economy_enabled": 0,        # 1이면 유지보수 자동화/기력/병/재해/훈련 시스템 적용
+    "auto_cost_scale": 1.0,      # 자동화 구독 비용 배율 (저렴 0.5 / 표준 1.0 / 비쌈 1.5)
+    "auto_scout_cost": 2,        # 인접(국경) 도시 정탐 월 비용
+    "auto_security_base": 2,    # 치안 유지 기본 비용 (+개발도 비례)
+    "auto_security_dev": 0.03,
+    "auto_water_base": 2,       # 치수 유지 기본 비용 (+중요도 비례)
+    "auto_water_importance": 0.7,
+    "auto_training_per_1000": 0.3, # 훈련 유지: 병력 1000당 월 비용
+    "bandit_threshold": 30,      # 치안 이 값 미만이면 도적 침입 확률 발생
+    "disaster_chance": 0.8,      # 도시당 월 재해 발생 확률(%)
+    "command_stamina_cost": 25,  # 수동 명령 1회 장수 기력 소모
+    "stamina_regen": 10,         # 월 기력 회복
 }
 
 
@@ -139,6 +155,21 @@ class Sim:
         self.victory = None  # (faction_id, turn)
         self.fired_events = set()
         self.events_fired = 0
+        # 새 경제 설계 상태
+        self.economy = bool(params.get("economy_enabled"))
+        self.stamina = {}
+        self.illness = {}          # 0 건강 / 1 가벼운 병 / 2 심한 병
+        self.stat_penalty = {}     # 영구 능력치 하락 누적 (원본 데이터는 건드리지 않음)
+        self.officer_last_command = {}
+        self.eco = collections.Counter()
+        self.gold_peak = {fid: 1000 for fid in self.factions}
+        self.gold_history = []     # (turn, {fid: gold}) 12턴 간격
+        for cs in self.cities.values():
+            cs["security"] = 50
+            cs["training"] = 50.0
+            cs["water_damage"] = 0
+            cs["auto"] = False     # 이번 달 자동화 구독 활성 여부
+            cs["scout"] = False
         self._assign_officers()
         self.check_events()
 
@@ -226,7 +257,12 @@ class Sim:
             if cid != cs["def"]["id"] or self.officer_faction.get(oid) != cs["owner"]:
                 continue
             best = max(best, skill_effects(self.data, self.officers[oid]).get("income_pct", 0))
-        return income * (100 + best) // 100
+        income = income * (100 + best) // 100
+        if self.economy and cs.get("water_damage"):
+            loss = income * cs["water_damage"] // 200  # 피해 100이면 수입 절반
+            self.eco["disaster_income_loss"] += loss
+            income -= loss
+        return income
 
     def cities_of(self, fid):
         lst = [cs for cs in self.cities.values() if cs["owner"] == fid]
@@ -275,16 +311,23 @@ class Sim:
     def officer_factor(self, o):
         return 0.6 if o is None else 0.6 + battle_power(o) / 250.0
 
-    def effective_power(self, officer, troops, defender):
+    def effective_power(self, officer, troops, defender, training=50.0):
         eff = skill_effects(self.data, officer)
         pct = eff.get("defense_pct", 0) if defender else eff.get("attack_pct", 0)
         p = troops * self.officer_factor(officer) * (1 + pct / 100.0)
+        if self.economy:
+            p *= 0.8 + training / 250.0  # 훈련 50=1.0, 20=0.88, 70(자동 상한)=1.08
+            if officer is not None:
+                p *= 1.0 - self.stat_penalty.get(officer["id"], 0) / 200.0
+                if self.illness.get(officer["id"], 0) >= 2:
+                    p *= 0.85
         return p * self.p["defender_bonus"] if defender else p
 
-    def resolve_battle(self, atk_officer, atk_troops, def_officer, def_troops):
-        atk = self.effective_power(atk_officer, atk_troops, False) \
+    def resolve_battle(self, atk_officer, atk_troops, def_officer, def_troops,
+                       atk_training=50.0, def_training=50.0):
+        atk = self.effective_power(atk_officer, atk_troops, False, atk_training) \
             * (0.85 + self.rng.random() * 0.3)
-        dfn = self.effective_power(def_officer, def_troops, True) \
+        dfn = self.effective_power(def_officer, def_troops, True, def_training) \
             * (0.85 + self.rng.random() * 0.3)
         atk_loss_red = skill_effects(self.data, atk_officer).get("loss_reduction_pct", 0)
         def_loss_red = skill_effects(self.data, def_officer).get("loss_reduction_pct", 0)
@@ -325,7 +368,11 @@ class Sim:
         defender = self.best_officer_in(to_id, defender_faction)
         self.attacks += 1
         won, atk_remaining, def_remaining = self.resolve_battle(
-            attacker, troops, defender, to["troops"])
+            attacker, troops, defender, to["troops"],
+            frm.get("training", 50.0), to.get("training", 50.0))
+        if self.economy:
+            self._battle_stamina(attacker, won)
+            self._battle_stamina(defender, not won)
         if won:
             self.captures += 1
             self.last_capture_turn = self.turn
@@ -504,9 +551,12 @@ class Sim:
         for oid, cid in self.officer_city.items():
             if cid != city_id or self.officer_faction.get(oid) != fid:
                 continue
+            if self.economy and self.illness.get(oid, 0) >= 1:
+                continue  # AI는 가벼운 병부터 명령 거부 (과로 방지)
             o = self.officers[oid]
-            if o["stats"][stat] > best_val:
-                best, best_val = o, o["stats"][stat]
+            val = o["stats"][stat] - self.stat_penalty.get(oid, 0)
+            if val > best_val:
+                best, best_val = o, val
         return best
 
     def execute_city_command(self, fid, city_id, command):
@@ -522,23 +572,36 @@ class Sim:
         f["gold"] -= cost
         cs["last_command_turn"] = self.turn
         executor = self.best_officer_for_command(city_id, fid, command)
+        if self.economy and executor is None:
+            return False  # 건강한 장수가 없으면 수동 명령 불가 (자동화에 의존해야 함)
         stat = executor["stats"][self.COMMAND_STAT[command]] if executor else 40
+        if self.economy and executor:
+            stat -= self.stat_penalty.get(executor["id"], 0)
         exec_eff = skill_effects(self.data, executor)
         if executor:
             self.last_active[executor["id"]] = self.turn
             self.add_loyalty(executor["id"], 1)
+            if self.economy:
+                self._spend_stamina(executor["id"],
+                                    self.p["command_stamina_cost"])
         if command == "develop":
             cs["development"] = min(100, cs["development"] + 3 + stat // 20
                                     + exec_eff.get("develop_bonus", 0))
             cs["morale"] = min(100, cs["morale"] + 2)
+            if self.economy:
+                cs["water_damage"] = max(0, cs["water_damage"] - 15)
         elif command == "conscript":
             cap = self.troop_cap(cs) * 13 // 10
             gain = (300 + stat * 8) * (100 + exec_eff.get("conscript_pct", 0)) // 100
             cs["troops"] = min(cap, cs["troops"] + gain)
             cs["morale"] = max(5, cs["morale"] - 3)
+            if self.economy:
+                cs["training"] = min(90.0, cs["training"] + 6)  # 수동 훈련 상한 90 > 자동 70
         elif command == "pacify":
             cs["morale"] = min(100, cs["morale"] + 8 + stat // 10
                                + exec_eff.get("pacify_bonus", 0))
+            if self.economy:
+                cs["security"] = min(90, cs["security"] + 12)  # 수동 치안은 자동(50)보다 높게
         else:  # search
             free = self.free_officers()
             if free and self.rng.randrange(100) < 30 + stat // 3 + exec_eff.get("search_bonus", 0):
@@ -636,7 +699,8 @@ class Sim:
                 break
             border = any(self.cities[c["to"]]["owner"] != fid
                          for c in cs["def"].get("connections") or [])
-            if cs["morale"] < 45:
+            if cs["morale"] < 45 and not (self.economy and cs.get("auto")
+                                         and cs["morale"] >= 35):
                 command = "pacify"
             elif border and cs["troops"] < self.troop_cap(cs) * 55 // 100:
                 command = "conscript"
@@ -646,12 +710,18 @@ class Sim:
                 command = "search"
             else:
                 continue
-            if f["gold"] < self.COMMAND_COST[command] + self.p["command_reserve"]:
+            reserve = self.p["command_reserve"]
+            if self.economy:
+                # 구독료는 재량 지출보다 우선: 이번 달 예상 구독료를 남겨둠
+                reserve += len(mine) * 12 * self.p["auto_cost_scale"]
+            if f["gold"] < self.COMMAND_COST[command] + reserve:
                 break
             if self.execute_city_command(fid, cs["def"]["id"], command):
                 commands += 1
 
-        if f["gold"] > 1000:
+        auto_reserve = len(mine) * 12 * self.p["auto_cost_scale"] \
+            if self.economy else 0
+        if f["gold"] > 1000 + auto_reserve:
             rewarded = 0
             for oid in list(self.officer_faction.keys()):
                 if rewarded >= 2:
@@ -663,7 +733,7 @@ class Sim:
                 if self.loyalty.get(oid, 0) < 45 and self.reward_officer(fid, oid):
                     rewarded += 1
 
-        if f["gold"] > 1500 and self.rng.randrange(100) < 30:
+        if f["gold"] > 1500 + auto_reserve and self.rng.randrange(100) < 30:
             free = self.free_officers()
             if free:
                 self.try_recruit(fid, free[self.rng.randrange(min(30, len(free)))])
@@ -694,15 +764,19 @@ class Sim:
             if atk_officer is None:
                 continue
             send = int(frm["troops"] * self.p["send_ratio"])
-            atk_power = self.effective_power(atk_officer, send, False)
+            atk_power = self.effective_power(atk_officer, send, False,
+                                             frm.get("training", 50.0))
             for conn in frm["def"].get("connections") or []:
                 to = self.cities[conn["to"]]
                 if to["owner"] == fid or self.allied(fid, to["owner"]):
                     continue
                 penalty = 1.3 if self.relation(fid, to["owner"]) >= 40 else 1.0
                 def_officer = self.best_officer_in(to["def"]["id"], to["owner"])
-                def_power = self.effective_power(def_officer, to["troops"], True)
+                def_power = self.effective_power(def_officer, to["troops"], True,
+                                                 to.get("training", 50.0))
                 ratio = atk_power / max(1.0, def_power)
+                if self.economy and frm.get("scout"):
+                    ratio *= 1.04  # 정탐 구독: 인접 도시 정보로 공격 판단 정확도 상승
                 if to["owner"] == "Neutral":
                     ratio *= 1.1
                 if ratio > best_ratio * penalty:
@@ -722,7 +796,11 @@ class Sim:
         for cs in self.cities.values():
             owner = self.factions[cs["owner"]]
             upkeep = cs["troops"] * int(self.p["upkeep_per_1000"]) // 1000
-            owner["gold"] = max(0, owner["gold"] + self.monthly_income(cs) - upkeep)
+            inc = self.monthly_income(cs)
+            if self.economy and cs["owner"] != "Neutral":
+                self.eco["income_total"] += inc
+                self.eco["upkeep_total"] += upkeep
+            owner["gold"] = max(0, owner["gold"] + inc - upkeep)
             if cs["morale"] < 60:
                 cs["morale"] += 1
             elif cs["morale"] > 60:
@@ -736,6 +814,8 @@ class Sim:
             elif cs["troops"] > cap:
                 cs["troops"] = max(cap, cs["troops"] - cs["troops"] // 20)
         self.process_monthly_loyalty()
+        if self.economy:
+            self.process_economy()
         self.month += 1
         if self.month > 12:
             self.month = 1
@@ -752,6 +832,153 @@ class Sim:
                 self.victory = (fid, self.turn)
                 break
 
+
+
+    # ---------- 새 경제 설계 (유지보수 자동화/기력/병/재해/훈련) ----------
+    def _spend_stamina(self, oid, amount):
+        self.officer_last_command[oid] = self.turn
+        st = self.stamina.get(oid, 100) - amount
+        self.stamina[oid] = st
+        if st > 0:
+            return
+        self.stamina[oid] = 0
+        ill = self.illness.get(oid, 0)
+        if ill == 0 and self.rng.random() < 0.5:
+            self.illness[oid] = 1
+            self.eco["illness_light"] += 1
+        elif ill == 1 and self.rng.random() < 0.4:
+            self.illness[oid] = 2
+            self.eco["illness_severe"] += 1
+        elif ill == 2 and self.rng.random() < 0.5:
+            self.stat_penalty[oid] = self.stat_penalty.get(oid, 0) + 2
+            self.eco["stat_loss_points"] += 2
+
+    def _battle_stamina(self, officer, won):
+        if officer is None:
+            return
+        oid = officer["id"]
+        if oid not in self.officer_faction:
+            return
+        self._spend_stamina(oid, 15)
+        if not won and self.illness.get(oid, 0) >= 2 and self.rng.random() < 0.10:
+            fid = self.officer_faction.pop(oid, None)
+            self.officer_city.pop(oid, None)
+            self.loyalty.pop(oid, None)
+            self.dead.add(oid)
+            self.deaths += 1
+            self.eco["illness_deaths"] += 1
+            if fid and self.factions[fid]["ruler"] == oid:
+                self._choose_successor(fid)
+
+    def _auto_cost(self, cs, border):
+        p = self.p
+        cost = (p["auto_security_base"] + cs["development"] * p["auto_security_dev"]
+                + p["auto_water_base"]
+                + cs["def"]["importance"] * p["auto_water_importance"]
+                + cs["troops"] / 1000.0 * p["auto_training_per_1000"])
+        if border:
+            cost += p["auto_scout_cost"]
+        return cost * p["auto_cost_scale"]
+
+    def process_economy(self):
+        """월말: 자동화 구독 결제 -> 치안/치수/훈련/정탐 적용, 도적/재해, 기력 회복."""
+        # 1) 세력별 구독 결제 (도시 수+개발도 비례 비용)
+        for fid, f in self.factions.items():
+            if fid == "Neutral" or not f["alive"]:
+                continue
+            mine = self.cities_of(fid)
+            costs = {}
+            for cs in mine:
+                border = any(self.cities[c["to"]]["owner"] != fid
+                             for c in cs["def"].get("connections") or [])
+                costs[cs["def"]["id"]] = (self._auto_cost(cs, border), border)
+            total = sum(c for c, _ in costs.values())
+            self.eco["auto_cost_due"] += total
+            # AI 구독 정책: 자금이 비용+예비금 이상이면 전 도시 구독,
+            # 부족하면 중요도 높은 도시부터 부분 구독
+            budget = max(0, f["gold"] - 1500)
+            paid = 0
+            for cs in mine:  # cities_of는 중요도 내림차순
+                cost, border = costs[cs["def"]["id"]]
+                if budget >= cost:
+                    budget -= cost
+                    paid += cost
+                    cs["auto"] = True
+                    cs["scout"] = border
+                else:
+                    cs["auto"] = False
+                    cs["scout"] = False
+            f["gold"] -= int(paid)
+            self.eco["auto_cost_paid"] += paid
+            if paid < total - 1:
+                self.eco["auto_unpaid_faction_months"] += 1
+            if f["gold"] <= 0:
+                self.eco["bankrupt_faction_months"] += 1
+        # 2) 도시별 유지보수 효과/사건
+        for cs in self.cities.values():
+            if cs["owner"] == "Neutral":
+                continue
+            owner = self.factions[cs["owner"]]
+            if cs["auto"]:
+                # 자동 치안은 50 유지 (수동 최대 90보다 낮음)
+                if cs["security"] < 50:
+                    cs["security"] = min(50, cs["security"] + 4)
+                elif cs["security"] > 50:
+                    cs["security"] -= 1
+                cs["water_damage"] = max(0, cs["water_damage"] - 25)
+                if cs["training"] < 70:
+                    cs["training"] = min(70.0, cs["training"] + 4)
+            else:
+                cs["security"] = max(25, cs["security"] - 1)
+                cs["water_damage"] = max(0, cs["water_damage"] - 6)
+            # 훈련치 자연로그 감쇠 (구독 중에도 감쇠와 상승이 상쇄)
+            cs["training"] = max(35.0, cs["training"]
+                                 - 1.2 * math.log10(cs["training"] / 10.0 + 1))
+            # 도적 침입
+            if cs["security"] < self.p["bandit_threshold"]:
+                chance = (self.p["bandit_threshold"] - cs["security"]) * 1.0
+                if self.rng.random() * 100 < chance:
+                    self.eco["bandit_events"] += 1
+                    defend = 0.35 + cs["troops"] / max(1, self.troop_cap(cs)) * 0.5 \
+                        + cs["security"] / 200.0
+                    if self.rng.random() > defend:
+                        gold_loss = min(owner["gold"],
+                                        100 + cs["development"] * 3)
+                        troop_loss = int(cs["troops"] * (0.03 + self.rng.random() * 0.05))
+                        owner["gold"] -= gold_loss
+                        cs["troops"] -= troop_loss
+                        cs["morale"] = max(5, cs["morale"] - 3)
+                        cs["development"] = max(10, cs["development"] - 2)
+                        self.eco["bandit_success"] += 1
+                        self.eco["bandit_gold_loss"] += gold_loss
+                        self.eco["bandit_troop_loss"] += troop_loss
+            # 재해 (홍수/지진)
+            if self.rng.random() * 100 < self.p["disaster_chance"]:
+                self.eco["disasters"] += 1
+                cs["water_damage"] = min(100, cs["water_damage"]
+                                         + 25 + self.rng.randrange(26))
+                cs["development"] = max(10, cs["development"] - 2)
+                cs["morale"] = max(5, cs["morale"] - 3)
+        # 3) 장수 기력 회복/병 회복
+        for oid in list(self.officer_faction.keys()):
+            ill = self.illness.get(oid, 0)
+            regen = self.p["stamina_regen"] * (0.5 if ill else 1.0)
+            if self.officer_last_command.get(oid) == self.turn:
+                regen = 0
+            cap = 60 if ill >= 2 else 100
+            self.stamina[oid] = min(cap, self.stamina.get(oid, 100) + regen)
+            if ill == 1 and self.stamina[oid] > 60 and self.rng.random() < 0.3:
+                self.illness[oid] = 0
+            elif ill == 2 and self.rng.random() < 0.1:
+                self.illness[oid] = 1
+        # 4) 자금 곡선 기록
+        for fid, f in self.factions.items():
+            if fid != "Neutral":
+                self.gold_peak[fid] = max(self.gold_peak.get(fid, 0), f["gold"])
+        if self.turn % 12 == 0:
+            self.gold_history.append(
+                (self.turn, {fid: f["gold"] for fid, f in self.factions.items()
+                             if fid != "Neutral"}))
 
     # ---------- 역사 이벤트 (EventEngine 재현) ----------
     EVENT_ALIASES = {
@@ -893,6 +1120,15 @@ def run_scenario(data, scenario, params, seeds, turns):
             "defections": sim.defections,
             "prisoners": sim.prisoners_taken,
             "successions": sim.successions,
+            "eco": dict(sim.eco),
+            "gold_peak": dict(sim.gold_peak),
+            "gold_history": sim.gold_history,
+            "training_avg": (statistics.mean(
+                cs["training"] for cs in sim.cities.values()
+                if cs["owner"] != "Neutral") if sim.economy else None),
+            "security_avg": (statistics.mean(
+                cs["security"] for cs in sim.cities.values()
+                if cs["owner"] != "Neutral") if sim.economy else None),
         })
     return runs
 
@@ -932,6 +1168,39 @@ def report(scenario, runs, turns):
           f"마지막 점령 평균 {statistics.mean(r['last_capture_turn'] for r in runs):.0f}턴")
     max_gold = max(max(r["gold"].values()) for r in runs)
     print(f"  최대 보유 자금: {max_gold:,}")
+    if runs and runs[0].get("training_avg") is not None:
+        eco_keys = ["income_total", "upkeep_total", "auto_cost_due",
+                    "auto_cost_paid", "auto_unpaid_faction_months",
+                    "bankrupt_faction_months", "bandit_events",
+                    "bandit_success", "bandit_gold_loss", "bandit_troop_loss",
+                    "disasters", "disaster_income_loss", "illness_light",
+                    "illness_severe", "illness_deaths", "stat_loss_points"]
+        avg = {k: statistics.mean(r["eco"].get(k, 0) for r in runs)
+               for k in eco_keys}
+        final_golds = [g for r in runs for g in r["gold"].values()]
+        peak_golds = [g for r in runs for g in r["gold_peak"].values()]
+        print(f"  [경제] 수입 총합 평균 {avg['income_total']:,.0f}, "
+              f"병력유지비 {avg['upkeep_total']:,.0f}, "
+              f"자동화 지출 {avg['auto_cost_paid']:,.0f} "
+              f"(수입의 {avg['auto_cost_paid'] / max(1, avg['income_total']) * 100:.1f}%, "
+              f"청구액 {avg['auto_cost_due']:,.0f})")
+        print(f"  [경제] 최종자금 중앙값 {statistics.median(final_golds):,.0f}, "
+              f"세력별 최고자금 중앙값 {statistics.median(peak_golds):,.0f}, "
+              f"최대 {max(peak_golds):,.0f}, "
+              f"미납 세력-월 {avg['auto_unpaid_faction_months']:.0f}, "
+              f"자금0 세력-월 {avg['bankrupt_faction_months']:.0f}")
+        print(f"  [경제] 도적 침입 {avg['bandit_events']:.0f}회"
+              f"(수탈 성공 {avg['bandit_success']:.0f}회, "
+              f"자금손실 {avg['bandit_gold_loss']:,.0f}, "
+              f"병력손실 {avg['bandit_troop_loss']:,.0f}), "
+              f"재해 {avg['disasters']:.0f}회"
+              f"(수입손실 {avg['disaster_income_loss']:,.0f})")
+        print(f"  [경제] 가벼운 병 {avg['illness_light']:.0f}건, "
+              f"심한 병 {avg['illness_severe']:.0f}건, "
+              f"병사망 {avg['illness_deaths']:.1f}명, "
+              f"영구 능력치 하락 합계 {avg['stat_loss_points']:.0f}점, "
+              f"훈련치 평균 {statistics.mean(r['training_avg'] for r in runs):.1f}, "
+              f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "
           f"이반 평균 {statistics.mean(r['defections'] for r in runs):.1f}명, "
           f"포로 평균 {statistics.mean(r['prisoners'] for r in runs):.0f}명, "
@@ -943,11 +1212,15 @@ def main():
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--turns", type=int, default=240)
     ap.add_argument("--scenario", help="특정 시나리오 id만 실행")
+    ap.add_argument("--economy", action="store_true",
+                    help="새 경제 설계(유지보수 자동화/기력/병/재해/훈련) 켜기")
     ap.add_argument("--set", action="append", default=[],
                     help="수치 실험용 key=value (예: ai_attack_ratio=1.05)")
     args = ap.parse_args()
 
     params = dict(PARAMS)
+    if args.economy:
+        params["economy_enabled"] = 1
     for item in args.set:
         key, _, value = item.partition("=")
         if key not in params:
