@@ -3,6 +3,22 @@ using ThreeDragons.Data;
 
 namespace ThreeDragons.Core
 {
+    /// <summary>화염화살 운용 방식. 기본은 오토(알아서 판단),
+    /// 수동이면 플레이어가 원하는 타이밍에만 쏩니다.</summary>
+    public enum FireArrowMode
+    {
+        Auto,   // 발화 확률이 기준 이상일 때 일정 간격으로 자동 시도
+        Manual, // 타이밍 콜백이 true를 돌려줄 때만 시도
+    }
+
+    /// <summary>
+    /// 수동 전투 화면에서 화염화살 타이밍 입력을 연결할 인터페이스.
+    /// 매 공성 라운드 호출되며, true면 그 라운드에 화염화살을 쏩니다.
+    /// (전투 화면 프로토타입 단계에서 버튼 입력으로 연결 예정)
+    /// </summary>
+    public delegate bool FireArrowTiming(int round, float burnChance,
+        int staminaCost, int staminaRemaining);
+
     public struct BattleResult
     {
         public bool AttackerWon;
@@ -26,6 +42,8 @@ namespace ThreeDragons.Core
         public bool RamBurned;       // 화염화살로 충차가 불탔는지
         public int RamBurnRound;     // 충차 발화 라운드 (0이면 없음)
         public int CatapultCrewLosses; // 성벽 사격으로 잃은 투석거 운용 병력
+        public int RamFireAttempts;    // 화염화살 시도 횟수
+        public int RamFireStaminaSpent; // 화염화살에 쓴 수비 장수 기력
     }
 
     /// <summary>
@@ -154,7 +172,9 @@ namespace ThreeDragons.Core
             Officer attacker, int attackerTroops, float[] atkComp,
             float atkTraining, Officer defender, int defenderTroops,
             float[] defComp, float defTraining, float gateHp,
-            int cityImportance, int cityDevelopment, Random rng)
+            int cityImportance, int cityDevelopment, Random rng,
+            FireArrowMode fireArrowMode = FireArrowMode.Auto,
+            FireArrowTiming fireArrowTiming = null)
         {
             if (rng == null) rng = new Random();
             BattleResult r = new BattleResult();
@@ -224,6 +244,9 @@ namespace ThreeDragons.Core
             float wall = gateHp > 0f
                 ? gateHp * EconomyUnits.WallHpScale : 0f;
             float catapultCrewLosses = 0f;
+            // 화염화살 기력 풀: 수비 장수 현재 기력에서 시도마다 차감
+            int fireStaminaPool = defender != null
+                ? EconomyUnits.StaminaOf(state, defender.id) : 100;
 
             // 결투 요청: 무력 높은 장수끼리 붙고, 지력 높은 장수는 거절
             // (거절하면 사기 하락으로 수비 전력 -5%).
@@ -270,18 +293,46 @@ namespace ThreeDragons.Core
                     if (shelter) r.WallShelterUsed = true;
                     // 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
                     float exposure = ladder ? 1.6f : 1.15f;
-                    // 화염화살: 지력 높은 수비 장수가 충차에 불을 붙임
+                    // 화염화살: 지력 높은 수비 장수가 충차에 불을 붙임.
+                    // 시도마다 지력 비례 기력을 쓰고, 기력이 부족하면
+                    // 쏠 수 없습니다. 오토는 발화 확률이 기준 이상일 때만
+                    // 일정 간격으로 쏘고, 수동은 타이밍 입력이 있을 때만.
                     if (atkRam > 0f && !r.RamBurned && defender != null &&
                         defender.stats != null)
                     {
-                        float fireChance = Math.Max(0,
-                            defender.stats.intelligence -
-                            EconomyUnits.RamFireIntelThreshold) *
-                            EconomyUnits.RamFireChancePerIntel;
-                        if (rng.NextDouble() < fireChance)
+                        int intel = defender.stats.intelligence;
+                        float fireChance = Math.Min(0.25f, Math.Max(0,
+                            intel - EconomyUnits.RamFireIntelThreshold) *
+                            EconomyUnits.RamFireChancePerIntel);
+                        int fireCost = Math.Max(1, (int)Math.Ceiling(
+                            intel * EconomyUnits.RamFireStaminaPerIntel));
+                        int staminaNow = fireStaminaPool;
+                        bool wantFire;
+                        if (fireArrowMode == FireArrowMode.Manual)
                         {
-                            r.RamBurned = true;
-                            r.RamBurnRound = rounds;
+                            wantFire = fireArrowTiming != null &&
+                                fireArrowTiming(rounds, fireChance,
+                                    fireCost, staminaNow);
+                        }
+                        else
+                        {
+                            wantFire = fireChance >=
+                                EconomyUnits.RamFireAutoMinChance &&
+                                rounds % EconomyUnits
+                                    .RamFireAutoIntervalRounds == 0;
+                        }
+                        if (wantFire && staminaNow > fireCost)
+                        {
+                            fireStaminaPool -= fireCost;
+                            EconomyUnits.SpendStamina(state, defender,
+                                fireCost, rng);
+                            r.RamFireAttempts++;
+                            r.RamFireStaminaSpent += fireCost;
+                            if (rng.NextDouble() < fireChance)
+                            {
+                                r.RamBurned = true;
+                                r.RamBurnRound = rounds;
+                            }
                         }
                     }
                     // 성문은 충차 중심(투석거는 성문을 치지 않음),

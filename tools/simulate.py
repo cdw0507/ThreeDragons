@@ -69,7 +69,10 @@ PARAMS = {
     "catapult_wall_dps": 80.0,            # 투석거 비율 100% 기준 성벽 DPS
     "catapult_crew_exposure": 1.3,        # 투석거 운용 병력 성벽 사격 노출 배율
     "ram_fire_intel_threshold": 55,       # 화염화살이 의미 있어지는 수비 장수 지력
-    "ram_fire_chance_per_intel": 0.0008,  # 지력 1당 라운드당 충차 발화 확률
+    "ram_fire_chance_per_intel": 0.0045,  # 지력 1당 시도 1회 충차 발화 확률
+    "ram_fire_auto_interval": 3,          # 오토 화염화살 시도 간격(라운드)
+    "ram_fire_auto_min_chance": 0.045,     # 오토가 쏘는 최소 발화 확률
+    "ram_fire_stamina_per_intel": 0.06,   # 시도 1회 기력 = 지력 × 이 값(올림)
 }
 
 # 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
@@ -566,15 +569,28 @@ class Sim:
                 shelter = not ladder
                 # 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
                 exposure = 1.6 if ladder else 1.15
-                # 화염화살: 지력 높은 수비 장수가 충차에 불을 붙임
+                # 화염화살(오토): 지력 높은 수비 장수가 충차에 불을
+                # 붙임. 시도마다 지력 비례 기력을 쓰고, 기력이
+                # 부족하면 못 쏜다. 발화 확률이 기준 이상일 때만
+                # 일정 간격으로 시도한다. (수동 타이밍은 본체
+                # FireArrowTiming 인터페이스로 연결 예정)
                 if atk_ram > 0 and not ram_burned and def_officer:
-                    fire_chance = max(
-                        0, def_officer["stats"]["intelligence"]
-                        - self.p["ram_fire_intel_threshold"]) \
-                        * self.p["ram_fire_chance_per_intel"]
-                    if self.rng.random() < fire_chance:
-                        ram_burned = True
-                        ram_burn_round = rounds
+                    intel = def_officer["stats"]["intelligence"]
+                    fire_chance = min(0.25, max(
+                        0, intel - self.p["ram_fire_intel_threshold"])
+                        * self.p["ram_fire_chance_per_intel"])
+                    fire_cost = max(1, math.ceil(
+                        intel * self.p["ram_fire_stamina_per_intel"]))
+                    if (fire_chance >= self.p["ram_fire_auto_min_chance"]
+                            and rounds % self.p["ram_fire_auto_interval"] == 0
+                            and self.stamina.get(def_officer["id"], 100)
+                            > fire_cost):
+                        self._spend_stamina(def_officer["id"], fire_cost)
+                        self.unit["ram_fire_attempts"] += 1
+                        self.unit["ram_fire_stamina"] += fire_cost
+                        if self.rng.random() < fire_chance:
+                            ram_burned = True
+                            ram_burn_round = rounds
                 # 성문은 충차 중심(투석거는 성문을 치지 않음),
                 # 근위 외 기마병은 후방 대기라 기여 없음.
                 # 충차가 불타면 그 몫만큼 성문 파괴 속도가 떨어짐.
@@ -1616,6 +1632,7 @@ def report(scenario, runs, turns):
                  "atk_hp_loss_ratio", "def_hp_loss_ratio", "ladder_installed",
                  "ladder_rounds", "wall_troop_losses", "wall_breached",
                  "breach_rounds", "ram_burned", "ram_burn_rounds",
+                 "ram_fire_attempts", "ram_fire_stamina",
                  "catapult_crew_losses", "atk_loss_ratio",
                  "def_loss_ratio", "unit_cost_due",
                  "unit_cost_paid", "unit_cost_unpaid", "unit_cost_rebate",
@@ -1647,7 +1664,10 @@ def report(scenario, runs, turns):
               f"({uavg['ram_burned']/max(1,uavg['sieges'])*100:.0f}%, "
               f"평균 {uavg['ram_burn_rounds']/max(1,uavg['ram_burned']):.1f}라운드), "
               f"투석거 운용 병력 희생 전투당 평균 "
-              f"{uavg['catapult_crew_losses']/max(1,uavg['battles']):.0f}명")
+              f"{uavg['catapult_crew_losses']/max(1,uavg['battles']):.0f}명, "
+              f"화염화살 시도 전투당 평균 "
+              f"{uavg['ram_fire_attempts']/max(1,uavg['battles']):.2f}회 "
+              f"(기력 {uavg['ram_fire_stamina']/max(1,uavg['battles']):.1f} 소모)")
         print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
               f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "

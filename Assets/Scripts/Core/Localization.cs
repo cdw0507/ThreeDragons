@@ -196,6 +196,7 @@ namespace ThreeDragons.Core
             { "siege_wall_breach", new[] { "{0}라운드에 투석거가 성벽을 허물어 돌입!", "Catapults breached the wall in round {0}!" } },
             { "siege_ram_burned", new[] { "{0}라운드에 화염화살로 충차에 불이 붙어 무력화!", "Fire arrows set the ram ablaze in round {0}!" } },
             { "siege_catapult_crew", new[] { "투석거 운용 병력 {0} 희생", "{0} catapult crew lost" } },
+            { "siege_ram_fire_attempts", new[] { "화염화살 {0}회 시도(기력 {1} 소모)", "{0} fire-arrow volleys (stamina {1} spent)" } },
             { "log_duel_refused", new[] { "{0}의 일기토 요청을 {1}이(가) 거절했습니다. (사기 하락)", "{1} refused {0}'s duel challenge. (morale down)" } },
 
             // ----- 이벤트 로그 / 결과 문장 -----

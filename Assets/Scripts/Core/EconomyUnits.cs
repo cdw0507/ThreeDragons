@@ -77,7 +77,10 @@ namespace ThreeDragons.Core
         public const float CatapultWallDps = 80f;     // 투석거 비율 100% 기준 성벽 DPS
         public const float CatapultCrewExposure = 1.3f; // 투석거 운용 병력 사격 노출 배율
         public const int RamFireIntelThreshold = 55;  // 화염화살이 의미 있어지는 지력
-        public const float RamFireChancePerIntel = 0.0008f; // 지력 1당 라운드당 발화 확률
+        public const float RamFireChancePerIntel = 0.0045f; // 지력 1당 시도 1회 발화 확률
+        public const int RamFireAutoIntervalRounds = 3;     // 오토 시도 간격(라운드)
+        public const float RamFireAutoMinChance = 0.045f;    // 오토가 쏘는 최소 발화 확률
+        public const float RamFireStaminaPerIntel = 0.06f;  // 시도 1회 기력 = 지력 × 이 값(올림)
 
         // ---------- 유지보수 자동화 ----------
         public const float ScoutCost = 2f;            // 국경 도시 정탐

@@ -573,10 +573,13 @@ namespace ThreeDragons.Core
                 string crewText = r.CatapultCrewLosses > 0
                     ? L.F("siege_catapult_crew", r.CatapultCrewLosses)
                     : "";
+                string fireText = r.RamFireAttempts > 0
+                    ? L.F("siege_ram_fire_attempts", r.RamFireAttempts,
+                        r.RamFireStaminaSpent) : "";
                 LastSiegeDetail = (ladderText + " " + wallText + " " +
                                    shelterText + " " + waitingText + " " +
                                    breachText + " " + ramText + " " +
-                                   crewText).Trim();
+                                   crewText + " " + fireText).Trim();
                 AddLog(L.F("log_siege_detail", L.Name(to.Def),
                     LastSiegeDetail));
             }
