@@ -703,7 +703,8 @@ namespace ThreeDragons.UI
 
             float y = -20f;
             Text title = UiFactory.CreateText(panel, "Title",
-                L.Name(c) + "  " + c.name_hanja, 32, UiFactory.TextMain);
+                L.Name(c) + "  " + c.name_hanja, 32, UiFactory.TextMain,
+                TextAnchor.UpperLeft);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 42f), true);
             y -= 50f;
@@ -719,7 +720,7 @@ namespace ThreeDragons.UI
                 L.Get("terrain") + ": " + terrain + "\n" +
                 L.Get("coordinates") + ": " + c.latitude.ToString("F2") + ", " +
                 c.longitude.ToString("F2"),
-                18, UiFactory.TextSub);
+                18, UiFactory.TextSub, TextAnchor.UpperLeft);
             UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 180f), true);
             y -= 190f;
@@ -1575,7 +1576,8 @@ namespace ThreeDragons.UI
                 Destroy(child.gameObject);
             float y = -20f;
             Text title = UiFactory.CreateText(panel, "OfficerTitle",
-                L.Name(o) + "  " + o.name_hanja, 30, UiFactory.TextMain);
+                L.Name(o) + "  " + o.name_hanja, 30, UiFactory.TextMain,
+                TextAnchor.UpperLeft);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
                 new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 40f), true);
             y -= 48f;
@@ -1600,10 +1602,14 @@ namespace ThreeDragons.UI
                 (cityId != null && _data.CityById.ContainsKey(cityId)
                     ? " · " + L.Name(_data.CityById[cityId]) : "") + "\n" +
                 L.StatLine(o),
-                18, UiFactory.TextSub);
+                18, UiFactory.TextSub, TextAnchor.UpperLeft);
             UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
-                new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
-            y -= 84f;
+                new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 160f), true);
+            float bodyHeight = Mathf.Max(66f, body.preferredHeight);
+            UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y),
+                new Vector2(-16f, bodyHeight), true);
+            y -= bodyHeight + 10f;
 
             bool mine = factionId == _state.PlayerFactionId;
             if (mine)

@@ -291,12 +291,25 @@ namespace ThreeDragons.UI
             prt.pivot = new Vector2(0f, 1f);
             prt.anchoredPosition = new Vector2(16f, -16f);
 
-            float y = -20f;
+            float y = -14f;
+            // 한글 이름+한자를 한 줄에 크게, 영문명은 아래 작은 줄로 분리해
+            // 서로 겹치지 않게 합니다. (영어 모드에서는 반대)
             Text title = UiFactory.CreateText(_detailPanel, "Title",
-                L.Name(o) + "  " + o.name_hanja, 34, UiFactory.TextMain);
+                L.Name(o) + "  " + o.name_hanja, 34, UiFactory.TextMain,
+                TextAnchor.UpperLeft);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, 44f), true);
-            y -= 48f;
+                new Vector2(136f, y), new Vector2(-16f, 42f), true);
+            y -= 44f;
+            string altName = L.IsEnglish ? o.name_ko : o.name_en;
+            if (!string.IsNullOrEmpty(altName))
+            {
+                Text alt = UiFactory.CreateText(_detailPanel, "AltName",
+                    altName, 15, UiFactory.TextSub, TextAnchor.UpperLeft);
+                UiFactory.SetRect(alt.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(136f, y),
+                    new Vector2(-16f, 20f), true);
+                y -= 24f;
+            }
 
             string courtesy = string.IsNullOrEmpty(o.courtesy_ko)
                 ? "" : L.Get("courtesy") + " " +
@@ -358,12 +371,18 @@ namespace ThreeDragons.UI
                     gameLine += "\n" + spouseSummary;
             }
             Text sub = UiFactory.CreateText(_detailPanel, "Sub",
-                (L.IsEnglish ? o.name_ko : o.name_en) + "\n" + courtesy +
+                courtesy +
                 L.Get("faction") + " " + L.FactionCodeName(o.faction) +
-                "   " + years + gameLine, 18, UiFactory.TextSub);
+                "   " + years + gameLine, 17, UiFactory.TextSub,
+                TextAnchor.UpperLeft);
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(136f, y), new Vector2(-16f, 84f), true);
-            y -= 104f;
+                new Vector2(136f, y), new Vector2(-16f, 200f), true);
+            // 실제 줄바꿈 높이를 재서 능력치 바와 겹치지 않게 내립니다.
+            float subHeight = Mathf.Max(44f, sub.preferredHeight);
+            UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(136f, y), new Vector2(-16f, subHeight), true);
+            y -= subHeight + 14f;
+            if (y > -136f) y = -136f;
 
             OfficerStats stats = o.stats ?? new OfficerStats();
             UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), stats.leadership, y); y -= 34f;
@@ -379,11 +398,15 @@ namespace ThreeDragons.UI
                   (L.IsEnglish ? skill.name_en : skill.name_ko) + "\n" +
                   (L.IsEnglish ? skill.description_en : skill.description_ko);
             Text skillLabel = UiFactory.CreateText(_detailPanel, "Skill",
-                skillText, 17, UiFactory.TextSub);
+                skillText, 17, UiFactory.TextSub, TextAnchor.UpperLeft);
             UiFactory.SetRect(skillLabel.rectTransform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 64f), true);
-            y -= 72f;
+                new Vector2(16f, y), new Vector2(-16f, 120f), true);
+            float skillHeight = Mathf.Max(44f, skillLabel.preferredHeight);
+            UiFactory.SetRect(skillLabel.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, skillHeight), true);
+            y -= skillHeight + 10f;
             y = ShowHeirTargets(o, y);
             y = ShowServantMarriageProposals(o, y);
             ShowForcedDivorce(o, y);
