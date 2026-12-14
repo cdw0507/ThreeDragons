@@ -6,9 +6,17 @@ Unity로 개발하는 삼국지 배경 게임 프로젝트입니다. 스팀과 �
 
 ## 시작하기
 
-1. Unity Hub에서 이 폴더를 프로젝트로 추가합니다. (Unity 2022.3 LTS 이상 권장)
-2. 새 씬을 만들고, 빈 오브젝트(GameObject)에 `GameBootstrap` 스크립트(`Assets/Scripts/Core/GameBootstrap.cs`)를 붙입니다.
+1. Unity Hub에서 이 폴더를 프로젝트로 추가합니다. (Unity 2022.3 LTS 권장, `ProjectSettings/ProjectVersion.txt` 참고)
+2. 프로젝트가 열리면 `Assets/Scenes/Main.unity` 씬을 엽니다. (Main Camera와 `GameBootstrap` 오브젝트가 들어 있습니다)
 3. Play를 누르면 장수 1,015명과 도시 120개 데이터가 로드되고, 타이틀 화면이 뜹니다. 씬에 UI를 따로 만들 필요는 없습니다(전부 코드로 생성).
+
+씬이 열리지 않으면 대안으로, 새 씬을 만들고 빈 오브젝트(GameObject)에
+`GameBootstrap` 스크립트(`Assets/Scripts/Core/GameBootstrap.cs`)를 붙인 뒤
+Play를 눌러도 똑같이 동작합니다.
+
+> .meta 파일 GUID는 `md5("ThreeDragons:" + 프로젝트 상대 경로)` 규칙으로
+> 생성했습니다. 파일을 옮기거나 이름을 바꾸면 GUID가 경로와 어긋나므로,
+> 그때는 Unity 에디터 안에서 이동하거나 .meta를 함께 옮기세요.
 
 ## 화면
 
