@@ -135,6 +135,8 @@ namespace ThreeDragons.Core
                 case "ballroll": return 0.22f;
                 case "clatter": return 0.40f;
                 case "pocket": return 0.55f;
+                case "cheer": return 0.60f;
+                case "heartbeat": return 0.75f;
                 default: return 0.55f;
             }
         }
@@ -219,6 +221,12 @@ namespace ThreeDragons.Core
                 case "pocket":
                     clip = Tone(name, new[] { 320f, 150f, 90f },
                         0.22f, 0.95f, square: true);
+                    break;
+                case "cheer":
+                    clip = Cheer(name);
+                    break;
+                case "heartbeat":
+                    clip = Heartbeat(name);
                     break;
                 case "battle_lose":
                 case "lose":
@@ -334,6 +342,76 @@ namespace ThreeDragons.Core
             }
             AudioClip clip = AudioClip.Create("synth_" + name, samples,
                 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>군중 환호: 부풀어 오르는 노이즈 위에
+        /// 여러 목소리 같은 피치 블립을 얹은 생성 톤.</summary>
+        private static AudioClip Cheer(string name)
+        {
+            const int rate = 44100;
+            const float duration = 1.5f;
+            int samples = (int)(rate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(2026);
+            float smoothed = 0f;
+            // 환호 목소리 블립 (시작, 음높이)
+            float[,] voices = new float[14, 2];
+            for (int v = 0; v < 14; v++)
+            {
+                voices[v, 0] = (float)rng.NextDouble() * 0.7f;
+                voices[v, 1] = 620f +
+                    (float)rng.NextDouble() * 620f;
+            }
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float k = t / duration;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                smoothed += 0.10f * (noise - smoothed);
+                float env = Mathf.Sin(
+                    Mathf.Clamp01(k * 1.25f) * Mathf.PI);
+                float voice = 0f;
+                for (int v = 0; v < 14; v++)
+                {
+                    float local = t - voices[v, 0];
+                    if (local < 0f || local > 0.55f) continue;
+                    float pitch = voices[v, 1] *
+                        (1f + 0.25f * Mathf.Sin(local * 9f));
+                    voice += Mathf.Sin(
+                        2f * Mathf.PI * pitch * local) *
+                        Mathf.Exp(-local * 6f) * 0.10f;
+                }
+                data[i] = (smoothed * 1.5f + voice) * env * 0.65f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name,
+                samples, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>니어미스 심장 박동: 낮은 두 번의 쿵.</summary>
+        private static AudioClip Heartbeat(string name)
+        {
+            const int rate = 44100;
+            const float duration = 0.5f;
+            int samples = (int)(rate * duration);
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float thump1 = Mathf.Exp(-t * 26f) *
+                    Mathf.Sin(2f * Mathf.PI * 58f * t);
+                float t2 = t - 0.20f;
+                float thump2 = t2 > 0f
+                    ? 0.75f * Mathf.Exp(-t2 * 26f) *
+                      Mathf.Sin(2f * Mathf.PI * 52f * t2)
+                    : 0f;
+                data[i] = (thump1 + thump2) * 0.9f;
+            }
+            AudioClip clip = AudioClip.Create("synth_" + name,
+                samples, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
         }

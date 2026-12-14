@@ -99,7 +99,27 @@ namespace ThreeDragons.UI
         private readonly Image[] _windowFrames = new Image[3];
         private readonly int[] _stripCellCount = new int[3];
         private readonly Image[] _lineOverlays = new Image[8];
+        private readonly Image[] _lineGlowOverlays = new Image[8];
         private readonly Image[] _blurOverlays = new Image[3];
+        private readonly Image[] _reelFlashes = new Image[3];
+        private readonly Image[] _reelDims = new Image[3];
+        private Image _spotlight;
+        private RectTransform _shineSweep;
+        private RectTransform _rays;
+        private Image _raysImage;
+        private RectTransform _banner;
+        private Text _bannerText;
+        private Text _countText;
+        // 최종 셀 아이콘 (열, 행) — 정지 팝/당첨 부유 연출용
+        private readonly RectTransform[,] _finalIcons =
+            new RectTransform[3, 3];
+        private readonly bool[] _winCell = new bool[9];
+        private int _winTier; // 0 없음 1 일반 2 대박 3 잭팟
+        private int _spinGen;
+        private float _celebrateUntil;
+        private float _bannerStart;
+        private float _nextHeartbeat;
+        private float _shakeDuration = 0.22f;
         private RectTransform _cabinet;
         private Vector2 _cabinetBase;
         private float _shakeUntil;
@@ -163,6 +183,14 @@ namespace ThreeDragons.UI
             UiFactory.FitModal(root, 0.9f, CommandKind.Search);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.05f, 0.04f, 0.08f, 1f);
+
+            // 대박/잭팟 때 캐비닛 뒤에서 회전하는 빛줄기
+            _rays = UiFactory.CreatePanel(root, "WinRays",
+                new Color(1f, 0.85f, 0.35f, 0f));
+            _raysImage = _rays.GetComponent<Image>();
+            _raysImage.sprite = RaysSprite();
+            _raysImage.raycastTarget = false;
+            Place(_rays, -70, -8, 1240, 1240);
 
             // 캐비닛 (레버 자리를 오른쪽에 비워 둠)
             RectTransform cabinetOuter = UiFactory.CreatePanel(root,
@@ -253,8 +281,15 @@ namespace ThreeDragons.UI
                 }
             }
 
+            BuildReelOverlays(cabinet);
             BuildCellHighlights(cabinet);
             BuildLineOverlays(cabinet);
+            // 대기 중 심볼 위를 지나가는 광택 스윕
+            _shineSweep = UiFactory.CreatePanel(cabinet, "ShineSweep",
+                new Color(1f, 1f, 1f, 0f));
+            _shineSweep.GetComponent<Image>().raycastTarget = false;
+            Place(_shineSweep, ColX(0), GridCenterY, 70, 340);
+            _shineSweep.localRotation = Quaternion.Euler(0, 0, 16f);
             BuildPaytable(cabinet);
 
             _info = UiFactory.CreateText(cabinet, "Info", "", 19,
@@ -304,6 +339,37 @@ namespace ThreeDragons.UI
                 -215, -288, 410, 42);
 
             BuildLever(root);
+
+            // 대박/잭팟 배너 (슬램인) + 배당 카운트업
+            _banner = UiFactory.CreatePanel(root, "WinBanner",
+                new Color(0.45f, 0.06f, 0.10f, 0.92f));
+            _banner.GetComponent<Image>().raycastTarget = false;
+            Place(_banner, -70, 150, 620, 104);
+            RectTransform bannerFrame = UiFactory.CreatePanel(_banner,
+                "BannerFrame", new Color(1f, 0.82f, 0.25f, 0.9f));
+            bannerFrame.GetComponent<Image>().raycastTarget = false;
+            Place(bannerFrame, 0, 48, 620, 8);
+            RectTransform bannerFrame2 = UiFactory.CreatePanel(_banner,
+                "BannerFrame2", new Color(1f, 0.82f, 0.25f, 0.9f));
+            bannerFrame2.GetComponent<Image>().raycastTarget = false;
+            Place(bannerFrame2, 0, -48, 620, 8);
+            _bannerText = UiFactory.CreateText(_banner, "BannerText",
+                "", 54, new Color(1f, 0.88f, 0.35f),
+                TextAnchor.MiddleCenter);
+            _bannerText.fontStyle = FontStyle.Bold;
+            _bannerText.raycastTarget = false;
+            Place(_bannerText.rectTransform, 0, 0, 620, 104);
+            _banner.gameObject.SetActive(false);
+
+            _countText = UiFactory.CreateText(root, "PayoutCount",
+                "", 44, new Color(1f, 0.85f, 0.30f),
+                TextAnchor.MiddleCenter);
+            _countText.fontStyle = FontStyle.Bold;
+            _countText.raycastTarget = false;
+            Place(_countText.rectTransform, GridCenterX - 70f,
+                GridCenterY + 180f, 420, 60);
+            _countText.gameObject.SetActive(false);
+
             UiFactory.CreateBackButton(root, OnBack);
             RefreshInfo();
         }
@@ -371,6 +437,63 @@ namespace ThreeDragons.UI
             }
         }
 
+        /// <summary>릴별 플래시/딤/스포트라이트 오버레이.</summary>
+        private void BuildReelOverlays(RectTransform cabinet)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform dim = UiFactory.CreatePanel(cabinet,
+                    "ReelDim_" + i, new Color(0.02f, 0.02f, 0.06f, 0f));
+                dim.GetComponent<Image>().raycastTarget = false;
+                Place(dim, ColX(i), GridCenterY, 152, 324);
+                _reelDims[i] = dim.GetComponent<Image>();
+
+                RectTransform flash = UiFactory.CreatePanel(cabinet,
+                    "ReelFlash_" + i, new Color(1f, 0.95f, 0.80f, 0f));
+                flash.GetComponent<Image>().raycastTarget = false;
+                Place(flash, ColX(i), GridCenterY, 152, 324);
+                _reelFlashes[i] = flash.GetComponent<Image>();
+            }
+            // 니어미스 때 마지막 릴만 비추는 스포트라이트
+            RectTransform spot = UiFactory.CreatePanel(cabinet,
+                "Spotlight", new Color(1f, 0.88f, 0.45f, 0f));
+            _spotlight = spot.GetComponent<Image>();
+            _spotlight.sprite = MinigameFx.GlowSprite();
+            _spotlight.raycastTarget = false;
+            Place(spot, ColX(2), GridCenterY, 300, 460);
+        }
+
+        private static Sprite _raysSprite;
+
+        /// <summary>방사형 빛줄기 스프라이트 (코드 생성, 캐시).</summary>
+        private static Sprite RaysSprite()
+        {
+            if (_raysSprite != null) return _raysSprite;
+            const int size = 256;
+            Texture2D tex = new Texture2D(size, size);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - size / 2f;
+                float dy = y - size / 2f;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy) /
+                    (size / 2f);
+                float ang = Mathf.Atan2(dy, dx);
+                // 12개 쐐기 빛줄기, 중심에서 멀어질수록 옅게
+                float wedge = Mathf.Pow(
+                    Mathf.Abs(Mathf.Sin(ang * 6f)), 3f);
+                float alpha = wedge *
+                    Mathf.Clamp01(1f - dist) *
+                    Mathf.Clamp01(dist * 4f);
+                tex.SetPixel(x, y,
+                    new Color(1f, 1f, 1f, alpha));
+            }
+            tex.Apply();
+            _raysSprite = Sprite.Create(tex,
+                new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            return _raysSprite;
+        }
+
         private void BuildLineOverlays(RectTransform cabinet)
         {
             const float diagAngle = 34.4f;
@@ -385,25 +508,41 @@ namespace ThreeDragons.UI
                     : i < 6
                         ? new Color(0.30f, 0.95f, 0.45f, 0.9f)
                         : new Color(0.35f, 0.85f, 1f, 0.9f);
+                // 굵은 글로우 빔 (얇은 선 아래 깔림)
+                Color glowColor = color;
+                glowColor.a = 0.32f;
+                RectTransform glow = UiFactory.CreatePanel(cabinet,
+                    "WinLineGlow_" + i, glowColor);
                 RectTransform line = UiFactory.CreatePanel(cabinet,
                     "WinLine_" + i, color);
                 if (i < 3)
                 {
+                    Place(glow, GridCenterX, RowY(i),
+                        2f * ColSpacing + 72f, 30);
                     Place(line, GridCenterX, RowY(i),
                         2f * ColSpacing + 72f, 7);
                 }
                 else if (i < 6)
                 {
+                    Place(glow, ColX(i - 3), GridCenterY,
+                        30, 2f * CellH + 72f);
                     Place(line, ColX(i - 3), GridCenterY,
                         7, 2f * CellH + 72f);
                 }
                 else
                 {
+                    Place(glow, GridCenterX, GridCenterY,
+                        diagLength, 30);
+                    glow.localRotation = Quaternion.Euler(0, 0,
+                        i == 6 ? -diagAngle : diagAngle);
                     Place(line, GridCenterX, GridCenterY,
                         diagLength, 7);
                     line.localRotation = Quaternion.Euler(0, 0,
                         i == 6 ? -diagAngle : diagAngle);
                 }
+                glow.GetComponent<Image>().raycastTarget = false;
+                glow.gameObject.SetActive(false);
+                _lineGlowOverlays[i] = glow.GetComponent<Image>();
                 line.GetComponent<Image>().raycastTarget = false;
                 line.gameObject.SetActive(false);
                 _lineOverlays[i] = line.GetComponent<Image>();
@@ -414,10 +553,47 @@ namespace ThreeDragons.UI
         {
             foreach (Image line in _lineOverlays)
                 if (line != null) line.gameObject.SetActive(false);
+            foreach (Image glow in _lineGlowOverlays)
+                if (glow != null) glow.gameObject.SetActive(false);
             foreach (GameObject hl in _cellHighlights)
                 if (hl != null) hl.SetActive(false);
+            for (int i = 0; i < 9; i++) _winCell[i] = false;
+            ResetFinalIcons();
+            SetNearMissDim(false);
+            if (_banner != null) _banner.gameObject.SetActive(false);
+            if (_countText != null)
+                _countText.gameObject.SetActive(false);
+            if (_raysImage != null)
+                _raysImage.color = new Color(1f, 0.85f, 0.35f, 0f);
+            _winTier = 0;
+            _celebrateUntil = 0f;
             _winLineIdx.Clear();
             _jackpot = false;
+        }
+
+        private void ResetFinalIcons()
+        {
+            for (int c = 0; c < 3; c++)
+            for (int r = 0; r < 3; r++)
+            {
+                RectTransform icon = _finalIcons[c, r];
+                if (icon == null) continue;
+                icon.localScale = Vector3.one;
+                icon.anchoredPosition = new Vector2(0, 10);
+            }
+        }
+
+        /// <summary>니어미스: 앞 두 릴을 어둡게, 마지막 릴에
+        /// 스포트라이트를 켭니다.</summary>
+        private void SetNearMissDim(bool on)
+        {
+            for (int i = 0; i < 3; i++)
+                if (_reelDims[i] != null)
+                    _reelDims[i].color = new Color(
+                        0.02f, 0.02f, 0.06f,
+                        on && i < 2 ? 0.52f : 0f);
+            if (_spotlight != null && !on)
+                _spotlight.color = new Color(1f, 0.88f, 0.45f, 0f);
         }
 
         private void BuildPaytable(RectTransform cabinet)
@@ -628,6 +804,8 @@ namespace ThreeDragons.UI
                     _symbolSprites[symbol];
                 icon.GetComponent<Image>().raycastTarget = false;
                 Place(icon, 0, 10, 76, 76);
+                if (i >= cells - 3)
+                    _finalIcons[reel, i - (cells - 3)] = icon;
 
                 Text label = UiFactory.CreateText(cell, "Label",
                     SymbolNames[symbol], 14,
@@ -688,6 +866,8 @@ namespace ThreeDragons.UI
             }
             _spinning = true;
             _spinCancelled = false;
+            _spinGen++;
+            _nextHeartbeat = 0f;
             // 니어미스 판정: 1·2열이 같은 심볼로 맞은 줄이 있으면
             // 마지막 릴에서 뜸을 들입니다 (실물 슬롯의 기대 연출)
             _anticipation = false;
@@ -764,14 +944,26 @@ namespace ThreeDragons.UI
                         prevCell[i] = cell;
                         if (speed > 500f) PlaySfx("tick");
                     }
-                    // 니어미스 기대: 마지막 릴 프레임 발광
+                    // 니어미스 기대: 앞 릴은 어둡게, 마지막 릴만
+                    // 스포트라이트 + 프레임 발광 + 심장 박동 소리.
+                    // 마지막 릴은 이미 길게(3.3초) 슬로모로 돕니다.
                     if (_anticipation && i == 2 && stopped[1] &&
                         !stopped[2])
                     {
+                        SetNearMissDim(true);
                         float glow = 0.65f + 0.35f *
                             Mathf.Sin(Time.time * 14f);
                         _windowFrames[2].color = new Color(
                             1f, 0.72f * glow + 0.2f, 0.15f);
+                        if (_spotlight != null)
+                            _spotlight.color = new Color(
+                                1f, 0.88f, 0.45f,
+                                0.30f + 0.22f * glow);
+                        if (Time.time >= _nextHeartbeat)
+                        {
+                            _nextHeartbeat = Time.time + 0.58f;
+                            PlaySfx("heartbeat");
+                        }
                         if (elapsed > durations[1] + 0.05f &&
                             _status.text != "…!")
                             _status.text = "…!";
@@ -785,14 +977,24 @@ namespace ThreeDragons.UI
                         if (_blurOverlays[i] != null)
                             _blurOverlays[i].color =
                                 new Color(0.98f, 0.95f, 0.88f, 0f);
-                        // 쿵 — 캐비닛이 살짝 흔들립니다
+                        // 쿵 — 캐비닛 흔들림 + 심볼 팝 + 링 충격파
+                        // + 릴 전체 라이트 플래시
                         PlaySfx("thud");
-                        _shakeAmp = i == 2 ? 5f : 3f;
-                        _shakeUntil = Time.time + 0.22f;
-                        MinigameFx.RingPulse(
-                            GetComponent<RectTransform>(),
-                            new Vector2(ColX(i) - 70f, GridCenterY),
-                            new Color(1f, 0.85f, 0.4f, 0.8f), 150f);
+                        _shakeAmp = i == 2 ? 6f : 3.5f;
+                        _shakeDuration = 0.24f;
+                        _shakeUntil = Time.time + _shakeDuration;
+                        RectTransform rootRt =
+                            GetComponent<RectTransform>();
+                        Vector2 reelPos = new Vector2(
+                            ColX(i) - 70f, GridCenterY);
+                        MinigameFx.RingPulse(rootRt, reelPos,
+                            new Color(1f, 0.85f, 0.4f, 0.9f), 210f);
+                        MinigameFx.RingPulse(rootRt, reelPos,
+                            new Color(1f, 1f, 1f, 0.55f), 130f);
+                        MinigameFx.Burst(rootRt, reelPos,
+                            new Color(1f, 0.88f, 0.45f), 12, 220f);
+                        StartCoroutine(ReelStopFx(i, _spinGen));
+                        if (i == 2) SetNearMissDim(false);
                     }
                 }
                 yield return null;
@@ -801,6 +1003,47 @@ namespace ThreeDragons.UI
             SnapReelsToResult();
             _spinRoutine = null;
             ApplySpinResult();
+        }
+
+        /// <summary>릴 정지 연출: 심볼이 행 순서대로 팝하고
+        /// 릴 전체에 빛이 번쩍입니다.</summary>
+        private IEnumerator ReelStopFx(int reel, int gen)
+        {
+            Image flash = _reelFlashes[reel];
+            float t = 0f;
+            const float duration = 0.42f;
+            while (t < duration && gen == _spinGen)
+            {
+                t += Time.deltaTime;
+                float p = Mathf.Clamp01(t / duration);
+                if (flash != null)
+                    flash.color = new Color(1f, 0.95f, 0.80f,
+                        0.42f * (1f - p));
+                for (int r = 0; r < 3; r++)
+                {
+                    RectTransform icon = _finalIcons[reel, r];
+                    if (icon == null) continue;
+                    if (_winCell[r * 3 + reel]) continue;
+                    float local = Mathf.Clamp01(
+                        (t - r * 0.06f) / 0.30f);
+                    float pop = 1f + 0.38f *
+                        Mathf.Sin(local * Mathf.PI) *
+                        (1f - local * 0.4f);
+                    icon.localScale = new Vector3(pop, pop, 1f);
+                }
+                yield return null;
+            }
+            if (flash != null)
+                flash.color = new Color(1f, 0.95f, 0.80f, 0f);
+            if (gen != _spinGen) yield break;
+            for (int r = 0; r < 3; r++)
+            {
+                if (_winCell[r * 3 + reel]) continue;
+                RectTransform icon = _finalIcons[reel, r];
+                if (icon == null) continue;
+                icon.localScale = Vector3.one;
+                icon.anchoredPosition = new Vector2(0, 10);
+            }
         }
 
         private void ApplySpinResult()
@@ -821,7 +1064,7 @@ namespace ThreeDragons.UI
             };
             int totalMult = 0;
             int winLines = 0;
-            bool[] winCell = new bool[9];
+            bool[] winCell = _winCell;
             System.Text.StringBuilder summary =
                 new System.Text.StringBuilder();
             for (int i = 0; i < Paylines.Length; i++)
@@ -836,6 +1079,7 @@ namespace ThreeDragons.UI
                 if (symbol == 5) _jackpot = true;
                 totalMult += SymbolPayouts[symbol];
                 foreach (int cell in line) winCell[cell] = true;
+                _lineGlowOverlays[i].gameObject.SetActive(true);
                 _lineOverlays[i].gameObject.SetActive(true);
                 if (summary.Length > 0) summary.Append(" · ");
                 summary.Append(lineNames[i]).Append(' ')
@@ -865,25 +1109,19 @@ namespace ThreeDragons.UI
 
             _lastWin = winLines > 0;
             if (totalMult >= 25) _jackpot = true;
+            // 당첨 단계: 일반 / 대박(×12+) / 잭팟(행운7 또는 ×35+)
+            _winTier = !_lastWin ? 0
+                : _jackpot && totalMult >= 35 ? 3
+                : totalMult >= 12 ? 2 : 1;
+            if (_jackpot && _winTier < 2) _winTier = 2;
             _winLineStart = Time.time;
             _winFlashUntil = Time.time +
-                (_jackpot ? 4.2f : _lastWin ? 2.6f : 0.6f);
+                (_winTier >= 3 ? 5.2f
+                    : _winTier == 2 ? 4.0f
+                    : _lastWin ? 2.6f : 0.6f);
+            _celebrateUntil = _winFlashUntil;
             if (_lastWin)
-            {
-                PlaySfx(_jackpot ? "win" : "coin");
-                RectTransform rootRt = GetComponent<RectTransform>();
-                MinigameFx.CoinRain(rootRt, _jackpot ? 64 : 30);
-                MinigameFx.Burst(rootRt,
-                    new Vector2(GridCenterX - 70f, GridCenterY),
-                    new Color(1f, 0.85f, 0.35f),
-                    _jackpot ? 42 : 22, 320f);
-                if (_jackpot)
-                    MinigameFx.Flash(rootRt,
-                        new Color(1f, 0.85f, 0.3f), 0.4f);
-                MinigameFx.FloatingText(rootRt,
-                    new Vector2(GridCenterX - 70f, GridCenterY + 190f),
-                    "+" + payout, new Color(1f, 0.85f, 0.3f), 40);
-            }
+                StartCoroutine(CelebrationRoutine(payout, _spinGen));
             for (int i = 0; i < 3; i++)
             {
                 bool columnWin = winCell[i] || winCell[3 + i] ||
@@ -896,6 +1134,156 @@ namespace ThreeDragons.UI
             }
             SetControlsEnabled(true);
             RefreshInfo();
+        }
+
+        /// <summary>당첨 축하 연출 (상업 슬롯의 잭팟 언어):
+        /// 배너 슬램인 → 당첨선 순차 빔+파티클 → 금화 분수/
+        /// 색종이 → 배당 카운트업이 잔액 쪽으로 날아갑니다.</summary>
+        private IEnumerator CelebrationRoutine(int payout, int gen)
+        {
+            RectTransform rootRt = GetComponent<RectTransform>();
+            Vector2 center = new Vector2(
+                GridCenterX - 70f, GridCenterY);
+            PlaySfx(_winTier >= 2 ? "win" : "coin");
+            if (_winTier >= 2)
+            {
+                PlaySfx("cheer");
+                PlaySfx("drum");
+                MinigameFx.Flash(rootRt,
+                    new Color(1f, 0.85f, 0.3f),
+                    _winTier >= 3 ? 0.5f : 0.35f);
+                _shakeAmp = _winTier >= 3 ? 11f : 8f;
+                _shakeDuration = _winTier >= 3 ? 0.9f : 0.65f;
+                _shakeUntil = Time.time + _shakeDuration;
+                // 배너 슬램인
+                _bannerText.text = L.Get(_winTier >= 3
+                    ? "slot_jackpot_banner" : "slot_big_win");
+                _banner.gameObject.SetActive(true);
+                _bannerStart = Time.time;
+                _banner.localScale = new Vector3(2.6f, 2.6f, 1f);
+                MinigameFx.Burst(rootRt,
+                    new Vector2(-70f, 150f),
+                    new Color(1f, 0.85f, 0.35f), 36, 380f);
+            }
+
+            // 배당 카운트업은 축하와 동시에 시작
+            StartCoroutine(PayoutCountRoutine(payout, gen));
+
+            // 당첨선 순차 축하: 빔을 따라 입자가 흐르고 셀마다 폭발
+            int[] lines = _winLineIdx.ToArray();
+            foreach (int lineIdx in lines)
+            {
+                if (gen != _spinGen) yield break;
+                int[] line = Paylines[lineIdx];
+                Vector2 from = CellRootPos(line[0]);
+                Vector2 to = CellRootPos(line[2]);
+                Color beam = _lineOverlays[lineIdx].color;
+                beam.a = 1f;
+                MinigameFx.Tracer(rootRt, from, to, beam);
+                MinigameFx.Tracer(rootRt, to, from, beam);
+                foreach (int cell in line)
+                {
+                    MinigameFx.Burst(rootRt, CellRootPos(cell),
+                        new Color(1f, 0.88f, 0.40f),
+                        _winTier >= 2 ? 18 : 10, 260f);
+                    MinigameFx.RingPulse(rootRt, CellRootPos(cell),
+                        new Color(1f, 0.85f, 0.4f, 0.8f), 150f);
+                }
+                PlaySfx("chime");
+                yield return new WaitForSeconds(
+                    _winTier >= 2 ? 0.34f : 0.24f);
+            }
+            if (gen != _spinGen) yield break;
+
+            // 금화 분수 + 색종이 (단계가 높을수록 오래/많이)
+            int waves = _winTier >= 3 ? 4 : _winTier == 2 ? 3 : 1;
+            Color[] confetti =
+            {
+                new Color(1f, 0.35f, 0.35f),
+                new Color(0.35f, 0.75f, 1f),
+                new Color(0.45f, 0.95f, 0.50f),
+                new Color(1f, 0.85f, 0.30f),
+                new Color(0.85f, 0.50f, 1f),
+            };
+            for (int w = 0; w < waves; w++)
+            {
+                if (gen != _spinGen) yield break;
+                MinigameFx.CoinRain(rootRt,
+                    _winTier >= 3 ? 56 : _winTier == 2 ? 40 : 26);
+                // 아래에서 솟구치는 금화 분수
+                MinigameFx.Burst(rootRt,
+                    new Vector2(center.x, center.y - 190f),
+                    new Color(1f, 0.85f, 0.30f),
+                    _winTier >= 2 ? 34 : 16, 460f);
+                if (_winTier >= 2)
+                {
+                    for (int c = 0; c < confetti.Length; c++)
+                        MinigameFx.Burst(rootRt,
+                            new Vector2(center.x +
+                                (c - 2) * 150f, center.y + 210f),
+                            confetti[c], 16, 300f);
+                    PlaySfx("coin");
+                }
+                yield return new WaitForSeconds(0.55f);
+            }
+            if (_winTier >= 3 && gen == _spinGen)
+            {
+                PlaySfx("cheer");
+                MinigameFx.Burst(rootRt, center,
+                    new Color(1f, 0.90f, 0.40f), 60, 520f);
+            }
+        }
+
+        private static Vector2 CellRootPos(int cell)
+        {
+            return new Vector2(ColX(cell % 3) - 70f, RowY(cell / 3));
+        }
+
+        /// <summary>배당 숫자가 0부터 카운트업되며 잔액 표시
+        /// 쪽으로 포물선을 그리며 날아갑니다.</summary>
+        private IEnumerator PayoutCountRoutine(int payout, int gen)
+        {
+            if (_countText == null) yield break;
+            Vector2 from = new Vector2(
+                GridCenterX - 70f, GridCenterY + 185f);
+            Vector2 to = new Vector2(-70f, -132f);
+            float duration = _winTier >= 3 ? 2.2f
+                : _winTier == 2 ? 1.7f : 1.1f;
+            _countText.gameObject.SetActive(true);
+            float t = 0f;
+            int lastShown = -1;
+            while (t < duration && gen == _spinGen)
+            {
+                t += Time.deltaTime;
+                float p = Mathf.Clamp01(t / duration);
+                float eased = 1f - Mathf.Pow(1f - p, 3f);
+                int shown = Mathf.RoundToInt(payout * eased);
+                if (shown != lastShown)
+                {
+                    lastShown = shown;
+                    _countText.text = "+" + shown;
+                    if (p < 0.9f && shown % 10 == 0)
+                        PlaySfx("tick");
+                }
+                // 처음 60%는 제자리 카운트업, 이후 잔액으로 비행
+                float fly = Mathf.Clamp01((p - 0.55f) / 0.45f);
+                float flyEased = fly * fly * (3f - 2f * fly);
+                Vector2 pos = Vector2.Lerp(from, to, flyEased);
+                pos.y += Mathf.Sin(flyEased * Mathf.PI) * 90f;
+                _countText.rectTransform.anchoredPosition = pos;
+                float scale = 1f + 0.35f *
+                    Mathf.Sin(Mathf.Clamp01(p * 3f) * Mathf.PI) -
+                    0.35f * flyEased;
+                _countText.rectTransform.localScale =
+                    new Vector3(scale, scale, 1f);
+                yield return null;
+            }
+            if (gen != _spinGen) yield break;
+            _countText.text = "+" + payout;
+            PlaySfx("coin");
+            yield return new WaitForSeconds(0.35f);
+            if (gen == _spinGen)
+                _countText.gameObject.SetActive(false);
         }
 
         private void SetControlsEnabled(bool enabled)
@@ -1029,41 +1417,51 @@ namespace ThreeDragons.UI
 
         private void Update()
         {
-            // 전구: 회전 중엔 추격(chase), 당첨/잭팟엔 빠른 점멸
             bool flashing = Time.time < _winFlashUntil;
+            bool celebrating = Time.time < _celebrateUntil &&
+                _winTier >= 2;
             Color on = new Color(1f, 0.80f, 0.25f);
             Color onAlt = new Color(1f, 0.35f, 0.30f);
             Color off = new Color(0.45f, 0.32f, 0.18f);
             for (int i = 0; i < _lights.Length; i++)
             {
                 if (_lights[i] == null) continue;
-                bool lit;
-                if (_spinning)
+                if (_spinning || celebrating)
                 {
-                    int head = (int)(Time.time * 18f) %
+                    // 회전/대박 축하: 전구가 빠르게 쫓아갑니다
+                    float chaseSpeed = celebrating ? 34f : 18f;
+                    int head = (int)(Time.time * chaseSpeed) %
                         _lights.Length;
                     int dist = (i - head + _lights.Length) %
                         _lights.Length;
-                    lit = dist < 4;
+                    bool lit = dist < 4;
                     _lights[i].color = lit
                         ? (dist == 0 ? Color.white : on) : off;
                     continue;
                 }
-                float speed = flashing && _jackpot ? 20f
-                    : flashing && _lastWin ? 14f : 3f;
-                int phase = (int)(Time.time * speed) % 2;
-                lit = (i % 2 == phase);
-                _lights[i].color = lit
-                    ? (i % 4 < 2 ? on : onAlt)
-                    : off;
+                if (flashing && _lastWin)
+                {
+                    int phase = (int)(Time.time * 14f) % 2;
+                    _lights[i].color = (i % 2 == phase)
+                        ? (i % 4 < 2 ? on : onAlt) : off;
+                    continue;
+                }
+                // 대기: 전구가 물결치듯 숨 쉬듯 밝아졌다 어두워짐
+                float breath = 0.5f + 0.5f * Mathf.Sin(
+                    Time.time * 2.4f - i * 0.55f);
+                Color baseColor = i % 4 < 2 ? on : onAlt;
+                _lights[i].color = Color.Lerp(off, baseColor,
+                    0.25f + 0.75f * breath);
             }
 
-            // 캐비닛 흔들림 (릴 정지 충격)
+            // 캐비닛 흔들림 (릴 정지 충격 / 대박 슬램)
             if (_cabinet != null)
             {
                 if (Time.time < _shakeUntil)
                 {
-                    float k = (_shakeUntil - Time.time) / 0.22f;
+                    float k = Mathf.Clamp01(
+                        (_shakeUntil - Time.time) /
+                        Mathf.Max(_shakeDuration, 0.01f));
                     float amp = _shakeAmp * k;
                     _cabinet.anchoredPosition = _cabinetBase +
                         new Vector2(
@@ -1073,32 +1471,116 @@ namespace ThreeDragons.UI
                 else _cabinet.anchoredPosition = _cabinetBase;
             }
 
-            // 당첨선 그어지는 애니메이션 + 맥동
+            // 대박 빛줄기 회전 + 페이드
+            if (_rays != null && _raysImage != null)
+            {
+                float target = celebrating
+                    ? (_winTier >= 3 ? 0.55f : 0.40f) : 0f;
+                Color c = _raysImage.color;
+                c.a = Mathf.MoveTowards(c.a, target,
+                    Time.deltaTime * 1.4f);
+                _raysImage.color = c;
+                if (c.a > 0.01f)
+                    _rays.localRotation = Quaternion.Euler(0, 0,
+                        Time.time * (_winTier >= 3 ? 26f : 17f));
+            }
+
+            // 배너 슬램인 펀치 (크게 들어와 튕기며 정착)
+            if (_banner != null && _banner.gameObject.activeSelf)
+            {
+                float p = Mathf.Clamp01(
+                    (Time.time - _bannerStart) / 0.45f);
+                float scale = p < 1f
+                    ? 1f + 1.6f * Mathf.Pow(1f - p, 2f) -
+                      0.18f * Mathf.Sin(p * Mathf.PI * 2f) * (1f - p)
+                    : 1f + 0.03f * Mathf.Sin(Time.time * 6f);
+                _banner.localScale =
+                    new Vector3(scale, scale, 1f);
+                if (!celebrating && Time.time > _celebrateUntil)
+                    _banner.gameObject.SetActive(false);
+            }
+
+            // 대기 광택 스윕: 심볼 위를 빛이 주기적으로 지나감
+            if (_shineSweep != null)
+            {
+                bool idle = !_spinning && !flashing;
+                float cycle = Time.time % 5.2f;
+                if (idle && cycle < 1.5f)
+                {
+                    float p = cycle / 1.5f;
+                    float x = Mathf.Lerp(ColX(0) - 130f,
+                        ColX(2) + 130f, p);
+                    _shineSweep.anchoredPosition =
+                        new Vector2(x, GridCenterY);
+                    _shineSweep.GetComponent<Image>().color =
+                        new Color(1f, 1f, 1f,
+                            0.13f * Mathf.Sin(p * Mathf.PI));
+                }
+                else
+                    _shineSweep.GetComponent<Image>().color =
+                        new Color(1f, 1f, 1f, 0f);
+            }
+
+            // 당첨선 빔 그어지는 애니메이션 + 맥동
             float pulse = 0.65f + 0.35f *
                 Mathf.Sin(Time.time * 9f);
             for (int n = 0; n < _winLineIdx.Count; n++)
             {
                 int i = _winLineIdx[n];
-                Image line = _lineOverlays[i];
-                if (line == null) continue;
                 float draw = Mathf.Clamp01(
                     (Time.time - _winLineStart - n * 0.18f) / 0.32f);
                 float eased = 1f - Mathf.Pow(1f - draw, 3f);
-                RectTransform rt = line.rectTransform;
-                rt.localScale = i >= 3 && i < 6
+                Vector3 lineScale = i >= 3 && i < 6
                     ? new Vector3(1f, Mathf.Max(0.02f, eased), 1f)
                     : new Vector3(Mathf.Max(0.02f, eased), 1f, 1f);
-                Color c = line.color;
-                c.a = pulse;
-                line.color = c;
+                Image line = _lineOverlays[i];
+                if (line != null)
+                {
+                    line.rectTransform.localScale = lineScale;
+                    Color c = line.color;
+                    c.a = pulse;
+                    line.color = c;
+                }
+                Image glow = _lineGlowOverlays[i];
+                if (glow != null)
+                {
+                    // 빔 두께도 맥동
+                    Vector3 glowScale = lineScale;
+                    float thick = 0.85f + 0.45f * pulse;
+                    if (i >= 3 && i < 6) glowScale.x = thick;
+                    else glowScale.y = thick;
+                    glow.rectTransform.localScale = glowScale;
+                    Color c = glow.color;
+                    c.a = 0.20f + 0.25f * pulse;
+                    glow.color = c;
+                }
             }
             foreach (GameObject hl in _cellHighlights)
             {
                 if (hl == null || !hl.activeSelf) continue;
-                float scale = 1f + 0.04f *
+                float scale = 1f + 0.05f *
                     Mathf.Sin(Time.time * 9f);
                 hl.transform.localScale =
                     new Vector3(scale, scale, 1f);
+            }
+
+            // 당첨 심볼 부유 + 맥동
+            if (!_spinning && _lastWin)
+            {
+                for (int cell = 0; cell < 9; cell++)
+                {
+                    if (!_winCell[cell]) continue;
+                    RectTransform icon =
+                        _finalIcons[cell % 3, cell / 3];
+                    if (icon == null) continue;
+                    float phase = Time.time * 7f + cell * 0.9f;
+                    float scale = 1.14f + 0.13f *
+                        Mathf.Sin(phase);
+                    icon.localScale =
+                        new Vector3(scale, scale, 1f);
+                    icon.anchoredPosition = new Vector2(0,
+                        10f + 7f * Mathf.Sin(phase + 0.8f));
+                }
             }
         }
 
@@ -1189,7 +1671,8 @@ namespace ThreeDragons.UI
             SetLeverProgress(1f);
             PlaySfx("clunk");
             _shakeAmp = 2.5f;
-            _shakeUntil = Time.time + 0.18f;
+            _shakeDuration = 0.18f;
+            _shakeUntil = Time.time + _shakeDuration;
             StartSpin(true);
             yield return new WaitForSeconds(0.12f);
             yield return LeverSpringBackRoutine();

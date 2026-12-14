@@ -474,6 +474,8 @@ namespace ThreeDragons.Core
             { "slot_pay_title", new[] { "한 줄 3개 일치 배당 (베팅 배수)", "Three on a line pays (× bet)" } },
             { "slot_lines_note", new[] { "여러 줄이 동시에 맞으면 배당이 합산됩니다. 당첨이 클수록 구경꾼이 많이 모입니다. 탐색 명령 비용 {0}.", "Multiple winning lines stack. Bigger wins draw a bigger crowd. Search cost {0}." } },
             { "slot_win_lines", new[] { "{0} → {1} 획득, 구경꾼 +{2}명", "{0} → won {1}, crowd +{2}" } },
+            { "slot_big_win", new[] { "★ 대박! ★", "★ BIG WIN! ★" } },
+            { "slot_jackpot_banner", new[] { "★★ 잭팟! ★★", "★★ JACKPOT! ★★" } },
             { "slot_cannot", new[] { "탐색 결과를 적용할 수 없습니다.", "Cannot apply the search result." } },
             { "log_auto_search_found", new[] { "[자동탐색] {0}이(가) {2} 근처에서 재야 장수 {1}을(를) 목격했습니다. 주점에서 만날 수 있습니다.", "[Auto-search] {0} sighted free officer {1} near {2}. Meet them at the tavern." } },
             { "log_slot_none", new[] { "{0}에서 {1}이(가) 슬롯머신으로 구경꾼 {2}명을 모았지만 재야 인물을 만나지 못했습니다.", "In {0}, {1} drew a crowd of {2} at the slot machine but met no free officer." } },
