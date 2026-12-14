@@ -1,5 +1,5 @@
 {
-  "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 총 1,038명입니다.",
+  "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 총 1,042명입니다.",
   "officers": [
     {
       "birth": 161,
@@ -18683,6 +18683,78 @@
         "leadership": 72,
         "might": 78,
         "politics": 48
+      }
+    },
+    {
+      "birth": null,
+      "courtesy_en": null,
+      "courtesy_ko": null,
+      "death": null,
+      "faction": "Shu",
+      "id": "xing_daorong",
+      "name_en": "Xing Daorong",
+      "name_hanja": "邢道榮",
+      "name_ko": "형도영",
+      "stats": {
+        "charm": 55,
+        "intelligence": 45,
+        "leadership": 70,
+        "might": 76,
+        "politics": 40
+      }
+    },
+    {
+      "birth": null,
+      "courtesy_en": null,
+      "courtesy_ko": null,
+      "death": null,
+      "faction": "Shu",
+      "id": "bao_long",
+      "name_en": "Bao Long",
+      "name_hanja": "鮑隆",
+      "name_ko": "포륭",
+      "stats": {
+        "charm": 52,
+        "intelligence": 48,
+        "leadership": 64,
+        "might": 72,
+        "politics": 42
+      }
+    },
+    {
+      "birth": null,
+      "courtesy_en": null,
+      "courtesy_ko": null,
+      "death": null,
+      "faction": "Shu",
+      "id": "chen_ying",
+      "name_en": "Chen Ying",
+      "name_hanja": "陳應",
+      "name_ko": "진응",
+      "stats": {
+        "charm": 50,
+        "intelligence": 50,
+        "leadership": 62,
+        "might": 70,
+        "politics": 45
+      }
+    },
+    {
+      "birth": null,
+      "courtesy_en": null,
+      "courtesy_ko": null,
+      "death": null,
+      "faction": "Han",
+      "id": "gong_zhi",
+      "name_en": "Gong Zhi",
+      "name_hanja": "鞏志",
+      "name_ko": "공지",
+      "stats": {
+        "charm": 66,
+        "intelligence": 78,
+        "leadership": 55,
+        "might": 40,
+        "politics": 72
       }
     }
   ],
