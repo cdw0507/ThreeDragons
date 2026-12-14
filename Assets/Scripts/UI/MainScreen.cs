@@ -44,6 +44,15 @@ namespace ThreeDragons.UI
         private string _pendingFactionId = "";
         private bool _customForStart; // 신무장 폼을 시작 화면에서 연 경우
         private bool _recruitBannerTab; // 등용 패널 탭: false=재야 등용, true=거병
+        // 상단 메뉴 역할 태그: ""=공통, "nation"=국가 열람 가능자,
+        // "ruler"=군주만. 역할에 맞지 않는 메뉴는 숨깁니다.
+        private readonly List<Button> _menuButtons = new List<Button>();
+        private readonly List<string> _menuRoles = new List<string>();
+
+        private static string T(string ko, string en)
+        {
+            return L.IsEnglish ? en : ko;
+        }
 
         public void Build(GameData data)
         {
@@ -105,11 +114,14 @@ namespace ThreeDragons.UI
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -6f),
                 new Vector2(150f, 46f));
 
+            // 국가 단위 메뉴(전쟁·외교·내정·등용)는 [국가] 하나로
+            // 묶고, 역할에 맞지 않는 메뉴는 RefreshMenuVisibility가
+            // 숨깁니다(군주 아닌 장수에게는 국가/신무장 숨김).
             string[] menuLabels =
             {
-                L.Get("menu_save"), L.Get("menu_load"), L.Get("menu_recruit"),
-                L.Get("menu_new_officer"), L.Get("menu_diplomacy"),
-                L.Get("menu_management"),
+                L.Get("menu_save"), L.Get("menu_load"),
+                T("국가", "Nation"),
+                L.Get("menu_new_officer"),
                 L.Get("menu_log"), L.Get("menu_settings"),
                 L.Get("menu_help"), L.Get("menu_title"),
             };
@@ -117,10 +129,8 @@ namespace ThreeDragons.UI
             {
                 () => ShowSaveLoad(true),
                 () => ShowSaveLoad(false),
-                ShowRecruit,
+                () => ShowNationMenu(),
                 ShowCustomOfficer,
-                ShowDiplomacy,
-                ShowManagement,
                 ShowLog,
                 ShowSettings,
                 ShowHelp,
@@ -128,10 +138,13 @@ namespace ThreeDragons.UI
             };
             MenuIcon[] menuIcons =
             {
-                MenuIcon.Save, MenuIcon.Load, MenuIcon.Recruit,
-                MenuIcon.NewOfficer, MenuIcon.Diplomacy,
-                MenuIcon.Management, MenuIcon.Log, MenuIcon.Settings,
+                MenuIcon.Save, MenuIcon.Load, MenuIcon.Nation,
+                MenuIcon.NewOfficer, MenuIcon.Log, MenuIcon.Settings,
                 MenuIcon.Help, MenuIcon.Title,
+            };
+            string[] menuRoles =
+            {
+                "", "", "nation", "ruler", "", "", "", "",
             };
             for (int i = 0; i < menuLabels.Length; i++)
             {
@@ -144,7 +157,10 @@ namespace ThreeDragons.UI
                 UiFactory.SetRect(menu.GetComponent<RectTransform>(),
                     new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(12f + i * 125f, -56f), new Vector2(119f, 44f));
+                _menuButtons.Add(menu);
+                _menuRoles.Add(menuRoles[i]);
             }
+            RefreshMenuVisibility();
 
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
             _officerView = _officerRoot.gameObject.AddComponent<OfficerListView>();
@@ -155,6 +171,7 @@ namespace ThreeDragons.UI
             _mapView = mapView.Build(_mapRoot, data);
             _mapView.OnBattleReport = report =>
                 BattleResultView.Show(_bg, report, null);
+            _mapView.OnWarMenuRequested = cityId => ShowWarMenu(cityId);
 
             ShowTab(false);
             ShowTitle(bg);
@@ -665,8 +682,193 @@ namespace ThreeDragons.UI
                     " · " + L.Get("gold") + " " + values[3]);
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
+            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
+            RefreshMenuVisibility();
             if (_state.GameOver && !_resultShown) ShowResult();
             else CheckEventPanels();
+        }
+
+        // ---------- 역할별 메뉴 / 국가 메뉴 ----------
+
+        /// <summary>역할에 맞지 않는 상단 메뉴를 숨기고 남은 메뉴를
+        /// 왼쪽부터 다시 정렬합니다. 군주: 전부 표시. 군사/모사·
+        /// 계급 3단계 이상: 국가 메뉴 열람만. 그 아래 장수: 국가와
+        /// 신무장(인사) 메뉴 숨김, 개인 행동은 도시 패널에서.</summary>
+        private void RefreshMenuVisibility()
+        {
+            bool canNation = _state != null && _state.PlayerCanViewNation;
+            bool canRuler = _state != null && _state.PlayerCanDecideNation;
+            int slot = 0;
+            for (int i = 0; i < _menuButtons.Count; i++)
+            {
+                bool visible = _menuRoles[i] == "" ||
+                    (_menuRoles[i] == "nation" && canNation) ||
+                    (_menuRoles[i] == "ruler" && canRuler);
+                _menuButtons[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                UiFactory.SetRect(
+                    _menuButtons[i].GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(12f + slot * 125f, -56f),
+                    new Vector2(119f, 44f));
+                slot++;
+            }
+        }
+
+        /// <summary>국가 메뉴: 전쟁·외교·내정·등용을 한곳에 모읍니다.
+        /// 군주가 아니면(군사/모사 등) 열람 전용으로 열립니다.</summary>
+        private void ShowNationMenu()
+        {
+            if (_state == null || !_state.PlayerCanViewNation) return;
+            bool decide = _state.PlayerCanDecideNation;
+            RectTransform content = OpenPanel(T("국가", "Nation") +
+                (decide ? "" : T(" (열람)", " (view only)")));
+            if (!decide)
+                AddInfoRow(content, T(
+                    "군주가 아니므로 국가 결정은 내릴 수 없고 현황만 열람합니다.",
+                    "You are not the ruler: nation decisions are view-only."));
+            AddRow(content, T("전쟁 — 출병·공격 대상 선택",
+                    "War — choose attack targets"),
+                UiFactory.Accent, () => ShowWarMenu(null), 60f);
+            AddRow(content, T("외교", "Diplomacy") +
+                    (decide ? "" : T(" (현황 열람)", " (view)")),
+                UiFactory.PanelLight,
+                () => { if (decide) ShowDiplomacy(); else ShowDiplomacyView(); },
+                60f);
+            AddRow(content, T("내정·병종", "Management & Units") +
+                    (decide ? "" : T(" (현황 열람)", " (view)")),
+                UiFactory.PanelLight,
+                () => { if (decide) ShowManagement(); else ShowManagementView(); },
+                60f);
+            AddRow(content, T("등용·거병", "Recruit & Rise") +
+                    (decide ? "" : T(" (현황 열람)", " (view)")),
+                UiFactory.PanelLight,
+                () => { if (decide) ShowRecruit(); else ShowRecruitView(); },
+                60f);
+        }
+
+        /// <summary>전쟁 메뉴: 인접한 적 도시 공격과 아군 도시 간
+        /// 병력 이동을 여기서 고릅니다. originCityId가 있으면 그
+        /// 도시에서 출발하는 것만 보여줍니다(도시 패널 전쟁 버튼).</summary>
+        private void ShowWarMenu(string originCityId)
+        {
+            if (_state == null || !_state.PlayerCanViewNation) return;
+            bool decide = _state.PlayerCanDecideNation;
+            RectTransform content = OpenPanel(T("전쟁", "War") +
+                (decide ? "" : T(" (열람)", " (view only)")));
+            if (!decide)
+                AddInfoRow(content, T(
+                    "출병 결정은 군주만 내릴 수 있습니다. 국경 현황만 표시합니다.",
+                    "Only the ruler can order attacks. Border status only."));
+            int attacks = 0;
+            int moves = 0;
+            foreach (CityState from in _state.CitiesOf(_state.PlayerFactionId))
+            {
+                if (!string.IsNullOrEmpty(originCityId) &&
+                    from.Id != originCityId) continue;
+                if (from.Def.connections == null) continue;
+                foreach (CityConnection conn in from.Def.connections)
+                {
+                    CityState to;
+                    if (conn == null || string.IsNullOrEmpty(conn.to) ||
+                        !_state.Cities.TryGetValue(conn.to, out to)) continue;
+                    bool own = to.OwnerFactionId == _state.PlayerFactionId;
+                    bool allied = !own && _state.AreAllied(
+                        _state.PlayerFactionId, to.OwnerFactionId);
+                    if (allied) continue;
+                    Officer best = _state.BestOfficerIn(
+                        from.Id, _state.PlayerFactionId);
+                    string label = L.Name(from.Def) + " → " +
+                        L.Name(to.Def) + " · " + L.Get("troops") + " " +
+                        from.Troops + " vs " + to.Troops +
+                        (own ? T(" · 병력 이동", " · move troops")
+                             : " · " + FactionNameOf(to.OwnerFactionId)) +
+                        (best != null
+                            ? " · " + L.Name(best) : "");
+                    City fromDef = from.Def;
+                    City toDef = to.Def;
+                    if (!decide)
+                    {
+                        AddInfoRow(content, label);
+                    }
+                    else if (own)
+                    {
+                        moves++;
+                        AddRow(content, label, UiFactory.PanelLight, () =>
+                        {
+                            ClosePanel();
+                            ShowTab(false);
+                            if (_mapView != null)
+                                _mapView.OpenMoveOrder(fromDef, toDef);
+                        }, 52f);
+                    }
+                    else
+                    {
+                        attacks++;
+                        AddRow(content, label, UiFactory.Accent, () =>
+                        {
+                            ClosePanel();
+                            ShowTab(false);
+                            if (_mapView != null)
+                                _mapView.OpenWarTarget(fromDef, toDef);
+                        }, 52f);
+                    }
+                }
+            }
+            if (decide && attacks == 0 && moves == 0)
+                AddInfoRow(content, T(
+                    "출병할 수 있는 인접 도시가 없습니다.",
+                    "No adjacent city to march to."));
+        }
+
+        private string FactionNameOf(string factionId)
+        {
+            FactionState f;
+            return _state != null &&
+                _state.Factions.TryGetValue(factionId, out f) &&
+                f.Def != null ? L.Name(f.Def) : factionId;
+        }
+
+        private void ShowDiplomacyView()
+        {
+            if (_state == null || _state.PlayerFaction == null) return;
+            RectTransform content = OpenPanel(T("외교 현황 (열람)",
+                "Diplomacy (view only)"));
+            foreach (FactionState other in _state.Factions.Values)
+            {
+                if (other.Id == _state.PlayerFactionId || !other.Alive)
+                    continue;
+                AddInfoRow(content, FactionNameOf(other.Id) + " · " +
+                    _state.RelationLabel(_state.PlayerFactionId, other.Id) +
+                    " · " + L.Get("city") + " " +
+                    _state.CitiesOf(other.Id).Count);
+            }
+        }
+
+        private void ShowManagementView()
+        {
+            if (_state == null || _state.PlayerFaction == null) return;
+            FactionState f = _state.PlayerFaction;
+            RectTransform content = OpenPanel(T("내정·병종 현황 (열람)",
+                "Management (view only)"));
+            AddInfoRow(content, L.Get("gold") + " " + f.Gold + " · " +
+                L.Get("city") + " " + _state.CitiesOf(f.Id).Count +
+                " · " + L.Get("officer") + " " +
+                _state.OfficerCountOf(f.Id) + " · " + L.Get("troops") +
+                " " + _state.TotalTroopsOf(f.Id));
+            AddInfoRow(content, T("병종 프리셋: ", "Unit preset: ") +
+                f.UnitPreset);
+        }
+
+        private void ShowRecruitView()
+        {
+            if (_state == null || _state.PlayerFaction == null) return;
+            RectTransform content = OpenPanel(T("등용 현황 (열람)",
+                "Recruit (view only)"));
+            AddInfoRow(content, T("소속 장수 ", "Officers ") +
+                _state.OfficerCountOf(_state.PlayerFactionId) +
+                T("명 · 등용 결정은 군주만 내릴 수 있습니다.",
+                  " · Only the ruler can recruit."));
         }
 
         // ---------- 공통 패널 ----------
@@ -1300,6 +1502,7 @@ namespace ThreeDragons.UI
         /// <summary>게임 중 상단 [신무장] 메뉴 진입점.</summary>
         private void ShowCustomOfficer()
         {
+            if (_state == null || !_state.PlayerCanDecideNation) return;
             _customForStart = false;
             ShowCustomOfficerForm();
         }
@@ -1505,6 +1708,7 @@ namespace ThreeDragons.UI
 
         private void ShowRecruit()
         {
+            if (_state == null || !_state.PlayerCanDecideNation) return;
             _recruitBannerTab = false;
             ShowRecruitPanel();
         }
@@ -1723,7 +1927,8 @@ namespace ThreeDragons.UI
 
         private void ShowManagement()
         {
-            if (_state == null || _state.PlayerFaction == null) return;
+            if (_state == null || _state.PlayerFaction == null ||
+                !_state.PlayerCanDecideNation) return;
             FactionState faction = _state.PlayerFaction;
             RectTransform content = OpenPanel(L.Get("management_title") +
                 " (" + L.Get("gold") + " " + faction.Gold + ")");
@@ -1960,7 +2165,8 @@ namespace ThreeDragons.UI
 
         private void ShowDiplomacy()
         {
-            if (_state == null || _state.PlayerFaction == null) return;
+            if (_state == null || _state.PlayerFaction == null ||
+                !_state.PlayerCanDecideNation) return;
             FactionState faction = _state.PlayerFaction;
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
                 L.Get("gold") + " " + faction.Gold + ")");

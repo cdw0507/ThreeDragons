@@ -78,6 +78,27 @@ namespace ThreeDragons.UI
         /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
         public Action<BattleReport> OnBattleReport;
 
+        /// <summary>도시 패널 전쟁 버튼: 출발 도시 id를 넘겨
+        /// 국가 메뉴의 전쟁 화면을 엽니다.</summary>
+        public Action<string> OnWarMenuRequested;
+
+        /// <summary>전쟁 메뉴에서 고른 공격 대상의 전투 선택 패널.</summary>
+        public void OpenWarTarget(City from, City to)
+        {
+            if (from == null || to == null || _state == null) return;
+            if (!_state.PlayerCanDecideNation) return;
+            ShowCity(from);
+            ShowBattleChoice(from, to);
+        }
+
+        /// <summary>전쟁 메뉴에서 고른 아군 도시 간 병력 이동.</summary>
+        public void OpenMoveOrder(City from, City to)
+        {
+            if (from == null || to == null || _state == null) return;
+            if (!_state.PlayerCanDecideNation) return;
+            ExecuteOrder(from, to, null);
+        }
+
         /// <summary>게임 시작 후 호출: 도시 점을 소유 세력 색으로 바꾸고 공격 UI를 켭니다.</summary>
         public void SetGameState(GameState state, Action onStateChanged)
         {
@@ -1433,6 +1454,29 @@ namespace ThreeDragons.UI
                 }
             }
 
+            // 전쟁·병력 이동은 연결 도시 목록에서 바로 명령하지 않고
+            // 국가 메뉴 > 전쟁에서 고릅니다. 여기서는 이 도시를
+            // 출발지로 지정한 전쟁 버튼 하나만 둡니다(국가 열람
+            // 가능자만 표시, 군주 아닌 장수에게는 숨김).
+            CityState ownState;
+            bool isOwnCity = _state != null &&
+                _state.Cities.TryGetValue(c.id, out ownState) &&
+                ownState.OwnerFactionId == _state.PlayerFactionId;
+            if (isOwnCity && _state.PlayerCanViewNation &&
+                OnWarMenuRequested != null)
+            {
+                City capturedCity = c;
+                Button warButton = UiFactory.CreateIconButton(panel,
+                    "Cmd_War", MenuIcon.War,
+                    L.IsEnglish ? "War / Move troops" : "전쟁 · 병력 이동",
+                    16, new Color(0.62f, 0.24f, 0.18f),
+                    () => OnWarMenuRequested(capturedCity.id));
+                UiFactory.SetRect(warButton.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 46f), true);
+                y -= 52f;
+            }
+
             Text connTitle = UiFactory.CreateText(panel, "ConnTitle",
                 L.Get("connected_cities"), 19, UiFactory.TextMain);
             UiFactory.SetRect(connTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -1449,43 +1493,12 @@ namespace ThreeDragons.UI
                         !_data.CityById.TryGetValue(conn.to, out other)) continue;
                     string crossing = string.IsNullOrEmpty(conn.crossing)
                         ? "" : "  (" + CrossingKorean(conn.crossing) + ")";
-                    CityState fromState;
-                    bool canOrder = _state != null &&
-                        _state.Cities.TryGetValue(c.id, out fromState) &&
-                        fromState.OwnerFactionId == _state.PlayerFactionId &&
-                        _state.Cities.ContainsKey(other.id);
-                    string label = L.Name(other) + crossing;
-                    if (canOrder)
-                    {
-                        string ownerId = _state.Cities[other.id].OwnerFactionId;
-                        label += "  " + (ownerId == _state.PlayerFactionId
-                            ? L.Get("move")
-                            : _state.AreAllied(_state.PlayerFactionId, ownerId)
-                                ? L.Get("allied") : L.Get("attack"));
-                    }
-                    City capturedFrom = c;
                     City capturedTo = other;
+                    // 연결 도시는 정보 확인용: 누르면 그 도시 패널로
+                    // 이동만 하고 공격/이동 명령은 내리지 않습니다.
                     Button b = UiFactory.CreateButton(panel, "Conn_" + other.id,
-                        label, 17, UiFactory.PanelLight,
-                        () =>
-                        {
-                            if (!canOrder)
-                            {
-                                ShowCity(capturedTo);
-                                return;
-                            }
-                            CityState toState =
-                                _state.Cities[capturedTo.id];
-                            string defenderId = toState.OwnerFactionId;
-                            bool isAttack = defenderId !=
-                                    _state.PlayerFactionId &&
-                                !_state.AreAllied(
-                                    _state.PlayerFactionId, defenderId);
-                            if (isAttack)
-                                ShowBattleChoice(capturedFrom, capturedTo);
-                            else
-                                ExecuteOrder(capturedFrom, capturedTo, null);
-                        });
+                        L.Name(other) + crossing, 17, UiFactory.PanelLight,
+                        () => ShowCity(capturedTo));
                     UiFactory.SetRect(b.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
                         new Vector2(16f, y), new Vector2(-16f, 34f), true);

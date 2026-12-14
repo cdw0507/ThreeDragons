@@ -10,7 +10,7 @@ namespace ThreeDragons.UI
         Settings, Help, Title, Officers, Map, EndTurn, NewGame, Codex,
         Develop, Conscript, Search, Pacify, Cultivate, Commerce, Train,
         Security, Water, Slot, Market, Tavern, Spy, Travel, Roulette,
-        Yabawi, Auto, Back, Close,
+        Yabawi, Auto, Back, Close, Nation, War,
     }
 
     /// <summary>
@@ -287,6 +287,22 @@ namespace ThreeDragons.UI
                 case MenuIcon.Close: // X
                     p.Line(0.32f, 0.32f, 0.68f, 0.68f, 0.10f, Red);
                     p.Line(0.68f, 0.32f, 0.32f, 0.68f, 0.10f, Red);
+                    break;
+                case MenuIcon.Nation: // 궁궐 지붕 + 기둥 (국가)
+                    p.Poly(new[] { 0.16f, 0.66f, 0.5f, 0.86f, 0.84f, 0.66f,
+                        0.74f, 0.60f, 0.26f, 0.60f }, Gold);
+                    p.Rect(0.28f, 0.30f, 0.36f, 0.60f, Cream);
+                    p.Rect(0.46f, 0.30f, 0.54f, 0.60f, Cream);
+                    p.Rect(0.64f, 0.30f, 0.72f, 0.60f, Cream);
+                    p.Rect(0.22f, 0.20f, 0.78f, 0.30f, Red);
+                    break;
+                case MenuIcon.War: // 교차한 검 두 자루
+                    p.Line(0.28f, 0.24f, 0.70f, 0.76f, 0.09f, Cream);
+                    p.Tri(0.60f, 0.84f, 0.82f, 0.62f, 0.70f, 0.76f, Cream);
+                    p.Line(0.72f, 0.24f, 0.30f, 0.76f, 0.09f, Gold);
+                    p.Tri(0.40f, 0.84f, 0.18f, 0.62f, 0.30f, 0.76f, Gold);
+                    p.Disc(0.26f, 0.20f, 0.07f, Red);
+                    p.Disc(0.74f, 0.20f, 0.07f, Red);
                     break;
             }
         }

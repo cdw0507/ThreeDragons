@@ -2369,6 +2369,55 @@ namespace ThreeDragons.Core
             get { return PlayerIsRuler; }
         }
 
+        // ---------- 역할별 메뉴 노출 (장수 → 군사 → 군주) ----------
+        // 군주만 국가 결정(전쟁·외교·인사·내정 정책)을 내립니다.
+        // 군사/모사이거나 계급 3단계(공적 250) 이상인 장수는 국가
+        // 메뉴를 열람만 할 수 있고, 그 아래 장수에게는 국가 메뉴
+        // 자체를 숨깁니다(개인 행동 메뉴만 표시).
+
+        /// <summary>플레이어 장수가 소속 세력의 군사인지.</summary>
+        public bool PlayerIsStrategist
+        {
+            get
+            {
+                FactionState f = PlayerFaction;
+                return IsOfficerMode && f != null &&
+                    !string.IsNullOrEmpty(PlayerOfficerId) &&
+                    PlayerOfficerId == f.StrategistOfficerId;
+            }
+        }
+
+        /// <summary>플레이어 장수가 소속 세력의 모사인지.</summary>
+        public bool PlayerIsAdvisor
+        {
+            get
+            {
+                FactionState f = PlayerFaction;
+                return IsOfficerMode && f != null &&
+                    f.AdvisorOfficerIds != null &&
+                    f.AdvisorOfficerIds.Contains(PlayerOfficerId);
+            }
+        }
+
+        /// <summary>국가 메뉴(전쟁·외교·내정·등용)를 볼 수 있는지.
+        /// 군주, 군사/모사, 계급 3단계 이상 장수만 해당합니다.</summary>
+        public bool PlayerCanViewNation
+        {
+            get
+            {
+                if (PlayerIsRuler || PlayerIsStrategist ||
+                    PlayerIsAdvisor) return true;
+                return IsOfficerMode &&
+                    RankTierOf(PlayerOfficerId) >= 3;
+            }
+        }
+
+        /// <summary>국가 결정을 직접 내릴 수 있는지 (군주만).</summary>
+        public bool PlayerCanDecideNation
+        {
+            get { return PlayerIsRuler; }
+        }
+
         public int TreasuryGold
         {
             get
