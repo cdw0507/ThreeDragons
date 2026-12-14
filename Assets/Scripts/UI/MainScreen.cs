@@ -1076,6 +1076,42 @@ namespace ThreeDragons.UI
                 }
                 AddInfoRow(content, L.Get("free_officers_title"));
             }
+            // 거병: 사병을 갖춘 재야 장수는 빈도시 민병대와 싸워
+            // 자기 세력을 세울 수 있습니다.
+            AddInfoRow(content, L.Get("raise_banner_title"));
+            AddInfoRow(content, L.Get("raise_banner_note"));
+            int bannerShown = 0;
+            foreach (Officer o in _state.FreeOfficers())
+            {
+                if (bannerShown >= 20) break;
+                CityState target = _state.BestRaiseBannerCity(o.id);
+                int privates = OfficerLife.PrivateTroopsOf(_state, o.id);
+                if (target == null && privates <= 0) continue;
+                bannerShown++;
+                Officer capturedBanner = o;
+                CityState capturedTarget = target;
+                string bannerLabel = target != null
+                    ? L.F("raise_banner_row", L.Name(o), privates,
+                        L.Name(target.Def),
+                        GameState.MilitiaTroops(target),
+                        GameState.RaiseBannerRequiredPrivate(target))
+                    : L.F("raise_banner_short", L.Name(o), privates);
+                AddRow(content, bannerLabel,
+                    target != null ? UiFactory.Accent
+                                   : UiFactory.PanelLight, () =>
+                    {
+                        if (capturedTarget == null) return;
+                        string result = _state.RaiseBanner(
+                            capturedBanner.id, capturedTarget.Id,
+                            new System.Random());
+                        RefreshStatus();
+                        RectTransform newContent = ShowRecruitPanel();
+                        if (result != null && newContent != null)
+                            AddInfoRow(newContent, result);
+                    }, 56f, capturedBanner);
+            }
+            if (bannerShown == 0)
+                AddInfoRow(content, L.Get("raise_banner_none"));
             List<Officer> free = _state.FreeOfficers();
             int shown = 0;
             foreach (Officer o in free)

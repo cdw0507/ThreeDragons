@@ -246,7 +246,9 @@ class Sim:
             dev = 30 + c["importance"] * 8
             cs = {"def": c, "owner": own, "development": dev, "troops": 0,
                   "morale": 55 + c["importance"] * 4, "last_command_turn": -1}
-            cs["troops"] = self.troop_cap(cs) * 6 // 10
+            # 빈도시: 호족·지방세력 민병대 (방어 전용, GameState.MilitiaCap)
+            cs["troops"] = (350 + c["importance"] * 300 + dev * 5) \
+                if own == "Neutral" else self.troop_cap(cs) * 6 // 10
             self.cities[c["id"]] = cs
         self.officer_faction = {}
         self.officer_city = {}
@@ -952,6 +954,8 @@ class Sim:
         if def_city is not None:
             gate = (450 + def_city["def"]["importance"] * 220
                     + def_city["development"] * 6) * self.p["gate_scale"]
+            if def_fid == "Neutral":
+                gate *= 0.45  # 민병대 성문 방어 약함
         gate0 = gate
         a_troops, d_troops = float(atk_troops), float(def_troops)
         a0, d0 = max(1.0, a_troops), max(1.0, d_troops)

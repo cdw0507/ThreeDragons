@@ -33,6 +33,9 @@ namespace ThreeDragons.Core
         // v12: 군사/모사 등록 (구버전은 미등록/AI 자동 등록)
         public string strategist_officer_id;
         public List<string> advisor_officer_ids = new List<string>();
+        // v29: 거병으로 생긴 동적 세력 정의 (구버전은 빈 값)
+        public string name_ko; public string name_en;
+        public string color; public string capital_city_id;
     }
 
     [Serializable]
@@ -227,7 +230,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 28;
+        public int version = 29;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -371,6 +374,11 @@ namespace ThreeDragons.Core
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
                     strategist_officer_id = f.StrategistOfficerId ?? "",
+                    name_ko = f.Def != null ? f.Def.name_ko ?? "" : "",
+                    name_en = f.Def != null ? f.Def.name_en ?? "" : "",
+                    color = f.Def != null ? f.Def.color ?? "" : "",
+                    capital_city_id = f.Def != null
+                        ? f.Def.capital_city_id ?? "" : "",
                 };
                 if (f.AdvisorOfficerIds != null)
                     sf.advisor_officer_ids.AddRange(f.AdvisorOfficerIds);
@@ -927,6 +935,42 @@ namespace ThreeDragons.Core
             foreach (SaveFaction sf in d.factions)
             {
                 FactionState f;
+                if (sf != null && !string.IsNullOrEmpty(sf.id) &&
+                    d.version >= 29 &&
+                    !state.Factions.ContainsKey(sf.id) &&
+                    !string.IsNullOrEmpty(sf.name_ko))
+                {
+                    // 거병으로 생긴 세력은 시나리오에 없으므로 복원 생성
+                    state.Factions[sf.id] = new FactionState
+                    {
+                        Def = new ScenarioFaction
+                        {
+                            id = sf.id,
+                            name_ko = sf.name_ko,
+                            name_en = sf.name_en ?? sf.name_ko,
+                            ruler_officer_id =
+                                sf.ruler_officer_id ?? "",
+                            color = string.IsNullOrEmpty(sf.color)
+                                ? "#888888" : sf.color,
+                            capital_city_id =
+                                sf.capital_city_id ?? "",
+                            playable = false,
+                            officer_source_factions =
+                                new List<string>(),
+                        },
+                        Gold = sf.gold,
+                        IsPlayer = sf.id == d.player_faction_id,
+                        Alive = sf.alive,
+                        RulerOfficerId = sf.ruler_officer_id ?? "",
+                        UnitPreset = "balanced",
+                        UnitRatios =
+                            EconomyUnits.PresetRatios("balanced"),
+                        EffectiveUnitRatios =
+                            EconomyUnits.PresetRatios("balanced"),
+                        WarshipRatio = 0.2f,
+                        EffectiveWarshipRatio = 0.2f,
+                    };
+                }
                 if (sf != null && !string.IsNullOrEmpty(sf.id) &&
                     state.Factions.TryGetValue(sf.id, out f))
                 {

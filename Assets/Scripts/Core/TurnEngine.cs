@@ -54,7 +54,9 @@ namespace ThreeDragons.Core
             {
                 if (cs == null || cs.Def == null) continue;
                 FactionState owner;
-                if (!string.IsNullOrEmpty(cs.OwnerFactionId) &&
+                // 빈도시 민병대는 방어 전용이라 세력 수입/유지비가 없음
+                if (cs.OwnerFactionId != "Neutral" &&
+                    !string.IsNullOrEmpty(cs.OwnerFactionId) &&
                     state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
                     owner.Gold = Math.Max(0,
                         owner.Gold +
@@ -66,10 +68,13 @@ namespace ThreeDragons.Core
                 if (cs.Morale < 60) cs.Morale++;
                 else if (cs.Morale > 60) cs.Morale--;
 
-                int cap = cs.TroopCap;
+                int cap = cs.OwnerFactionId == "Neutral"
+                    ? GameState.MilitiaCap(cs) : cs.TroopCap;
                 if (cs.Troops < cap)
                 {
-                    int recover = Math.Max(100, cap / 30); // 월 약 3.3% 회복
+                    int recover = cs.OwnerFactionId == "Neutral"
+                        ? Math.Max(40, cap / 40)
+                        : Math.Max(100, cap / 30); // 월 약 3.3% 회복
                     if (cs.Morale < 30) recover /= 2; // 민심 낮으면 회복 둔화
                     cs.Troops = Math.Min(cap, cs.Troops + recover);
                 }

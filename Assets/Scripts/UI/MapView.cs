@@ -1313,7 +1313,7 @@ namespace ThreeDragons.UI
                     // 정예 사병은 기본 편성 총원 안에서 일반
                     // 병사를 대체합니다(총원은 늘지 않음).
                     AttackerTroops = sent,
-                    DefenderTroops = Math.Max(1, toState.Troops),
+                    DefenderTroops = Math.Max(1, toState.OwnerFactionId == "Neutral" ? GameState.MilitiaTroops(toState) : toState.Troops),
                     AttackerPrivateTroops = manualAttacker != null
                         ? OfficerLife.PrivateTroopsInFormation(
                             OfficerLife.PrivateTroopsOf(_state,

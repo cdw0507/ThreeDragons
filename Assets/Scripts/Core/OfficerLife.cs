@@ -324,8 +324,10 @@ namespace ThreeDragons.Core
             if (s == null || tier < 0 || tier >= PrivateTroopCosts.Length ||
                 string.IsNullOrEmpty(officerId) || s.Data == null ||
                 !s.Data.OfficerById.TryGetValue(officerId, out o) ||
-                !s.OfficerFaction.ContainsKey(officerId))
+                s.DeadOfficers.Contains(officerId) ||
+                s.PrisonerOf.ContainsKey(officerId))
                 return null;
+            // 재야 장수도 개인돈으로 사병을 모아 거병을 준비할 수 있음
             int cap = PrivateTroopCap(s, o);
             int current = PrivateTroopsOf(s, officerId);
             int gain = Math.Min(PrivateTroopGains[tier], cap - current);
@@ -567,6 +569,36 @@ namespace ThreeDragons.Core
             }
         }
 
+        /// <summary>
+        /// 재야 장수 월말 수치 처리: 개인돈이 쌓이면 사병을 모집하고,
+        /// 사병이 충분하면 빈도시를 거점으로 거병할 수 있습니다.
+        /// 거병은 민병대와 전투를 거쳐야 하며 실패하면 사병을 잃습니다.
+        /// </summary>
+        public static void ProcessFreeOfficerBanners(GameState s,
+            Random rng)
+        {
+            if (s == null || rng == null) return;
+            foreach (Officer o in s.FreeOfficers())
+            {
+                if (o == null) continue;
+                int gold = s.PersonalGoldOf(o.id);
+                int privates = PrivateTroopsOf(s, o.id);
+                // 재야 생활로 개인돈이 조금씩 쌓입니다.
+                if (rng.NextDouble() < 0.25)
+                    s.AddPersonalGold(o.id, 10 + rng.Next(21));
+                if (gold >= 100 && rng.NextDouble() < 0.10 &&
+                    privates < PrivateTroopCap(s, o))
+                {
+                    RecruitPrivateTroops(s, o.id,
+                        gold >= 250 ? 2 : gold >= 100 ? 1 : 0);
+                    privates = PrivateTroopsOf(s, o.id);
+                }
+                CityState target = s.BestRaiseBannerCity(o.id);
+                if (target != null && rng.NextDouble() < 0.08)
+                    s.RaiseBanner(o.id, target.Id, rng);
+            }
+        }
+
         // ---------- 재야 장수 연고지 ----------
         // 출생지 데이터가 없어 소속 표기(faction)로 활동 지역을 근사하고,
         // 그 지역(주) 도시 중 하나로 연고 도시를 결정적으로 정합니다.
@@ -629,6 +661,7 @@ namespace ThreeDragons.Core
         {
             s.OfficerVisits.RemoveAll(v => v.ExpireTurn < s.TurnCount);
             ProcessPersonalSpending(s, rng);
+            ProcessFreeOfficerBanners(s, rng);
             // AI 장수 명품 구입(수치): 개인돈이 충분하면 가끔 구입
             foreach (KeyValuePair<string, string> kv in s.OfficerFaction)
             {

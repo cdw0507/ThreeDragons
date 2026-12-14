@@ -341,7 +341,11 @@ namespace ThreeDragons.Core
                     Cultivation = EconomyUnits.InitialCultivation(c),
                     Commerce = EconomyUnits.InitialCommerce(c),
                 };
-                cs.Troops = cs.TroopCap * 6 / 10;
+                // 빈도시(중립)는 후한 호족·지방세력의 방어 전용
+                // 민병대만 거느립니다. 정규군 편성이 아니라서
+                // 병력 상한의 6할이 아니라 민병대 규모로 시작합니다.
+                cs.Troops = owner == "Neutral"
+                    ? MilitiaCap(cs) : cs.TroopCap * 6 / 10;
                 s.Cities[c.id] = cs;
             }
 
@@ -635,6 +639,181 @@ namespace ThreeDragons.Core
             return best;
         }
 
+        /// <summary>
+        /// 빈도시(중립) 민병대 상한. 후한 호족·지방세력이 자기
+        /// 고을을 지키는 방어 전용 병력이라 정규군 도시 병력보다
+        /// 훨씬 작고, 공격하러 나가지 않습니다.
+        /// </summary>
+        public static int MilitiaCap(CityState cs)
+        {
+            if (cs == null || cs.Def == null) return 0;
+            return 350 + cs.Def.importance * 300 +
+                   cs.Development * 5;
+        }
+
+        public static int MilitiaTroops(CityState cs)
+        {
+            if (cs == null || cs.OwnerFactionId != "Neutral") return 0;
+            return Math.Max(0, Math.Min(cs.Troops, MilitiaCap(cs)));
+        }
+
+        /// <summary>거병에 필요한 최소 사병 수 (도시 중요도 비례).</summary>
+        public static int RaiseBannerRequiredPrivate(CityState cs)
+        {
+            if (cs == null || cs.Def == null) return int.MaxValue;
+            return 250 + cs.Def.importance * 150;
+        }
+
+        public bool CanRaiseBanner(string officerId, string cityId)
+        {
+            Officer o;
+            CityState cs;
+            if (string.IsNullOrEmpty(officerId) ||
+                string.IsNullOrEmpty(cityId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o) ||
+                !Cities.TryGetValue(cityId, out cs))
+                return false;
+            if (OfficerFaction.ContainsKey(officerId) ||
+                DeadOfficers.Contains(officerId) ||
+                PrisonerOf.ContainsKey(officerId) ||
+                !IsAliveIn(o, Year))
+                return false;
+            if (AgeOf(o) >= 0 && AgeOf(o) < 15) return false;
+            if (cs.OwnerFactionId != "Neutral") return false;
+            return OfficerLife.PrivateTroopsOf(this, officerId) >=
+                   RaiseBannerRequiredPrivate(cs);
+        }
+
+        /// <summary>
+        /// 거병: 재야 장수가 사병을 거느리고 빈도시를 거점으로
+        /// 자기 세력을 세웁니다. 빈도시 민병대(호족·지방세력)와
+        /// 전투를 거쳐 이겨야 도시를 접수할 수 있고, 지면 사병을
+        /// 잃고 재야로 남습니다. 성공하면 새 세력이 생깁니다.
+        /// </summary>
+        public string RaiseBanner(string officerId, string cityId,
+            System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            if (!CanRaiseBanner(officerId, cityId)) return null;
+            Officer o = Data.OfficerById[officerId];
+            CityState cs = Cities[cityId];
+            int privateTroops =
+                OfficerLife.PrivateTroopsOf(this, officerId);
+            int militia = Math.Max(1, MilitiaTroops(cs));
+            float gateHp = (450f + cs.Def.importance * 220f +
+                            cs.Development * 6f) *
+                           EconomyUnits.GateScale * 0.45f;
+            BattleResult r = BattleResolver.ResolveSiege(this,
+                o, privateTroops,
+                EconomyUnits.PresetRatios("balanced"), 55f,
+                null, militia,
+                EconomyUnits.PresetRatios("infantry"),
+                Math.Min(cs.Training, 45f),
+                gateHp, cs.Def.importance, cs.Development, rng,
+                FireArrowMode.Auto, null, privateTroops, 0);
+            int privateRemaining = r.PrivateRemainingKnown
+                ? Math.Max(0, Math.Min(privateTroops,
+                    r.AttackerPrivateRemaining))
+                : Math.Max(0, r.AttackerRemaining);
+            OfficerPrivateTroops[officerId] = privateRemaining;
+            MarkOfficerAway(o, "absence_battle");
+            if (!r.AttackerWon)
+            {
+                cs.Troops = Math.Max(1, r.DefenderRemaining);
+                string fail = L.F("log_raise_banner_fail",
+                    L.Name(o), L.Name(cs.Def), militia,
+                    privateTroops - privateRemaining);
+                AddLog(fail);
+                Alerts.Add(fail);
+                return fail;
+            }
+            string factionId = "Rebel_" + officerId;
+            int suffix = 1;
+            while (Factions.ContainsKey(factionId))
+                factionId = "Rebel_" + officerId + "_" + (++suffix);
+            string[] colors = { "#b5651d", "#6a994e", "#577590",
+                "#9d4edd", "#bc4749", "#277da1" };
+            var def = new ScenarioFaction
+            {
+                id = factionId,
+                name_ko = L.Name(o) + "군",
+                name_en = L.Name(o) + " Army",
+                ruler_officer_id = officerId,
+                color = colors[Math.Abs(officerId.GetHashCode()) %
+                               colors.Length],
+                capital_city_id = cityId,
+                playable = false,
+                officer_source_factions =
+                    new System.Collections.Generic.List<string>(),
+            };
+            var faction = new FactionState
+            {
+                Def = def,
+                Gold = 600 + PersonalGoldOf(officerId),
+                IsPlayer = false,
+                Alive = true,
+                RulerOfficerId = officerId,
+                UnitPreset = "balanced",
+                UnitRatios = EconomyUnits.PresetRatios("balanced"),
+                EffectiveUnitRatios =
+                    EconomyUnits.PresetRatios("balanced"),
+                WarshipRatio = 0.2f,
+                EffectiveWarshipRatio = 0.2f,
+            };
+            Factions[factionId] = faction;
+            cs.OwnerFactionId = factionId;
+            // 접수한 도시 병력: 살아남은 사병 중 일부가 정규군으로
+            // 편입되고, 나머지는 사병 풀로 남습니다.
+            int regularized = privateRemaining / 2;
+            OfficerPrivateTroops[officerId] =
+                privateRemaining - regularized;
+            cs.Troops = Math.Max(100, regularized +
+                MilitiaCap(cs) / 4);
+            cs.Morale = Math.Max(35, cs.Morale - 10);
+            OfficerFaction[officerId] = factionId;
+            OfficerCity[officerId] = cityId;
+            OfficerLoyalty[officerId] = 100;
+            OfficerLastActiveTurn[officerId] = TurnCount;
+            OfficerFreeAgentSinceTurn.Remove(officerId);
+            AddMerit(officerId, 30);
+            DiplomacyAdvisor.EnsureAiAppointments(this, faction);
+            string msg = L.F("log_raise_banner", L.Name(o),
+                L.Name(cs.Def), militia, FactionName(factionId));
+            AddLog(msg);
+            Alerts.Add(msg);
+            UpdateFactionAlive();
+            return msg;
+        }
+
+        /// <summary>거병 후보 빈도시: 연고 주 우선, 민병대 약한 순.</summary>
+        public CityState BestRaiseBannerCity(string officerId)
+        {
+            Officer o;
+            if (Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return null;
+            string homeId = OfficerLife.HomeCityOf(this, o);
+            CityState home;
+            string homeProvince = homeId != null &&
+                Cities.TryGetValue(homeId, out home)
+                ? home.Def.province : null;
+            CityState best = null;
+            foreach (CityState cs in Cities.Values)
+            {
+                if (!CanRaiseBanner(officerId, cs.Id)) continue;
+                if (best == null) { best = cs; continue; }
+                bool csHome = cs.Def.province == homeProvince;
+                bool bestHome = best.Def.province == homeProvince;
+                if (csHome != bestHome)
+                {
+                    if (csHome) best = cs;
+                }
+                else if (MilitiaTroops(cs) < MilitiaTroops(best))
+                    best = cs;
+            }
+            return best;
+        }
+
         public bool AreAdjacent(string a, string b)
         {
             City ca;
@@ -789,11 +968,15 @@ namespace ThreeDragons.Core
             int attackerPrivateInFormation =
                 OfficerLife.PrivateTroopsInFormation(
                     attackerPrivate, troops);
-            int defenderPrivateInFormation =
-                OfficerLife.PrivateTroopsInFormation(
-                    defenderPrivate, to.Troops);
+            bool defenderIsMilitia = defenderFaction == "Neutral";
+            int defenderFormationTroops = defenderIsMilitia
+                ? Math.Max(1, MilitiaTroops(to)) : to.Troops;
+            int defenderPrivateInFormation = defenderIsMilitia
+                ? 0
+                : OfficerLife.PrivateTroopsInFormation(
+                    defenderPrivate, defenderFormationTroops);
             int effectiveAttackerTroops = troops;
-            int effectiveDefenderTroops = to.Troops;
+            int effectiveDefenderTroops = defenderFormationTroops;
             // 전투에 나선 장수는 이번 달 군사 직무를 볼 수 없습니다.
             // 군사가 출정하면 모사 중 공적 최고자가 대행합니다.
             MarkOfficerAway(attacker, "absence_battle");
@@ -827,7 +1010,8 @@ namespace ThreeDragons.Core
             {
                 // 공성전: 성문을 깨야 수비 장수 공격 가능
                 float gateHp = (450f + to.Def.importance * 220f +
-                                to.Development * 6f) * EconomyUnits.GateScale;
+                                to.Development * 6f) * EconomyUnits.GateScale *
+                               (defenderIsMilitia ? 0.45f : 1f);
                 r = BattleResolver.ResolveSiege(this,
                     attacker, effectiveAttackerTroops,
                     atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
@@ -950,6 +1134,9 @@ namespace ThreeDragons.Core
                     defenderPrivateInFormation, defenderPrivateRemaining);
                 LastSiegeDetail += " " + eliteText;
             }
+            if (defenderIsMilitia)
+                LastSiegeDetail += " " + L.F("militia_defense_detail",
+                    defenderFormationTroops);
             int attackerCitySurvivors = Math.Max(0,
                 r.AttackerRemaining - attackerPrivateRemaining);
             int defenderCitySurvivors = Math.Max(0,
