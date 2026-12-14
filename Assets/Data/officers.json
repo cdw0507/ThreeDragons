@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 총 1,050명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 총 1,053명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18899,6 +18899,60 @@
     "leadership": 62,
     "might": 48,
     "politics": 78
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Xuanmao",
+   "courtesy_ko": "현무",
+   "death": 249,
+   "faction": "Wei",
+   "id": "deng_yang",
+   "name_en": "Deng Yang",
+   "name_hanja": "鄧颺",
+   "name_ko": "등양",
+   "stats": {
+    "charm": 68,
+    "intelligence": 74,
+    "leadership": 62,
+    "might": 45,
+    "politics": 72
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Shiyuan",
+   "courtesy_ko": "세원",
+   "death": 256,
+   "faction": "Wei",
+   "id": "hu_zun",
+   "name_en": "Hu Zun",
+   "name_hanja": "胡遵",
+   "name_ko": "호준",
+   "stats": {
+    "charm": 66,
+    "intelligence": 70,
+    "leadership": 80,
+    "might": 74,
+    "politics": 62
+   }
+  },
+  {
+   "birth": 195,
+   "courtesy_en": "Zhongrong",
+   "courtesy_ko": "중용",
+   "death": 272,
+   "faction": "Wei",
+   "id": "shi_bao",
+   "name_en": "Shi Bao",
+   "name_hanja": "石苞",
+   "name_ko": "석포",
+   "stats": {
+    "charm": 68,
+    "intelligence": 72,
+    "leadership": 84,
+    "might": 76,
+    "politics": 70
    }
   }
  ],
