@@ -263,6 +263,13 @@ class Sim:
         self.successions = 0
         self.relations = {}
         self.alliances = set()
+        self.marriage_alliances = set()
+        self.broken_alliances = {}
+        self.title_rank = {fid: 0 for fid in self.factions}
+        self.has_seal = {"YuanShu"} & set(self.factions)
+        self.abdication = set()
+        self.diplomatic_trust = {fid: 0 for fid in self.factions}
+        self.title_stats = collections.Counter()
         self.war_until = {}
         self.nonaggression_until = {}
         self.goodwill = {}
@@ -1915,6 +1922,7 @@ class Sim:
                 if self.goodwill[k] <= 0:
                     del self.goodwill[k]
             self._advisor_cache = {}
+        self._process_ai_titles()
         self.month += 1
         if self.month > 12:
             self.month = 1
@@ -2216,6 +2224,34 @@ class Sim:
                 return cand
         return None
 
+    def _process_ai_titles(self):
+        for fid, f in list(self.factions.items()):
+            if fid == "Neutral" or not f["alive"]:
+                continue
+            cities = self.cities_of(fid)
+            provinces = {c["def"]["province"] for c in cities}
+            if len(provinces) < 2 or len(cities) < 4:
+                continue
+            if self.title_rank.get(fid, 0) < 2 and \
+                    (fid in self.has_seal or fid in self.abdication) \
+                    and self.rng.random() < 0.20:
+                self.title_rank[fid] = 2
+                self.title_stats["title_emperor"] += 1
+                self.diplomatic_trust[fid] = max(
+                    -100, self.diplomatic_trust[fid] - 15)
+                for other in self.factions:
+                    if other not in (fid, "Neutral") and \
+                            self.factions[other]["alive"]:
+                        self.add_relation(fid, other, -15)
+            elif self.title_rank.get(fid, 0) < 1 and \
+                    self.rng.random() < 0.10:
+                self.title_rank[fid] = 1
+                self.title_stats["title_king"] += 1
+                for other in self.factions:
+                    if other not in (fid, "Neutral") and \
+                            self.factions[other]["alive"]:
+                        self.add_relation(fid, other, -8)
+
     def check_events(self):
         start = self.scenario["year"] * 12 + (self.scenario.get("start_month") or 1)
         now = self.year * 12 + self.month
@@ -2293,6 +2329,24 @@ class Sim:
                 if fid and target and self.factions[fid]["alive"] \
                         and self.factions[target]["alive"]:
                     self.alliances.add(self.pair_key(fid, target))
+            elif kind == "seal" and fid:
+                self.has_seal.add(fid)
+            elif kind == "abdication" and fid:
+                self.abdication.add(fid)
+            elif kind in ("title_king", "title_emperor") and fid:
+                rank = 1 if kind == "title_king" else 2
+                if self.title_rank.get(fid, 0) < rank:
+                    self.title_rank[fid] = rank
+                    self.title_stats[kind] += 1
+            elif kind == "marriage_alliance":
+                target = actor if ef.get("target_faction_id") == "player" else \
+                    self._resolve_faction(ef.get("target_faction_id"))
+                if fid and target and self.factions[fid]["alive"] \
+                        and self.factions[target]["alive"]:
+                    k = self.pair_key(fid, target)
+                    self.alliances.add(k)
+                    self.marriage_alliances.add(k)
+                    self.title_stats["marriage_alliance_events"] += 1
             elif kind == "join_officer":
                 oid = ef.get("officer_id")
                 if fid and self.factions[fid]["alive"] and oid \
@@ -2340,6 +2394,12 @@ def run_scenario(data, scenario, params, seeds, turns):
             "unit": dict(sim.unit),
             "diplo": dict(sim.diplo),
             "alliances_final": len(sim.alliances),
+            "marriage_alliances_final": len(sim.marriage_alliances),
+            "kings": sim.title_stats["title_king"],
+            "emperors": sim.title_stats["title_emperor"],
+            "marriage_alliance_events":
+                sim.title_stats["marriage_alliance_events"],
+            "events_fired": sim.events_fired,
             "preset_of": dict(sim.preset_of),
             "captures_by_faction": dict(sim.captures_by_faction),
             "gold_peak": dict(sim.gold_peak),
@@ -2520,6 +2580,14 @@ def report(scenario, runs, turns):
               f"강화 {davg['peace_proposals']:.1f}회"
               f"(성립 {davg['peace_success']:.1f}), "
               f"선물 {davg['gifts']:.1f}회")
+        print(f"  [칭호/이벤트] 역사 이벤트 발동 평균 "
+              f"{statistics.mean(r['events_fired'] for r in runs):.1f}개, "
+              f"칭왕 평균 {statistics.mean(r['kings'] for r in runs):.1f}회, "
+              f"칭제 평균 {statistics.mean(r['emperors'] for r in runs):.1f}회, "
+              f"혼인동맹 이벤트 평균 "
+              f"{statistics.mean(r['marriage_alliance_events'] for r in runs):.1f}회 "
+              f"(최종 혼인동맹 "
+              f"{statistics.mean(r['marriage_alliances_final'] for r in runs):.1f}쌍)")
         print(f"  [외교] 다면전(동시전쟁 2+) 세력-월 "
               f"{davg['multifront_faction_months']:.0f}, "
               f"최대 동시전쟁 평균 {davg['max_wars']:.1f}개")

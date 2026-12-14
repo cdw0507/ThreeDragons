@@ -114,6 +114,35 @@
    ]
   },
   {
+   "id": "sun_jian_seal",
+   "year": 191,
+   "month": 3,
+   "title_ko": "손견, 옥새를 얻다",
+   "title_en": "Sun Jian Finds the Seal",
+   "description_ko": "낙양 우물에서 전구옥새가 발견되어 손견의 손에 들어갔습니다. 칭제의 명분이 될 수 있습니다.",
+   "description_en": "The Imperial Seal was found in a Luoyang well and fell to Sun Jian — a claim to the throne.",
+   "related_faction_ids": [
+    "SunJian"
+   ],
+   "effects": [
+    {
+     "type": "seal",
+     "faction_id": "SunJian"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "SunJian"
+    }
+   ],
+   "required_faction_ids": [
+    "SunJian"
+   ],
+   "required_officer_ids": [
+    "sun_jian"
+   ]
+  },
+  {
    "id": "yuan_shao_takes_jizhou",
    "year": 191,
    "month": 7,
@@ -145,6 +174,64 @@
    ],
    "required_faction_ids": [
     "YuanShao"
+   ]
+  },
+  {
+   "id": "diao_chan_chain_plot",
+   "year": 192,
+   "month": 3,
+   "title_ko": "초선과 연환계",
+   "title_en": "Diao Chan and the Chain Plot",
+   "description_ko": "왕윤의 양녀 초선이 여포와 사실혼에 가까운 사이였으나 동탁에게 빼앗겼습니다. 초선을 둘러싼 삼각관계가 여포와 동탁을 이간하는 계략 이혼·이간책이 되었습니다.",
+   "description_en": "Diao Chan, Wang Yun's adopted daughter, was all but married to Lü Bu before Dong Zhuo took her. The triangle became a plot to divorce and divide Lü Bu and Dong Zhuo.",
+   "related_faction_ids": [
+    "DongZhuo"
+   ],
+   "effects": [],
+   "choices": [
+    {
+     "label_ko": "초선을 측실로 들인다",
+     "label_en": "Take Diao Chan as concubine",
+     "result_ko": "동탁이 초선을 측실로 들이자 여포의 원한이 깊어졌습니다.",
+     "result_en": "Dong Zhuo took Diao Chan; Lü Bu's resentment deepened.",
+     "effects": [
+      {
+       "type": "loyalty",
+       "amount": -25,
+       "officer_id": "lu_bu"
+      },
+      {
+       "type": "loyalty",
+       "amount": -4,
+       "faction_id": "player"
+      }
+     ]
+    },
+    {
+     "label_ko": "여포에게 돌려준다",
+     "label_en": "Return her to Lü Bu",
+     "result_ko": "초선을 여포에게 돌려주어 여포의 충성을 다졌습니다.",
+     "result_en": "Returning Diao Chan to Lü Bu cemented his loyalty.",
+     "effects": [
+      {
+       "type": "loyalty",
+       "amount": 20,
+       "officer_id": "lu_bu"
+      },
+      {
+       "type": "gold",
+       "amount": -300,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "DongZhuo"
+   ],
+   "required_officer_ids": [
+    "lu_bu",
+    "diao_chan"
    ]
   },
   {
@@ -222,6 +309,28 @@
    ]
   },
   {
+   "id": "wang_yun_plot",
+   "year": 192,
+   "month": 4,
+   "title_ko": "왕윤의 연환계",
+   "title_en": "Wang Yun's Chain Plot",
+   "description_ko": "왕윤이 여포와 동탁 사이를 이간하는 계략을 꾸몄습니다.",
+   "description_en": "Wang Yun plotted to drive a wedge between Lü Bu and Dong Zhuo.",
+   "related_faction_ids": [
+    "DongZhuo"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -6,
+     "faction_id": "DongZhuo"
+    }
+   ],
+   "required_faction_ids": [
+    "DongZhuo"
+   ]
+  },
+  {
    "id": "cao_cao_invades_xuzhou",
    "year": 193,
    "month": 6,
@@ -287,6 +396,34 @@
    ],
    "required_faction_ids": [
     "LiuBei"
+   ]
+  },
+  {
+   "id": "sun_ce_jiangdong",
+   "year": 196,
+   "month": 1,
+   "title_ko": "손책, 강동을 평정하다",
+   "title_en": "Sun Ce Pacifies Jiangdong",
+   "description_ko": "손책이 강동 여섯 군을 평정해 손씨 세력의 기반을 닦았습니다.",
+   "description_en": "Sun Ce pacified the six commanderies of Jiangdong.",
+   "related_faction_ids": [
+    "SunCe",
+    "SunJian"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 5,
+     "faction_id": "SunCe"
+    },
+    {
+     "type": "morale",
+     "amount": 6,
+     "city_id": "jianye"
+    }
+   ],
+   "required_faction_ids": [
+    "SunCe"
    ]
   },
   {
@@ -388,6 +525,14 @@
        "amount": -30,
        "faction_id": "player",
        "target_faction_id": "YuanShao"
+      },
+      {
+       "type": "seal",
+       "faction_id": "player"
+      },
+      {
+       "type": "title_emperor",
+       "faction_id": "player"
       }
      ]
     },
@@ -449,6 +594,34 @@
    ],
    "required_officer_ids": [
     "lu_bu"
+   ]
+  },
+  {
+   "id": "yuan_shu_fall",
+   "year": 199,
+   "month": 6,
+   "title_ko": "원술의 몰락",
+   "title_en": "Fall of Yuan Shu",
+   "description_ko": "칭제로 천하의 적이 된 원술이 몰락하고 옥새의 행방이 묘연해졌습니다.",
+   "description_en": "Yuan Shu, enemy of all after claiming the throne, collapsed; the seal vanished.",
+   "related_faction_ids": [
+    "YuanShu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -8,
+     "faction_id": "YuanShu"
+    },
+    {
+     "type": "relation",
+     "amount": -20,
+     "faction_id": "YuanShu",
+     "target_faction_id": "CaoCao"
+    }
+   ],
+   "required_faction_ids": [
+    "YuanShu"
    ]
   },
   {
@@ -520,6 +693,28 @@
    ]
   },
   {
+   "id": "sun_quan_succession",
+   "year": 200,
+   "month": 4,
+   "title_ko": "손권, 강동을 잇다",
+   "title_en": "Sun Quan Succeeds",
+   "description_ko": "손책이 죽고 아우 손권이 강동을 이어받았습니다.",
+   "description_en": "Sun Ce died and Sun Quan inherited Jiangdong.",
+   "related_faction_ids": [
+    "SunCe"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -3,
+     "faction_id": "SunCe"
+    }
+   ],
+   "required_faction_ids": [
+    "SunCe"
+   ]
+  },
+  {
    "id": "sun_ce_assassination",
    "year": 200,
    "month": 5,
@@ -548,6 +743,36 @@
    ],
    "required_officer_ids": [
     "sun_ce"
+   ]
+  },
+  {
+   "id": "liu_bei_jingzhou",
+   "year": 201,
+   "month": 9,
+   "title_ko": "유비, 형주에 의탁하다",
+   "title_en": "Liu Bei Shelters in Jingzhou",
+   "description_ko": "유비가 유표에게 의탁해 신야에 머물며 재기를 노립니다.",
+   "description_en": "Liu Bei sheltered with Liu Biao at Xinye, awaiting a chance.",
+   "related_faction_ids": [
+    "LiuBei",
+    "LiuBiao"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": 15,
+     "faction_id": "LiuBei",
+     "target_faction_id": "LiuBiao"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "LiuBei"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei",
+    "LiuBiao"
    ]
   },
   {
@@ -723,6 +948,33 @@
    ]
   },
   {
+   "id": "sun_liu_marriage",
+   "year": 209,
+   "month": 12,
+   "title_ko": "손유 혼인동맹",
+   "title_en": "Sun–Liu Marriage Alliance",
+   "description_ko": "손권의 누이 손부인이 유비에게 시집가 손유 동맹이 혼인으로 굳어졌습니다.",
+   "description_en": "Lady Sun married Liu Bei, sealing the Sun–Liu alliance by marriage.",
+   "related_faction_ids": [
+    "LiuBei",
+    "SunQuan"
+   ],
+   "effects": [
+    {
+     "type": "marriage_alliance",
+     "faction_id": "LiuBei",
+     "target_faction_id": "SunQuan"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei",
+    "SunQuan"
+   ],
+   "required_officer_ids": [
+    "liu_bei"
+   ]
+  },
+  {
    "id": "ma_chao_rebellion",
    "year": 211,
    "month": 3,
@@ -753,6 +1005,86 @@
    ],
    "required_officer_ids": [
     "ma_chao"
+   ]
+  },
+  {
+   "id": "ma_chao_banner",
+   "year": 211,
+   "month": 3,
+   "title_ko": "마초 거병의 여파",
+   "title_en": "Aftermath of Ma Chao's Uprising",
+   "description_ko": "마초가 거병해 관중이 소란해졌습니다. 재야 장수들의 거병도 잇따를 수 있습니다.",
+   "description_en": "Ma Chao's uprising threw Guanzhong into turmoil; other free officers may raise banners.",
+   "related_faction_ids": [
+    "MaTeng"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "MaTeng"
+    }
+   ],
+   "required_faction_ids": [
+    "MaTeng"
+   ]
+  },
+  {
+   "id": "liu_bei_enters_shu",
+   "year": 211,
+   "month": 12,
+   "title_ko": "유비, 촉으로 들어가다",
+   "title_en": "Liu Bei Enters Shu",
+   "description_ko": "유비가 유장의 초청으로 촉에 들어가 거점을 마련했습니다.",
+   "description_en": "Liu Bei entered Shu at Liu Zhang's invitation.",
+   "related_faction_ids": [
+    "LiuBei",
+    "LiuZhang"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": 10,
+     "faction_id": "LiuBei",
+     "target_faction_id": "LiuZhang"
+    },
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "LiuBei"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei",
+    "LiuZhang"
+   ]
+  },
+  {
+   "id": "cao_cao_duke",
+   "year": 213,
+   "month": 5,
+   "title_ko": "조조, 위공에 오르다",
+   "title_en": "Cao Cao Becomes Duke of Wei",
+   "description_ko": "조조가 위공에 올라 구석을 받았습니다. 칭왕으로 가는 길입니다.",
+   "description_en": "Cao Cao became Duke of Wei, a step toward kingship.",
+   "related_faction_ids": [
+    "CaoCao"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "CaoCao"
+    },
+    {
+     "type": "relation",
+     "amount": -10,
+     "faction_id": "CaoCao",
+     "target_faction_id": "LiuBei"
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao"
    ]
   },
   {
@@ -847,6 +1179,10 @@
      "amount": -15,
      "faction_id": "Wei",
      "target_faction_id": "Wu"
+    },
+    {
+     "type": "title_king",
+     "faction_id": "CaoCao"
     }
    ],
    "required_faction_ids": [
@@ -854,6 +1190,31 @@
    ],
    "required_officer_ids": [
     "cao_cao"
+   ]
+  },
+  {
+   "id": "hanzhong_campaign",
+   "year": 218,
+   "month": 7,
+   "title_ko": "한중 쟁탈전",
+   "title_en": "Battle for Hanzhong",
+   "description_ko": "유비와 조조가 한중을 두고 맞붙었습니다.",
+   "description_en": "Liu Bei and Cao Cao clashed over Hanzhong.",
+   "related_faction_ids": [
+    "LiuBei",
+    "CaoCao"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -20,
+     "faction_id": "LiuBei",
+     "target_faction_id": "CaoCao"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei",
+    "CaoCao"
    ]
   },
   {
@@ -884,6 +1245,10 @@
      "amount": -15,
      "faction_id": "Shu",
      "target_faction_id": "Wei"
+    },
+    {
+     "type": "title_king",
+     "faction_id": "LiuBei"
     }
    ],
    "required_faction_ids": [
@@ -971,6 +1336,14 @@
        "amount": -20,
        "faction_id": "player",
        "target_faction_id": "Wu"
+      },
+      {
+       "type": "abdication",
+       "faction_id": "player"
+      },
+      {
+       "type": "title_emperor",
+       "faction_id": "player"
       }
      ]
     },
@@ -1025,6 +1398,10 @@
      "amount": -20,
      "faction_id": "Shu",
      "target_faction_id": "Wei"
+    },
+    {
+     "type": "title_emperor",
+     "faction_id": "Shu"
     }
    ],
    "required_faction_ids": [
@@ -1066,6 +1443,33 @@
    ],
    "required_faction_ids": [
     "Shu",
+    "Wu"
+   ]
+  },
+  {
+   "id": "sun_quan_king",
+   "year": 222,
+   "month": 10,
+   "title_ko": "손권, 오왕에 오르다",
+   "title_en": "Sun Quan, King of Wu",
+   "description_ko": "손권이 오왕을 칭했습니다.",
+   "description_en": "Sun Quan claimed the kingship of Wu.",
+   "related_faction_ids": [
+    "Wu",
+    "SunQuan"
+   ],
+   "effects": [
+    {
+     "type": "title_king",
+     "faction_id": "Wu"
+    },
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "Wu"
+    }
+   ],
+   "required_faction_ids": [
     "Wu"
    ]
   },
@@ -1126,6 +1530,36 @@
      "type": "loyalty",
      "amount": 3,
      "faction_id": "Shu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "zhuge_liang"
+   ]
+  },
+  {
+   "id": "chu_shi_biao",
+   "year": 227,
+   "month": 3,
+   "title_ko": "출사표",
+   "title_en": "Memorial on Dispatching Troops",
+   "description_ko": "제갈량이 출사표를 올리고 북벌에 나섰습니다.",
+   "description_en": "Zhuge Liang submitted his memorial and marched north.",
+   "related_faction_ids": [
+    "Shu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 5,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "morale",
+     "amount": 6,
+     "city_id": "chengdu"
     }
    ],
    "required_faction_ids": [
@@ -1206,6 +1640,10 @@
      "amount": -15,
      "faction_id": "Wu",
      "target_faction_id": "Wei"
+    },
+    {
+     "type": "title_emperor",
+     "faction_id": "Wu"
     }
    ],
    "required_faction_ids": [
@@ -1280,6 +1718,28 @@
    ],
    "required_officer_ids": [
     "sima_yi"
+   ]
+  },
+  {
+   "id": "cao_rui_death",
+   "year": 239,
+   "month": 1,
+   "title_ko": "조예의 죽음",
+   "title_en": "Death of Cao Rui",
+   "description_ko": "위 황제 조예가 죽고 어린 조방이 즉위했습니다.",
+   "description_en": "Emperor Cao Rui of Wei died; the young Cao Fang succeeded.",
+   "related_faction_ids": [
+    "Wei"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -4,
+     "faction_id": "Wei"
+    }
+   ],
+   "required_faction_ids": [
+    "Wei"
    ]
   }
  ]
