@@ -44,6 +44,24 @@ namespace ThreeDragons.Core
         public int CatapultCrewLosses; // 성벽 사격으로 잃은 투석거 운용 병력
         public int RamFireAttempts;    // 화염화살 시도 횟수
         public int RamFireStaminaSpent; // 화염화살에 쓴 수비 장수 기력
+        public bool IsNaval;         // 수전 여부
+        public int BridgeRound;      // 다리 연결 라운드 (0이면 없음)
+        public int NavalArcherLosses; // 궁병 고지 사격으로 잃은 병력 (양측 합)
+        public int NavalCavalryWaiting; // 배 위에서 대기한 기마병 수 (양측 합)
+        public bool AtkShipBurned;   // 화염화살로 공격측 배가 불탔는지
+        public bool DefShipBurned;   // 화염화살로 수비측 배가 불탔는지
+        public int ShipBurnRound;    // 처음 배가 불붙은 라운드 (0이면 없음)
+        public int NavalFireAttempts; // 수전 화염화살 시도 횟수 (양측 합)
+        public int FlagshipExposedRound; // 대장선까지 밀린 라운드 (0이면 없음)
+        // 피해 원인 통계 (명중/접촉 기반)
+        public int ArrowHits;        // 화살 명중 수 (병사)
+        public int ArrowDeaths;      // 화살 명중 사망
+        public int ArrowGrazes;      // 화살 스침/부상 생존
+        public int MeleeDeaths;      // 육탄전 사망
+        public int GeneralArrowHits; // 장수 화살 명중 횟수
+        public float GeneralArrowDamage;
+        public float GeneralMeleeDamage;
+        public float GeneralDuelDamage;
     }
 
     /// <summary>
@@ -126,6 +144,110 @@ namespace ThreeDragons.Core
                 r.DefenderRemaining = Math.Max(1, defenderTroops - r.DefenderLosses);
             }
             return r;
+        }
+
+
+        // ---------- 명중/접촉 기반 피해 ----------
+        // 추상 라운드 피해가 아니라, 화살은 탄도가 정확히 맞아야 죽고
+        // 빗나가거나 스치면 부상/무피해, 육탄전은 접촉해야 피해가 갑니다.
+        // 기대값은 기존 DPS와 같게 맞춰 밸런스를 유지합니다.
+        // 화살: 명중률 50%, 명중 시 사망 92%(드물게 생존), 스침 10% 전투불능
+        // 육탄전: 접촉률 75%, 접촉 시 사망 80%
+        // 장수: 화살 명중률 35%(호위/갑옷), 육탄전 접촉률 70%, 명중당 25 피해
+        private static int BinomialApprox(float n, float p, Random rng)
+        {
+            if (n <= 0f || p <= 0f) return 0;
+            int count = (int)Math.Floor(n);
+            if (rng.NextDouble() < n - count) count++;
+            if (count <= 0) return 0;
+            if (count < 30)
+            {
+                int hits = 0;
+                for (int i = 0; i < count; i++)
+                    if (rng.NextDouble() < p) hits++;
+                return hits;
+            }
+            double mean = count * p;
+            double sd = Math.Sqrt(count * p * (1.0 - p));
+            // Box-Muller 정규근사
+            double u1 = Math.Max(1e-9, rng.NextDouble());
+            double u2 = rng.NextDouble();
+            double z = Math.Sqrt(-2.0 * Math.Log(u1)) *
+                       Math.Cos(2.0 * Math.PI * u2);
+            return Math.Max(0, Math.Min(count,
+                (int)Math.Round(mean + sd * z)));
+        }
+
+        /// <summary>병사 피해: 기대 사망자 수를 명중/접촉 판정으로 변환.</summary>
+        public static float TroopHitDamage(BattleResult r, float expected,
+            bool arrow, Random rng)
+        {
+            if (expected <= 0f) return 0f;
+            float pHit = arrow ? 0.5f : 0.75f;
+            float pLethal = arrow ? 0.92f : 0.8f;
+            float grazeIncap = arrow ? 0.1f : 0.2f;
+            float perAttempt = pHit * (pLethal + (1f - pLethal) * grazeIncap);
+            float attempts = expected / perAttempt;
+            int hits = BinomialApprox(attempts, pHit, rng);
+            int deaths = BinomialApprox(hits, pLethal, rng);
+            int grazes = hits - deaths;
+            {
+                if (arrow)
+                {
+                    r.ArrowHits += hits;
+                    r.ArrowDeaths += deaths;
+                    r.ArrowGrazes += grazes;
+                }
+                else r.MeleeDeaths += deaths;
+            }
+            return deaths + grazes * grazeIncap;
+        }
+
+        /// <summary>장수 피해: 화살 명중/병사 육탄전 접촉으로만 소모.</summary>
+        public static float GeneralHitDamage(BattleResult r, float expected,
+            bool arrow, Random rng)
+        {
+            if (expected <= 0f) return 0f;
+            const float damagePerHit = 25f;
+            float pHit = arrow ? 0.35f : 0.7f;
+            float attempts = expected / (pHit * damagePerHit);
+            int hits = BinomialApprox(attempts, pHit, rng);
+            float damage = hits * damagePerHit;
+            {
+                if (arrow)
+                {
+                    r.GeneralArrowHits += hits;
+                    r.GeneralArrowDamage += damage;
+                }
+                else r.GeneralMeleeDamage += damage;
+            }
+            return damage;
+        }
+
+        private static float ArrowShare(float[] comp)
+        {
+            if (comp == null || comp.Length < 3) return 0.25f;
+            float ranged = comp[1] + comp[2];
+            float total = 0f;
+            for (int i = 0; i < comp.Length; i++) total += comp[i];
+            return total > 0f ? ranged / total : 0.25f;
+        }
+
+        /// <summary>혼합 피해(화살+육탄전)를 병종 구성 비율로 나눠 판정.</summary>
+        public static float MixedTroopDamage(BattleResult r, float expected,
+            float[] attackerComp, Random rng)
+        {
+            float share = ArrowShare(attackerComp);
+            return TroopHitDamage(r, expected * share, true, rng) +
+                   TroopHitDamage(r, expected * (1f - share), false, rng);
+        }
+
+        public static float MixedGeneralDamage(BattleResult r, float expected,
+            float[] attackerComp, Random rng)
+        {
+            float share = ArrowShare(attackerComp);
+            return GeneralHitDamage(r, expected * share, true, rng) +
+                   GeneralHitDamage(r, expected * (1f - share), false, rng);
         }
 
         /// <summary>장수 체력: 600 + 통솔×4 + 무력×3 (병/능력치 하락 반영).</summary>
@@ -267,6 +389,7 @@ namespace ThreeDragons.Core
                     int diff = attacker.stats.might - defender.stats.might;
                     float dmg = 60f + Math.Abs(diff) * 4f;
                     if (diff >= 0) defHp -= dmg; else atkHp -= dmg;
+                    r.GeneralDuelDamage += dmg;
                     r.DuelLog = L.F("log_duel", L.Name(attacker),
                         L.Name(defender),
                         L.Name(diff >= 0 ? attacker : defender));
@@ -352,11 +475,12 @@ namespace ThreeDragons.Core
                         r.BreachRound = rounds;
                     // 성벽 위 화살/연노/돌이 공격 장수를 깎음
                     // (사각지대에서는 거의 닿지 않음)
-                    atkHp -= dTroops / 1000f * wallGeneralDps *
+                    atkHp -= GeneralHitDamage(r, dTroops / 1000f *
+                             wallGeneralDps *
                              (ladder ? 1.3f
                                      : EconomyUnits.WallShelterGeneralFactor) *
                              defFac * duelMoraleFactor * jitter *
-                             FormationTaken(attacker);
+                             FormationTaken(attacker), true, rng);
                     float wallLoss = dTroops / 1000f * wallTroopDps *
                                      exposure * defFac *
                                      duelMoraleFactor * jitter;
@@ -370,47 +494,50 @@ namespace ThreeDragons.Core
                         (EconomyUnits.CatapultCrewExposure - 1f));
                     catapultCrewLosses += wallLossBase * atkCatapult *
                         EconomyUnits.CatapultCrewExposure;
+                    wallLoss = TroopHitDamage(r, wallLoss, true, rng);
                     wallLosses += wallLoss;
-                    aTroops -= (dTroops / 1000f *
+                    aTroops -= MixedTroopDamage(r, (dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
                                0.9f * defFac * duelMoraleFactor * jitter) *
-                               (1f - atkCavalry) + wallLoss;
-                    dTroops -= aTroops / 1000f * atkRangedTroopDps * 0.5f *
-                               atkFac * jitter;
+                               (1f - atkCavalry), defComp, rng) + wallLoss;
+                    dTroops -= TroopHitDamage(r, aTroops / 1000f *
+                               atkRangedTroopDps * 0.5f *
+                               atkFac * jitter, true, rng);
                     if (ladder)
                     {
                         // 사다리로 성벽 위에 올라 수비 장수/병력 직접 공격
                         float ladderFactor = (0.18f + atkInfantry * 0.35f) *
                                              EconomyUnits.LadderStrength;
                         // 사다리를 오르는 것도 기마병은 못 합니다(대기 유지)
-                        defHp -= aTroops / 1000f *
+                        defHp -= GeneralHitDamage(r, aTroops / 1000f *
                                  EconomyUnits.CompDpsSiegeEngaged(atkComp, 0) *
                                  matchA * ladderFactor * atkFac * jitter *
                                  FormationDealt(attacker) *
-                                 FormationTaken(defender);
-                        dTroops -= aTroops / 1000f *
+                                 FormationTaken(defender), false, rng);
+                        dTroops -= TroopHitDamage(r, aTroops / 1000f *
                                    EconomyUnits.CompDpsSiegeEngaged(atkComp, 1) *
                                    matchA * ladderFactor * 1.2f * atkFac *
-                                   jitter;
+                                   jitter, false, rng);
                     }
                 }
                 else
                 {
-                    defHp -= aTroops / 1000f *
+                    defHp -= MixedGeneralDamage(r, aTroops / 1000f *
                              EconomyUnits.CompDps(atkComp, 0) * matchA *
                              atkFac * jitter * FormationDealt(attacker) *
-                             FormationTaken(defender);
-                    atkHp -= dTroops / 1000f *
+                             FormationTaken(defender), atkComp, rng);
+                    atkHp -= MixedGeneralDamage(r, dTroops / 1000f *
                              EconomyUnits.CompDps(defComp, 0) * matchD *
                              defFac * duelMoraleFactor * 1.15f * jitter *
                              FormationDealt(defender) *
-                             FormationTaken(attacker);
-                    aTroops -= dTroops / 1000f *
+                             FormationTaken(attacker), defComp, rng);
+                    aTroops -= MixedTroopDamage(r, dTroops / 1000f *
                                EconomyUnits.CompDps(defComp, 1) * matchD *
-                               1.7f * defFac * duelMoraleFactor * jitter;
-                    dTroops -= aTroops / 1000f *
+                               1.7f * defFac * duelMoraleFactor * jitter,
+                               defComp, rng);
+                    dTroops -= MixedTroopDamage(r, aTroops / 1000f *
                                EconomyUnits.CompDps(atkComp, 1) * matchA *
-                               1.7f * atkFac * jitter;
+                               1.7f * atkFac * jitter, atkComp, rng);
                 }
                 if (defHp <= 0f || dTroops <= d0 * 0.1f) { won = true; break; }
                 if (atkHp <= 0f || aTroops <= a0 * 0.15f) { won = false; break; }
@@ -448,6 +575,248 @@ namespace ThreeDragons.Core
             r.AttackerLosses = attackerTroops - r.AttackerRemaining;
             r.DefenderLosses = defenderTroops - r.DefenderRemaining;
             return r;
+        }
+
+
+        /// <summary>
+        /// 수전: 강·바다를 건너 공격하면 배 위에서 전투가 벌어집니다.
+        /// 배는 고정 지형처럼 작용합니다. 돌격으로 배끝에 붙으면 다리가
+        /// 자동으로 놓여(보병 비율·전투용 배 비율이 높을수록 빠름)
+        /// 건너가 싸울 수 있고, 다리 연결 전에는 궁병·연노병 원거리
+        /// 사격만 오갑니다. 전투용 배에서는 궁병이 올라갈 위치가 많아
+        /// 자동으로 고지에 올라 쏘므로 궁병 DPS가 오릅니다.
+        /// 기마병·중장기마병·공성 병기는 배 위에서 가치가 크게 떨어집니다.
+        /// 장수 체력 0이면 패배·퇴각, 지력 진형 효과도 반영됩니다.
+        /// </summary>
+        public static BattleResult ResolveNaval(GameState state,
+            Officer attacker, int attackerTroops, float[] atkComp,
+            float atkTraining, float atkWarship,
+            Officer defender, int defenderTroops, float[] defComp,
+            float defTraining, float defWarship, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            BattleResult r = new BattleResult { IsNaval = true };
+            float atkHp = GeneralHp(state, attacker);
+            float defHp = GeneralHp(state, defender);
+            float atkHp0 = atkHp, defHp0 = defHp;
+            float aTroops = attackerTroops, dTroops = defenderTroops;
+            float a0 = Math.Max(1f, aTroops), d0 = Math.Max(1f, dTroops);
+            float atkFac = OfficerFactor(attacker) *
+                           EconomyUnits.TrainingFactor(atkTraining);
+            float defFac = OfficerFactor(defender) *
+                           EconomyUnits.TrainingFactor(defTraining) * 1.45f;
+            // 수비측은 자기 수역·고정 지형(배) 보정
+            if (state != null)
+            {
+                atkFac *= state.SkillPowerMultiplier(attacker, false);
+                defFac *= state.SkillPowerMultiplier(defender, true);
+                if (attacker != null)
+                {
+                    atkFac *= 1f - EconomyUnits.StatPenaltyOf(
+                        state, attacker.id) / 200f;
+                    if (EconomyUnits.IllnessOf(state, attacker.id) >= 2)
+                        atkFac *= 0.85f;
+                }
+                if (defender != null)
+                {
+                    defFac *= 1f - EconomyUnits.StatPenaltyOf(
+                        state, defender.id) / 200f;
+                    if (EconomyUnits.IllnessOf(state, defender.id) >= 2)
+                        defFac *= 0.85f;
+                }
+            }
+            // 배 위에서는 육상 상성이 절반만 적용됩니다(기병의 궁병 추격 불가)
+            float matchA = 1f + (EconomyUnits.CompMatchup(atkComp, defComp) - 1f) * 0.5f;
+            float matchD = 1f + (EconomyUnits.CompMatchup(defComp, atkComp) - 1f) * 0.5f;
+            float atkInfantry = atkComp != null && atkComp.Length > 0
+                ? atkComp[0] : 0.75f;
+            float bridgeProgress = 0f;
+            float archerLosses = 0f;
+            // 대장선은 양측 맨 후방: 전방 배들이 먼저 맞붙고, 병력이
+            // 40% 이하로 줄거나 다리 연결 후 오래 밀리면 대장선까지
+            // 닿아 장수 체력이 직접 깎입니다. 그 전에는 장수 피해 25%.
+            // 화염화살로 상대 배를 불태울 수 있고(지력·기력 규칙은
+            // 공성과 동일), 불타는 배는 충원 인력이 늦게 배치되어
+            // 병력 DPS가 20% 떨어집니다.
+            int atkFireStamina = attacker != null
+                ? EconomyUnits.StaminaOf(state, attacker.id) : 100;
+            int defFireStamina = defender != null
+                ? EconomyUnits.StaminaOf(state, defender.id) : 100;
+
+            // 결투 요청/거절은 육상과 동일
+            float duelMoraleFactor = 1f;
+            if (attacker != null && defender != null &&
+                attacker.stats != null && defender.stats != null &&
+                attacker.stats.might >= 70 && defender.stats.might >= 60 &&
+                rng.NextDouble() < 0.5)
+            {
+                if (defender.stats.intelligence >= 85)
+                {
+                    duelMoraleFactor = 0.95f;
+                    r.DuelLog = L.F("log_duel_refused", L.Name(attacker),
+                        L.Name(defender));
+                }
+                else
+                {
+                    int diff = attacker.stats.might - defender.stats.might;
+                    float dmg = 60f + Math.Abs(diff) * 4f;
+                    if (diff >= 0) defHp -= dmg; else atkHp -= dmg;
+                    r.GeneralDuelDamage += dmg;
+                    r.DuelLog = L.F("log_duel", L.Name(attacker),
+                        L.Name(defender),
+                        L.Name(diff >= 0 ? attacker : defender));
+                }
+            }
+
+            bool? won = null;
+            int rounds = 0;
+            for (rounds = 1; rounds <= 45; rounds++)
+            {
+                float jitter = 0.9f + (float)rng.NextDouble() * 0.2f;
+                if (r.BridgeRound == 0)
+                {
+                    bridgeProgress += (6f + atkInfantry * 10f +
+                                      atkWarship * 4f) *
+                                      (r.AtkShipBurned ? 0.7f : 1f);
+                    if (bridgeProgress >= EconomyUnits.NavalBridgeThreshold)
+                        r.BridgeRound = rounds;
+                }
+                bool bridged = r.BridgeRound > 0;
+                // 수전 화염화살 (오토): 양측 지력 높은 장수가 상대 배를 노림
+                TryNavalFire(state, attacker, ref atkFireStamina,
+                    r.DefShipBurned, rounds, rng, r,
+                    burned => { r.DefShipBurned = burned; });
+                TryNavalFire(state, defender, ref defFireStamina,
+                    r.AtkShipBurned, rounds, rng, r,
+                    burned => { r.AtkShipBurned = burned; });
+                float atkBurnFactor = r.AtkShipBurned ? 0.8f : 1f;
+                float defBurnFactor = r.DefShipBurned ? 0.8f : 1f;
+                bool atkFlagshipExposed = aTroops <= a0 * 0.4f ||
+                    (bridged && rounds - r.BridgeRound >= 20);
+                bool defFlagshipExposed = dTroops <= d0 * 0.4f ||
+                    (bridged && rounds - r.BridgeRound >= 20);
+                if ((atkFlagshipExposed || defFlagshipExposed) &&
+                    r.FlagshipExposedRound == 0)
+                    r.FlagshipExposedRound = rounds;
+                float atkGeneralFactor = atkFlagshipExposed ? 1f : 0.25f;
+                float defGeneralFactor = defFlagshipExposed ? 1f : 0.25f;
+                if (!bridged)
+                {
+                    // 다리 연결 전: 궁병 고지 사격 등 원거리만 오감
+                    float aLoss = dTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(defComp, 1, defWarship, true) *
+                        matchD * defFac * defBurnFactor * duelMoraleFactor * jitter;
+                    float dLoss = aTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(atkComp, 1, atkWarship, true) *
+                        matchA * atkFac * atkBurnFactor * jitter;
+                    aLoss = TroopHitDamage(r, aLoss, true, rng);
+                    dLoss = TroopHitDamage(r, dLoss, true, rng);
+                    archerLosses += aLoss + dLoss;
+                    aTroops -= aLoss;
+                    dTroops -= dLoss;
+                    atkHp -= GeneralHitDamage(r, dTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(defComp, 0, defWarship, true) *
+                        matchD * defFac * atkGeneralFactor *
+                        duelMoraleFactor * jitter *
+                        FormationDealt(defender) * FormationTaken(attacker),
+                        true, rng);
+                    defHp -= GeneralHitDamage(r, aTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(atkComp, 0, atkWarship, true) *
+                        matchA * atkFac * defGeneralFactor * jitter *
+                        FormationDealt(attacker) * FormationTaken(defender),
+                        true, rng);
+                }
+                else
+                {
+                    // 다리 연결 후 공선전: 보병 돌입이 핵심, 기마병은 제한적
+                    defHp -= MixedGeneralDamage(r, aTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(atkComp, 0, atkWarship, false) *
+                        matchA * atkFac * defGeneralFactor * jitter *
+                        FormationDealt(attacker) * FormationTaken(defender),
+                        atkComp, rng);
+                    atkHp -= MixedGeneralDamage(r, dTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(defComp, 0, defWarship, false) *
+                        matchD * defFac * atkGeneralFactor *
+                        duelMoraleFactor * 1.1f * jitter *
+                        FormationDealt(defender) * FormationTaken(attacker),
+                        defComp, rng);
+                    float aLoss = dTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(defComp, 1, defWarship, false) *
+                        matchD * 1.7f * defFac * defBurnFactor *
+                        duelMoraleFactor * jitter;
+                    float dLoss = aTroops / 1000f *
+                        EconomyUnits.CompDpsNaval(atkComp, 1, atkWarship, false) *
+                        matchA * 1.7f * atkFac * atkBurnFactor * jitter;
+                    aTroops -= MixedTroopDamage(r, aLoss, defComp, rng);
+                    dTroops -= MixedTroopDamage(r, dLoss, atkComp, rng);
+                }
+                if (defHp <= 0f || dTroops <= d0 * 0.1f) { won = true; break; }
+                if (atkHp <= 0f || aTroops <= a0 * 0.15f) { won = false; break; }
+            }
+            if (won == null) won = false;
+            r.AttackerWon = won.Value;
+            r.Rounds = Math.Min(rounds, 45);
+            r.NavalArcherLosses = (int)archerLosses;
+            float atkCav = 0f, defCav = 0f;
+            if (atkComp != null)
+            {
+                if (atkComp.Length > 3) atkCav += atkComp[3];
+                if (atkComp.Length > 4) atkCav += atkComp[4];
+            }
+            if (defComp != null)
+            {
+                if (defComp.Length > 3) defCav += defComp[3];
+                if (defComp.Length > 4) defCav += defComp[4];
+            }
+            r.NavalCavalryWaiting = (int)(attackerTroops * atkCav +
+                                          defenderTroops * defCav);
+            r.CavalryWaiting = r.NavalCavalryWaiting;
+            r.AttackerHpRatio = Math.Max(0f, atkHp / atkHp0);
+            r.DefenderHpRatio = Math.Max(0f, defHp / defHp0);
+            int atkLossRed = state != null
+                ? state.SkillLossReduction(attacker) : 0;
+            int atkRemaining = (int)(Math.Max(0f, aTroops) +
+                (a0 - Math.Max(0f, aTroops)) * atkLossRed / 100f);
+            if (r.AttackerWon)
+            {
+                r.AttackerRemaining = Math.Max(1, atkRemaining);
+                r.DefenderRemaining = 0;
+            }
+            else
+            {
+                r.AttackerRemaining = Math.Max(0, atkRemaining);
+                r.DefenderRemaining = Math.Max(1, (int)dTroops);
+            }
+            r.AttackerLosses = attackerTroops - r.AttackerRemaining;
+            r.DefenderLosses = defenderTroops - r.DefenderRemaining;
+            return r;
+        }
+
+        /// <summary>수전 화염화살 1회 판정 (오토). 공성 화염화살과
+        /// 같은 지력·기력 규칙을 씁니다.</summary>
+        private static void TryNavalFire(GameState state, Officer shooter,
+            ref int staminaPool, bool alreadyBurned, int round,
+            Random rng, BattleResult r, Action<bool> setBurned)
+        {
+            if (alreadyBurned || shooter == null || shooter.stats == null)
+                return;
+            int intel = shooter.stats.intelligence;
+            float chance = Math.Min(0.25f, Math.Max(0,
+                intel - EconomyUnits.RamFireIntelThreshold) *
+                EconomyUnits.RamFireChancePerIntel);
+            int cost = Math.Max(1, (int)Math.Ceiling(
+                intel * EconomyUnits.RamFireStaminaPerIntel));
+            if (chance < EconomyUnits.RamFireAutoMinChance ||
+                round % EconomyUnits.RamFireAutoIntervalRounds != 0 ||
+                staminaPool <= cost) return;
+            staminaPool -= cost;
+            EconomyUnits.SpendStamina(state, shooter, cost, rng);
+            r.NavalFireAttempts++;
+            if (rng.NextDouble() < chance)
+            {
+                setBurned(true);
+                if (r.ShipBurnRound == 0) r.ShipBurnRound = round;
+            }
         }
 
         /// <summary>성벽 위 궁병/연노병 병력 DPS (돌 던지기는 별도 기본값).</summary>

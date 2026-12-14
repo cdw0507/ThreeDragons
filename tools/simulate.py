@@ -73,7 +73,17 @@ PARAMS = {
     "ram_fire_auto_interval": 3,          # 오토 화염화살 시도 간격(라운드)
     "ram_fire_auto_min_chance": 0.045,     # 오토가 쏘는 최소 발화 확률
     "ram_fire_stamina_per_intel": 0.06,   # 시도 1회 기력 = 지력 × 이 값(올림)
+    # --- 수전 / 전투용 배 (본체 EconomyUnits와 동일) ---
+    "warship_premium_per_1000": 1.5,  # 전투용 배 100% 기준 병력 1000당 월 프리미엄
+    "naval_discount_factor": 0.6,     # 강동/수군 세력 배 유지비 할인
+    "naval_bridge_threshold": 120.0,   # 다리 연결 누적 진척도
+    "naval_archer_high_ground": 0.6,  # 전투용 배 100%에서 궁병 DPS +60%
+    "naval_cavalry_factor": 0.2,      # 수전에서 기마병 전투력 배율
+    "naval_heavy_cav_factor": 0.15,
+    "naval_siege_factor": 0.1,        # 투석거/충차는 배 위에서 거의 무용
 }
+NAVAL_CROSSINGS = {"yangtze", "yellow_river", "huai_river", "sea"}
+NAVAL_DISCOUNT_FACTIONS = {"SunJian", "SunCe", "SunQuan", "Wu", "ShiXie"}
 
 # 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
 # 장수 체력 DPS, 병력 DPS, 성문 DPS (전부 병력 1000당 라운드당)
@@ -245,6 +255,9 @@ class Sim:
         self.preset_of = {}
         self.comp_of = {}          # 실제 적용 중인 병종 구성 (유지비 부족 시 다운그레이드)
         self.cavalry_discount = {}
+        self.warship_target = {}
+        self.warship_effective = {}
+        self.naval_discount = {}
         if self.units:
             # 프리셋 성과를 세력 강약과 분리해 보기 위해 시드마다 배정을 회전
             fids = [f["id"] for f in scenario["factions"] if f["id"] != "Neutral"]
@@ -261,6 +274,22 @@ class Sim:
             self.preset_of["Neutral"] = "infantry"
             self.comp_of["Neutral"] = dict(UNIT_PRESETS["infantry"])
             self.cavalry_discount["Neutral"] = False
+            # 전투용 배 비율: 수군 세력 60%, 강/해안 수도 40%, 그 외 20%
+            self.warship_target = {}
+            self.warship_effective = {}
+            self.naval_discount = {}
+            for fid in fids + ["Neutral"]:
+                cap = self.cities.get(
+                    self.factions[fid]["def"].get("capital_city_id") or "") \
+                    if fid in self.factions else None
+                self.naval_discount[fid] = fid in NAVAL_DISCOUNT_FACTIONS
+                terrain = cap["def"].get("terrain") or [] if cap else []
+                ratio = 0.2 if fid == "Neutral" else \
+                    0.6 if self.naval_discount[fid] else \
+                    0.4 if any(t in terrain for t in
+                               ("river", "coast", "lake")) else 0.2
+                self.warship_target[fid] = ratio
+                self.warship_effective[fid] = ratio
         self._assign_officers()
         self.check_events()
 
@@ -422,6 +451,87 @@ class Sim:
                         UNIT_MATCHUP.get(a, {}).get(d, 1.0)
         return total
 
+    def comp_dps_naval(self, comp, idx, warship, ranged_only):
+        """수전 DPS: 기마병/공성 병기 약화, 궁병 고지 사격 보너스."""
+        high = 1.0 + max(0.0, min(1.0, warship)) * \
+            self.p["naval_archer_high_ground"]
+        factor = {"infantry": 1.05, "archer": high, "repeater": high,
+                  "cavalry": self.p["naval_cavalry_factor"],
+                  "heavy_cav": self.p["naval_heavy_cav_factor"],
+                  "catapult": self.p["naval_siege_factor"] * 3,
+                  "ram": self.p["naval_siege_factor"]}
+        return sum(comp.get(u, 0) * UNIT_TYPES[u][idx] * factor[u]
+                   for u in UNIT_ORDER
+                   if not ranged_only or u in ("archer", "repeater",
+                                               "catapult"))
+
+    def estimated_warship_due(self, fid):
+        if not self.units or fid not in self.warship_target:
+            return 0.0
+        total = sum(cs["troops"] for cs in self.cities_of(fid))
+        due = total / 1000.0 * self.warship_target[fid] * \
+            self.p["warship_premium_per_1000"]
+        if self.naval_discount.get(fid):
+            due *= self.p["naval_discount_factor"]
+        return due
+
+
+    # ----- 명중/접촉 기반 피해 (본체 BattleResolver와 동일) -----
+    def _binomial(self, n, p):
+        if n <= 0 or p <= 0:
+            return 0
+        count = int(n)
+        if self.rng.random() < n - count:
+            count += 1
+        if count <= 0:
+            return 0
+        if count < 30:
+            return sum(1 for _ in range(count) if self.rng.random() < p)
+        mean = count * p
+        sd = math.sqrt(count * p * (1 - p))
+        return max(0, min(count, round(self.rng.gauss(mean, sd))))
+
+    def troop_hit_damage(self, expected, arrow):
+        if expected <= 0:
+            return 0.0
+        p_hit = 0.5 if arrow else 0.75
+        p_lethal = 0.92 if arrow else 0.8
+        graze_incap = 0.1 if arrow else 0.2
+        attempts = expected / (p_hit * (p_lethal + (1 - p_lethal) * graze_incap))
+        hits = self._binomial(attempts, p_hit)
+        deaths = self._binomial(hits, p_lethal)
+        grazes = hits - deaths
+        if arrow:
+            self.unit["arrow_hits"] += hits
+            self.unit["arrow_deaths"] += deaths
+            self.unit["arrow_grazes"] += grazes
+        else:
+            self.unit["melee_deaths"] += deaths
+        return deaths + grazes * graze_incap
+
+    def general_hit_damage(self, expected, arrow):
+        if expected <= 0:
+            return 0.0
+        p_hit = 0.35 if arrow else 0.7
+        hits = self._binomial(expected / (p_hit * 25.0), p_hit)
+        if arrow:
+            self.unit["general_arrow_hits"] += hits
+        return hits * 25.0
+
+    def _arrow_share(self, comp):
+        total = sum(comp.values()) or 1.0
+        return (comp.get("archer", 0) + comp.get("repeater", 0)) / total
+
+    def mixed_troop_damage(self, expected, comp):
+        share = self._arrow_share(comp)
+        return self.troop_hit_damage(expected * share, True) + \
+            self.troop_hit_damage(expected * (1 - share), False)
+
+    def mixed_general_damage(self, expected, comp):
+        share = self._arrow_share(comp)
+        return self.general_hit_damage(expected * share, True) + \
+            self.general_hit_damage(expected * (1 - share), False)
+
     def comp_upkeep(self, fid, comp):
         """병력 1000당 월 유지비 (기병 할인 세력 반영)."""
         total = 0.0
@@ -458,7 +568,12 @@ class Sim:
 
     def resolve_battle(self, atk_officer, atk_troops, def_officer, def_troops,
                        atk_training=50.0, def_training=50.0,
-                       atk_fid=None, def_fid=None, def_city=None):
+                       atk_fid=None, def_fid=None, def_city=None,
+                       crossing=None):
+        if self.units and crossing in NAVAL_CROSSINGS:
+            return self._resolve_battle_naval(
+                atk_officer, atk_troops, def_officer, def_troops,
+                atk_training, def_training, atk_fid, def_fid)
         if self.units:
             return self._resolve_battle_units(
                 atk_officer, atk_troops, def_officer, def_troops,
@@ -607,10 +722,11 @@ class Sim:
                     breach_round = rounds
                 # 성벽 위 화살/연노/돌이 공격 장수를 깎음
                 # (사각지대에서는 거의 닿지 않음)
-                atk_hp -= d_troops / 1000.0 * wall_general_dps \
+                atk_hp -= self.general_hit_damage(
+                    d_troops / 1000.0 * wall_general_dps
                     * (1.3 if ladder
-                       else self.p["wall_shelter_general_factor"]) \
-                    * def_fac * jitter
+                       else self.p["wall_shelter_general_factor"])
+                    * def_fac * jitter, True)
                 wall_loss = d_troops / 1000.0 * wall_troop_dps \
                     * exposure * def_fac * jitter
                 # 기마병 전체가 성벽 사격 희생에서 제외: 근위는
@@ -624,32 +740,41 @@ class Sim:
                     * (self.p["catapult_crew_exposure"] - 1.0))
                 catapult_crew_losses += (wall_loss_base * atk_catapult
                                          * self.p["catapult_crew_exposure"])
+                wall_loss = self.troop_hit_damage(wall_loss, True)
                 wall_losses += wall_loss
-                a_troops -= (d_troops / 1000.0
-                             * self.comp_dps(def_comp, 2)
-                             * match_d * 0.9 * def_fac * jitter) \
-                    * (1.0 - atk_cavalry) + wall_loss
-                d_troops -= a_troops / 1000.0 * atk_ranged_troop_dps \
-                    * 0.5 * atk_fac * jitter
+                a_troops -= self.mixed_troop_damage(
+                    (d_troops / 1000.0 * self.comp_dps(def_comp, 2)
+                     * match_d * 0.9 * def_fac * jitter)
+                    * (1.0 - atk_cavalry), def_comp) + wall_loss
+                d_troops -= self.troop_hit_damage(
+                    a_troops / 1000.0 * atk_ranged_troop_dps
+                    * 0.5 * atk_fac * jitter, True)
                 if ladder:
                     ladder_factor = (0.18 + atk_infantry * 0.35) \
                         * self.p["ladder_strength"]
                     # 사다리를 오르는 것도 기마병은 못 한다(대기 유지)
-                    def_hp -= a_troops / 1000.0 \
-                        * self.comp_dps(atk_comp, 1, siege_engaged=True) \
-                        * match_a * ladder_factor * atk_fac * jitter
-                    d_troops -= a_troops / 1000.0 \
-                        * self.comp_dps(atk_comp, 2, siege_engaged=True) \
-                        * match_a * ladder_factor * 1.2 * atk_fac * jitter
+                    def_hp -= self.general_hit_damage(
+                        a_troops / 1000.0
+                        * self.comp_dps(atk_comp, 1, siege_engaged=True)
+                        * match_a * ladder_factor * atk_fac * jitter, False)
+                    d_troops -= self.troop_hit_damage(
+                        a_troops / 1000.0
+                        * self.comp_dps(atk_comp, 2, siege_engaged=True)
+                        * match_a * ladder_factor * 1.2 * atk_fac * jitter,
+                        False)
             else:
-                def_hp -= a_troops / 1000.0 * self.comp_dps(atk_comp, 1) \
-                    * match_a * atk_fac * jitter
-                atk_hp -= d_troops / 1000.0 * self.comp_dps(def_comp, 1) \
-                    * match_d * def_fac * 1.15 * jitter  # 수비 보정
-                a_troops -= d_troops / 1000.0 * self.comp_dps(def_comp, 2) \
-                    * match_d * 1.7 * def_fac * jitter
-                d_troops -= a_troops / 1000.0 * self.comp_dps(atk_comp, 2) \
-                    * match_a * 1.7 * atk_fac * jitter
+                def_hp -= self.mixed_general_damage(
+                    a_troops / 1000.0 * self.comp_dps(atk_comp, 1)
+                    * match_a * atk_fac * jitter, atk_comp)
+                atk_hp -= self.mixed_general_damage(
+                    d_troops / 1000.0 * self.comp_dps(def_comp, 1)
+                    * match_d * def_fac * 1.15 * jitter, def_comp)
+                a_troops -= self.mixed_troop_damage(
+                    d_troops / 1000.0 * self.comp_dps(def_comp, 2)
+                    * match_d * 1.7 * def_fac * jitter, def_comp)
+                d_troops -= self.mixed_troop_damage(
+                    a_troops / 1000.0 * self.comp_dps(atk_comp, 2)
+                    * match_a * 1.7 * atk_fac * jitter, atk_comp)
             if def_hp <= 0 or d_troops <= d0 * 0.1:
                 won = True
                 break
@@ -688,6 +813,151 @@ class Sim:
         def_remaining = int(max(1.0, d_troops))
         return False, atk_remaining, def_remaining
 
+
+    def _resolve_battle_naval(self, atk_officer, atk_troops, def_officer,
+                              def_troops, atk_training, def_training,
+                              atk_fid, def_fid):
+        """수전: 배는 고정 지형. 다리가 놓이기 전에는 궁병 고지 사격만,
+        연결 후 공선전. 대장선은 맨 후방이라 전방이 무너지기 전에는
+        장수 피해 25%. 화염화살로 상대 배를 불태우면 충원 지연으로
+        그쪽 병력 DPS -20%. 기마병/공성 병기는 거의 무용."""
+        atk_comp = self.comp_of.get(atk_fid) or UNIT_PRESETS["infantry"]
+        def_comp = self.comp_of.get(def_fid) or UNIT_PRESETS["infantry"]
+        atk_ship = self.warship_effective.get(atk_fid, 0.2)
+        def_ship = self.warship_effective.get(def_fid, 0.2)
+        atk_hp = self._general_hp(atk_officer)
+        def_hp = self._general_hp(def_officer)
+        atk_hp0, def_hp0 = atk_hp, def_hp
+        a_troops, d_troops = float(atk_troops), float(def_troops)
+        a0, d0 = max(1.0, a_troops), max(1.0, d_troops)
+        atk_fac = self.officer_factor(atk_officer) * (0.8 + atk_training / 250.0)
+        def_fac = self.officer_factor(def_officer) * (0.8 + def_training / 250.0) * 1.45
+        atk_eff = skill_effects(self.data, atk_officer)
+        def_eff = skill_effects(self.data, def_officer)
+        atk_fac *= 1 + atk_eff.get("attack_pct", 0) / 100.0
+        def_fac *= 1 + def_eff.get("defense_pct", 0) / 100.0
+        match_a = 1 + (self.comp_matchup(atk_comp, def_comp) - 1) * 0.5
+        match_d = 1 + (self.comp_matchup(def_comp, atk_comp) - 1) * 0.5
+        bridge_progress = 0.0
+        bridge_round = 0
+        atk_burned = def_burned = False
+        burn_round = 0
+        flagship_round = 0
+        archer_losses = 0.0
+        won = None
+        rounds = 0
+
+        def try_fire(shooter, already):
+            nonlocal burn_round
+            if already or not shooter:
+                return already
+            intel = shooter["stats"]["intelligence"]
+            chance = min(0.25, max(0, intel
+                         - self.p["ram_fire_intel_threshold"])
+                         * self.p["ram_fire_chance_per_intel"])
+            cost = max(1, math.ceil(
+                intel * self.p["ram_fire_stamina_per_intel"]))
+            if (chance >= self.p["ram_fire_auto_min_chance"]
+                    and rounds % self.p["ram_fire_auto_interval"] == 0
+                    and self.stamina.get(shooter["id"], 100) > cost):
+                self._spend_stamina(shooter["id"], cost)
+                self.unit["naval_fire_attempts"] += 1
+                if self.rng.random() < chance:
+                    if not burn_round:
+                        burn_round = rounds
+                    return True
+            return already
+
+        for rounds in range(1, 46):
+            jitter = 0.9 + self.rng.random() * 0.2
+            if not bridge_round:
+                bridge_progress += (6.0 + atk_comp.get("infantry", 0) * 10.0
+                                    + atk_ship * 4.0) \
+                    * (0.7 if atk_burned else 1.0)
+                if bridge_progress >= self.p["naval_bridge_threshold"]:
+                    bridge_round = rounds
+            bridged = bool(bridge_round)
+            def_burned = try_fire(atk_officer, def_burned)
+            atk_burned = try_fire(def_officer, atk_burned)
+            atk_burn_f = 0.8 if atk_burned else 1.0
+            def_burn_f = 0.8 if def_burned else 1.0
+            atk_exposed = a_troops <= a0 * 0.4 or \
+                (bridged and rounds - bridge_round >= 20)
+            def_exposed = d_troops <= d0 * 0.4 or \
+                (bridged and rounds - bridge_round >= 20)
+            if (atk_exposed or def_exposed) and not flagship_round:
+                flagship_round = rounds
+            atk_gf = 1.0 if atk_exposed else 0.25
+            def_gf = 1.0 if def_exposed else 0.25
+            if not bridged:
+                a_loss = d_troops / 1000.0 * self.comp_dps_naval(
+                    def_comp, 2, def_ship, True) * match_d * def_fac \
+                    * def_burn_f * jitter
+                d_loss = a_troops / 1000.0 * self.comp_dps_naval(
+                    atk_comp, 2, atk_ship, True) * match_a * atk_fac \
+                    * atk_burn_f * jitter
+                a_loss = self.troop_hit_damage(a_loss, True)
+                d_loss = self.troop_hit_damage(d_loss, True)
+                archer_losses += a_loss + d_loss
+                a_troops -= a_loss
+                d_troops -= d_loss
+                atk_hp -= self.general_hit_damage(
+                    d_troops / 1000.0 * self.comp_dps_naval(
+                        def_comp, 1, def_ship, True) * match_d * def_fac
+                    * atk_gf * jitter, True)
+                def_hp -= self.general_hit_damage(
+                    a_troops / 1000.0 * self.comp_dps_naval(
+                        atk_comp, 1, atk_ship, True) * match_a * atk_fac
+                    * def_gf * jitter, True)
+            else:
+                def_hp -= self.mixed_general_damage(
+                    a_troops / 1000.0 * self.comp_dps_naval(
+                        atk_comp, 1, atk_ship, False) * match_a * atk_fac
+                    * def_gf * jitter, atk_comp)
+                atk_hp -= self.mixed_general_damage(
+                    d_troops / 1000.0 * self.comp_dps_naval(
+                        def_comp, 1, def_ship, False) * match_d * def_fac
+                    * atk_gf * 1.1 * jitter, def_comp)
+                a_troops -= self.mixed_troop_damage(
+                    d_troops / 1000.0 * self.comp_dps_naval(
+                        def_comp, 2, def_ship, False) * match_d * 1.7
+                    * def_fac * def_burn_f * jitter, def_comp)
+                d_troops -= self.mixed_troop_damage(
+                    a_troops / 1000.0 * self.comp_dps_naval(
+                        atk_comp, 2, atk_ship, False) * match_a * 1.7
+                    * atk_fac * atk_burn_f * jitter, atk_comp)
+            if def_hp <= 0 or d_troops <= d0 * 0.1:
+                won = True
+                break
+            if atk_hp <= 0 or a_troops <= a0 * 0.15:
+                won = False
+                break
+        if won is None:
+            won = False
+        self.unit["battles"] += 1
+        self.unit["rounds"] += rounds
+        self.unit["naval_battles"] += 1
+        if bridge_round:
+            self.unit["naval_bridge"] += 1
+            self.unit["naval_bridge_rounds"] += bridge_round
+        if atk_burned or def_burned:
+            self.unit["naval_ship_burned"] += 1
+        if flagship_round:
+            self.unit["naval_flagship_exposed"] += 1
+        self.unit["naval_archer_losses"] += archer_losses
+        self.unit["atk_loss_ratio"] += max(0.0, 1 - max(0.0, a_troops) / a0)
+        self.unit["def_loss_ratio"] += max(0.0, 1 - max(0.0, d_troops) / d0)
+        self.unit["atk_hp_loss_ratio"] += max(0.0, 1 - atk_hp / atk_hp0)
+        self.unit["def_hp_loss_ratio"] += max(0.0, 1 - def_hp / def_hp0)
+        if won:
+            self.unit["naval_atk_wins"] += 1
+        atk_loss_red = atk_eff.get("loss_reduction_pct", 0) / 100.0
+        atk_remaining = int(max(0.0, a_troops)
+                            + (a0 - max(0.0, a_troops)) * atk_loss_red)
+        if won:
+            return True, max(1, atk_remaining), 0
+        return False, atk_remaining, int(max(1.0, d_troops))
+
     # ---------- 이동/공격 (GameState.OrderMove 재현) ----------
     def order_move(self, fid, from_id, to_id, troops):
         frm, to = self.cities[from_id], self.cities[to_id]
@@ -714,10 +984,14 @@ class Sim:
             self.add_relation(fid, defender_faction, -20)
         defender = self.best_officer_in(to_id, defender_faction)
         self.attacks += 1
+        crossing = next((c.get("crossing") for c in
+                         frm["def"].get("connections") or []
+                         if c["to"] == to_id), None)
         won, atk_remaining, def_remaining = self.resolve_battle(
             attacker, troops, defender, to["troops"],
             frm.get("training", 50.0), to.get("training", 50.0),
-            atk_fid=fid, def_fid=defender_faction, def_city=to)
+            atk_fid=fid, def_fid=defender_faction, def_city=to,
+            crossing=crossing)
         if self.economy:
             self._battle_stamina(attacker, won)
             self._battle_stamina(defender, not won)
@@ -1065,6 +1339,7 @@ class Sim:
                 reserve += len(mine) * 12 * self.p["auto_cost_scale"]
             if self.units:
                 reserve += self.estimated_unit_due(fid)
+                reserve += self.estimated_warship_due(fid)
             if f["gold"] < self.COMMAND_COST[command] + reserve:
                 break
             if self.execute_city_command(fid, cs["def"]["id"], command):
@@ -1074,6 +1349,7 @@ class Sim:
             if self.economy else 0
         if self.units:
             auto_reserve += self.estimated_unit_due(fid)
+            auto_reserve += self.estimated_warship_due(fid)
         if f["gold"] > 1000 + auto_reserve:
             rewarded = 0
             for oid in list(self.officer_faction.keys()):
@@ -1131,6 +1407,11 @@ class Sim:
                 ratio = atk_power / max(1.0, def_power)
                 if self.economy and frm.get("scout"):
                     ratio *= 1.04  # 정탐 구독: 인접 도시 정보로 공격 판단 정확도 상승
+                if self.units and conn.get("crossing") in NAVAL_CROSSINGS:
+                    atk_ship = self.warship_effective.get(fid, 0.2)
+                    def_ship = self.warship_effective.get(to["owner"], 0.2)
+                    ratio *= (1 + (atk_ship - 0.3) * 0.3) / \
+                        (1 + (def_ship - 0.3) * 0.3)
                 if to["owner"] == "Neutral":
                     ratio *= 1.1
                 if ratio > best_ratio * penalty:
@@ -1361,6 +1642,20 @@ class Sim:
                    - self.p["upkeep_per_1000"]) * self.p["unit_cost_scale"]
         return max(0.0, total / 1000.0 * premium)
 
+    def _process_warship(self, fid, f):
+        """전투용 배 유지비 프리미엄. 부족하면 실제 비율이 줄어든다."""
+        target = self.warship_target.get(fid, 0.2)
+        due = self.estimated_warship_due(fid)
+        self.unit["warship_cost_due"] += due
+        if due <= 0:
+            self.warship_effective[fid] = target
+            return
+        budget = max(0, f["gold"] - 500)
+        paid = min(due, budget)
+        f["gold"] -= int(paid)
+        self.unit["warship_cost_paid"] += paid
+        self.warship_effective[fid] = target * paid / due
+
     def process_units(self):
         """월말: 병종 유지비 프리미엄(기본 유지비 25 초과분) 결제.
         돈이 부족하면 고급 병종 비율이 자동으로 보병 쪽으로 다운그레이드."""
@@ -1378,6 +1673,7 @@ class Sim:
                 f["gold"] -= int(due)
                 self.unit["unit_cost_rebate"] += -due
                 self.comp_of[fid] = target
+                self._process_warship(fid, f)
                 continue
             budget = max(0, f["gold"] - 500)  # 예비금 유지
             paid = min(due, budget)
@@ -1394,6 +1690,7 @@ class Sim:
                 self.comp_of[fid] = comp
                 self.unit["downgrade_faction_months"] += 1
                 self.unit["unit_cost_unpaid"] += due - paid
+            self._process_warship(fid, f)
             if f["gold"] <= 0:
                 self.unit["bankrupt_faction_months"] += 1
         # 자금 곡선 기록 (economy 꺼진 경우에도 units만으로 기록)
@@ -1636,7 +1933,13 @@ def report(scenario, runs, turns):
                  "catapult_crew_losses", "atk_loss_ratio",
                  "def_loss_ratio", "unit_cost_due",
                  "unit_cost_paid", "unit_cost_unpaid", "unit_cost_rebate",
-                 "downgrade_faction_months", "bankrupt_faction_months"]
+                 "downgrade_faction_months", "bankrupt_faction_months",
+                 "naval_battles", "naval_atk_wins", "naval_bridge",
+                 "naval_bridge_rounds", "naval_ship_burned",
+                 "naval_fire_attempts", "naval_flagship_exposed",
+                 "naval_archer_losses", "warship_cost_due",
+                 "warship_cost_paid", "arrow_hits", "arrow_deaths",
+                 "arrow_grazes", "melee_deaths", "general_arrow_hits"]
         uavg = {k: statistics.mean(r["unit"].get(k, 0) for r in runs)
                 for k in ukeys}
         income = statistics.mean(r["eco"].get("income_total", 0) for r in runs)
@@ -1668,6 +1971,23 @@ def report(scenario, runs, turns):
               f"화염화살 시도 전투당 평균 "
               f"{uavg['ram_fire_attempts']/max(1,uavg['battles']):.2f}회 "
               f"(기력 {uavg['ram_fire_stamina']/max(1,uavg['battles']):.1f} 소모)")
+        if uavg['naval_battles']:
+            print(f"  [수전] 전투 {uavg['naval_battles']:.0f}회"
+                  f"(전체 {uavg['naval_battles']/max(1,uavg['battles'])*100:.0f}%), "
+                  f"공격측 승률 {uavg['naval_atk_wins']/max(1,uavg['naval_battles'])*100:.0f}%, "
+                  f"다리 연결 {uavg['naval_bridge']/max(1,uavg['naval_battles'])*100:.0f}%"
+                  f"(평균 {uavg['naval_bridge_rounds']/max(1,uavg['naval_bridge']):.1f}라운드), "
+                  f"배 발화 {uavg['naval_ship_burned']/max(1,uavg['naval_battles'])*100:.0f}%"
+                  f"(화염화살 시도 전투당 {uavg['naval_fire_attempts']/max(1,uavg['naval_battles']):.2f}회), "
+                  f"대장선 노출 {uavg['naval_flagship_exposed']/max(1,uavg['naval_battles'])*100:.0f}%, "
+                  f"궁병 고지 희생 전투당 {uavg['naval_archer_losses']/max(1,uavg['naval_battles']):.0f}명, "
+                  f"배 유지비 납부 {uavg['warship_cost_paid']:,.0f}"
+                  f"(수입의 {uavg['warship_cost_paid']/max(1,income)*100:.2f}%)")
+        print(f"  [피해원인] 전투당 화살 명중 {uavg['arrow_hits']/max(1,uavg['battles']):.0f}"
+              f"(사망 {uavg['arrow_deaths']/max(1,uavg['battles']):.0f}, "
+              f"스침 생존 {uavg['arrow_grazes']/max(1,uavg['battles']):.0f}), "
+              f"육탄전 사망 {uavg['melee_deaths']/max(1,uavg['battles']):.0f}, "
+              f"장수 화살 명중 전투당 {uavg['general_arrow_hits']/max(1,uavg['battles']):.1f}회")
         print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
               f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "

@@ -767,6 +767,31 @@ namespace ThreeDragons.UI
                     L.Get(EconomyUnits.UnitKeys[i]) + " " +
                     (int)(effective[i] * 100f) + "%";
             AddInfoRow(content, L.F("unit_effective", effectiveText));
+
+            // 전투용 배 비율 슬라이더 (투자 비율 = 수전 궁병 고지 강화)
+            Text warshipLabel;
+            Slider warshipSlider;
+            AddSliderRow(content,
+                L.F("warship_ratio_row",
+                    (int)(faction.WarshipRatio * 100f)),
+                faction.WarshipRatio,
+                value =>
+                {
+                    faction.WarshipRatio = value;
+                },
+                out warshipLabel, out warshipSlider);
+            // 슬라이더를 놓으면 패널을 새로 그려 예상 유지비를 갱신
+            warshipSlider.onValueChanged.AddListener(value =>
+            {
+                if (warshipLabel != null)
+                    warshipLabel.text = L.F("warship_ratio_row",
+                        (int)(value * 100f));
+            });
+            AddInfoRow(content, L.F("warship_due",
+                (int)EconomyUnits.EstimatedWarshipDue(_state, faction),
+                (int)(faction.EffectiveWarshipRatio * 100f)));
+            if (faction.NavalDiscount)
+                AddInfoRow(content, L.Get("naval_discount_note"));
         }
 
         private static void AddToggleRow(RectTransform content, string label,

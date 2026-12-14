@@ -82,6 +82,61 @@ namespace ThreeDragons.Core
         public const float RamFireAutoMinChance = 0.045f;    // 오토가 쏘는 최소 발화 확률
         public const float RamFireStaminaPerIntel = 0.06f;  // 시도 1회 기력 = 지력 × 이 값(올림)
 
+        // ---------- 수전 / 전투용 배 ----------
+        // 강·바다를 건너는 연결로 공격하면 배 위 전투(수전)가 됩니다.
+        // 배는 고정 지형처럼 작용하고, 돌격으로 배끝에 붙으면 다리가
+        // 자동으로 놓여 건너가 싸울 수 있습니다(공선전). 비싼 전투용
+        // 배 비율을 높이면 유지비 프리미엄이 나가지만 궁병이 올라갈
+        // 위치가 많아져 궁병·연노병이 자동으로 고지에 올라 쏩니다.
+        public const float WarshipPremiumPer1000 = 1.5f; // 전투용 배 100% 기준 병력 1000당 월 프리미엄
+        public const float NavalDiscountFactor = 0.6f; // 강동/수군 세력 배 유지비 할인
+        public const float NavalBridgeThreshold = 120f; // 다리 연결 누적 진척도
+        public const float NavalArcherHighGround = 0.6f; // 전투용 배 100%에서 궁병 DPS +60%
+        public const float NavalCavalryFactor = 0.2f;  // 수전에서 기마병 전투력 배율
+        public const float NavalHeavyCavFactor = 0.15f;
+        public const float NavalSiegeFactor = 0.1f;    // 투석거/충차는 배 위에서 거의 무용
+
+        public static bool IsNavalCrossing(string crossing)
+        {
+            return crossing == "yangtze" || crossing == "yellow_river" ||
+                   crossing == "huai_river" || crossing == "sea";
+        }
+
+        /// <summary>수전 병종 DPS: 기마병·공성 병기는 가치가 크게 떨어지고,
+        /// 궁병/연노병은 전투용 배 비율만큼 고지 사격 보너스를 받습니다.
+        /// rangedOnly면 다리 연결 전 원거리 병종만 계산합니다.</summary>
+        public static float CompDpsNaval(float[] comp, int kind,
+            float warshipRatio, bool rangedOnly)
+        {
+            if (comp == null) comp = PresetRatios("infantry");
+            float[] table = kind == 0 ? UnitGeneralDps : UnitTroopDps;
+            float highGround = 1f + Math.Max(0f, Math.Min(1f, warshipRatio)) *
+                               NavalArcherHighGround;
+            float[] factor =
+            {
+                1.05f, highGround, highGround, NavalCavalryFactor,
+                NavalHeavyCavFactor, NavalSiegeFactor * 3f, NavalSiegeFactor,
+            };
+            float total = 0f;
+            for (int i = 0; i < UnitCount && i < comp.Length; i++)
+            {
+                if (rangedOnly && i != 1 && i != 2 && i != 5) continue;
+                total += comp[i] * table[i] * factor[i];
+            }
+            return total;
+        }
+
+        /// <summary>이번 달 전투용 배 유지비 프리미엄 예상액.</summary>
+        public static float EstimatedWarshipDue(GameState state,
+            FactionState faction)
+        {
+            if (state == null || faction == null) return 0f;
+            float due = state.TotalTroopsOf(faction.Id) / 1000f *
+                        Math.Max(0f, Math.Min(1f, faction.WarshipRatio)) *
+                        WarshipPremiumPer1000;
+            return faction.NavalDiscount ? due * NavalDiscountFactor : due;
+        }
+
         // ---------- 유지보수 자동화 ----------
         public const float ScoutCost = 2f;            // 국경 도시 정탐
         public const float SecurityBase = 2f;
@@ -562,6 +617,7 @@ namespace ThreeDragons.Core
                     // 보병형 등 기본보다 싸면 차액 환급
                     faction.Gold -= (int)due;
                     faction.EffectiveUnitRatios = target;
+                    ProcessWarshipUpkeep(state, faction);
                     continue;
                 }
                 float budget = Math.Max(0, faction.Gold - 500);
@@ -585,7 +641,26 @@ namespace ThreeDragons.Core
                     comp[0] += 1f - sum;
                     faction.EffectiveUnitRatios = comp;
                 }
+                ProcessWarshipUpkeep(state, faction);
             }
+        }
+
+        /// <summary>전투용 배 유지비 프리미엄 결제. 돈이 부족하면
+        /// 실제 전투용 배 비율이 납부 비율만큼 줄어듭니다.</summary>
+        private static void ProcessWarshipUpkeep(GameState state,
+            FactionState faction)
+        {
+            float target = Math.Max(0f, Math.Min(1f, faction.WarshipRatio));
+            float due = EstimatedWarshipDue(state, faction);
+            if (due <= 0f)
+            {
+                faction.EffectiveWarshipRatio = target;
+                return;
+            }
+            float budget = Math.Max(0, faction.Gold - 500);
+            float paid = Math.Min(due, budget);
+            faction.Gold = Math.Max(0, faction.Gold - (int)paid);
+            faction.EffectiveWarshipRatio = target * paid / due;
         }
     }
 }

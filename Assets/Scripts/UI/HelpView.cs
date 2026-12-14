@@ -90,7 +90,9 @@ namespace ThreeDragons.UI
             "공성전에서는 장수와 근위 기마병이 성벽 아래 사각지대에서 보호받고, " +
             "나머지 기마병은 후방에서 대기하다 성문이 깨지면 돌입합니다. " +
             "투석거는 성벽을 허물고 충차는 성문을 부수며, 지력 높은 수비 장수는 " +
-            "화염화살로 충차를 불태울 수 있습니다.\n\n" +
+            "화염화살로 충차를 불태울 수 있습니다. 강·바다를 건너 공격하면 수전(배 위 전투)이 " +
+            "되어 다리가 놓이기 전에는 궁병 사격만 오가고, 전투용 배 비율을 높이면 궁병이 " +
+            "고지에 올라 더 세게 쏩니다. 기마병은 배 위에서 거의 쓸모가 없습니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -148,7 +150,10 @@ namespace ThreeDragons.UI
             "training 70). Security below 30 invites bandits, and disasters cut income " +
             "until waterworks repair them. Your unit investment ratios (infantry/archers/" +
             "repeaters/cavalry/heavy cavalry/catapults/rams) become the army composition; " +
-            "advanced units cost an upkeep premium and downgrade to infantry if unpaid.\n\n" +
+            "advanced units cost an upkeep premium and downgrade to infantry if unpaid. " +
+            "Attacking across a river or sea starts a naval battle on deck: only archers " +
+            "shoot until a boarding bridge connects, a higher warship share puts more " +
+            "archers on high ground, and cavalry is nearly useless aboard ship.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

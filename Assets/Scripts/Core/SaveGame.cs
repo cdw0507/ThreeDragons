@@ -19,6 +19,9 @@ namespace ThreeDragons.Core
         public string unit_preset;
         public List<float> unit_ratios = new List<float>();
         public List<float> effective_unit_ratios = new List<float>();
+        // v4: 전투용 배 투자 비율 (구버전 저장은 세력 기본값 유지)
+        public float warship_ratio;
+        public float effective_warship_ratio;
     }
 
     [Serializable]
@@ -52,7 +55,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 3;
+        public int version = 4;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -114,6 +117,8 @@ namespace ThreeDragons.Core
                     auto_water = f.AutoWater,
                     auto_training = f.AutoTraining,
                     unit_preset = f.UnitPreset ?? "balanced",
+                    warship_ratio = f.WarshipRatio,
+                    effective_warship_ratio = f.EffectiveWarshipRatio,
                 };
                 if (f.UnitRatios != null)
                     sf.unit_ratios.AddRange(f.UnitRatios);
@@ -271,7 +276,14 @@ namespace ThreeDragons.Core
                                 f.EffectiveUnitRatios);
                         }
                     }
-                    // 구버전(v2 이하): 구독 전부 켬, 프리셋 기본값 유지
+                    if (d.version >= 4)
+                    {
+                        f.WarshipRatio = Math.Max(0f,
+                            Math.Min(1f, sf.warship_ratio));
+                        f.EffectiveWarshipRatio = Math.Max(0f,
+                            Math.Min(1f, sf.effective_warship_ratio));
+                    }
+                    // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
             if (d.cities != null)

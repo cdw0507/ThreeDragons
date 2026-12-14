@@ -22,6 +22,10 @@ namespace ThreeDragons.Core
         public float[] UnitRatios;
         public float[] EffectiveUnitRatios;
         public bool CavalryDiscount; // 서량/북방 수도: 기병 유지비 30% 할인
+        // 전투용 배 투자 비율 (목표)과 유지비 부족 시 줄어든 실제 비율
+        public float WarshipRatio = 0.3f;
+        public float EffectiveWarshipRatio = 0.3f;
+        public bool NavalDiscount; // 강동/수군 세력: 배 유지비 40% 할인
         public string Id { get { return Def.id; } }
     }
 
@@ -185,7 +189,7 @@ namespace ThreeDragons.Core
             int factionIndex = 0;
             foreach (FactionState f in s.Factions.Values)
             {
-                CityState cap;
+                CityState cap = null;
                 if (f.Def != null &&
                     !string.IsNullOrEmpty(f.Def.capital_city_id) &&
                     s.Cities.TryGetValue(f.Def.capital_city_id, out cap) &&
@@ -198,12 +202,24 @@ namespace ThreeDragons.Core
                 f.UnitRatios = EconomyUnits.PresetRatios(f.UnitPreset);
                 f.EffectiveUnitRatios =
                     EconomyUnits.PresetRatios(f.UnitPreset);
+                // 수군 개성: 손씨/오/사섭 등 강동·남방 세력은 배 유지비
+                // 할인과 높은 전투용 배 비율로 시작합니다.
+                f.NavalDiscount = f.Id == "SunJian" || f.Id == "SunCe" ||
+                    f.Id == "SunQuan" || f.Id == "Wu" || f.Id == "ShiXie";
+                f.WarshipRatio = f.Id == "Neutral" ? 0.2f
+                    : f.NavalDiscount ? 0.6f
+                    : cap != null && cap.Def != null &&
+                      cap.Def.terrain != null &&
+                      (cap.Def.terrain.Contains("river") ||
+                       cap.Def.terrain.Contains("coast") ||
+                       cap.Def.terrain.Contains("lake")) ? 0.4f : 0.2f;
+                f.EffectiveWarshipRatio = f.WarshipRatio;
                 factionIndex++;
             }
 
             s.AssignOfficers();
             s.AddLog(L.F("log_scenario_start", scenario.year, L.Name(scenario)));
-            EventEngine.Check(s, new Random()); // 시작 연월 이벤트
+            EventEngine.Check(s, new System.Random()); // 시작 연월 이벤트
             return s;
         }
 
@@ -464,6 +480,18 @@ namespace ThreeDragons.Core
             return false;
         }
 
+        /// <summary>두 도시 연결의 crossing 종류 (없으면 null).</summary>
+        public string ConnectionCrossing(string a, string b)
+        {
+            City ca;
+            if (Data == null || string.IsNullOrEmpty(a) ||
+                !Data.CityById.TryGetValue(a, out ca) || ca.connections == null)
+                return null;
+            foreach (CityConnection conn in ca.connections)
+                if (conn.to == b) return conn.crossing;
+            return null;
+        }
+
         public Color FactionColor(string factionId)
         {
             FactionState f;
@@ -542,19 +570,58 @@ namespace ThreeDragons.Core
             FactionState atkFaction, defFaction;
             Factions.TryGetValue(factionId, out atkFaction);
             Factions.TryGetValue(defenderFaction, out defFaction);
-            // 공성전: 성문을 깨야 수비 장수 공격 가능 (내구도는 UNIT_SIM
-            // 권장대로 상향해 파괴 성공률 80% 안팎 목표)
-            float gateHp = (450f + to.Def.importance * 220f +
-                            to.Development * 6f) * EconomyUnits.GateScale;
-            BattleResult r = BattleResolver.ResolveSiege(this,
-                attacker, troops,
-                atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
-                from.Training,
-                defender, to.Troops,
-                defFaction != null ? defFaction.EffectiveUnitRatios : null,
-                to.Training, gateHp, to.Def.importance, to.Development, rng);
+            // 강·바다를 건너는 연결이면 수전(배 위 전투), 아니면 공성전
+            bool naval = EconomyUnits.IsNavalCrossing(
+                ConnectionCrossing(fromCityId, toCityId));
+            BattleResult r;
+            if (naval)
+            {
+                r = BattleResolver.ResolveNaval(this,
+                    attacker, troops,
+                    atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
+                    from.Training,
+                    atkFaction != null ? atkFaction.EffectiveWarshipRatio : 0.2f,
+                    defender, to.Troops,
+                    defFaction != null ? defFaction.EffectiveUnitRatios : null,
+                    to.Training,
+                    defFaction != null ? defFaction.EffectiveWarshipRatio : 0.2f,
+                    rng);
+            }
+            else
+            {
+                // 공성전: 성문을 깨야 수비 장수 공격 가능
+                float gateHp = (450f + to.Def.importance * 220f +
+                                to.Development * 6f) * EconomyUnits.GateScale;
+                r = BattleResolver.ResolveSiege(this,
+                    attacker, troops,
+                    atkFaction != null ? atkFaction.EffectiveUnitRatios : null,
+                    from.Training,
+                    defender, to.Troops,
+                    defFaction != null ? defFaction.EffectiveUnitRatios : null,
+                    to.Training, gateHp, to.Def.importance, to.Development, rng);
+            }
             if (!string.IsNullOrEmpty(r.DuelLog)) AddLog(r.DuelLog);
             LastSiegeDetail = null;
+            if (r.IsNaval)
+            {
+                string bridgeText = r.BridgeRound > 0
+                    ? L.F("naval_bridge", r.BridgeRound)
+                    : L.Get("naval_no_bridge");
+                string archerText = r.NavalArcherLosses > 0
+                    ? L.F("naval_archer_fire", r.NavalArcherLosses) : "";
+                string cavText = r.NavalCavalryWaiting > 0
+                    ? L.F("naval_cavalry_waiting", r.NavalCavalryWaiting)
+                    : "";
+                string burnText = r.ShipBurnRound > 0
+                    ? L.F("naval_ship_burned", r.ShipBurnRound) : "";
+                string flagshipText = r.FlagshipExposedRound > 0
+                    ? L.F("naval_flagship", r.FlagshipExposedRound) : "";
+                LastSiegeDetail = (L.Get("naval_battle") + " " + bridgeText +
+                                   " " + archerText + " " + cavText + " " +
+                                   burnText + " " + flagshipText).Trim();
+                AddLog(L.F("log_naval_detail", L.Name(to.Def),
+                    LastSiegeDetail));
+            }
             if (r.LadderInstalled || r.WallLosses > 0 || r.WallShelterUsed)
             {
                 string ladderText = r.LadderInstalled
@@ -584,6 +651,11 @@ namespace ThreeDragons.Core
                     LastSiegeDetail));
             }
 
+            string causeText = L.F("damage_causes", r.ArrowHits,
+                r.ArrowDeaths, r.ArrowGrazes, r.MeleeDeaths,
+                r.GeneralArrowHits);
+            LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
+                ? causeText : LastSiegeDetail + " " + causeText;
             string result;
             if (r.AttackerWon)
             {

@@ -47,7 +47,8 @@ namespace ThreeDragons.Core
                 float reserve = 1500f +
                     EconomyUnits.EstimatedAutoDue(state, faction) +
                     Math.Max(0f,
-                        EconomyUnits.EstimatedUnitDue(state, faction));
+                        EconomyUnits.EstimatedUnitDue(state, faction)) +
+                    EconomyUnits.EstimatedWarshipDue(state, faction);
                 if (faction.Gold <
                     GameState.CommandCost(command) + reserve) break;
                 if (state.ExecuteCityCommand(faction.Id, cs.Id, command, rng)
@@ -56,7 +57,8 @@ namespace ThreeDragons.Core
             }
 
             float autoReserve = EconomyUnits.EstimatedAutoDue(state, faction) +
-                Math.Max(0f, EconomyUnits.EstimatedUnitDue(state, faction));
+                Math.Max(0f, EconomyUnits.EstimatedUnitDue(state, faction)) +
+                EconomyUnits.EstimatedWarshipDue(state, faction);
             // 충성도 낮은 장수 포상 (최대 2명)
             if (faction.Gold > 1000 + autoReserve)
             {
@@ -160,6 +162,15 @@ namespace ThreeDragons.Core
                         EconomyUnits.TrainingFactor(to.Training) *
                         EconomyUnits.UnitPowerFactor(defFaction, false);
                     float ratio = atkPower / Math.Max(1f, defPower);
+                    // 수전이면 전투용 배 비율이 높은 쪽이 유리
+                    if (EconomyUnits.IsNavalCrossing(conn.crossing))
+                    {
+                        float atkShip = faction.EffectiveWarshipRatio;
+                        float defShip = defFaction != null
+                            ? defFaction.EffectiveWarshipRatio : 0.2f;
+                        ratio *= (1f + (atkShip - 0.3f) * 0.3f) /
+                                 (1f + (defShip - 0.3f) * 0.3f);
+                    }
                     // 중립 도시를 약간 선호
                     if (to.OwnerFactionId == "Neutral") ratio *= 1.1f;
                     if (ratio > bestRatio * relationPenalty)
