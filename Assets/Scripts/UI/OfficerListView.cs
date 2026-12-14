@@ -428,7 +428,7 @@ namespace ThreeDragons.UI
                 actions.Add(() =>
                 {
                     MarriageSystem.TryStartHeirAttempt(_state,
-                        capturedSpouse, new Random());
+                        capturedSpouse, new System.Random());
                     ShowDetail(officer);
                 });
             }
@@ -450,7 +450,7 @@ namespace ThreeDragons.UI
                 actions.Add(() =>
                 {
                     MarriageSystem.TryStartHeirAttempt(_state,
-                        capturedServant, new Random());
+                        capturedServant, new System.Random());
                     ShowDetail(officer);
                 });
             }
@@ -678,7 +678,7 @@ namespace ThreeDragons.UI
                                 .TryProposeConcubineMarriage(
                                     _state, capturedConcubine,
                                     capturedCandidate.id, rank,
-                                    new Random());
+                                    new System.Random());
                             if (capturedConcubine
                                     .HolderOfficerId != officer.id)
                                 _proposalServantKey = "";
@@ -689,7 +689,7 @@ namespace ThreeDragons.UI
                                 .TryProposeServantMarriage(_state,
                                     capturedServant,
                                     capturedCandidate.id, rank,
-                                    new Random());
+                                    new System.Random());
                             if (!_state.OfficerServants.Contains(
                                     capturedServant))
                                 _proposalServantKey = "";
@@ -805,7 +805,7 @@ namespace ThreeDragons.UI
                     15, UiFactory.PanelLight, () =>
                     {
                         MarriageSystem.TryForceDivorce(_state,
-                            captured, new Random());
+                            captured, new System.Random());
                         ShowDetail(officer);
                     });
                 UiFactory.SetRect(
