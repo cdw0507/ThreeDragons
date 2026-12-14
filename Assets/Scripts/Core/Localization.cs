@@ -188,6 +188,9 @@ namespace ThreeDragons.Core
             { "alert_stat_loss", new[] { "{0}이(가) 과로로 영구 능력치 하락을 입었습니다.", "{0} suffered permanent stat loss from overwork." } },
             { "log_illness_death", new[] { "{0}이(가) 심한 병 상태에서 패전해 세상을 떠났습니다.", "{0} died after losing a battle while severely ill." } },
             { "log_duel", new[] { "{0}와(과) {1}의 일기토! {2}이(가) 우세했습니다.", "Duel between {0} and {1}! {2} gained the upper hand." } },
+            { "siege_ladder", new[] { "{0}라운드에 성벽 사다리 설치!", "Wall ladders raised in round {0}!" } },
+            { "siege_wall_fire", new[] { "성벽 위 화살·돌로 공격 병력 {0} 희생", "{0} attackers lost to arrows and stones from the wall" } },
+            { "log_siege_detail", new[] { "{0} 공성: {1}", "Siege of {0}: {1}" } },
             { "log_duel_refused", new[] { "{0}의 일기토 요청을 {1}이(가) 거절했습니다. (사기 하락)", "{1} refused {0}'s duel challenge. (morale down)" } },
 
             // ----- 이벤트 로그 / 결과 문장 -----

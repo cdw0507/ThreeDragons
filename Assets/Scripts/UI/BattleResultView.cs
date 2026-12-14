@@ -23,6 +23,7 @@ namespace ThreeDragons.UI
         public int DefenderTroopsAfter;
         public bool AttackerWon;
         public string Message;
+        public string SiegeDetail; // 사다리 설치/성벽 사격 희생 (없으면 null)
     }
 
     /// <summary>
@@ -86,8 +87,18 @@ namespace ThreeDragons.UI
             Text message = UiFactory.CreateText(panel, "Message", report.Message,
                 18, UiFactory.TextSub, TextAnchor.MiddleCenter);
             UiFactory.SetRect(message.rectTransform, new Vector2(0f, 1f),
-                new Vector2(1f, 1f), new Vector2(30f, -300f),
-                new Vector2(-30f, 52f), true);
+                new Vector2(1f, 1f), new Vector2(30f, -292f),
+                new Vector2(-30f, 40f), true);
+
+            if (!string.IsNullOrEmpty(report.SiegeDetail))
+            {
+                Text siege = UiFactory.CreateText(panel, "SiegeDetail",
+                    report.SiegeDetail, 16, UiFactory.Accent,
+                    TextAnchor.MiddleCenter);
+                UiFactory.SetRect(siege.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(30f, -332f),
+                    new Vector2(-30f, 28f), true);
+            }
 
             Button close = UiFactory.CreateButton(panel, "Close", L.Get("confirm"), 20,
                 UiFactory.Accent, () =>

@@ -59,7 +59,10 @@ namespace ThreeDragons.Core
 
         public const float UnitCostScale = 0.5f;      // 표준 배율
         public const float CavalryDiscount = 0.7f;    // 서량/북방 기병 할인
-        public const float GateScale = 1.6f;          // 성문 내구도 배율
+        public const float GateScale = 1.45f;         // 성문 내구도 배율 (사다리/성벽 사격 반영 후 파괴율 약 80%)
+        public const float WallFireScale = 1f;        // 성벽 사격(화살/연노/돌) 피해 배율
+        public const float LadderThreshold = 115f;    // 사다리 설치 누적 진척도
+        public const float LadderStrength = 0.9f;     // 사다리 설치 후 성벽 위 공격 강도
 
         // ---------- 유지보수 자동화 ----------
         public const float ScoutCost = 2f;            // 국경 도시 정탐

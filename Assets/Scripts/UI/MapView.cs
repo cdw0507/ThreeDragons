@@ -764,6 +764,7 @@ namespace ThreeDragons.UI
                                         DefenderTroopsAfter = won ? 0 : to.Troops,
                                         AttackerWon = won,
                                         Message = message,
+                                        SiegeDetail = _state.LastSiegeDetail,
                                     });
                                 }
                             }

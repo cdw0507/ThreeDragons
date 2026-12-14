@@ -59,7 +59,10 @@ PARAMS = {
     "units_enabled": 0,          # 1이면 병종 구성/유지비/성문·장수체력 전투 적용
     "unit_cost_scale": 0.5,      # 병종 유지비 프리미엄 배율 (저렴 0.25 / 표준 0.5 / 비쌈 1.0)
     "unit_cavalry_discount": 0.7,  # 서량/북방 세력 기병 유지비 할인 배율
-    "gate_scale": 1.6,           # 성문 내구도 배율 (파괴 성공률 80% 안팎 목표, UNIT_SIM 권장)
+    "gate_scale": 1.45,           # 성문 내구도 배율 (파괴 성공률 80% 안팎 목표, UNIT_SIM 권장)
+    "wall_fire_scale": 1.0,      # 성벽 사격(화살/연노/돌) 피해 배율
+    "ladder_threshold": 115.0,   # 사다리 설치에 필요한 누적 진척도
+    "ladder_strength": 0.9,      # 사다리 설치 후 성벽 위 공격 강도 배율
 }
 
 # 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
@@ -505,19 +508,57 @@ class Sim:
         gate_rounds = 0
         rounds = 0
         won = None
+        # 성벽 사격: 궁병/연노병 비율 + 돌 던지기(병종 무관 기본 방어).
+        # 도시 중요도/개발도가 높을수록 성벽 방어가 강하다.
+        wall_factor = 1.0
+        if def_city is not None:
+            wall_factor = (0.75 + def_city["def"]["importance"] * 0.08
+                           + def_city["development"] / 400.0)
+        wall_troop_dps = (sum(def_comp.get(u, 0) * UNIT_TYPES[u][2]
+                              for u in ("archer", "repeater")) + 3.0) \
+            * wall_factor * self.p["wall_fire_scale"]
+        wall_general_dps = (def_ranged_dps * 0.7 + 1.2) \
+            * wall_factor * self.p["wall_fire_scale"]
+        # 사다리: 성벽에 붙어 있는 라운드가 누적되면 설치된다.
+        # 보병 비율이 높을수록 빨리 설치되고, 설치 후에는 성문 파괴 전에도
+        # 수비 장수/병력을 직접 공격할 수 있다. 대신 오르는 병력은
+        # 성벽 사격에 더 크게 노출된다.
+        atk_infantry = atk_comp.get("infantry", 0)
+        ladder_progress = 0.0
+        ladder_round = 0
+        wall_losses = 0.0
         for rounds in range(1, 46):
             jitter = 0.9 + self.rng.random() * 0.2
             if gate > 0:
                 gate_rounds += 1
+                if not ladder_round:
+                    ladder_progress += 3.5 + atk_infantry * 9.0
+                    if ladder_progress >= self.p["ladder_threshold"]:
+                        ladder_round = rounds
+                ladder = bool(ladder_round)
+                # 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
+                exposure = 1.6 if ladder else 1.15
                 gate -= a_troops / 1000.0 * self.comp_dps(atk_comp, 3) \
                     * atk_fac * jitter
-                # 수비 원거리 병종이 공격 장수/병력을 깎음
-                atk_hp -= d_troops / 1000.0 * def_ranged_dps * 0.7 \
-                    * def_fac * jitter
+                # 성벽 위 화살/연노/돌이 공격 장수를 깎음
+                atk_hp -= d_troops / 1000.0 * wall_general_dps \
+                    * (1.3 if ladder else 1.0) * def_fac * jitter
+                wall_loss = d_troops / 1000.0 * wall_troop_dps \
+                    * exposure * def_fac * jitter
+                wall_losses += wall_loss
                 a_troops -= d_troops / 1000.0 * self.comp_dps(def_comp, 2) \
-                    * match_d * 1.4 * def_fac * jitter
+                    * match_d * 0.9 * def_fac * jitter + wall_loss
                 d_troops -= a_troops / 1000.0 * atk_ranged_troop_dps \
                     * 0.5 * atk_fac * jitter
+                if ladder:
+                    ladder_factor = (0.18 + atk_infantry * 0.35) \
+                        * self.p["ladder_strength"]
+                    def_hp -= a_troops / 1000.0 \
+                        * self.comp_dps(atk_comp, 1) * match_a \
+                        * ladder_factor * atk_fac * jitter
+                    d_troops -= a_troops / 1000.0 \
+                        * self.comp_dps(atk_comp, 2) * match_a \
+                        * ladder_factor * 1.2 * atk_fac * jitter
             else:
                 def_hp -= a_troops / 1000.0 * self.comp_dps(atk_comp, 1) \
                     * match_a * atk_fac * jitter
@@ -542,6 +583,12 @@ class Sim:
             self.unit["gate_rounds"] += gate_rounds
             if gate <= 0:
                 self.unit["gate_broken"] += 1
+        if ladder_round:
+            self.unit["ladder_installed"] += 1
+            self.unit["ladder_rounds"] += ladder_round
+        self.unit["wall_troop_losses"] += wall_losses
+        self.unit["atk_loss_ratio"] += max(0.0, 1 - max(0.0, a_troops) / a0)
+        self.unit["def_loss_ratio"] += max(0.0, 1 - max(0.0, d_troops) / d0)
         self.unit["atk_hp_loss_ratio"] += max(0.0, 1 - atk_hp / atk_hp0)
         self.unit["def_hp_loss_ratio"] += max(0.0, 1 - def_hp / def_hp0)
         atk_loss_red = atk_eff.get("loss_reduction_pct", 0) / 100.0
@@ -1493,7 +1540,9 @@ def report(scenario, runs, turns):
               f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}")
     if runs and runs[0].get("unit"):
         ukeys = ["battles", "rounds", "sieges", "gate_rounds", "gate_broken",
-                 "atk_hp_loss_ratio", "def_hp_loss_ratio", "unit_cost_due",
+                 "atk_hp_loss_ratio", "def_hp_loss_ratio", "ladder_installed",
+                 "ladder_rounds", "wall_troop_losses", "atk_loss_ratio",
+                 "def_loss_ratio", "unit_cost_due",
                  "unit_cost_paid", "unit_cost_unpaid", "unit_cost_rebate",
                  "downgrade_faction_months", "bankrupt_faction_months"]
         uavg = {k: statistics.mean(r["unit"].get(k, 0) for r in runs)
@@ -1509,6 +1558,13 @@ def report(scenario, runs, turns):
               f"(수입의 {uavg['unit_cost_paid']/max(1,income)*100:.1f}%, "
               f"청구 {uavg['unit_cost_due']:,.0f}, 미납 {uavg['unit_cost_unpaid']:,.0f}, "
               f"환급 {uavg['unit_cost_rebate']:,.0f})")
+        print(f"  [병종] 사다리 설치 {uavg['ladder_installed']:.0f}/{uavg['sieges']:.0f}회 "
+              f"({uavg['ladder_installed']/max(1,uavg['sieges'])*100:.0f}%, "
+              f"평균 {uavg['ladder_rounds']/max(1,uavg['ladder_installed']):.1f}라운드), "
+              f"성벽 사격 희생 전투당 평균 "
+              f"{uavg['wall_troop_losses']/max(1,uavg['battles']):.0f}명, "
+              f"병력 손실률 공격측 {uavg['atk_loss_ratio']/max(1,uavg['battles'])*100:.0f}% "
+              f"수비측 {uavg['def_loss_ratio']/max(1,uavg['battles'])*100:.0f}%")
         print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
               f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "

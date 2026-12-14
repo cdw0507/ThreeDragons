@@ -101,6 +101,8 @@ namespace ThreeDragons.Core
         public List<string> PendingPrisoners = new List<string>();
         // 사망/후계/이반 등 플레이어에게 알릴 사건 (UI가 소비)
         public List<string> Alerts = new List<string>();
+        /// <summary>직전 공성전 상세(사다리/성벽 사격 희생) — 결과 패널 표시용.</summary>
+        public string LastSiegeDetail;
         // 역사 이벤트: 이미 발생한 이벤트 id, 팝업 선택 대기 중인 이벤트 id
         // 장수 기력 0~100 / 병 0 건강·1 가벼운 병·2 심한 병 /
         // 영구 능력치 하락 누적 / 마지막 명령·전투 턴
@@ -550,8 +552,19 @@ namespace ThreeDragons.Core
                 from.Training,
                 defender, to.Troops,
                 defFaction != null ? defFaction.EffectiveUnitRatios : null,
-                to.Training, gateHp, rng);
+                to.Training, gateHp, to.Def.importance, to.Development, rng);
             if (!string.IsNullOrEmpty(r.DuelLog)) AddLog(r.DuelLog);
+            LastSiegeDetail = null;
+            if (r.LadderInstalled || r.WallLosses > 0)
+            {
+                string ladderText = r.LadderInstalled
+                    ? L.F("siege_ladder", r.LadderRound) : "";
+                string wallText = r.WallLosses > 0
+                    ? L.F("siege_wall_fire", r.WallLosses) : "";
+                LastSiegeDetail = (ladderText + " " + wallText).Trim();
+                AddLog(L.F("log_siege_detail", L.Name(to.Def),
+                    LastSiegeDetail));
+            }
 
             string result;
             if (r.AttackerWon)
