@@ -556,7 +556,7 @@ namespace ThreeDragons.UI
                     int age = _state.AgeOf(o);
                     string label = L.Name(o) + " · " + L.Get("loyalty") + " " +
                         _state.LoyaltyOf(o.id) +
-                        (age >= 0 ? " · " + age + "세" : "");
+                        (age >= 0 ? " · " + L.AgeText(age) : "");
                     Button ob = UiFactory.CreateButton(_detailPanel,
                         "Officer_" + o.id, label, 16, UiFactory.PanelLight,
                         () => ShowOfficerActions(capturedOfficer, capturedCity));
@@ -728,15 +728,13 @@ namespace ThreeDragons.UI
             _state.OfficerCity.TryGetValue(o.id, out cityId);
             int age = _state.AgeOf(o);
             Text body = UiFactory.CreateText(_detailPanel, "OfficerBody",
-                (age >= 0 ? L.Get("age") + " " + age + "세" : L.Get("age_unknown")) +
+                (age >= 0 ? L.AgeText(age) : L.Get("age_unknown")) +
                 " · " + L.Get("loyalty") + " " + _state.LoyaltyOf(o.id) + "\n" +
                 L.Get("owner") + ": " +
                 (factionId != null ? _state.FactionName(factionId) : L.Get("unaffiliated")) +
                 (cityId != null && _data.CityById.ContainsKey(cityId)
                     ? " · " + L.Name(_data.CityById[cityId]) : "") + "\n" +
-                "통" + o.stats.leadership + " 무" + o.stats.might + " 지" +
-                o.stats.intelligence + " 정" + o.stats.politics + " 매" +
-                o.stats.charm,
+                L.StatLine(o),
                 18, UiFactory.TextSub);
             UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
                 new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);

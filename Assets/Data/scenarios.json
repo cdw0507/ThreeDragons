@@ -100,7 +100,7 @@
           "id": "GongsunDu",
           "name_ko": "공손도",
           "name_en": "Gongsun Du",
-          "ruler_officer_id": "",
+          "ruler_officer_id": "gongsun_kang",
           "color": "#5f6f7a",
           "capital_city_id": "liaodong",
           "playable": true,
@@ -739,8 +739,89 @@
           "officer_id": "huang_zhong",
           "faction_id": "LiuBiao",
           "city_id": "changsha"
+        },
+        {
+          "officer_id": "han_fu",
+          "faction_id": "HanFu",
+          "city_id": "ye"
+        },
+        {
+          "officer_id": "ju_shou",
+          "faction_id": "HanFu",
+          "city_id": "ye"
+        },
+        {
+          "officer_id": "guo_tu",
+          "faction_id": "HanFu",
+          "city_id": "ye"
+        },
+        {
+          "officer_id": "liu_yan",
+          "faction_id": "LiuYan",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "jia_long",
+          "faction_id": "LiuYan",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "pang_xi",
+          "faction_id": "LiuYan",
+          "city_id": "langzhong"
+        },
+        {
+          "officer_id": "huang_quan",
+          "faction_id": "LiuYan",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "zhang_song",
+          "faction_id": "LiuYan",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "ma_teng",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "pang_de",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "wang_xiu",
+          "faction_id": "KongRong",
+          "city_id": "beihai"
+        },
+        {
+          "officer_id": "mi_zhu",
+          "faction_id": "TaoQian",
+          "city_id": "xiapi"
+        },
+        {
+          "officer_id": "sun_qian",
+          "faction_id": "TaoQian",
+          "city_id": "xiapi"
+        },
+        {
+          "officer_id": "cai_mao",
+          "faction_id": "LiuBiao",
+          "city_id": "xiangyang"
+        },
+        {
+          "officer_id": "kuai_yue",
+          "faction_id": "LiuBiao",
+          "city_id": "xiangyang"
+        },
+        {
+          "officer_id": "gan_ning",
+          "faction_id": "LiuBiao",
+          "city_id": "jiangxia"
         }
-      ]
+      ],
+      "description_en": "190 AD. Dong Zhuo holds Luoyang while the warlords form a coalition against him."
     },
     {
       "id": "guandu_200",
@@ -827,7 +908,7 @@
           "id": "ZhangLu",
           "name_ko": "장로",
           "name_en": "Zhang Lu",
-          "ruler_officer_id": "",
+          "ruler_officer_id": "shen_dan",
           "color": "#7f5539",
           "capital_city_id": "hanzhong",
           "playable": true,
@@ -862,7 +943,7 @@
           "id": "GongsunDu",
           "name_ko": "공손도",
           "name_en": "Gongsun Du",
-          "ruler_officer_id": "",
+          "ruler_officer_id": "gongsun_kang",
           "color": "#5f6f7a",
           "capital_city_id": "liaodong",
           "playable": true,
@@ -1406,8 +1487,129 @@
           "officer_id": "jia_xu",
           "faction_id": "ZhangXiu",
           "city_id": "nanyang"
+        },
+        {
+          "officer_id": "liu_zhang",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "huang_quan",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "zhang_song",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "fa_zheng",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "meng_da",
+          "faction_id": "LiuZhang",
+          "city_id": "jiangzhou"
+        },
+        {
+          "officer_id": "pang_xi",
+          "faction_id": "LiuZhang",
+          "city_id": "langzhong"
+        },
+        {
+          "officer_id": "dong_he",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "yan_yan",
+          "faction_id": "LiuZhang",
+          "city_id": "jiangzhou"
+        },
+        {
+          "officer_id": "lei_tong",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "wu_lan",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "fei_shi",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "zhang_yi_2",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "yin_mo",
+          "faction_id": "LiuZhang",
+          "city_id": "zitong"
+        },
+        {
+          "officer_id": "shen_dan",
+          "faction_id": "ZhangLu",
+          "city_id": "hanzhong"
+        },
+        {
+          "officer_id": "ma_teng",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "pang_de",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "ma_xiu",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "ma_tie",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "ma_chao",
+          "faction_id": "MaTeng",
+          "city_id": "tianshui"
+        },
+        {
+          "officer_id": "zhang_xiu",
+          "faction_id": "ZhangXiu",
+          "city_id": "nanyang"
+        },
+        {
+          "officer_id": "cai_mao",
+          "faction_id": "LiuBiao",
+          "city_id": "xiangyang"
+        },
+        {
+          "officer_id": "kuai_yue",
+          "faction_id": "LiuBiao",
+          "city_id": "xiangyang"
+        },
+        {
+          "officer_id": "gan_ning",
+          "faction_id": "LiuBiao",
+          "city_id": "jiangxia"
+        },
+        {
+          "officer_id": "huang_zhong",
+          "faction_id": "LiuBiao",
+          "city_id": "changsha"
         }
-      ]
+      ],
+      "description_en": "200 AD. Cao Cao and Yuan Shao face off across the Yellow River at Guandu."
     },
     {
       "id": "red_cliffs_208",
@@ -1467,7 +1669,7 @@
           "id": "ZhangLu",
           "name_ko": "장로",
           "name_en": "Zhang Lu",
-          "ruler_officer_id": "",
+          "ruler_officer_id": "shen_dan",
           "color": "#7f8c8d",
           "capital_city_id": "hanzhong",
           "playable": true,
@@ -2034,8 +2236,89 @@
           "officer_id": "gongsun_kang",
           "faction_id": "GongsunKang",
           "city_id": "liaodong"
+        },
+        {
+          "officer_id": "huang_quan",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "zhang_song",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "fa_zheng",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "meng_da",
+          "faction_id": "LiuZhang",
+          "city_id": "jiangzhou"
+        },
+        {
+          "officer_id": "pang_xi",
+          "faction_id": "LiuZhang",
+          "city_id": "langzhong"
+        },
+        {
+          "officer_id": "dong_he",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "yan_yan",
+          "faction_id": "LiuZhang",
+          "city_id": "jiangzhou"
+        },
+        {
+          "officer_id": "lei_tong",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "wu_lan",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "fei_shi",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "zhang_yi_2",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "liu_ba",
+          "faction_id": "LiuZhang",
+          "city_id": "chengdu"
+        },
+        {
+          "officer_id": "shen_dan",
+          "faction_id": "ZhangLu",
+          "city_id": "hanzhong"
+        },
+        {
+          "officer_id": "pang_de",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "ma_xiu",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
+        },
+        {
+          "officer_id": "ma_tie",
+          "faction_id": "MaTeng",
+          "city_id": "wuwei"
         }
-      ]
+      ],
+      "description_en": "208 AD. Cao Cao has unified the north and marches south; Sun Quan and Liu Bei resist along the Yangtze. A game assignment based on the historical situation."
     },
     {
       "id": "three_kingdoms_220",
@@ -2604,8 +2887,19 @@
           "officer_id": "gongsun_kang",
           "faction_id": "GongsunKang",
           "city_id": "liaodong"
+        },
+        {
+          "officer_id": "gongsun_gong",
+          "faction_id": "GongsunKang",
+          "city_id": "liaodong"
+        },
+        {
+          "officer_id": "gongsun_yuan",
+          "faction_id": "GongsunKang",
+          "city_id": "liaodong"
         }
-      ]
+      ],
+      "description_en": "220 AD. The Three Kingdoms of Wei, Shu and Wu are taking shape. A game assignment based on the historical situation."
     }
   ]
 }

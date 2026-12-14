@@ -204,10 +204,9 @@ namespace ThreeDragons.UI
                     else portrait.SetOfficer(o, null);
                 }
                 Text label = row.GetComponentInChildren<Text>();
-                label.text = string.Format("{0}  {1}  [{2}]   통{3} 무{4} 지{5} 정{6} 매{7}",
+                label.text = string.Format("{0}  {1}  [{2}]   {3}",
                     L.Name(o), o.name_hanja, L.FactionCodeName(o.faction),
-                    o.stats.leadership, o.stats.might, o.stats.intelligence,
-                    o.stats.politics, o.stats.charm);
+                    L.StatLine(o));
                 Button button = row.GetComponent<Button>();
                 button.onClick.RemoveAllListeners();
                 Officer captured = o;
@@ -293,7 +292,7 @@ namespace ThreeDragons.UI
             {
                 int age = _state.AgeOf(o);
                 gameLine = "\n" + (age >= 0
-                    ? L.Get("age") + " " + age + "세" : L.Get("age_unknown"));
+                    ? L.AgeText(age) : L.Get("age_unknown"));
                 string fid;
                 if (_state.DeadOfficers.Contains(o.id))
                     gameLine += " · " + L.Get("dead");

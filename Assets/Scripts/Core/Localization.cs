@@ -6,8 +6,9 @@ namespace ThreeDragons.Core
 {
     /// <summary>
     /// UI 문자열 다국어 테이블 (한국어/English).
-    /// 주요 메뉴·버튼·패널 제목부터 분리했고, 게임 내부 로그/결과 문장 등
-    /// 일부 긴 문장은 아직 한국어입니다. 새 문자열은 여기에 키를 추가해 쓰세요.
+    /// 메뉴·버튼·패널 제목과 이벤트 로그/결과 문장까지 키로 분리했습니다.
+    /// 새 문자열은 여기에 키를 추가해 쓰세요. 단, 이미 기록된 로그 문장은
+    /// 기록 당시 언어로 남습니다.
     /// 장수/도시/주/시나리오/세력 이름은 데이터의 name_ko/name_en을 씁니다.
     /// </summary>
     public static class L
@@ -141,6 +142,79 @@ namespace ThreeDragons.Core
             { "dead", new[] { "사망", "Deceased" } },
             { "prisoner", new[] { "포로", "Prisoner" } },
             { "unaffiliated", new[] { "재야", "Unaffiliated" } },
+
+            // ----- 이벤트 로그 / 결과 문장 -----
+            { "log_scenario_start", new[] { "{0}년 {1} 시나리오 시작", "The {1} scenario begins in {0}." } },
+            { "log_move", new[] { "{0} 부대가 {1}에서 {2}로 이동 (병력 {3})", "{0} forces move from {1} to {2} (troops {3})" } },
+            { "log_allied_block", new[] { "{0}와(과)는 동맹 중이라 공격할 수 없습니다.", "You are allied with {0} and cannot attack them." } },
+            { "log_capture", new[] { "{0}이(가) {1} 점령! (공격 잔존 {2}, 수비 손실 {3})", "{0} captures {1}! (attackers remaining {2}, defender losses {3})" } },
+            { "log_attack_fail", new[] { "{0}의 {1} 공격 실패 (공격 손실 {2}, 수비 잔존 {3})", "{0}'s attack on {1} fails (attacker losses {2}, defenders remaining {3})" } },
+            { "log_prisoner", new[] { "{0}이(가) {1}의 포로가 되었습니다.", "{0} has been captured by {1}." } },
+            { "alert_prisoner_decide", new[] { " 처우를 정해주세요.", " Decide their fate." } },
+            { "reason_prisoner", new[] { "{0} 포로", "the capture of {0}" } },
+            { "reason_death", new[] { "{0} 사망", "the death of {0}" } },
+            { "log_prisoner_join", new[] { "{0}이(가) {1}에 귀순했습니다.", "{0} has defected to {1}." } },
+            { "log_prisoner_released_free", new[] { "{0}이(가) 석방되어 재야로 돌아갔습니다.", "{0} was released and became unaffiliated." } },
+            { "log_prisoner_join_player", new[] { "{0}이(가) 귀순해 {1}의 장수가 되었습니다!", "{0} has defected and joined {1}!" } },
+            { "log_prisoner_refused", new[] { "{0}이(가) 귀순을 거부해 석방했습니다.", "{0} refused to defect and was released." } },
+            { "log_prisoner_released", new[] { "{0}을(를) 석방했습니다.", "Released {0}." } },
+            { "result_faction_destroyed", new[] { "{0} 세력이 멸망했습니다.", "The {0} faction has fallen." } },
+            { "result_unified", new[] { "천하를 통일했습니다!", "You have unified the realm!" } },
+            { "result_victory_ratio", new[] { "천하의 {0}% 이상을 차지해 승리했습니다!", "You control over {0}% of the realm and win!" } },
+            { "result_rival_dominant", new[] { "{0} 세력이 천하를 장악했습니다.", "The {0} faction has seized control of the realm." } },
+            { "elapsed", new[] { "{0}년 {1}개월", "{0} years {1} months" } },
+            { "relation_allied", new[] { "동맹", "Allied" } },
+            { "relation_friendly", new[] { "우호", "Friendly" } },
+            { "relation_hostile", new[] { "적대", "Hostile" } },
+            { "relation_neutral", new[] { "중립", "Neutral" } },
+            { "log_gift", new[] { "{0}이(가) {1}에 선물을 보내 우호도가 올랐습니다. (현재 {2})", "{0} sent a gift to {1}; relations improved. (now {2})" } },
+            { "log_alliance_rejected_low", new[] { "{0}이(가) 동맹 제안을 거절했습니다. (우호도 부족)", "{0} rejected the alliance proposal. (relations too low)" } },
+            { "log_alliance_formed", new[] { "{0}와(과) {1}이(가) 동맹을 맺었습니다!", "{0} and {1} have formed an alliance!" } },
+            { "log_alliance_rejected", new[] { "{0}이(가) 동맹 제안을 거절했습니다.", "{0} rejected the alliance proposal." } },
+            { "log_alliance_broken", new[] { "{0}이(가) {1}와(과)의 동맹을 파기했습니다.", "{0} broke the alliance with {1}." } },
+            { "log_recruited", new[] { "{0}이(가) {1}에 등용되었습니다! ({2} 배치)", "{0} has joined {1}! (stationed in {2})" } },
+            { "log_recruit_fail", new[] { "{0} 등용에 실패했습니다. (자금 {1} 지출)", "Failed to recruit {0}. (spent {1} gold)" } },
+            { "log_reward", new[] { "{0}에게 포상했습니다. (충성도 {1})", "Rewarded {0}. (loyalty {1})" } },
+            { "log_officer_moved", new[] { "{0}을(를) {1}로 이동시켰습니다.", "Moved {0} to {1}." } },
+            { "log_defected", new[] { "{0}이(가) {1}을(를) 떠나 재야로 돌아갔습니다. (충성도 저하)", "{0} left {1} and became unaffiliated. (low loyalty)" } },
+            { "log_died", new[] { "{0}이(가) 세상을 떠났습니다.", "{0} has passed away." } },
+            { "log_died_age", new[] { " (향년 {0}세)", " (aged {0})" } },
+            { "log_no_successor", new[] { "{0}으로 {1}에 후계자가 없어 세력이 무너졌습니다.", "After {0}, {1} had no successor and collapsed." } },
+            { "log_succession", new[] { "{0}으로 {1}이(가) {2}의 새 군주가 되었습니다.", "After {0}, {1} became the new ruler of {2}." } },
+            { "cmd_generic", new[] { "명령", "Command" } },
+            { "executor_official", new[] { "관리", "Official" } },
+            { "log_cmd_develop", new[] { "{0} 개발 ({1}): 개발도 {2}", "{0} developed ({1}): development {2}" } },
+            { "log_cmd_conscript", new[] { "{0} 징병 ({1}): 병력 {2}", "{0} conscription ({1}): troops {2}" } },
+            { "log_cmd_pacify", new[] { "{0} 민심 안정 ({1}): 민심 {2}", "{0} pacified ({1}): morale {2}" } },
+            { "log_cmd_search_none", new[] { "{0} 수색 ({1}): 인재를 찾지 못했습니다.", "{0} search ({1}): no talent found." } },
+            { "log_cmd_search_recruited", new[] { "{0} 수색 ({1}): {2}을(를) 발견해 등용했습니다!", "{0} search ({1}): found and recruited {2}!" } },
+            { "log_cmd_search_failed", new[] { "{0} 수색 ({1}): {2}을(를) 만났으나 등용에 실패했습니다.", "{0} search ({1}): met {2} but failed to recruit them." } },
+            { "log_turn_end", new[] { "턴 종료, {0} 시작", "Turn ended; {0} begins" } },
+            { "log_saved", new[] { "슬롯 {0}에 저장했습니다.", "Saved to slot {0}." } },
+            { "log_loaded", new[] { "저장 데이터를 불러왔습니다. ({0})", "Loaded saved game. ({0})" } },
+            { "slot_empty", new[] { "슬롯 {0} — 비어 있음", "Slot {0} — empty" } },
+            { "slot_label", new[] { "슬롯 {0} — {1} · {2} · {3} ({4})", "Slot {0} — {1} · {2} · {3} ({4})" } },
+            { "data_load_failed", new[] { "데이터를 불러오지 못했습니다.\n{0}", "Failed to load game data.\n{0}" } },
+            { "data_parse_failed", new[] { "데이터 파싱 실패: {0}", "Failed to parse data: {0}" } },
+            { "data_file_failed", new[] { "{0} 로드 실패 ({1}): {2}", "Failed to load {0} ({1}): {2}" } },
+            // ----- 전투 결과 / 패널 문장 -----
+            { "battle_title", new[] { "{0} 전투 — {1}", "Battle of {0} — {1}" } },
+            { "attack_success", new[] { "공격 성공!", "Attack succeeded!" } },
+            { "attack_failed", new[] { "공격 실패", "Attack failed" } },
+            { "attacker_side", new[] { "공격", "Attacker" } },
+            { "defender_side", new[] { "수비", "Defender" } },
+            { "confirm", new[] { "확인", "OK" } },
+            { "no_officer_suffix", new[] { "{0} (장수 없음)", "{0} (no officer)" } },
+            { "success_chance", new[] { "(성공 {0}%)", "(success {0}%)" } },
+            { "recruit_row_suffix", new[] { " · 비용 {0} · 성공 {1}%", " · cost {0} · success {1}%" } },
+            { "not_enough_gold", new[] { "자금이 부족합니다.", "Not enough gold." } },
+            { "no_free_officers", new[] { "등용 가능한 재야 장수가 없습니다.", "No unaffiliated officers available to recruit." } },
+            { "diplomacy_row", new[] { "{0} · 도시 {1}개 · 관계 {2} ({3})", "{0} · {1} cities · relations {2} ({3})" } },
+            { "gift_button", new[] { "  선물 보내기 (자금 {0}, 우호도 +15)", "  Send gift ({0} gold, relations +15)" } },
+            { "break_alliance_button", new[] { "  동맹 파기 (우호도 -30)", "  Break alliance (relations -30)" } },
+            { "propose_alliance_button", new[] { "  동맹 제안 (우호도 40 이상 필요)", "  Propose alliance (requires relations 40+)" } },
+            { "result_duration", new[] { "소요 기간: {0} ({1}턴)", "Duration: {0} ({1} turns)" } },
+            { "result_final", new[] { "최종 도시 {0}개 · 장수 {1}명 · 병력 {2}", "Final: {0} cities · {1} officers · {2} troops" } },
         };
 
         public static string Get(string key)
@@ -148,6 +222,30 @@ namespace ThreeDragons.Core
             string[] pair;
             if (!Table.TryGetValue(key, out pair)) return key;
             return IsEnglish ? pair[1] : pair[0];
+        }
+
+        /// <summary>{0}, {1} 자리표시자가 있는 문장 키를 채워 반환합니다.</summary>
+        public static string F(string key, params object[] args)
+        {
+            return string.Format(Get(key), args);
+        }
+
+        /// <summary>능력치 한 줄 요약 (통/무/지/정/매).</summary>
+        public static string StatLine(Officer o)
+        {
+            if (o == null || o.stats == null) return "";
+            return IsEnglish
+                ? "LDR" + o.stats.leadership + " MIG" + o.stats.might +
+                  " INT" + o.stats.intelligence + " POL" + o.stats.politics +
+                  " CHA" + o.stats.charm
+                : "통" + o.stats.leadership + " 무" + o.stats.might +
+                  " 지" + o.stats.intelligence + " 정" + o.stats.politics +
+                  " 매" + o.stats.charm;
+        }
+
+        public static string AgeText(int age)
+        {
+            return IsEnglish ? "Age " + age : age + "세";
         }
 
         // ----- 데이터 이름 (name_ko / name_en 전환) -----
@@ -168,6 +266,13 @@ namespace ThreeDragons.Core
         {
             if (p == null) return "";
             return IsEnglish && !string.IsNullOrEmpty(p.name_en) ? p.name_en : p.name_ko;
+        }
+
+        public static string Description(Scenario s)
+        {
+            if (s == null) return "";
+            return IsEnglish && !string.IsNullOrEmpty(s.description_en)
+                ? s.description_en : s.description_ko;
         }
 
         public static string Name(Scenario s)

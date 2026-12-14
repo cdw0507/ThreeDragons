@@ -81,7 +81,8 @@ namespace ThreeDragons.Core
             {
                 saved_at = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                 scenario_id = state.Scenario.id,
-                scenario_name = state.Scenario.year + "년 " + state.Scenario.name_ko,
+                scenario_name = L.YearText(state.Scenario.year) + " " +
+                    L.Name(state.Scenario),
                 player_faction_id = state.PlayerFactionId,
                 player_faction_name = state.FactionName(state.PlayerFactionId),
                 year = state.Year,
@@ -138,7 +139,7 @@ namespace ThreeDragons.Core
             {
                 File.WriteAllText(PathFor(slot),
                     JsonUtility.ToJson(Capture(state), true));
-                state.AddLog("슬롯 " + (slot + 1) + "에 저장했습니다.");
+                state.AddLog(L.F("log_saved", slot + 1));
                 return true;
             }
             catch (Exception e)
@@ -167,10 +168,10 @@ namespace ThreeDragons.Core
         public static string SlotLabel(int slot)
         {
             SaveData d = Peek(slot);
-            if (d == null) return "슬롯 " + (slot + 1) + " — 비어 있음";
-            return "슬롯 " + (slot + 1) + " — " + d.scenario_name + " · " +
-                   d.player_faction_name + " · " + d.year + "년 " + d.month +
-                   "월 (" + d.saved_at + ")";
+            if (d == null) return L.F("slot_empty", slot + 1);
+            return L.F("slot_label", slot + 1, d.scenario_name,
+                d.player_faction_name, L.YearMonthText(d.year, d.month),
+                d.saved_at);
         }
 
         /// <summary>저장 데이터를 GameState로 복원합니다. 실패하면 null.</summary>
@@ -248,7 +249,7 @@ namespace ThreeDragons.Core
             foreach (string pair in d.alliances) state.Alliances.Add(pair);
             state.Log.Clear();
             state.Log.AddRange(d.log);
-            state.AddLog("저장 데이터를 불러왔습니다. (" + d.saved_at + ")");
+            state.AddLog(L.F("log_loaded", d.saved_at));
             return state;
         }
     }

@@ -43,6 +43,7 @@ namespace ThreeDragons.Data
         public int year;
         public int start_month;
         public string description_ko;
+        public string description_en;
         public List<ScenarioFaction> factions;
         public List<ScenarioCityOwner> city_owners;
         public List<ScenarioOfficerOverride> officer_overrides;

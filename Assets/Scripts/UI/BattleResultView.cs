@@ -59,8 +59,8 @@ namespace ThreeDragons.UI
             panel.sizeDelta = new Vector2(720f, 420f);
 
             Text title = UiFactory.CreateText(panel, "Title",
-                report.CityName + " 전투 — " +
-                (report.AttackerWon ? "공격 성공!" : "공격 실패"),
+                L.F("battle_title", report.CityName,
+                    L.Get(report.AttackerWon ? "attack_success" : "attack_failed")),
                 32, report.AttackerWon ? UiFactory.Accent : UiFactory.TextMain,
                 TextAnchor.MiddleCenter);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
@@ -68,10 +68,10 @@ namespace ThreeDragons.UI
 
             // 왼쪽: 공격측 / 오른쪽: 수비측
             BuildSide(panel, true, report.AttackerOfficer,
-                report.AttackerFactionName, report.AttackerColor, "공격",
+                report.AttackerFactionName, report.AttackerColor, L.Get("attacker_side"),
                 out _attackerTroops, out _attackerBar);
             BuildSide(panel, false, report.DefenderOfficer,
-                report.DefenderFactionName, report.DefenderColor, "수비",
+                report.DefenderFactionName, report.DefenderColor, L.Get("defender_side"),
                 out _defenderTroops, out _defenderBar);
 
             Text vs = UiFactory.CreateText(panel, "Vs", "VS", 30,
@@ -88,7 +88,7 @@ namespace ThreeDragons.UI
                 new Vector2(1f, 1f), new Vector2(30f, -300f),
                 new Vector2(-30f, 52f), true);
 
-            Button close = UiFactory.CreateButton(panel, "Close", "확인", 20,
+            Button close = UiFactory.CreateButton(panel, "Close", L.Get("confirm"), 20,
                 UiFactory.Accent, () =>
                 {
                     Destroy(root.gameObject);
@@ -118,8 +118,8 @@ namespace ThreeDragons.UI
             prt.anchoredPosition = new Vector2(centerX, -84f);
 
             string name = officer != null
-                ? officer.name_ko + " (" + factionName + ")"
-                : factionName + " (장수 없음)";
+                ? L.Name(officer) + " (" + factionName + ")"
+                : L.F("no_officer_suffix", factionName);
             Text nameText = UiFactory.CreateText(panel, role + "Name",
                 role + " · " + name, 20, UiFactory.TextMain, TextAnchor.MiddleCenter);
             nameText.rectTransform.anchorMin = nameText.rectTransform.anchorMax =
@@ -169,8 +169,8 @@ namespace ThreeDragons.UI
                 _report.AttackerTroopsBefore, _report.AttackerTroopsAfter, ratio));
             int def = Mathf.RoundToInt(Mathf.Lerp(
                 _report.DefenderTroopsBefore, _report.DefenderTroopsAfter, ratio));
-            _attackerTroops.text = "병력 " + atk;
-            _defenderTroops.text = "병력 " + def;
+            _attackerTroops.text = L.Get("troops") + " " + atk;
+            _defenderTroops.text = L.Get("troops") + " " + def;
             _attackerBar.anchorMax = new Vector2(
                 _report.AttackerTroopsBefore > 0
                     ? (float)atk / _report.AttackerTroopsBefore : 0f, 1f);

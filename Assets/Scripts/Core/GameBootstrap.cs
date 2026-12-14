@@ -24,7 +24,7 @@ namespace ThreeDragons.Core
                 error =>
                 {
                     Debug.LogError("[ThreeDragons] " + error);
-                    MainScreen.ShowMessage("데이터를 불러오지 못했습니다.\n" + error);
+                    MainScreen.ShowMessage(L.F("data_load_failed", error));
                 }));
         }
     }

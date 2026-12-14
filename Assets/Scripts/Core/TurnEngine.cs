@@ -32,7 +32,8 @@ namespace ThreeDragons.Core
             }
             state.TurnCount++;
             state.UpdateFactionAlive();
-            state.AddLog("턴 종료, " + state.Year + "년 " + state.Month + "월 시작");
+            state.AddLog(L.F("log_turn_end",
+                L.YearMonthText(state.Year, state.Month)));
             state.CheckGameEnd();
         }
 

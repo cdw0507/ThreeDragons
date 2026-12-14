@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using ThreeDragons.Core;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -54,7 +55,7 @@ namespace ThreeDragons.Data
             }
             catch (Exception ex)
             {
-                if (onError != null) onError("데이터 파싱 실패: " + ex.Message);
+                if (onError != null) onError(L.F("data_parse_failed", ex.Message));
                 yield break;
             }
 
@@ -85,7 +86,7 @@ namespace ThreeDragons.Data
 #endif
                 if (failed)
                 {
-                    onError(fileName + " 로드 실패 (" + url + "): " + req.error);
+                    onError(L.F("data_file_failed", fileName, url, req.error));
                 }
                 else
                 {

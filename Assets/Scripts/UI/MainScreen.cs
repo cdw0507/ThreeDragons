@@ -152,7 +152,11 @@ namespace ThreeDragons.UI
                 new Color(0.20f, 0.35f, 0.75f), new Color(0.20f, 0.60f, 0.30f),
                 new Color(0.75f, 0.25f, 0.20f),
             };
-            string[] dragonLabels = { "위", "촉", "오" };
+            string[] dragonLabels =
+            {
+                L.FactionCodeName("Wei"), L.FactionCodeName("Shu"),
+                L.FactionCodeName("Wu"),
+            };
             for (int i = 0; i < 3; i++)
             {
                 RectTransform circle = UiFactory.CreatePanel(_selectRoot,
@@ -277,7 +281,7 @@ namespace ThreeDragons.UI
                 Scenario captured = scenario;
                 Button b = UiFactory.CreateButton(_selectRoot, "Scenario_" + scenario.id,
                     L.YearText(scenario.year) + " " + L.Name(scenario) + "\n" +
-                    scenario.description_ko,
+                    L.Description(scenario),
                     20, UiFactory.PanelLight, () => ShowFactionSelect(captured));
                 RectTransform rt = b.GetComponent<RectTransform>();
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
@@ -463,12 +467,10 @@ namespace ThreeDragons.UI
                 string capturedId = id;
                 int chance = _state.PrisonerRecruitChance(
                     _state.PlayerFactionId, o);
-                AddInfoRow(content, L.Name(o) + " (" + o.name_hanja + ") 통" +
-                    o.stats.leadership + " 무" + o.stats.might + " 지" +
-                    o.stats.intelligence + " 정" + o.stats.politics + " 매" +
-                    o.stats.charm);
-                AddRow(content, "  " + L.Get("prisoner_recruit") +
-                    " (성공 " + chance + "%)", UiFactory.Accent, () =>
+                AddInfoRow(content, L.Name(o) + " (" + o.name_hanja + ") " +
+                    L.StatLine(o));
+                AddRow(content, "  " + L.Get("prisoner_recruit") + " " +
+                    L.F("success_chance", chance), UiFactory.Accent, () =>
                     {
                         _state.DecidePrisoner(capturedId, true,
                             new System.Random());
@@ -553,23 +555,22 @@ namespace ThreeDragons.UI
                 Officer captured = o;
                 int cost = _state.RecruitCost(o);
                 int chance = _state.RecruitChance(_state.PlayerFactionId, o, cost);
-                string label = L.Name(o) + " (" + o.name_hanja + ") 통" +
-                    o.stats.leadership + " 무" + o.stats.might + " 지" +
-                    o.stats.intelligence + " 정" + o.stats.politics + " 매" +
-                    o.stats.charm + " · 비용 " + cost + " · 성공 " + chance + "%";
+                string label = L.Name(o) + " (" + o.name_hanja + ") " +
+                    L.StatLine(o) + L.F("recruit_row_suffix", cost, chance);
                 AddRow(content, label, UiFactory.PanelLight, () =>
                 {
                     string result = _state.TryRecruit(_state.PlayerFactionId,
                         captured.id, new System.Random());
-                    if (result != null && result.Contains("등용되었습니다"))
+                    if (result != null &&
+                        _state.OfficerFaction.ContainsKey(captured.id))
                         SoundManager.Ensure().PlaySfx("recruit");
                     RefreshStatus();
                     ShowRecruit();
                     if (result == null)
-                        AddInfoRow(content, "자금이 부족합니다.");
+                        AddInfoRow(content, L.Get("not_enough_gold"));
                 }, 56f, captured);
             }
-            if (free.Count == 0) AddInfoRow(content, "등용 가능한 재야 장수가 없습니다.");
+            if (free.Count == 0) AddInfoRow(content, L.Get("no_free_officers"));
         }
 
         // ---------- 외교 ----------
@@ -585,13 +586,13 @@ namespace ThreeDragons.UI
                     !other.Alive) continue;
                 FactionState captured = other;
                 int relation = _state.GetRelation(_state.PlayerFactionId, other.Id);
-                string label = L.Name(other.Def) + " · " + L.Get("city") + " " +
-                    _state.CitiesOf(other.Id).Count + "개 · 관계 " +
-                    _state.RelationLabel(_state.PlayerFactionId, other.Id) +
-                    " (" + relation + ")";
+                string label = L.F("diplomacy_row", L.Name(other.Def),
+                    _state.CitiesOf(other.Id).Count,
+                    _state.RelationLabel(_state.PlayerFactionId, other.Id),
+                    relation);
                 AddInfoRow(content, label);
-                AddRow(content, "  선물 보내기 (자금 " + GameState.GiftCost +
-                    ", 우호도 +15)", UiFactory.PanelLight, () =>
+                AddRow(content, L.F("gift_button", GameState.GiftCost),
+                    UiFactory.PanelLight, () =>
                 {
                     _state.SendGift(_state.PlayerFactionId, captured.Id);
                     RefreshStatus();
@@ -599,7 +600,7 @@ namespace ThreeDragons.UI
                 }, 44f);
                 if (_state.AreAllied(_state.PlayerFactionId, other.Id))
                 {
-                    AddRow(content, "  동맹 파기 (우호도 -30)", UiFactory.PanelLight,
+                    AddRow(content, L.Get("break_alliance_button"), UiFactory.PanelLight,
                         () =>
                         {
                             _state.BreakAlliance(_state.PlayerFactionId, captured.Id);
@@ -608,7 +609,7 @@ namespace ThreeDragons.UI
                 }
                 else
                 {
-                    AddRow(content, "  동맹 제안 (우호도 40 이상 필요)",
+                    AddRow(content, L.Get("propose_alliance_button"),
                         UiFactory.PanelLight, () =>
                         {
                             _state.ProposeAlliance(_state.PlayerFactionId,
@@ -636,12 +637,12 @@ namespace ThreeDragons.UI
             _resultShown = true;
             RectTransform content = OpenPanel(_state.PlayerWon ? L.Get("victory") : L.Get("defeat"));
             AddInfoRow(content, _state.ResultText);
-            AddInfoRow(content, "소요 기간: " + _state.ElapsedText() +
-                " (" + _state.TurnCount + "턴)");
-            AddInfoRow(content, "최종 도시 " +
-                _state.CitiesOf(_state.PlayerFactionId).Count + "개 · 장수 " +
-                _state.OfficerCountOf(_state.PlayerFactionId) + "명 · 병력 " +
-                _state.TotalTroopsOf(_state.PlayerFactionId));
+            AddInfoRow(content, L.F("result_duration", _state.ElapsedText(),
+                _state.TurnCount));
+            AddInfoRow(content, L.F("result_final",
+                _state.CitiesOf(_state.PlayerFactionId).Count,
+                _state.OfficerCountOf(_state.PlayerFactionId),
+                _state.TotalTroopsOf(_state.PlayerFactionId)));
             AddRow(content, L.Get("restart"), UiFactory.Accent, () =>
             {
                 ClosePanel();

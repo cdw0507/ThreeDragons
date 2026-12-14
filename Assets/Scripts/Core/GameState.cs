@@ -130,7 +130,7 @@ namespace ThreeDragons.Core
             }
 
             s.AssignOfficers();
-            s.AddLog(scenario.year + "년 " + scenario.name_ko + " 시나리오 시작");
+            s.AddLog(L.F("log_scenario_start", scenario.year, L.Name(scenario)));
             return s;
         }
 
@@ -340,12 +340,12 @@ namespace ThreeDragons.Core
         public string FactionName(string factionId)
         {
             FactionState f;
-            return Factions.TryGetValue(factionId, out f) ? f.Def.name_ko : factionId;
+            return Factions.TryGetValue(factionId, out f) ? L.Name(f.Def) : factionId;
         }
 
         public void AddLog(string message)
         {
-            Log.Add(Year + "년 " + Month + "월: " + message);
+            Log.Add(L.YearMonthText(Year, Month) + ": " + message);
             if (Log.Count > 200) Log.RemoveAt(0);
             Debug.Log("[ThreeDragons] " + message);
         }
@@ -379,8 +379,8 @@ namespace ThreeDragons.Core
                     OfficerCity[attacker.id] = toCityId;
                     OfficerLastActiveTurn[attacker.id] = TurnCount;
                 }
-                string msg = FactionName(factionId) + " 부대가 " + from.Def.name_ko +
-                             "에서 " + to.Def.name_ko + "로 이동 (병력 " + troops + ")";
+                string msg = L.F("log_move", FactionName(factionId),
+                    L.Name(from.Def), L.Name(to.Def), troops);
                 AddLog(msg);
                 return msg;
             }
@@ -388,7 +388,7 @@ namespace ThreeDragons.Core
             string defenderFaction = to.OwnerFactionId;
             if (AreAllied(factionId, defenderFaction))
             {
-                string blocked = FactionName(defenderFaction) + "와(과)는 동맹 중이라 공격할 수 없습니다.";
+                string blocked = L.F("log_allied_block", FactionName(defenderFaction));
                 AddLog(blocked);
                 from.Troops += troops;
                 return blocked;
@@ -414,9 +414,8 @@ namespace ThreeDragons.Core
                 }
                 // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
                 HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng);
-                result = FactionName(factionId) + "이(가) " + to.Def.name_ko +
-                         " 점령! (공격 잔존 " + r.AttackerRemaining +
-                         ", 수비 손실 " + r.DefenderLosses + ")";
+                result = L.F("log_capture", FactionName(factionId),
+                    L.Name(to.Def), r.AttackerRemaining, r.DefenderLosses);
             }
             else
             {
@@ -428,9 +427,8 @@ namespace ThreeDragons.Core
                     AddLoyalty(attacker.id, -3); // 패배로 충성도 하락
                 }
                 if (defender != null) AddLoyalty(defender.id, 2);
-                result = FactionName(factionId) + "의 " + to.Def.name_ko +
-                         " 공격 실패 (공격 손실 " + r.AttackerLosses +
-                         ", 수비 잔존 " + r.DefenderRemaining + ")";
+                result = L.F("log_attack_fail", FactionName(factionId),
+                    L.Name(to.Def), r.AttackerLosses, r.DefenderRemaining);
             }
             AddLog(result);
             UpdateFactionAlive();
@@ -479,13 +477,13 @@ namespace ThreeDragons.Core
                 {
                     PrisonerOf[id] = captorFaction;
                     PrisonerOrigin[id] = defenderFaction;
-                    string msg = o.name_ko + "이(가) " + FactionName(captorFaction) +
-                                 "의 포로가 되었습니다.";
+                    string msg = L.F("log_prisoner", L.Name(o),
+                        FactionName(captorFaction));
                     AddLog(msg);
                     if (captorFaction == PlayerFactionId)
                     {
                         PendingPrisoners.Add(id);
-                        Alerts.Add(msg + " 처우를 정해주세요.");
+                        Alerts.Add(msg + L.Get("alert_prisoner_decide"));
                     }
                     else
                     {
@@ -495,7 +493,7 @@ namespace ThreeDragons.Core
                     FactionState df;
                     if (Factions.TryGetValue(defenderFaction, out df) &&
                         df.RulerOfficerId == id)
-                        ChooseSuccessor(defenderFaction, o.name_ko + " 포로");
+                        ChooseSuccessor(defenderFaction, L.F("reason_prisoner", L.Name(o)));
                 }
                 else if (retreatTo != null)
                 {
@@ -519,12 +517,12 @@ namespace ThreeDragons.Core
             if (rng.Next(100) < PrisonerRecruitChance(captor, o))
             {
                 JoinFaction(officerId, captor, 45);
-                AddLog(o.name_ko + "이(가) " + FactionName(captor) +
-                       "에 귀순했습니다.");
+                AddLog(L.F("log_prisoner_join", L.Name(o),
+                    FactionName(captor)));
             }
             else
             {
-                AddLog(o.name_ko + "이(가) 석방되어 재야로 돌아갔습니다.");
+                AddLog(L.F("log_prisoner_released_free", L.Name(o)));
             }
         }
 
@@ -564,18 +562,18 @@ namespace ThreeDragons.Core
             if (recruit && rng.Next(100) < chance)
             {
                 JoinFaction(officerId, captor, 45);
-                msg = o.name_ko + "이(가) 귀순해 " + FactionName(captor) +
-                      "의 장수가 되었습니다!";
+                msg = L.F("log_prisoner_join_player", L.Name(o),
+                    FactionName(captor));
             }
             else if (recruit)
             {
-                msg = o.name_ko + "이(가) 귀순을 거부해 석방했습니다.";
+                msg = L.F("log_prisoner_refused", L.Name(o));
             }
             else
             {
                 if (!string.IsNullOrEmpty(origin))
                     AddRelation(captor, origin, 5);
-                msg = o.name_ko + "을(를) 석방했습니다.";
+                msg = L.F("log_prisoner_released", L.Name(o));
             }
             AddLog(msg);
             return msg;
@@ -616,7 +614,7 @@ namespace ThreeDragons.Core
             if (mine == 0)
             {
                 GameOver = true; PlayerWon = false;
-                ResultText = FactionName(PlayerFactionId) + " 세력이 멸망했습니다.";
+                ResultText = L.F("result_faction_destroyed", FactionName(PlayerFactionId));
                 AddLog(ResultText);
                 return true;
             }
@@ -624,8 +622,8 @@ namespace ThreeDragons.Core
             {
                 GameOver = true; PlayerWon = true;
                 ResultText = mine >= total
-                    ? "천하를 통일했습니다!"
-                    : "천하의 " + (int)(VictoryCityRatio * 100) + "% 이상을 차지해 승리했습니다!";
+                    ? L.Get("result_unified")
+                    : L.F("result_victory_ratio", (int)(VictoryCityRatio * 100));
                 AddLog(ResultText);
                 return true;
             }
@@ -635,7 +633,7 @@ namespace ThreeDragons.Core
                 if (CitiesOf(f.Id).Count >= total * VictoryCityRatio)
                 {
                     GameOver = true; PlayerWon = false;
-                    ResultText = f.Def.name_ko + " 세력이 천하를 장악했습니다.";
+                    ResultText = L.F("result_rival_dominant", L.Name(f.Def));
                     AddLog(ResultText);
                     return true;
                 }
@@ -646,7 +644,7 @@ namespace ThreeDragons.Core
         public string ElapsedText()
         {
             int months = TurnCount;
-            return (months / 12) + "년 " + (months % 12) + "개월";
+            return L.F("elapsed", months / 12, months % 12);
         }
 
         // ---------- 외교 ----------
@@ -672,11 +670,11 @@ namespace ThreeDragons.Core
 
         public string RelationLabel(string a, string b)
         {
-            if (AreAllied(a, b)) return "동맹";
+            if (AreAllied(a, b)) return L.Get("relation_allied");
             int v = GetRelation(a, b);
-            if (v >= 40) return "우호";
-            if (v <= -40) return "적대";
-            return "중립";
+            if (v >= 40) return L.Get("relation_friendly");
+            if (v <= -40) return L.Get("relation_hostile");
+            return L.Get("relation_neutral");
         }
 
         public bool AreAllied(string a, string b)
@@ -696,9 +694,8 @@ namespace ThreeDragons.Core
             if (from.Gold < GiftCost) return null;
             from.Gold -= GiftCost;
             AddRelation(fromId, toId, 15);
-            string msg = FactionName(fromId) + "이(가) " + FactionName(toId) +
-                         "에 선물을 보내 우호도가 올랐습니다. (현재 " +
-                         GetRelation(fromId, toId) + ")";
+            string msg = L.F("log_gift", FactionName(fromId),
+                FactionName(toId), GetRelation(fromId, toId));
             AddLog(msg);
             return msg;
         }
@@ -712,7 +709,7 @@ namespace ThreeDragons.Core
             int relation = GetRelation(fromId, toId);
             if (relation < 40)
             {
-                string msg = FactionName(toId) + "이(가) 동맹 제안을 거절했습니다. (우호도 부족)";
+                string msg = L.F("log_alliance_rejected_low", FactionName(toId));
                 AddLog(msg);
                 return msg;
             }
@@ -723,13 +720,13 @@ namespace ThreeDragons.Core
             if (rng.Next(100) < chance)
             {
                 Alliances.Add(PairKey(fromId, toId));
-                string msg = FactionName(fromId) + "와(과) " + FactionName(toId) +
-                             "이(가) 동맹을 맺었습니다!";
+                string msg = L.F("log_alliance_formed", FactionName(fromId),
+                    FactionName(toId));
                 AddLog(msg);
                 return msg;
             }
             AddRelation(fromId, toId, -5);
-            string rejected = FactionName(toId) + "이(가) 동맹 제안을 거절했습니다.";
+            string rejected = L.F("log_alliance_rejected", FactionName(toId));
             AddLog(rejected);
             return rejected;
         }
@@ -738,8 +735,8 @@ namespace ThreeDragons.Core
         {
             if (!Alliances.Remove(PairKey(fromId, toId))) return null;
             AddRelation(fromId, toId, -30);
-            string msg = FactionName(fromId) + "이(가) " + FactionName(toId) +
-                         "와(과)의 동맹을 파기했습니다.";
+            string msg = L.F("log_alliance_broken", FactionName(fromId),
+                FactionName(toId));
             AddLog(msg);
             return msg;
         }
@@ -811,12 +808,12 @@ namespace ThreeDragons.Core
                 if (CitiesOf(factionId).Count == 0) return null;
                 JoinFaction(officerId, factionId, 60);
                 string cityId = OfficerCity[officerId];
-                string msg = o.name_ko + "이(가) " + FactionName(factionId) +
-                             "에 등용되었습니다! (" + Cities[cityId].Def.name_ko + " 배치)";
+                string msg = L.F("log_recruited", L.Name(o),
+                    FactionName(factionId), L.Name(Cities[cityId].Def));
                 AddLog(msg);
                 return msg;
             }
-            string fail = o.name_ko + " 등용에 실패했습니다. (자금 " + cost + " 지출)";
+            string fail = L.F("log_recruit_fail", L.Name(o), cost);
             AddLog(fail);
             return fail;
         }
@@ -877,8 +874,8 @@ namespace ThreeDragons.Core
             f.Gold -= RewardCost;
             AddLoyalty(officerId, 12);
             OfficerLastActiveTurn[officerId] = TurnCount;
-            string msg = o.name_ko + "에게 포상했습니다. (충성도 " +
-                         LoyaltyOf(officerId) + ")";
+            string msg = L.F("log_reward", L.Name(o),
+                LoyaltyOf(officerId));
             AddLog(msg);
             return msg;
         }
@@ -896,7 +893,7 @@ namespace ThreeDragons.Core
                 to.OwnerFactionId != factionId) return null;
             OfficerCity[officerId] = toCityId;
             OfficerLastActiveTurn[officerId] = TurnCount;
-            string msg = o.name_ko + "을(를) " + to.Def.name_ko + "로 이동시켰습니다.";
+            string msg = L.F("log_officer_moved", L.Name(o), L.Name(to.Def));
             AddLog(msg);
             return msg;
         }
@@ -940,8 +937,8 @@ namespace ThreeDragons.Core
                     OfficerFaction.Remove(id);
                     OfficerCity.Remove(id);
                     OfficerLoyalty.Remove(id);
-                    string msg = o.name_ko + "이(가) " + FactionName(factionId) +
-                                 "을(를) 떠나 재야로 돌아갔습니다. (충성도 저하)";
+                    string msg = L.F("log_defected", L.Name(o),
+                        FactionName(factionId));
                     AddLog(msg);
                     if (factionId == PlayerFactionId) Alerts.Add(msg);
                 }
@@ -984,15 +981,15 @@ namespace ThreeDragons.Core
                 OfficerFaction.Remove(o.id);
                 OfficerCity.Remove(o.id);
                 OfficerLoyalty.Remove(o.id);
-                string msg = o.name_ko + "이(가) 세상을 떠났습니다." +
-                             (AgeOf(o) >= 0 ? " (향년 " + AgeOf(o) + "세)" : "");
+                string msg = L.F("log_died", L.Name(o)) +
+                             (AgeOf(o) >= 0 ? L.F("log_died_age", AgeOf(o)) : "");
                 AddLog(msg);
                 if (assigned && factionId == PlayerFactionId) Alerts.Add(msg);
 
                 FactionState f;
                 if (assigned && Factions.TryGetValue(factionId, out f) &&
                     f.RulerOfficerId == o.id)
-                    ChooseSuccessor(factionId, o.name_ko + " 사망");
+                    ChooseSuccessor(factionId, L.F("reason_death", L.Name(o)));
             }
             UpdateFactionAlive();
         }
@@ -1037,8 +1034,8 @@ namespace ThreeDragons.Core
                         cs.Morale = Math.Max(10, cs.Morale - 10);
                     }
                 }
-                string msg = reason + "으로 " + FactionName(factionId) +
-                             "에 후계자가 없어 세력이 무너졌습니다.";
+                string msg = L.F("log_no_successor", reason,
+                    FactionName(factionId));
                 AddLog(msg);
                 if (factionId == PlayerFactionId) Alerts.Add(msg);
                 UpdateFactionAlive();
@@ -1051,8 +1048,8 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, string> kv in OfficerFaction)
                 if (kv.Value == factionId && kv.Key != best.id)
                     AddLoyalty(kv.Key, -5);
-            string succession = reason + "으로 " + best.name_ko + "이(가) " +
-                                FactionName(factionId) + "의 새 군주가 되었습니다.";
+            string succession = L.F("log_succession", reason, L.Name(best),
+                FactionName(factionId));
             AddLog(succession);
             Alerts.Add(succession);
         }
@@ -1077,11 +1074,11 @@ namespace ThreeDragons.Core
         {
             switch (command)
             {
-                case CityCommand.Develop: return "개발";
-                case CityCommand.Conscript: return "징병";
-                case CityCommand.Search: return "수색";
-                case CityCommand.Pacify: return "민심 안정";
-                default: return "명령";
+                case CityCommand.Develop: return L.Get("cmd_develop");
+                case CityCommand.Conscript: return L.Get("cmd_conscript");
+                case CityCommand.Search: return L.Get("cmd_search");
+                case CityCommand.Pacify: return L.Get("cmd_pacify");
+                default: return L.Get("cmd_generic");
             }
         }
 
@@ -1143,7 +1140,7 @@ namespace ThreeDragons.Core
 
             Officer executor = BestOfficerForCommand(cityId, factionId, command);
             int stat = CommandStat(executor, command);
-            string who = executor != null ? executor.name_ko : "관리";
+            string who = executor != null ? L.Name(executor) : L.Get("executor_official");
             if (executor != null)
             {
                 OfficerLastActiveTurn[executor.id] = TurnCount;
@@ -1158,8 +1155,8 @@ namespace ThreeDragons.Core
                     int gain = 3 + stat / 20;
                     cs.Development = Math.Min(100, cs.Development + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 2);
-                    msg = cs.Def.name_ko + " 개발 (" + who + "): 개발도 " +
-                          cs.Development;
+                    msg = L.F("log_cmd_develop", L.Name(cs.Def), who,
+                        cs.Development);
                     break;
                 }
                 case CityCommand.Conscript:
@@ -1168,15 +1165,16 @@ namespace ThreeDragons.Core
                     int cap = cs.TroopCap * 13 / 10;
                     cs.Troops = Math.Min(cap, cs.Troops + gain);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
-                    msg = cs.Def.name_ko + " 징병 (" + who + "): 병력 " + cs.Troops;
+                    msg = L.F("log_cmd_conscript", L.Name(cs.Def), who,
+                        cs.Troops);
                     break;
                 }
                 case CityCommand.Pacify:
                 {
                     int gain = 8 + stat / 10;
                     cs.Morale = Math.Min(100, cs.Morale + gain);
-                    msg = cs.Def.name_ko + " 민심 안정 (" + who + "): 민심 " +
-                          cs.Morale;
+                    msg = L.F("log_cmd_pacify", L.Name(cs.Def), who,
+                        cs.Morale);
                     break;
                 }
                 default: // Search
@@ -1184,8 +1182,7 @@ namespace ThreeDragons.Core
                     List<Officer> free = FreeOfficers();
                     if (free.Count == 0 || rng.Next(100) >= 30 + stat / 3)
                     {
-                        msg = cs.Def.name_ko + " 수색 (" + who +
-                              "): 인재를 찾지 못했습니다.";
+                        msg = L.F("log_cmd_search_none", L.Name(cs.Def), who);
                         break;
                     }
                     Officer found = free[rng.Next(Math.Min(50, free.Count))];
@@ -1195,14 +1192,14 @@ namespace ThreeDragons.Core
                         OfficerCity[found.id] = cityId;
                         OfficerLoyalty[found.id] = 55;
                         OfficerLastActiveTurn[found.id] = TurnCount;
-                        msg = cs.Def.name_ko + " 수색 (" + who + "): " +
-                              found.name_ko + "을(를) 발견해 등용했습니다!";
+                        msg = L.F("log_cmd_search_recruited",
+                            L.Name(cs.Def), who, L.Name(found));
                         if (factionId == PlayerFactionId) Alerts.Add(msg);
                     }
                     else
                     {
-                        msg = cs.Def.name_ko + " 수색 (" + who + "): " +
-                              found.name_ko + "을(를) 만났으나 등용에 실패했습니다.";
+                        msg = L.F("log_cmd_search_failed",
+                            L.Name(cs.Def), who, L.Name(found));
                     }
                     break;
                 }
@@ -1220,9 +1217,9 @@ namespace ThreeDragons.Core
                 f.Alive = CitiesOf(f.Id).Count > 0;
                 if (wasAlive && !f.Alive)
                 {
-                    AddLog(f.Def.name_ko + " 세력이 멸망했습니다.");
+                    AddLog(L.F("result_faction_destroyed", L.Name(f.Def)));
                     if (f.Id == PlayerFactionId)
-                        Alerts.Add(f.Def.name_ko + " 세력이 멸망했습니다.");
+                        Alerts.Add(L.F("result_faction_destroyed", L.Name(f.Def)));
                     // 멸망 세력의 장수는 재야로, 잡고 있던 포로는 석방
                     List<string> orphaned = new List<string>();
                     foreach (KeyValuePair<string, string> kv in OfficerFaction)
