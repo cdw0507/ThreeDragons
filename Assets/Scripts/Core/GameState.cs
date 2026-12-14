@@ -257,6 +257,10 @@ namespace ThreeDragons.Core
         // 다시 제안할 수 있는 턴. 실패 시 친밀도 하락과 함께 적용.
         public Dictionary<string, int> MarriageProposalCooldownUntil =
             new Dictionary<string, int>();
+        // 인척 관계: 하녀 혼인 제안 성립 시 제안 장수-상대 장수 사이에
+        // 생기는 혈연/인척 관계. 친밀도·충성도·이반 수치에 반영.
+        public List<InLawRelationRecord> OfficerInLawRelations =
+            new List<InLawRelationRecord>();
 
         public FactionState PlayerFaction
         {
@@ -1995,10 +1999,17 @@ namespace ThreeDragons.Core
                 }
                 SkillEffects rulerEff = SkillEffectsOf(RulerOf(factionId));
                 if (rulerEff != null) loyalty += rulerEff.faction_loyalty_drift;
+                // 인척 관계: 같은 세력에 인척이 있으면 충성도가 서서히
+                // 오르고 이반 확률이 절반으로 줄어 배신이 어려워집니다.
+                bool hasInLaw = MarriageSystem.HasInLawInFaction(
+                    this, id, factionId);
+                if (hasInLaw && loyalty < 90) loyalty++;
                 loyalty = Math.Max(0, Math.Min(100, loyalty));
                 OfficerLoyalty[id] = loyalty;
 
-                if (loyalty < 35 && rng.Next(100) < 35 - loyalty)
+                int defectChance = 35 - loyalty;
+                if (hasInLaw) defectChance /= 2;
+                if (loyalty < 35 && rng.Next(100) < defectChance)
                 {
                     Officer o;
                     if (Data == null ||

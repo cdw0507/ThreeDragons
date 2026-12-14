@@ -22,6 +22,9 @@ namespace ThreeDragons.UI
 
         private string _detailOfficerId = "";
         private int _heirPage;
+        private string _proposalServantKey = "";
+        private string _proposalRank = "secondary";
+        private int _proposalPage;
         private string _factionFilter = ""; // ""=전체, Wei/Shu/Wu, "Other"=그 외
         private string _sortKey = "might";
         private readonly List<GameObject> _rowPool = new List<GameObject>();
@@ -376,7 +379,8 @@ namespace ThreeDragons.UI
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 64f), true);
             y -= 72f;
-            ShowHeirTargets(o, y);
+            y = ShowHeirTargets(o, y);
+            ShowServantMarriageProposals(o, y);
         }
 
         /// <summary>
@@ -384,16 +388,16 @@ namespace ThreeDragons.UI
         /// 대상을 골라 선택합니다. 여러 명이면 페이지로 넘겨 봅니다.
         /// 성적 대화/연출 없이 선택 버튼만 제공합니다.
         /// </summary>
-        private void ShowHeirTargets(Officer officer, float y)
+        private float ShowHeirTargets(Officer officer, float y)
         {
-            if (_state == null || officer == null) return;
+            if (_state == null || officer == null) return y;
             string factionId;
             if (!_state.OfficerFaction.TryGetValue(officer.id,
                     out factionId) ||
                 factionId != _state.PlayerFactionId ||
                 _state.DeadOfficers.Contains(officer.id) ||
                 _state.PrisonerOf.ContainsKey(officer.id))
-                return;
+                return y;
 
             var labels = new List<string>();
             var enabled = new List<bool>();
@@ -444,7 +448,7 @@ namespace ThreeDragons.UI
                     ShowDetail(officer);
                 });
             }
-            if (labels.Count == 0) return;
+            if (labels.Count == 0) return y;
 
             Text title = UiFactory.CreateText(_detailPanel,
                 "HeirTitle", L.Get("heir_attempt_title"), 17,
@@ -474,7 +478,7 @@ namespace ThreeDragons.UI
                     new Vector2(16f, y), new Vector2(-16f, 32f), true);
                 y -= 36f;
             }
-            if (pages <= 1) return;
+            if (pages <= 1) return y;
             Button prev = UiFactory.CreateButton(_detailPanel,
                 "HeirPrev", "<", 16, UiFactory.PanelLight, () =>
                 {
@@ -502,6 +506,188 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(next.GetComponent<RectTransform>(),
                 new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-60f, y), new Vector2(44f, 28f));
+            return y - 32f;
+        }
+
+        /// <summary>
+        /// 내 하녀를 같은 세력 장수에게 혼인 제안합니다. 하녀를 고른 뒤
+        /// 정실/측실 등급을 전환하고 대상 장수를 골라 제안하면, 수락 시
+        /// 하녀가 그 장수의 배우자가 되고 두 장수 사이에 인척 관계가
+        /// 생깁니다. 성적 묘사 없이 선택 버튼만 제공합니다.
+        /// </summary>
+        private void ShowServantMarriageProposals(Officer officer,
+            float y)
+        {
+            if (_state == null || officer == null) return;
+            string factionId;
+            if (!_state.OfficerFaction.TryGetValue(officer.id,
+                    out factionId) ||
+                factionId != _state.PlayerFactionId ||
+                _state.DeadOfficers.Contains(officer.id) ||
+                _state.PrisonerOf.ContainsKey(officer.id))
+                return;
+            List<HouseholdServantRecord> servants =
+                MarriageSystem.ServantsOf(_state, officer.id);
+            if (servants.Count == 0) return;
+
+            HouseholdServantRecord selected = null;
+            foreach (HouseholdServantRecord sv in servants)
+                if (ServantKey(sv) == _proposalServantKey)
+                    selected = sv;
+
+            Text title = UiFactory.CreateText(_detailPanel,
+                "ServantMarriageTitle",
+                L.Get("servant_marriage_title"), 17,
+                UiFactory.TextMain);
+            UiFactory.SetRect(title.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 24f), true);
+            y -= 28f;
+
+            var labels = new List<string>();
+            var enabled = new List<bool>();
+            var actions = new List<Action>();
+            if (selected == null)
+            {
+                foreach (HouseholdServantRecord sv in servants)
+                {
+                    HouseholdServantRecord captured = sv;
+                    labels.Add(L.F("servant_marriage_pick_servant",
+                        MarriageSystem.ServantDisplayName(sv),
+                        sv.Charm, sv.Housekeeping));
+                    enabled.Add(true);
+                    actions.Add(() =>
+                    {
+                        _proposalServantKey = ServantKey(captured);
+                        _proposalPage = 0;
+                        ShowDetail(officer);
+                    });
+                }
+            }
+            else
+            {
+                HouseholdServantRecord capturedServant = selected;
+                labels.Add(L.Get("servant_marriage_back"));
+                enabled.Add(true);
+                actions.Add(() =>
+                {
+                    _proposalServantKey = "";
+                    _proposalPage = 0;
+                    ShowDetail(officer);
+                });
+                labels.Add(L.F("servant_marriage_rank_toggle",
+                    MarriageSystem.RankName(_proposalRank)));
+                enabled.Add(true);
+                actions.Add(() =>
+                {
+                    _proposalRank = _proposalRank == "primary"
+                        ? "secondary" : "primary";
+                    ShowDetail(officer);
+                });
+                List<Officer> candidates =
+                    MarriageSystem.ServantMarriageCandidates(
+                        _state, officer.id);
+                if (candidates.Count == 0)
+                {
+                    labels.Add(L.Get(
+                        "servant_marriage_no_candidate"));
+                    enabled.Add(false);
+                    actions.Add(() => { });
+                }
+                foreach (Officer candidate in candidates)
+                {
+                    Officer capturedCandidate = candidate;
+                    int cooldown = MarriageSystem
+                        .ServantProposalCooldownLeft(_state,
+                            officer.id, candidate.id, selected);
+                    bool can = MarriageSystem
+                        .CanProposeServantMarriage(_state, selected,
+                            candidate.id);
+                    labels.Add(cooldown > 0
+                        ? L.F("servant_marriage_cooldown",
+                            L.Name(candidate), cooldown)
+                        : L.F("servant_marriage_propose_to",
+                            L.Name(candidate),
+                            MarriageSystem.RankName(_proposalRank),
+                            MarriageSystem.ServantProposalChance(
+                                _state, selected, candidate.id,
+                                _proposalRank)));
+                    enabled.Add(can);
+                    actions.Add(() =>
+                    {
+                        string rank = _proposalRank;
+                        MarriageSystem.TryProposeServantMarriage(
+                            _state, capturedServant,
+                            capturedCandidate.id, rank, new Random());
+                        if (!_state.OfficerServants.Contains(
+                                capturedServant))
+                            _proposalServantKey = "";
+                        ShowDetail(officer);
+                    });
+                }
+            }
+
+            const int PageSize = 3;
+            int pages = (labels.Count + PageSize - 1) / PageSize;
+            _proposalPage = Math.Max(0,
+                Math.Min(pages - 1, _proposalPage));
+            int start = _proposalPage * PageSize;
+            int end = Math.Min(labels.Count, start + PageSize);
+            for (int i = start; i < end; i++)
+            {
+                int index = i;
+                Button button = UiFactory.CreateButton(_detailPanel,
+                    "ServantMarriage_" + index, labels[index], 15,
+                    enabled[index] ? UiFactory.Accent
+                        : UiFactory.PanelLight,
+                    () => actions[index]());
+                button.interactable = enabled[index];
+                UiFactory.SetRect(
+                    button.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 32f),
+                    true);
+                y -= 36f;
+            }
+            if (pages <= 1) return;
+            Button prev = UiFactory.CreateButton(_detailPanel,
+                "ServantMarriagePrev", "<", 16,
+                UiFactory.PanelLight, () =>
+                {
+                    _proposalPage = Math.Max(0, _proposalPage - 1);
+                    ShowDetail(officer);
+                });
+            prev.interactable = _proposalPage > 0;
+            UiFactory.SetRect(prev.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, y), new Vector2(44f, 28f));
+            Text page = UiFactory.CreateText(_detailPanel,
+                "ServantMarriagePage", L.F("heir_attempt_page",
+                    _proposalPage + 1, pages), 15, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(page.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(64f, y), new Vector2(-64f, 28f), true);
+            Button next = UiFactory.CreateButton(_detailPanel,
+                "ServantMarriageNext", ">", 16,
+                UiFactory.PanelLight, () =>
+                {
+                    _proposalPage = Math.Min(pages - 1,
+                        _proposalPage + 1);
+                    ShowDetail(officer);
+                });
+            next.interactable = _proposalPage < pages - 1;
+            UiFactory.SetRect(next.GetComponent<RectTransform>(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-60f, y), new Vector2(44f, 28f));
+        }
+
+        private static string ServantKey(
+            HouseholdServantRecord servant)
+        {
+            return servant == null ? "" :
+                (servant.HolderOfficerId ?? "") + "|" +
+                (servant.NameKo ?? "") + "|" + servant.SinceTurn;
         }
     }
 }

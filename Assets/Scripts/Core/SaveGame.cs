@@ -135,6 +135,16 @@ namespace ThreeDragons.Core
         // v22: 가문 자손 잇기 선택/쿨다운/결과 대기 상태
         public int last_heir_attempt_turn; public int heir_due_turn;
         public bool heir_will_succeed;
+        // v24: 하녀 혼인 제안으로 맺어진 경우 제안한 장수 id
+        public string arranged_by;
+    }
+
+    [Serializable]
+    public class SaveInLaw
+    {
+        public string officer_a; public string officer_b;
+        public string woman_name_ko; public string woman_name_en;
+        public string rank; public int since_turn;
     }
 
     [Serializable]
@@ -177,7 +187,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 23;
+        public int version = 24;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -253,6 +263,9 @@ namespace ThreeDragons.Core
         // v23: 친밀도 혼인 제안 쿨다운 (pair="청혼|아버지", value=가능 턴)
         public List<SaveRelation> marriage_proposal_cooldown =
             new List<SaveRelation>();
+        // v24: 하녀 혼인 제안으로 생긴 인척 관계 (구버전은 빈 값 기본)
+        public List<SaveInLaw> inlaw_relations =
+            new List<SaveInLaw>();
     }
 
     /// <summary>
@@ -507,6 +520,8 @@ namespace ThreeDragons.Core
                             spouse.LastHeirAttemptTurn,
                         heir_due_turn = spouse.HeirDueTurn,
                         heir_will_succeed = spouse.HeirWillSucceed,
+                        arranged_by =
+                            spouse.ArrangedByOfficerId ?? "",
                     });
             foreach (HouseholdServantRecord sv in state.OfficerServants)
                 if (sv != null)
@@ -529,6 +544,18 @@ namespace ThreeDragons.Core
                             sv.LastHeirAttemptTurn,
                         heir_due_turn = sv.HeirDueTurn,
                         heir_will_succeed = sv.HeirWillSucceed,
+                    });
+            foreach (InLawRelationRecord rel in
+                     state.OfficerInLawRelations)
+                if (rel != null)
+                    d.inlaw_relations.Add(new SaveInLaw
+                    {
+                        officer_a = rel.OfficerAId ?? "",
+                        officer_b = rel.OfficerBId ?? "",
+                        woman_name_ko = rel.WomanNameKo ?? "",
+                        woman_name_en = rel.WomanNameEn ?? "",
+                        rank = rel.Rank ?? "secondary",
+                        since_turn = rel.SinceTurn,
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1145,6 +1172,8 @@ namespace ThreeDragons.Core
                             ? ss.heir_due_turn : -1,
                         HeirWillSucceed = d.version >= 22 &&
                             ss.heir_will_succeed,
+                        ArrangedByOfficerId = d.version >= 24
+                            ? ss.arranged_by ?? "" : "",
                     });
                 }
             state.OfficerServants.Clear();
@@ -1178,6 +1207,29 @@ namespace ThreeDragons.Core
                                 ? sv.heir_due_turn : -1,
                             HeirWillSucceed = d.version >= 22 &&
                                 sv.heir_will_succeed,
+                        });
+                }
+            state.OfficerInLawRelations.Clear();
+            if (d.version >= 24 && d.inlaw_relations != null)
+                foreach (SaveInLaw rel in d.inlaw_relations)
+                {
+                    if (rel == null ||
+                        !data.OfficerById.ContainsKey(
+                            rel.officer_a ?? "") ||
+                        !data.OfficerById.ContainsKey(
+                            rel.officer_b ?? "") ||
+                        rel.officer_a == rel.officer_b)
+                        continue;
+                    state.OfficerInLawRelations.Add(
+                        new InLawRelationRecord
+                        {
+                            OfficerAId = rel.officer_a,
+                            OfficerBId = rel.officer_b,
+                            WomanNameKo = rel.woman_name_ko ?? "",
+                            WomanNameEn = rel.woman_name_en ?? "",
+                            Rank = rel.rank == "primary"
+                                ? "primary" : "secondary",
+                            SinceTurn = rel.since_turn,
                         });
                 }
             state.PendingCaptureMarriages.Clear();
