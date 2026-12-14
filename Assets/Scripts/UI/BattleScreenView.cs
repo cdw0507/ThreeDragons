@@ -47,6 +47,10 @@ namespace ThreeDragons.UI
     ///    본인도 낙하 피해를 입습니다.
     ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
     ///    부하 등장. 오토 토글 시 무력 기반 자동 진행.
+    ///    필살기는 기합·대사 컷인과 함께 짧은 준비 동작 후 발동하며
+    ///    방어(엄폐·무적 포함)가 불가능하고 흘리기 타이밍으로만
+    ///    흘릴 수 있습니다. 맞으면 체력 절반 정도가 깎이고, 체력이
+    ///    반 이하인 상태에서 맞으면 반갈죽 장면 후 쓰러집니다.
     /// 3) 후퇴전: 후퇴 장수가 퇴각로(좌측 끝)로 이동하고 뒤에서
     ///    화살이 날아옵니다. 방향을 반대로 해 손 공격하면 튕겨낼 수
     ///    있고, 체력 0이면 사로잡히거나 사망, 끝까지 닿으면 퇴각 성공.
@@ -165,6 +169,20 @@ namespace ThreeDragons.UI
             public bool Exhausted;      // 기력 고갈로 쓰러진 상태
             public bool ChargingKi;     // 기모으기 중 (무방비)
             public RectTransform ChargeAura;
+            // 필살기: 기합 준비 동작 후 발동, 흘리기로만 방어 가능
+            public bool SpecialPending;
+            public float SpecialTimer;
+            public float SpecialCooldown;
+            public bool AiSpecialParryPlanned;
+            public float AiSpecialParryTimer;
+            // 반갈죽 연출 (실루엣 두 조각 + 베기 궤적)
+            public bool Bisected;
+            public float BisectTimer;
+            public RectTransform BodyRoot;
+            public RectTransform PortraitRoot;
+            public RectTransform SplitLeft;
+            public RectTransform SplitRight;
+            public RectTransform SlashLine;
         }
 
         // 처치 시 일정 확률로 떨어지는 만두 (기력 회복 아이템)
@@ -223,6 +241,8 @@ namespace ThreeDragons.UI
         private Text _defInfo;
         private RectTransform _cutIn;
         private Image _cutInFace;
+        private Text _cutInName;
+        private Text _cutInQuote;
         private float _cutInTimer;
 
         private float _atkHp, _atkMaxHp, _defHp, _defMaxHp;
@@ -343,12 +363,18 @@ namespace ThreeDragons.UI
             BuildDuelBar(root);
             _duelBar.gameObject.SetActive(false);
 
-            // 필살기 컷인 (초상화 크게)
+            // 필살기 컷인 (초상화 크게 + 장수 이름·기합 대사)
             _cutIn = UiFactory.CreatePanel(root, "CutIn",
                 new Color(0f, 0f, 0f, 0.55f));
-            Place(_cutIn, 0, 60, 300, 300);
+            Place(_cutIn, 0, 60, 520, 340);
             _cutInFace = _cutIn.gameObject.AddComponent<Image>();
             _cutInFace.preserveAspect = true;
+            _cutInName = UiFactory.CreateText(_cutIn, "CutInName", "",
+                30, UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(_cutInName.rectTransform, 0, -118, 500, 40);
+            _cutInQuote = UiFactory.CreateText(_cutIn, "CutInQuote", "",
+                26, Color.white, TextAnchor.MiddleCenter);
+            Place(_cutInQuote.rectTransform, 0, -152, 500, 36);
             _cutIn.gameObject.SetActive(false);
 
             CreateSquads(true, setup.AttackerTroops, setup.AttackerComp);
@@ -1448,6 +1474,7 @@ namespace ThreeDragons.UI
             if (self == null || self.AttackCooldown > 0f ||
                 self.Stagger > 0f || self.Thrown ||
                 self.HeldBy != null || self.Holding != null ||
+                self.SpecialPending || self.Bisected ||
                 self.ChargingKi) return;
             if (!SpendFighterStamina(self, 12f))
             {
@@ -1497,6 +1524,7 @@ namespace ThreeDragons.UI
             if (self == null || self.AttackCooldown > 0f ||
                 self.Stagger > 0f || self.Thrown ||
                 self.HeldBy != null || self.Holding != null ||
+                self.SpecialPending || self.Bisected ||
                 self.ChargingKi) return;
             if (!SpendFighterStamina(self, 16f))
             {
@@ -1582,6 +1610,27 @@ namespace ThreeDragons.UI
                 weapon.Length, 8f);
             weaponRt.localRotation = Quaternion.Euler(0f, 0f,
                 playerSide ? -25f : 25f);
+            // 반갈죽 연출용 실루엣 두 조각과 베기 궤적 (평소 숨김).
+            // 과도하게 잔인하지 않게 어두운 실루엣이 갈라져 쓰러지는
+            // 효과 중심으로 표현합니다.
+            Color silhouette = new Color(bodyColor.r * 0.45f,
+                bodyColor.g * 0.45f, bodyColor.b * 0.45f, 0.95f);
+            RectTransform splitLeft = UiFactory.CreatePanel(root,
+                "SplitLeft", silhouette);
+            splitLeft.GetComponent<Image>().raycastTarget = false;
+            Place(splitLeft, -14, -30, 28, 100);
+            splitLeft.gameObject.SetActive(false);
+            RectTransform splitRight = UiFactory.CreatePanel(root,
+                "SplitRight", silhouette);
+            splitRight.GetComponent<Image>().raycastTarget = false;
+            Place(splitRight, 14, -30, 28, 100);
+            splitRight.gameObject.SetActive(false);
+            RectTransform slash = UiFactory.CreatePanel(root, "Slash",
+                new Color(1f, 1f, 1f, 0.95f));
+            slash.GetComponent<Image>().raycastTarget = false;
+            Place(slash, 0, -10, 190, 7);
+            slash.localRotation = Quaternion.Euler(0f, 0f, -38f);
+            slash.gameObject.SetActive(false);
             // 기모으기 오라 (기모으기 중에만 표시)
             RectTransform aura = UiFactory.CreatePanel(root, "ChargeAura",
                 new Color(0.35f, 0.85f, 1f, 0.30f));
@@ -1617,6 +1666,12 @@ namespace ThreeDragons.UI
                 Stamina = startStamina,
                 MaxStamina = maxStamina,
                 ChargeAura = aura,
+                BodyRoot = body,
+                PortraitRoot =
+                    portrait.GetComponent<RectTransform>(),
+                SplitLeft = splitLeft,
+                SplitRight = splitRight,
+                SlashLine = slash,
             };
         }
 
@@ -1734,8 +1789,32 @@ namespace ThreeDragons.UI
 
         private bool TryParryInput(Fighter self, Fighter foe, bool foot)
         {
-            if (self == null || foe == null || !foe.PendingActive)
-                return false;
+            if (self == null || foe == null) return false;
+            // 필살기는 방어 불가능하고 흘리기로만 흘릴 수 있습니다.
+            // 발동 직전 타이밍에 손(무기) 버튼을 눌러야 흘립니다.
+            if (foe.SpecialPending)
+            {
+                if (foe.SpecialTimer > SpecialParryWindowSeconds)
+                    return false; // 너무 이름: 내 공격으로 진행
+                if (Math.Abs(self.Pos.x - foe.Pos.x) >
+                    SpecialRange(foe))
+                    return false;
+                if (self.Stagger > 0f || self.EatingMantou ||
+                    self.Thrown || self.HeldBy != null ||
+                    self.Holding != null || self.ChargingKi ||
+                    self.Bisected)
+                    return true; // 무방비 상태에서는 흘리기 불가
+                if (!foot) ExecuteSpecialParry(self, foe);
+                else
+                {
+                    self.AttackCooldown = Math.Max(
+                        self.AttackCooldown, 0.55f);
+                    self.Stagger = Math.Max(self.Stagger, 0.30f);
+                    SetStatus(L.Get("bs_special_parry_wrong"));
+                }
+                return true;
+            }
+            if (!foe.PendingActive) return false;
             if (foe.PendingTimer > ParryWindowSeconds)
                 return false; // 너무 이름: 내 공격으로 진행
             if (Math.Abs(self.Pos.x - foe.Pos.x) > 190f)
@@ -1803,6 +1882,7 @@ namespace ThreeDragons.UI
                 self.GrabCooldown > 0f) return;
             // 상대(또는 나)가 공격 동작 중이면 잡기 불가: 붙으면 맞음
             if (foe.PendingActive || foe.AttackSwingTimer > 0f ||
+                foe.SpecialPending || self.SpecialPending ||
                 self.PendingActive || self.AttackSwingTimer > 0f) return;
             if (self.Pos.y > -90f || foe.Pos.y > -90f) return;
             float dx = foe.Pos.x - self.Pos.x;
@@ -2004,6 +2084,8 @@ namespace ThreeDragons.UI
             if (_mode != Mode.Duel || _playerFighter == null ||
                 _playerFighter.Thrown || _playerFighter.HeldBy != null ||
                 _playerFighter.ChargingKi ||
+                _playerFighter.SpecialPending ||
+                _playerFighter.Bisected ||
                 _playerFighter.Holding != null) return;
             if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
         }
@@ -2014,31 +2096,88 @@ namespace ThreeDragons.UI
             FighterSpecial(_playerFighter, _enemyFighter);
         }
 
+        // 필살기 흘리기 타이밍 창: 발동 직전 이 시간 안에 손 버튼
+        private const float SpecialParryWindowSeconds = 0.35f;
+        private const float SpecialStaminaCost = 45f;
+
+        private static float SpecialRange(Fighter self)
+        {
+            return 300f + MightOf(self.Officer) * 1.2f;
+        }
+
+        // 필살기 발동: 기합·대사 컷인과 짧은 준비 동작 후 발동.
+        // 기력 소모가 크고 무력이 높을수록 준비가 빠르며 위력이 큽니다.
+        // 방어(엄폐·무적 포함)는 불가능하고 흘리기로만 흘릴 수 있습니다.
         private void FighterSpecial(Fighter self, Fighter foe)
         {
             if (self == null || foe == null || self.AttackCooldown > 0f ||
+                self.SpecialPending || self.SpecialCooldown > 0f ||
+                self.Stagger > 0f || self.EatingMantou ||
                 self.Thrown || foe.Thrown || self.Holding != null ||
-                self.HeldBy != null || self.ChargingKi)
+                self.HeldBy != null || self.ChargingKi ||
+                self.Bisected || foe.Bisected)
                 return;
-            self.AttackCooldown = 0.9f;
-            self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.35f);
-            // 필살기: 자기 체력 일정 소모
+            if (!SpendFighterStamina(self, SpecialStaminaCost))
+            {
+                if (self.PlayerSide && !_duelAuto)
+                    SetStatus(L.Get("bs_no_stamina"));
+                return;
+            }
+            int might = MightOf(self.Officer);
+            self.SpecialPending = true;
+            // 무력이 높을수록 발동이 빠름 (0.55~0.90초 준비 동작)
+            self.SpecialTimer = Math.Max(0.55f,
+                Math.Min(0.90f, 0.95f - might * 0.004f));
+            self.SpecialCooldown = 6f;
+            self.AttackCooldown = self.SpecialTimer + 0.6f;
+            self.AttackSwingTimer = self.SpecialTimer + 0.25f;
+            self.IdleTimer = 0f;
+            self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+            // 기합 자세: 무기를 높이 들고 오라를 두름
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * 105f);
+            if (self.ChargeAura != null)
+                self.ChargeAura.gameObject.SetActive(true);
+            // 자기 체력 일정 소모 (기존 규칙 유지)
             self.Hp = Math.Max(1f, self.Hp - self.MaxHp * 0.05f);
             ShowCutIn(self.Officer);
-            float range = 190f + MightOf(self.Officer) * 0.8f;
-            HitMobsInArc(self, range,
-                30f + MightOf(self.Officer) * 0.9f, 320f, 420f);
-            if (Math.Abs(self.Pos.x - foe.Pos.x) < range &&
-                foe.InvulnTimer <= 0f)
+            SetStatus(L.F("bs_special_windup", L.Name(self.Officer),
+                SpecialQuote(self.Officer)));
+            PlanAiSpecialParry(foe, self);
+        }
+
+        // 무력 90 이상 23명의 고유 대사 (나머지는 범용 기합 대사)
+        private static string SpecialQuote(Officer officer)
+        {
+            string id = officer != null ? officer.id : "";
+            switch (id)
             {
-                float dmg = (30f + MightOf(self.Officer) * 0.9f) *
-                            (foe.ChargingKi ? 1.3f : 1f);
-                InterruptCharge(foe);
-                DealFighterDamage(foe, dmg, self);
-                FlashFighter(foe);
-                RegisterComboHit(self);
+                case "guan_yu": return L.Get("bs_quote_guan_yu");
+                case "zhang_fei": return L.Get("bs_quote_zhang_fei");
+                case "lu_bu": return L.Get("bs_quote_lu_bu");
+                case "zhao_yun": return L.Get("bs_quote_zhao_yun");
+                case "ma_chao": return L.Get("bs_quote_ma_chao");
+                case "huang_zhong": return L.Get("bs_quote_huang_zhong");
+                case "sun_ce": return L.Get("bs_quote_sun_ce");
+                case "dian_wei": return L.Get("bs_quote_dian_wei");
+                case "xu_chu": return L.Get("bs_quote_xu_chu");
+                case "gan_ning": return L.Get("bs_quote_gan_ning");
+                case "taishi_ci": return L.Get("bs_quote_taishi_ci");
+                case "xiahou_dun": return L.Get("bs_quote_xiahou_dun");
+                case "zhang_liao": return L.Get("bs_quote_zhang_liao");
+                case "pang_de": return L.Get("bs_quote_pang_de");
+                case "xu_huang": return L.Get("bs_quote_xu_huang");
+                case "yu_jin": return L.Get("bs_quote_yu_jin");
+                case "yue_jin": return L.Get("bs_quote_yue_jin");
+                case "yan_liang": return L.Get("bs_quote_yan_liang");
+                case "hua_xiong": return L.Get("bs_quote_hua_xiong");
+                case "sun_jian": return L.Get("bs_quote_sun_jian");
+                case "wang_rong": return L.Get("bs_quote_wang_rong");
+                case "gongsun_zan": return L.Get("bs_quote_gongsun_zan");
+                case "zhu_ran": return L.Get("bs_quote_zhu_ran");
+                default: return L.Get("bs_quote_generic");
             }
-            _shakeTimer = Math.Max(_shakeTimer, 0.15f);
         }
 
         private void ShowCutIn(Officer officer)
@@ -2046,10 +2185,225 @@ namespace ThreeDragons.UI
             Sprite sprite = officer != null
                 ? ArtLoader.LoadSprite("Commercial/Portraits/" + officer.id)
                 : null;
-            if (sprite == null) return;
+            // 초상화가 없어도 이름·대사 컷인은 표시합니다.
             _cutInFace.sprite = sprite;
+            _cutInFace.enabled = sprite != null;
+            if (_cutInName != null)
+                _cutInName.text = L.Name(officer);
+            if (_cutInQuote != null)
+                _cutInQuote.text = SpecialQuote(officer);
             _cutIn.gameObject.SetActive(true);
-            _cutInTimer = 0.8f;
+            _cutInTimer = 1.1f;
+        }
+
+        // AI도 필살기를 흘리려고 시도합니다. 방어 불가능한 기술이라
+        // 흘리기 성공률이 일반 공격보다 낮습니다.
+        private void PlanAiSpecialParry(Fighter defender, Fighter attacker)
+        {
+            if (defender == null || defender.Stagger > 0f ||
+                defender.EatingMantou || defender.ChargingKi ||
+                defender.Bisected) return;
+            bool defenderIsAi = !defender.PlayerSide || _duelAuto;
+            if (!defenderIsAi) return;
+            if (Math.Abs(defender.Pos.x - attacker.Pos.x) >
+                SpecialRange(attacker)) return;
+            int might = MightOf(defender.Officer);
+            int intel = defender.Officer != null &&
+                        defender.Officer.stats != null
+                ? defender.Officer.stats.intelligence : 50;
+            double chance = 0.06 + might / 420.0 + intel / 650.0;
+            if (chance > 0.45) chance = 0.45;
+            if (_rng.NextDouble() < chance)
+            {
+                defender.AiSpecialParryPlanned = true;
+                defender.AiSpecialParryTimer = Math.Max(0.02f,
+                    attacker.SpecialTimer -
+                    (float)(0.05 + _rng.NextDouble() * 0.26));
+            }
+        }
+
+        private void UpdateAiSpecialParry(Fighter self, Fighter foe,
+            float dt)
+        {
+            if (self == null || foe == null ||
+                !self.AiSpecialParryPlanned) return;
+            self.AiSpecialParryTimer -= dt;
+            if (self.AiSpecialParryTimer > 0f) return;
+            self.AiSpecialParryPlanned = false;
+            if (foe.SpecialPending &&
+                foe.SpecialTimer <= SpecialParryWindowSeconds &&
+                self.Stagger <= 0f && !self.EatingMantou &&
+                !self.ChargingKi && !self.Bisected &&
+                Math.Abs(self.Pos.x - foe.Pos.x) <= SpecialRange(foe))
+                ExecuteSpecialParry(self, foe);
+        }
+
+        // 필살기 흘리기 성공: 기술을 흘려내고 상대 경직 + 반격
+        private void ExecuteSpecialParry(Fighter self, Fighter foe)
+        {
+            foe.SpecialPending = false;
+            foe.AiSpecialParryPlanned = false;
+            if (foe.ChargeAura != null && !foe.ChargingKi)
+                foe.ChargeAura.gameObject.SetActive(false);
+            foe.Stagger = Math.Max(foe.Stagger, 1.2f);
+            self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * -55f);
+            float dmg = 16f + MightOf(self.Officer) * 0.4f;
+            foe.Hp -= dmg;
+            FlashFighter(foe);
+            RegisterComboHit(self);
+            self.AttackCooldown = Math.Max(self.AttackCooldown, 0.35f);
+            _shakeTimer = Math.Max(_shakeTimer, 0.12f);
+            SetStatus(L.F("bs_special_parried", L.Name(self.Officer),
+                L.Name(foe.Officer)));
+        }
+
+        // 필살기 준비 동작 진행과 발동 판정
+        private void UpdateSpecial(Fighter self, Fighter foe, float dt)
+        {
+            if (self == null) return;
+            if (self.SpecialCooldown > 0f)
+                self.SpecialCooldown -= dt;
+            if (!self.SpecialPending) return;
+            if (self.Stagger > 0f || self.EatingMantou ||
+                self.HeldBy != null || self.Bisected)
+            {
+                // 준비 중 경직되면 필살기가 끊깁니다
+                self.SpecialPending = false;
+                if (self.ChargeAura != null && !self.ChargingKi)
+                    self.ChargeAura.gameObject.SetActive(false);
+                return;
+            }
+            self.SpecialTimer -= dt;
+            if (self.ChargeAura != null)
+            {
+                float pulse = 1.15f + (float)Math.Sin(
+                    _duelElapsed * 14f) * 0.2f;
+                self.ChargeAura.localScale =
+                    new Vector3(pulse, pulse, 1f);
+            }
+            if (self.SpecialTimer > 0f) return;
+            self.SpecialPending = false;
+            if (self.ChargeAura != null && !self.ChargingKi)
+                self.ChargeAura.gameObject.SetActive(false);
+            ResolveSpecial(self, foe);
+        }
+
+        private void ResolveSpecial(Fighter self, Fighter foe)
+        {
+            int might = MightOf(self.Officer);
+            float range = SpecialRange(self);
+            self.Facing = foe != null && foe.Pos.x >= self.Pos.x
+                ? 1 : -1;
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * -70f); // 크게 휘둘러 내리침
+            HitMobsInArc(self, range, 45f + might * 1.1f,
+                420f, 520f);
+            _shakeTimer = Math.Max(_shakeTimer, 0.30f);
+            if (foe == null || foe.Bisected ||
+                Math.Abs(self.Pos.x - foe.Pos.x) > range ||
+                Math.Abs(self.Pos.y - foe.Pos.y) >= 150f)
+            {
+                SetStatus(L.F("bs_special_miss", L.Name(self.Officer)));
+                return;
+            }
+            // 방어 불가능: 엄폐·무적(승룡권)·기모으기 여부와 무관하게
+            // 흘리지 못하면 그대로 맞습니다.
+            bool wasHalfOrBelow = foe.Hp <= foe.MaxHp * 0.5f;
+            // 맞으면 체력 절반 정도 감소 (무력 비례)
+            float dmg = foe.MaxHp * (0.42f + might * 0.0016f);
+            InterruptCharge(foe);
+            foe.PendingActive = false;
+            foe.AiParryPlanned = false;
+            foe.AiSpecialParryPlanned = false;
+            foe.SpecialPending = false;
+            if (foe.ChargeAura != null && !foe.ChargingKi)
+                foe.ChargeAura.gameObject.SetActive(false);
+            FlashFighter(foe);
+            RegisterComboHit(self);
+            if (wasHalfOrBelow)
+            {
+                // 반 이하 체력에서 맞으면 반갈죽 장면 후 쓰러짐
+                foe.Hp = 0f;
+                StartBisect(self, foe);
+                return;
+            }
+            foe.Hp -= dmg;
+            foe.Stagger = Math.Max(foe.Stagger, 1.0f);
+            foe.Pos.x = Mathf.Clamp(foe.Pos.x +
+                self.Facing * (70f + might * 0.5f), -540f, 540f);
+            SetStatus(L.F("bs_special_hit", L.Name(self.Officer),
+                L.Name(foe.Officer)));
+            if (foe.Hp <= 0f) _generalDown = true;
+        }
+
+        // 반갈죽 장면: 어두운 실루엣 두 조각이 베기 궤적과 함께
+        // 갈라져 쓰러지는 효과 중심 연출 (과도한 잔인함 지양)
+        private void StartBisect(Fighter self, Fighter foe)
+        {
+            foe.Bisected = true;
+            foe.BisectTimer = 1.5f;
+            foe.Stagger = 2f;
+            foe.Combo = 0;
+            _generalDown = true;
+            if (!foe.PlayerSide) _captureBonus = true;
+            if (foe.BodyRoot != null)
+                foe.BodyRoot.gameObject.SetActive(false);
+            if (foe.PortraitRoot != null)
+                foe.PortraitRoot.gameObject.SetActive(false);
+            if (foe.Weapon != null)
+                foe.Weapon.gameObject.SetActive(false);
+            if (foe.ChargeAura != null)
+                foe.ChargeAura.gameObject.SetActive(false);
+            if (foe.SplitLeft != null)
+            {
+                foe.SplitLeft.gameObject.SetActive(true);
+                Place(foe.SplitLeft, -14, -30, 28, 100);
+                foe.SplitLeft.localRotation = Quaternion.identity;
+            }
+            if (foe.SplitRight != null)
+            {
+                foe.SplitRight.gameObject.SetActive(true);
+                Place(foe.SplitRight, 14, -30, 28, 100);
+                foe.SplitRight.localRotation = Quaternion.identity;
+            }
+            if (foe.SlashLine != null)
+            {
+                foe.SlashLine.gameObject.SetActive(true);
+                foe.SlashLine.localRotation =
+                    Quaternion.Euler(0f, 0f, -38f);
+            }
+            _shakeTimer = Math.Max(_shakeTimer, 0.45f);
+            SetStatus(L.F("bs_special_bisect", L.Name(self.Officer),
+                L.Name(foe.Officer)));
+        }
+
+        private void UpdateBisect(Fighter f, float dt)
+        {
+            if (f == null || !f.Bisected || f.BisectTimer <= 0f)
+                return;
+            f.BisectTimer -= dt;
+            float t = Math.Max(0f, 1.5f - f.BisectTimer); // 경과 시간
+            float apart = Math.Min(1f, t / 0.9f);
+            if (f.SplitLeft != null)
+            {
+                f.SplitLeft.anchoredPosition = new Vector2(
+                    -14f - apart * 46f, -30f - apart * 34f);
+                f.SplitLeft.localRotation = Quaternion.Euler(0f, 0f,
+                    apart * 42f);
+            }
+            if (f.SplitRight != null)
+            {
+                f.SplitRight.anchoredPosition = new Vector2(
+                    14f + apart * 46f, -30f - apart * 34f);
+                f.SplitRight.localRotation = Quaternion.Euler(0f, 0f,
+                    -apart * 42f);
+            }
+            if (f.SlashLine != null && t > 0.35f)
+                f.SlashLine.gameObject.SetActive(false);
         }
 
         private void FighterAttack(Fighter self, Fighter foe, bool foot,
@@ -2059,6 +2413,7 @@ namespace ThreeDragons.UI
                 self.Stagger > 0f || self.EatingMantou || self.Thrown ||
                 foe.Thrown || self.Holding != null ||
                 self.HeldBy != null || self.PendingActive ||
+                self.SpecialPending || self.Bisected || foe.Bisected ||
                 self.ChargingKi || self.Exhausted) return;
             // 공격에도 기력이 조금씩 닳음 (무력 높을수록 효율적)
             self.Stamina = Math.Max(0f, self.Stamina -
@@ -2249,6 +2604,13 @@ namespace ThreeDragons.UI
             UpdateHold(p, e, dt);
             UpdateHold(e, p, dt);
             UpdatePendingAttacks(dt);
+            // 필살기: 흘리기 판정을 발동 판정보다 먼저 처리
+            UpdateAiSpecialParry(p, e, dt);
+            UpdateAiSpecialParry(e, p, dt);
+            UpdateSpecial(p, e, dt);
+            UpdateSpecial(e, p, dt);
+            UpdateBisect(p, dt);
+            UpdateBisect(e, dt);
             UpdateThrownCollisions(p);
             UpdateThrownCollisions(e);
 
@@ -2289,7 +2651,9 @@ namespace ThreeDragons.UI
                 _captureBonus = true;
             }
             // 승부 결정: 체력 25% 이하 또는 0
-            if (e.Hp <= e.MaxHp * 0.25f || p.Hp <= p.MaxHp * 0.25f)
+            // 반갈죽 장면이 끝나기 전에는 종료를 미룹니다.
+            if (p.BisectTimer <= 0f && e.BisectTimer <= 0f &&
+                (e.Hp <= e.MaxHp * 0.25f || p.Hp <= p.MaxHp * 0.25f))
             {
                 _duelPlayerWon = e.Hp / e.MaxHp <= p.Hp / p.MaxHp;
                 if (_duelPlayerWon) _defMorale = Math.Max(0.7f, _defMorale - 0.12f);
@@ -2302,7 +2666,8 @@ namespace ThreeDragons.UI
         {
             self.KeepFacingWhileMoving = false;
             if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
-                self.HeldBy != null)
+                self.HeldBy != null || self.SpecialPending ||
+                self.Bisected)
                 return 0;
             float dist = foe.Pos.x - self.Pos.x;
             // 잡은 상태에서는 천천히 끌고 가며 UpdateHold가 던짐
@@ -2394,6 +2759,17 @@ namespace ThreeDragons.UI
                     FighterUppercut(self, foe);
                 return 0;
             }
+            // 마무리 필살기: 상대 체력 반 이하이고 기력이 충분하면
+            // 사거리 안에서 적극적으로 노립니다 (흘리면 역전 가능).
+            if (foe.Hp <= foe.MaxHp * 0.5f &&
+                self.Stamina >= SpecialStaminaCost &&
+                self.SpecialCooldown <= 0f &&
+                Math.Abs(dist) <= SpecialRange(self) * 0.85f &&
+                _rng.NextDouble() < dt * 1.4)
+            {
+                FighterSpecial(self, foe);
+                return 0;
+            }
             if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
             // 근접: 무력 기반 자동 공격/필살기.
             // 흘리기는 상대 예고 공격에 반응하는 PlanAiParry가 담당
@@ -2433,7 +2809,8 @@ namespace ThreeDragons.UI
                         f.ThrowVx > 0f ? -35f : 35f);
             }
             else if (move != 0 && f.Stagger <= 0f && !f.EatingMantou &&
-                     !f.ChargingKi && f.HeldBy == null)
+                     !f.ChargingKi && !f.SpecialPending &&
+                     !f.Bisected && f.HeldBy == null)
             {
                 bool manualPlayer = f.PlayerSide && !_duelAuto;
                 if (manualPlayer || f.Holding != null)
