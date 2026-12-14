@@ -305,6 +305,7 @@ namespace ThreeDragons.UI
                         L.F("life_recruit_private",
                             OfficerLife.PrivateTroopGains[tier],
                             OfficerLife.PrivateTroopCosts[tier]),
+                        16, UiFactory.PanelLight,
                         () =>
                         {
                             bool recruited = OfficerLife
