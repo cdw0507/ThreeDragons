@@ -247,7 +247,7 @@ namespace ThreeDragons.Core
             { "bs_arrow_deflect", new[] { "화살 튕겨내기!", "Arrow deflected!" } },
             { "bs_parry_success", new[] { "흘리기 성공! 반격!", "Parried! Counter!" } },
             { "bs_parry_wrong", new[] { "흘리기 실패 — 종류가 틀렸습니다!", "Parry failed — wrong kind!" } },
-            { "bs_duel_controls", new[] { "이동 ←→/AD · 손 J · 발 K · 점프 Space · 필살기 J+K · 흘리기: 손은 손, 발은 발로 · 잡기: 이동으로 바짝 붙으면 자동, 방향+공격으로 던지기", "Move ←→/AD · Hand J · Foot K · Jump Space · Special J+K · Parry: Hand vs hand, Foot vs foot · Grab: move in close to auto-grab, direction + attack to throw" } },
+            { "bs_duel_controls", new[] { "이동 ←→/AD · 손 J · 발 K · 점프 Space · 필살기 J+K · 흘리기: 손은 손, 발은 발로 · 잡기: 상대가 공격 중이 아닐 때 이동으로 바짝 붙으면 자동(공격 중에 붙으면 맞음), 방향+공격으로 던지기", "Move ←→/AD · Hand J · Foot K · Jump Space · Special J+K · Parry: Hand vs hand, Foot vs foot · Grab: move in close while the foe is not attacking to auto-grab (moving in during an attack gets you hit), direction + attack to throw" } },
             { "bs_squad_controls", new[] { "부대 클릭 선택 · 전체 부대 버튼 · 진형/돌격 명령", "Click squads to select · All squads button · Formation/Charge orders" } },
             { "bs_retreat_controls", new[] { "퇴각로(좌측 끝)까지 이동 · 뒤 화살은 방향 반대로 손 공격해 튕겨내기", "Reach the escape route (far left) · deflect rear arrows by attacking toward them" } },
             { "bs_speed", new[] { "배속", "Speed" } },

@@ -99,8 +99,10 @@ namespace ThreeDragons.UI
             "흘리기는 별도 버튼이 없습니다. 상대 손 공격은 손 버튼으로, 발 공격은 " +
             "발 버튼으로 닿기 직전 타이밍에 맞춰 누르면 흘려서 반격할 수 있습니다. " +
             "종류가 틀리면 헛스윙 경직으로 그대로 맞으니 예고 동작을 보고 누르세요. " +
-            "잡기 전용 입력은 없습니다. 이동으로 상대 장수에게 바짝 붙으면 자동으로 잡은 " +
-            "상태가 되고, 그 상태에서 방향+공격으로 던질 수 있습니다. 잡힌 쪽은 공격 " +
+            "잡기 전용 입력은 없습니다. 상대가 공격 중이 아닐 때 이동으로 바짝 붙으면 " +
+            "자동으로 잡은 상태가 되고, 그 상태에서 방향+공격으로 던질 수 있습니다. " +
+            "상대가 무기를 휘두르거나 발차기 중일 때 붙으면 잡지 못하고 그 공격에 맞으니, " +
+            "공격이 끝난 틈이나 경직·만두 중일 때 붙으세요. 잡힌 쪽은 공격 " +
             "연타로 몸부림쳐 빠져나갈 수 있습니다. 던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 " +
             "주고 본인도 낙하 피해를 입습니다. 무력 차이가 클수록 잡기 성공률이 달라집니다.\n\n" +
             "■ 장수 기력과 병\n" +
@@ -170,8 +172,11 @@ namespace ThreeDragons.UI
             "control the officer directly. There is no separate parry button: press " +
             "Hand against a hand attack and Foot against a foot attack just before it " +
             "lands to parry and counter. The wrong kind whiffs and you take the hit, " +
-            "so watch the wind-up. There is no grab button: move in close to auto-grab " +
-            "the foe, then direction + attack to throw them. The held officer can mash " +
+            "so watch the wind-up. There is no grab button: move in close while the foe " +
+            "is not attacking to auto-grab them, then direction + attack to throw them. " +
+            "Moving in while the foe is swinging or kicking gets you hit instead of " +
+            "grabbing, so close in after an attack ends or while they are staggered or " +
+            "eating. The held officer can mash " +
             "attack to break free. The thrown officer crashes " +
             "into soldier squads for collision damage and takes fall damage. A bigger " +
             "might advantage raises the grab success rate.\n\n" +

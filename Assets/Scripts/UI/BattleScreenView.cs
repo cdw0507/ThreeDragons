@@ -36,8 +36,10 @@ namespace ThreeDragons.UI
     /// 2) 일기토: 천지를 먹다 모드. 이동/손/발/점프/필살기.
     ///    흘리기는 별도 버튼 없이, 상대 손 공격은 손 버튼으로,
     ///    발 공격은 발 버튼으로 닿기 직전 타이밍에 맞춰 흘립니다.
-    ///    잡기는 전용 입력 없이 이동으로 상대에게 바짝 붙으면 자동으로
-    ///    잡은 상태가 되고, 그 상태에서 방향+공격으로 던집니다.
+    ///    잡기는 전용 입력 없이, 상대가 공격 중이 아닐 때 이동으로
+    ///    바짝 붙으면 자동으로 잡은 상태가 되고, 그 상태에서
+    ///    방향+공격으로 던집니다. 상대가 무기를 휘두르거나 발차기
+    ///    중일 때 붙으면 잡지 못하고 그 공격에 맞습니다.
     ///    던져진 장수는 날아가 병졸 부대에 부딪혀 충돌 피해를 주고
     ///    본인도 낙하 피해를 입습니다.
     ///    (체력 소모), 화살 튕겨내기, 만두 회복 중 병종 구성에 맞는
@@ -99,6 +101,9 @@ namespace ThreeDragons.UI
             public bool PendingActive;
             public bool PendingFoot;
             public float PendingTimer;
+            // 공격 동작(예고+휘두름) 중 남은 시간. 이 동안 상대가
+            // 이동으로 붙어도 잡기가 성립하지 않고 공격에 맞습니다.
+            public float AttackSwingTimer;
             // AI가 예고 공격을 보고 흘리기로 결정한 경우의 예약
             public bool AiParryPlanned;
             public bool AiParryFoot;
@@ -803,9 +808,12 @@ namespace ThreeDragons.UI
         // 자동 잡기 거리: 이동으로 이만큼 바짝 붙으면 잡은 상태가 됨
         private const float GrabRange = 58f;
 
-        // 천지를 먹다식 자동 잡기: 잡기 전용 입력 없이, 이동으로
-        // 상대에게 바짝 붙으면 자동으로 잡습니다. 무력 차이가 클수록
-        // 성공률이 달라지고, 상대가 경직/만두 중이면 잡기 쉽습니다.
+        // 천지를 먹다식 자동 잡기: 잡기 전용 입력 없이, 상대가
+        // 공격 중이 아닐 때 이동으로 바짝 붙으면 자동으로 잡습니다.
+        // 상대가 무기를 휘두르거나 발차기 등 공격 동작 중일 때
+        // 붙으면 잡기가 성립하지 않고 그 공격에 맞습니다(흘리기
+        // 타이밍 규칙은 그대로). 무력 차이가 클수록 성공률이
+        // 달라지고, 상대가 경직/만두 중이면 잡기 쉽습니다.
         // 실패하면 밀려나며 잠시 다시 잡을 수 없습니다.
         private void TryAutoGrab(Fighter self, Fighter foe, int moveDir)
         {
@@ -814,6 +822,9 @@ namespace ThreeDragons.UI
                 foe.Holding != null || foe.HeldBy != null) return;
             if (self.Stagger > 0f || self.EatingMantou || self.Thrown ||
                 foe.Thrown || self.GrabCooldown > 0f) return;
+            // 상대(또는 나)가 공격 동작 중이면 잡기 불가: 붙으면 맞음
+            if (foe.PendingActive || foe.AttackSwingTimer > 0f ||
+                self.PendingActive || self.AttackSwingTimer > 0f) return;
             if (self.Pos.y > -90f || foe.Pos.y > -90f) return;
             float dx = foe.Pos.x - self.Pos.x;
             if (Math.Abs(dx) > GrabRange) return;
@@ -961,6 +972,7 @@ namespace ThreeDragons.UI
                 self.HeldBy != null)
                 return;
             self.AttackCooldown = 0.9f;
+            self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.35f);
             // 필살기: 자기 체력 일정 소모
             self.Hp = Math.Max(1f, self.Hp - self.MaxHp * 0.05f);
             ShowCutIn(self.Officer);
@@ -996,6 +1008,8 @@ namespace ThreeDragons.UI
             self.PendingActive = true;
             self.PendingFoot = foot;
             self.PendingTimer = windup;
+            // 예고부터 휘두름이 끝날 때까지 공격 동작 중으로 취급
+            self.AttackSwingTimer = windup + 0.18f;
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
             if (self.Weapon != null)
                 self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
@@ -1076,6 +1090,9 @@ namespace ThreeDragons.UI
                 float dmg = (foot ? 14f : 10f) +
                             MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
                 foe.Hp -= dmg;
+                // 맞으면 잠시 경직: 공격 중에 붙어 잡으려던 쪽도
+                // 그대로 맞고, 곧바로 잡기로 이어지지 않습니다.
+                foe.Stagger = Math.Max(foe.Stagger, 0.35f);
                 if (foe.PendingActive) foe.PendingActive = false;
             }
         }
@@ -1172,6 +1189,20 @@ namespace ThreeDragons.UI
             // 체력 나쁘면 만두 쪽(자기 후방)으로 후퇴
             if (self.Hp < self.MaxHp * 0.35f && !self.EatingMantou)
                 return self.PlayerSide ? -1 : 1;
+            // 상대가 공격 동작 중이면 붙어 잡으려 하지 않음:
+            // 무력 우세가 크면 맞을 위험을 감수하고 붙지만,
+            // 보통은 물러나거나 제자리에서 흘리기를 노립니다.
+            if ((foe.PendingActive || foe.AttackSwingTimer > 0f) &&
+                Math.Abs(dist) <= 170f)
+            {
+                int mightGap = MightOf(self.Officer) -
+                               MightOf(foe.Officer);
+                if (mightGap >= 25 && Math.Abs(dist) > GrabRange)
+                    return dist > 0 ? 1 : -1; // 위험 감수하고 접근
+                if (Math.Abs(dist) <= 130f)
+                    return dist > 0 ? -1 : 1; // 공격 범위 밖으로 후퇴
+                return 0;
+            }
             if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
             // 근접: 무력 기반 자동 공격/필살기.
             // 흘리기는 상대 예고 공격에 반응하는 PlanAiParry가 담당
@@ -1185,6 +1216,7 @@ namespace ThreeDragons.UI
         private void MoveFighter(Fighter f, int move, float dt)
         {
             if (f.AttackCooldown > 0f) f.AttackCooldown -= dt;
+            if (f.AttackSwingTimer > 0f) f.AttackSwingTimer -= dt;
             if (f.Stagger > 0f) f.Stagger -= dt;
             if (f.GrabCooldown > 0f) f.GrabCooldown -= dt;
             if (f.Thrown)
