@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 총 1,021명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 총 1,023명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18377,6 +18377,42 @@
     "leadership": 62,
     "might": 45,
     "politics": 78
+   }
+  },
+  {
+   "birth": 170,
+   "courtesy_en": "Yuanlong",
+   "courtesy_ko": "원룡",
+   "death": 209,
+   "faction": "TaoQian",
+   "id": "chen_deng",
+   "name_en": "Chen Deng",
+   "name_hanja": "陳登",
+   "name_ko": "진등",
+   "stats": {
+    "charm": 78,
+    "intelligence": 86,
+    "leadership": 74,
+    "might": 62,
+    "politics": 82
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "YuanShu",
+   "id": "lei_bo",
+   "name_en": "Lei Bo",
+   "name_hanja": "雷薄",
+   "name_ko": "뇌박",
+   "stats": {
+    "charm": 58,
+    "intelligence": 55,
+    "leadership": 68,
+    "might": 72,
+    "politics": 48
    }
   }
  ],
