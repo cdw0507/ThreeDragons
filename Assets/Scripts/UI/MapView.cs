@@ -391,8 +391,10 @@ namespace ThreeDragons.UI
                         _state.Cities[c.id].OwnerFactionId == _state.PlayerFactionId;
                     string label = other.name_ko + crossing;
                     if (canOrder)
-                        label += _state.Cities[other.id].OwnerFactionId ==
-                            _state.PlayerFactionId ? "  [이동]" : "  [공격]";
+                        string ownerId = _state.Cities[other.id].OwnerFactionId;
+                        label += ownerId == _state.PlayerFactionId ? "  [이동]"
+                            : _state.AreAllied(_state.PlayerFactionId, ownerId)
+                                ? "  [동맹]" : "  [공격]";
                     City capturedFrom = c;
                     City capturedTo = other;
                     Button b = UiFactory.CreateButton(_detailPanel, "Conn_" + other.id,

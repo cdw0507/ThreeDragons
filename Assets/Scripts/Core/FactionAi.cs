@@ -30,7 +30,34 @@ namespace ThreeDragons.Core
                 cs.Development = Math.Min(100, cs.Development + 5);
             }
 
-            // 확장: 가장 유리한 공격 한 번
+            // 등용: 자금이 넉넉하면 가끔 재야 장수 등용 시도
+            if (faction.Gold > 1500 && rng.Next(100) < 30)
+            {
+                List<Officer> free = state.FreeOfficers();
+                if (free.Count > 0)
+                {
+                    int pick = rng.Next(Math.Min(30, free.Count));
+                    state.TryRecruit(faction.Id, free[pick].id, rng);
+                }
+            }
+
+            // 외교: 우호도가 높은 세력과 가끔 동맹 시도, 적대 세력과는 관계 악화 방지용 선물
+            if (rng.Next(100) < 15)
+            {
+                foreach (FactionState other in state.Factions.Values)
+                {
+                    if (other.Id == faction.Id || other.Id == "Neutral" || !other.Alive)
+                        continue;
+                    if (state.GetRelation(faction.Id, other.Id) >= 50 &&
+                        !state.AreAllied(faction.Id, other.Id))
+                    {
+                        state.ProposeAlliance(faction.Id, other.Id, rng);
+                        break;
+                    }
+                }
+            }
+
+            // 확장: 가장 유리한 공격 한 번 (동맹 세력은 공격하지 않음)
             string bestFrom = null, bestTo = null;
             float bestRatio = 1.35f; // 이 비율 이상 유리할 때만 공격
             foreach (CityState from in state.CitiesOf(faction.Id))
@@ -48,6 +75,10 @@ namespace ThreeDragons.Core
                     CityState to;
                     if (!state.Cities.TryGetValue(conn.to, out to)) continue;
                     if (to.OwnerFactionId == faction.Id) continue;
+                    if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
+                    // 우호 세력 공격은 꺼림 (필요 전력 비율 상승)
+                    float relationPenalty =
+                        state.GetRelation(faction.Id, to.OwnerFactionId) >= 40 ? 1.3f : 1f;
                     Officer defOfficer =
                         state.BestOfficerIn(to.Id, to.OwnerFactionId);
                     float defPower =
@@ -55,7 +86,7 @@ namespace ThreeDragons.Core
                     float ratio = atkPower / Math.Max(1f, defPower);
                     // 중립 도시를 약간 선호
                     if (to.OwnerFactionId == "Neutral") ratio *= 1.1f;
-                    if (ratio > bestRatio)
+                    if (ratio > bestRatio * relationPenalty)
                     {
                         bestRatio = ratio;
                         bestFrom = from.Id;

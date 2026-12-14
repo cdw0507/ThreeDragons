@@ -48,6 +48,13 @@ namespace ThreeDragons.Core
         public Dictionary<string, string> OfficerCity =
             new Dictionary<string, string>();
         public List<string> Log = new List<string>();
+        public int TurnCount;
+        public bool GameOver;
+        public bool PlayerWon;
+        public string ResultText = "";
+        // 외교: "세력A|세력B"(사전순) -> 우호도 -100~100, 동맹 쌍 집합
+        public Dictionary<string, int> Relations = new Dictionary<string, int>();
+        public HashSet<string> Alliances = new HashSet<string>();
 
         public FactionState PlayerFaction
         {
@@ -349,6 +356,15 @@ namespace ThreeDragons.Core
             }
 
             string defenderFaction = to.OwnerFactionId;
+            if (AreAllied(factionId, defenderFaction))
+            {
+                string blocked = FactionName(defenderFaction) + "와(과)는 동맹 중이라 공격할 수 없습니다.";
+                AddLog(blocked);
+                from.Troops += troops;
+                return blocked;
+            }
+            if (defenderFaction != "Neutral")
+                AddRelation(factionId, defenderFaction, -20);
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
             BattleResult r = BattleResolver.Resolve(
                 attacker, troops, defender, to.Troops, rng);
@@ -376,6 +392,7 @@ namespace ThreeDragons.Core
             }
             AddLog(result);
             UpdateFactionAlive();
+            CheckGameEnd();
             return result;
         }
 
@@ -409,6 +426,236 @@ namespace ThreeDragons.Core
                 if (retreatTo != null) OfficerCity[id] = retreatTo;
                 else { OfficerCity.Remove(id); OfficerFaction.Remove(id); }
             }
+        }
+
+
+        // ---------- 승리 / 패배 ----------
+
+        public const float VictoryCityRatio = 0.8f;
+
+        /// <summary>승패가 결정됐으면 GameOver를 세우고 true 반환.</summary>
+        public bool CheckGameEnd()
+        {
+            if (GameOver) return true;
+            int total = Cities.Count;
+            int mine = CitiesOf(PlayerFactionId).Count;
+            if (mine == 0)
+            {
+                GameOver = true; PlayerWon = false;
+                ResultText = FactionName(PlayerFactionId) + " 세력이 멸망했습니다.";
+                AddLog(ResultText);
+                return true;
+            }
+            if (mine >= total * VictoryCityRatio)
+            {
+                GameOver = true; PlayerWon = true;
+                ResultText = mine >= total
+                    ? "천하를 통일했습니다!"
+                    : "천하의 " + (int)(VictoryCityRatio * 100) + "% 이상을 차지해 승리했습니다!";
+                AddLog(ResultText);
+                return true;
+            }
+            foreach (FactionState f in Factions.Values)
+            {
+                if (f.Id == PlayerFactionId || f.Id == "Neutral" || !f.Alive) continue;
+                if (CitiesOf(f.Id).Count >= total * VictoryCityRatio)
+                {
+                    GameOver = true; PlayerWon = false;
+                    ResultText = f.Def.name_ko + " 세력이 천하를 장악했습니다.";
+                    AddLog(ResultText);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public string ElapsedText()
+        {
+            int months = TurnCount;
+            return (months / 12) + "년 " + (months % 12) + "개월";
+        }
+
+        // ---------- 외교 ----------
+
+        public static string PairKey(string a, string b)
+        {
+            return string.CompareOrdinal(a, b) < 0 ? a + "|" + b : b + "|" + a;
+        }
+
+        public int GetRelation(string a, string b)
+        {
+            int v;
+            return Relations.TryGetValue(PairKey(a, b), out v) ? v : 0;
+        }
+
+        public void AddRelation(string a, string b, int delta)
+        {
+            if (a == b || a == "Neutral" || b == "Neutral") return;
+            string key = PairKey(a, b);
+            int v = Math.Max(-100, Math.Min(100, GetRelation(a, b) + delta));
+            Relations[key] = v;
+        }
+
+        public string RelationLabel(string a, string b)
+        {
+            if (AreAllied(a, b)) return "동맹";
+            int v = GetRelation(a, b);
+            if (v >= 40) return "우호";
+            if (v <= -40) return "적대";
+            return "중립";
+        }
+
+        public bool AreAllied(string a, string b)
+        {
+            if (a == b) return false;
+            return Alliances.Contains(PairKey(a, b));
+        }
+
+        public const int GiftCost = 500;
+
+        /// <summary>자금 선물로 우호도 +15. 성공하면 설명 반환, 아니면 null.</summary>
+        public string SendGift(string fromId, string toId)
+        {
+            FactionState from, to;
+            if (!Factions.TryGetValue(fromId, out from) ||
+                !Factions.TryGetValue(toId, out to) || !to.Alive) return null;
+            if (from.Gold < GiftCost) return null;
+            from.Gold -= GiftCost;
+            AddRelation(fromId, toId, 15);
+            string msg = FactionName(fromId) + "이(가) " + FactionName(toId) +
+                         "에 선물을 보내 우호도가 올랐습니다. (현재 " +
+                         GetRelation(fromId, toId) + ")";
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>동맹 제안. 우호도 40 이상 필요, 상대가 약할수록 수락 확률 상승.</summary>
+        public string ProposeAlliance(string fromId, string toId, System.Random rng)
+        {
+            if (AreAllied(fromId, toId)) return null;
+            FactionState to;
+            if (!Factions.TryGetValue(toId, out to) || !to.Alive) return null;
+            int relation = GetRelation(fromId, toId);
+            if (relation < 40)
+            {
+                string msg = FactionName(toId) + "이(가) 동맹 제안을 거절했습니다. (우호도 부족)";
+                AddLog(msg);
+                return msg;
+            }
+            int myCities = CitiesOf(fromId).Count;
+            int theirCities = CitiesOf(toId).Count;
+            int chance = 30 + relation / 2 + (myCities - theirCities) * 2;
+            chance = Math.Max(10, Math.Min(95, chance));
+            if (rng.Next(100) < chance)
+            {
+                Alliances.Add(PairKey(fromId, toId));
+                string msg = FactionName(fromId) + "와(과) " + FactionName(toId) +
+                             "이(가) 동맹을 맺었습니다!";
+                AddLog(msg);
+                return msg;
+            }
+            AddRelation(fromId, toId, -5);
+            string rejected = FactionName(toId) + "이(가) 동맹 제안을 거절했습니다.";
+            AddLog(rejected);
+            return rejected;
+        }
+
+        public string BreakAlliance(string fromId, string toId)
+        {
+            if (!Alliances.Remove(PairKey(fromId, toId))) return null;
+            AddRelation(fromId, toId, -30);
+            string msg = FactionName(fromId) + "이(가) " + FactionName(toId) +
+                         "와(과)의 동맹을 파기했습니다.";
+            AddLog(msg);
+            return msg;
+        }
+
+        // ---------- 등용 ----------
+
+        /// <summary>현재 연도에 살아 있고 어느 세력에도 속하지 않은 재야 장수.</summary>
+        public List<Officer> FreeOfficers()
+        {
+            List<Officer> result = new List<Officer>();
+            foreach (Officer o in Data.Officers)
+            {
+                if (OfficerFaction.ContainsKey(o.id)) continue;
+                if (!IsAliveIn(o, Year)) continue;
+                result.Add(o);
+            }
+            result.Sort((a, b) => TotalStats(b).CompareTo(TotalStats(a)));
+            return result;
+        }
+
+        public static int TotalStats(Officer o)
+        {
+            if (o == null || o.stats == null) return 0;
+            return o.stats.leadership + o.stats.might + o.stats.intelligence +
+                   o.stats.politics + o.stats.charm;
+        }
+
+        public static int MaxStat(Officer o)
+        {
+            if (o == null || o.stats == null) return 50;
+            int m = o.stats.leadership;
+            m = Math.Max(m, o.stats.might);
+            m = Math.Max(m, o.stats.intelligence);
+            m = Math.Max(m, o.stats.politics);
+            return Math.Max(m, o.stats.charm);
+        }
+
+        public int RecruitCost(Officer o)
+        {
+            return 200 + MaxStat(o) * 5;
+        }
+
+        /// <summary>등용 성공 확률(%). 군주 매력이 높고 장수가 평범할수록, 자금을 쓸수록 상승.</summary>
+        public int RecruitChance(string factionId, Officer o, int goldSpend)
+        {
+            int rulerCharm = 50;
+            FactionState f;
+            Officer ruler;
+            if (Factions.TryGetValue(factionId, out f) &&
+                !string.IsNullOrEmpty(f.Def.ruler_officer_id) &&
+                Data.OfficerById.TryGetValue(f.Def.ruler_officer_id, out ruler) &&
+                ruler.stats != null)
+                rulerCharm = ruler.stats.charm;
+            int chance = 25 + rulerCharm / 2 - MaxStat(o) / 3 + goldSpend / 50;
+            return Math.Max(5, Math.Min(90, chance));
+        }
+
+        /// <summary>재야 장수 등용 시도. 비용을 지출하고 성공 시 수도(없으면 최대 도시)에 배치.</summary>
+        public string TryRecruit(string factionId, string officerId, System.Random rng)
+        {
+            FactionState f;
+            Officer o;
+            if (!Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
+            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            if (OfficerFaction.ContainsKey(officerId)) return null;
+            int cost = RecruitCost(o);
+            if (f.Gold < cost) return null;
+            f.Gold -= cost;
+            if (rng.Next(100) < RecruitChance(factionId, o, cost))
+            {
+                string cityId = f.Def.capital_city_id;
+                CityState cap;
+                if (string.IsNullOrEmpty(cityId) ||
+                    !Cities.TryGetValue(cityId, out cap) ||
+                    cap.OwnerFactionId != factionId)
+                {
+                    List<CityState> mine = CitiesOf(factionId);
+                    if (mine.Count == 0) return null;
+                    cityId = mine[0].Id;
+                }
+                OfficerFaction[officerId] = factionId;
+                OfficerCity[officerId] = cityId;
+                string msg = o.name_ko + "이(가) " + FactionName(factionId) +
+                             "에 등용되었습니다! (" + Cities[cityId].Def.name_ko + " 배치)";
+                AddLog(msg);
+                return msg;
+            }
+            string fail = o.name_ko + " 등용에 실패했습니다. (자금 " + cost + " 지출)";
+            AddLog(fail);
+            return fail;
         }
 
         public void UpdateFactionAlive()

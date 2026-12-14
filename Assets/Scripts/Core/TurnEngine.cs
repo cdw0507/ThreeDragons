@@ -12,6 +12,7 @@ namespace ThreeDragons.Core
         public static void EndTurn(GameState state, Random rng)
         {
             if (rng == null) rng = new Random();
+            if (state.GameOver) return;
 
             foreach (FactionState faction in state.Factions.Values)
             {
@@ -27,8 +28,10 @@ namespace ThreeDragons.Core
                 state.Month = 1;
                 state.Year++;
             }
+            state.TurnCount++;
             state.UpdateFactionAlive();
             state.AddLog("턴 종료, " + state.Year + "년 " + state.Month + "월 시작");
+            state.CheckGameEnd();
         }
 
         /// <summary>도시 수입을 세력 자금으로, 병력을 상한까지 점진 회복.</summary>
