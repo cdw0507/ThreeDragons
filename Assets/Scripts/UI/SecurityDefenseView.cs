@@ -427,6 +427,12 @@ namespace ThreeDragons.UI
                 : _selectedKind == TowerKind.Arrow
                     ? "td_cell_arrow" : "td_cell_watch";
             _cellImages[cell].color = color;
+            MinigameFx.RingPulse(GetComponent<RectTransform>(),
+                CellCenter(cell), new Color(1f, 0.88f, 0.45f),
+                _cellSize * 2.2f);
+            MinigameFx.Burst(GetComponent<RectTransform>(),
+                CellCenter(cell), new Color(0.85f, 0.8f, 0.6f),
+                12, 180f);
             if (_cellLabels[cell] != null)
                 _cellLabels[cell].text = L.Get(key);
             RefreshPoints();
@@ -460,7 +466,13 @@ namespace ThreeDragons.UI
                 (_city != null ? _city.importance * 4f : 0f);
             RectTransform root = GetComponent<RectTransform>();
             RectTransform rt = UiFactory.CreatePanel(root, "Bandit",
-                new Color(0.62f, 0.20f, 0.16f));
+                new Color(0.85f, 0.30f, 0.22f));
+            Image banditImg = rt.GetComponent<Image>();
+            if (banditImg != null)
+            {
+                banditImg.sprite = MinigameFx.DiamondSprite();
+                banditImg.raycastTarget = false;
+            }
             Text label = UiFactory.CreateText(rt, "Label",
                 L.Get("td_cell_bandit"), 13, UiFactory.TextMain,
                 TextAnchor.MiddleCenter);
@@ -504,6 +516,11 @@ namespace ThreeDragons.UI
                 {
                     b.Reached = true;
                     _gateHp = Math.Max(0f, _gateHp - 10f);
+                    MinigameFx.Flash(GetComponent<RectTransform>(),
+                        new Color(0.8f, 0.15f, 0.15f), 0.28f);
+                    MinigameFx.Burst(GetComponent<RectTransform>(),
+                        CellCenter(_gateCell),
+                        new Color(1f, 0.45f, 0.3f), 20, 300f);
                     b.Root.gameObject.SetActive(false);
                     continue;
                 }
@@ -553,11 +570,28 @@ namespace ThreeDragons.UI
                 }
                 if (target == null) continue;
                 tower.Cooldown = interval;
+                // 화살 궤적 + 명중 섬광
+                Vector2 targetPos = PathPoint(target.PathPos);
+                MinigameFx.Tracer(GetComponent<RectTransform>(),
+                    towerPos, targetPos,
+                    tower.Kind == TowerKind.Arrow
+                        ? new Color(1f, 0.85f, 0.4f)
+                        : tower.Kind == TowerKind.Watch
+                            ? new Color(0.55f, 0.8f, 1f)
+                            : new Color(0.7f, 1f, 0.65f));
                 target.Hp -= damage;
                 if (target.Hp <= 0f && !target.Dead)
                 {
                     target.Dead = true;
                     _kills++;
+                    MinigameFx.Burst(GetComponent<RectTransform>(),
+                        PathPoint(target.PathPos),
+                        new Color(1f, 0.6f, 0.35f), 16, 260f);
+                    MinigameFx.FloatingText(
+                        GetComponent<RectTransform>(),
+                        PathPoint(target.PathPos) +
+                            new Vector2(0f, 34f),
+                        "✕", new Color(1f, 0.85f, 0.4f), 26);
                     target.Root.gameObject.SetActive(false);
                 }
             }

@@ -48,6 +48,8 @@ namespace ThreeDragons.UI
         private int _diceCup;            // 주사위가 든 잔의 정체(0~2)
         private readonly int[] _slotOfCup = { 0, 1, 2 };
         private readonly Button[] _cupButtons = new Button[CupCount];
+        private readonly RectTransform[] _cupDice =
+            new RectTransform[CupCount];
         private readonly List<int[]> _swaps = new List<int[]>();
         private int _swapIndex;
         private float _swapT;
@@ -141,6 +143,26 @@ namespace ThreeDragons.UI
                     () => Guess(cup));
                 Place(b.GetComponent<RectTransform>(),
                     SlotX[i], CupY, 230, 190);
+                // 잔 그림 (글자 버튼이 아니라 엎어진 잔)
+                Image cupImg = b.GetComponent<Image>();
+                if (cupImg != null)
+                    cupImg.sprite = MinigameFx.CupSprite();
+                Text cupLabel = b.GetComponentInChildren<Text>();
+                if (cupLabel != null)
+                {
+                    cupLabel.fontSize = 20;
+                    Place(cupLabel.rectTransform, 0, -78, 230, 34);
+                }
+                // 주사위 그림 (공개 때만 표시)
+                RectTransform diceRt = UiFactory.CreatePanel(
+                    b.GetComponent<RectTransform>(), "Dice",
+                    Color.white);
+                Image dice = diceRt.GetComponent<Image>();
+                dice.sprite = MinigameFx.DiceSprite();
+                dice.raycastTarget = false;
+                Place(diceRt, 0, 6, 74, 74);
+                diceRt.gameObject.SetActive(false);
+                _cupDice[i] = diceRt;
                 b.interactable = false;
                 _cupButtons[i] = b;
             }
@@ -386,6 +408,21 @@ namespace ThreeDragons.UI
             for (int i = 0; i < CupCount; i++)
                 _cupButtons[i].interactable = false;
             bool right = cup == _diceCup;
+            Vector2 cupPos = new Vector2(
+                SlotX[_slotOfCup[cup]], CupY);
+            if (right)
+            {
+                MinigameFx.Burst(GetComponent<RectTransform>(), cupPos,
+                    new Color(1f, 0.88f, 0.4f), 30, 360f);
+                MinigameFx.CoinRain(GetComponent<RectTransform>(), 22);
+                MinigameFx.FloatingText(
+                    GetComponent<RectTransform>(),
+                    cupPos + new Vector2(0f, 120f), "◎",
+                    new Color(0.55f, 1f, 0.55f), 44);
+            }
+            else
+                MinigameFx.Flash(GetComponent<RectTransform>(),
+                    new Color(0.7f, 0.18f, 0.18f), 0.2f);
             if (right)
             {
                 _correct++;
@@ -530,6 +567,13 @@ namespace ThreeDragons.UI
             if (img != null) img.color = color;
             Text text = _cupButtons[cup].GetComponentInChildren<Text>();
             if (text != null) text.text = label;
+            bool showDice = label == L.Get("yabawi_cup_dice");
+            if (_cupDice[cup] != null)
+                _cupDice[cup].gameObject.SetActive(showDice);
+            if (showDice)
+                MinigameFx.RingPulse(GetComponent<RectTransform>(),
+                    new Vector2(SlotX[_slotOfCup[cup]], CupY),
+                    new Color(1f, 0.88f, 0.4f), 240f);
         }
 
         private static void Place(RectTransform rt, float x, float y,

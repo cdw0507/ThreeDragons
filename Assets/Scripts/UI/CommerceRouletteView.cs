@@ -55,6 +55,8 @@ namespace ThreeDragons.UI
         private readonly Image[] _pocketImages = new Image[PocketCount];
         private readonly Color[] _pocketColors = new Color[PocketCount];
         private Button _spinButton;
+        private Image _ball;
+        private float _ballAngle;
         private Button _finishButton;
 
         public static CommerceRouletteView Show(RectTransform parent,
@@ -120,6 +122,22 @@ namespace ThreeDragons.UI
                     Color.white, TextAnchor.MiddleCenter);
                 Place(t.rectTransform, 0, 0, 108, 52);
             }
+
+            // 룰렛 중심 허브 + 공 + 반짝이 배경
+            RectTransform hub = UiFactory.CreatePanel(root, "Hub",
+                new Color(0.45f, 0.32f, 0.12f));
+            hub.GetComponent<Image>().sprite =
+                MinigameFx.CoinSprite();
+            hub.GetComponent<Image>().raycastTarget = false;
+            Place(hub, 0, 95, 120, 120);
+            RectTransform ballRt = UiFactory.CreatePanel(root, "Ball",
+                Color.white);
+            _ball = ballRt.GetComponent<Image>();
+            _ball.sprite = MinigameFx.GlowSprite();
+            _ball.raycastTarget = false;
+            Place(ballRt, 0, 213, 44, 44);
+            MinigameFx.SparkleField(root,
+                new Color(1f, 0.85f, 0.4f), 20);
 
             _preview = UiFactory.CreateText(root, "Preview", "", 17,
                 UiFactory.Accent, TextAnchor.MiddleCenter);
@@ -288,6 +306,20 @@ namespace ThreeDragons.UI
                 _pocketImages[_highlight].color =
                     new Color(0.95f, 0.85f, 0.35f);
             }
+            // 공이 칸 궤도를 빠르게 돌다 결과 칸에서 멈춥니다
+            float progress = Mathf.Clamp01(_spinTime / 1.4f);
+            float eased = 1f - Mathf.Pow(1f - progress, 3f);
+            float targetAngle = _nextPocket * Mathf.PI * 2f /
+                PocketCount;
+            _ballAngle = Mathf.Lerp(_ballAngle,
+                _ballAngle + Mathf.PI * 2f * 3f +
+                (targetAngle - _ballAngle % (Mathf.PI * 2f)),
+                eased * Time.deltaTime * 6f);
+            if (_spinTime >= 1.4f) _ballAngle = targetAngle;
+            if (_ball != null)
+                Place(_ball.rectTransform,
+                    Mathf.Sin(_ballAngle) * 300f,
+                    95f + Mathf.Cos(_ballAngle) * 118f, 44, 44);
             if (_spinTime >= 1.4f)
             {
                 _spinning = false;
@@ -312,6 +344,33 @@ namespace ThreeDragons.UI
                     : L.F("roulette_result_win",
                         (multiplier * _payoutScale).ToString("0.0"),
                         _pendingBet, payout);
+            // 결과 연출: 배당에 비례해 화려하게
+            RectTransform root = GetComponent<RectTransform>();
+            float pa = _nextPocket * Mathf.PI * 2f / PocketCount;
+            Vector2 pocketPos = new Vector2(
+                Mathf.Sin(pa) * 300f, 95f + Mathf.Cos(pa) * 118f);
+            if (multiplier >= 3f)
+            {
+                MinigameFx.Flash(root,
+                    new Color(1f, 0.8f, 0.25f), 0.4f);
+                MinigameFx.CoinRain(root, 40);
+                MinigameFx.Burst(root, pocketPos,
+                    new Color(1f, 0.85f, 0.3f), 34, 380f);
+            }
+            else if (multiplier >= 1f)
+                MinigameFx.Burst(root, pocketPos,
+                    new Color(0.5f, 1f, 0.55f), 24, 300f);
+            else if (multiplier <= 0f)
+                MinigameFx.Flash(root,
+                    new Color(0.7f, 0.15f, 0.15f), 0.22f);
+            if (net != 0)
+                MinigameFx.FloatingText(root,
+                    pocketPos + new Vector2(0f, 46f),
+                    (net > 0 ? "+" : "") + net,
+                    net > 0 ? new Color(1f, 0.88f, 0.35f)
+                            : new Color(1f, 0.45f, 0.4f), 34);
+            MinigameFx.RingPulse(root, pocketPos,
+                new Color(1f, 0.9f, 0.45f), 150f);
             _nextPocket = _rng.Next(PocketCount);
             RefreshInfo();
         }

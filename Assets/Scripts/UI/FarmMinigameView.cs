@@ -47,6 +47,8 @@ namespace ThreeDragons.UI
         private readonly bool[] _watered = new bool[CellCount];
         private readonly Image[] _cellImages = new Image[CellCount];
         private readonly Text[] _cellLabels = new Text[CellCount];
+        private readonly Image[] _cellIcons = new Image[CellCount];
+        private readonly Vector2[] _cellPos = new Vector2[CellCount];
 
         private int _tillRequired;
         private int _tillDone;
@@ -58,6 +60,7 @@ namespace ThreeDragons.UI
         private int _actions;
         private float _timeLeft = TimeLimit;
         private float _growTimer;
+        private bool _ripeFxDone;
         private bool _applied;
         private bool _passFloor;
         private string _resultMsg;
@@ -131,6 +134,16 @@ namespace ThreeDragons.UI
                     () => OnCell(captured));
                 Place(cell.GetComponent<RectTransform>(), x, y, cellW, cellH);
                 _cellImages[i] = cell.GetComponent<Image>();
+                _cellPos[i] = new Vector2(x, y);
+                // 칸 그림 아이콘 (글자보다 그림이 먼저 보이게)
+                RectTransform iconRt = UiFactory.CreatePanel(
+                    cell.GetComponent<RectTransform>(), "Icon",
+                    new Color(0.55f, 0.42f, 0.28f));
+                Image icon = iconRt.GetComponent<Image>();
+                icon.sprite = MinigameFx.DiamondSprite();
+                icon.raycastTarget = false;
+                Place(iconRt, 0, 16, 46, 46);
+                _cellIcons[i] = icon;
                 _cellLabels[i] =
                     cell.GetComponentInChildren<Text>();
                 if (_cellLabels[i] != null)
@@ -209,6 +222,20 @@ namespace ThreeDragons.UI
                         _cellLabels[i].text = L.Get(ripe
                             ? "farm_cell_rice" : "farm_cell_sprout");
                 }
+                if (ripe && !_ripeFxDone)
+                {
+                    _ripeFxDone = true;
+                    RectTransform root = GetComponent<RectTransform>();
+                    MinigameFx.Flash(root,
+                        new Color(1f, 0.85f, 0.35f), 0.3f);
+                    MinigameFx.CoinRain(root, 30);
+                    MinigameFx.Burst(root, new Vector2(0f, 40f),
+                        new Color(1f, 0.88f, 0.4f), 30, 420f);
+                    for (int i = 0; i < CellCount; i++)
+                        if (_seeded[i]) SetCell(i,
+                            new Color(0.85f, 0.68f, 0.22f),
+                            "farm_cell_rice");
+                }
                 if (_growTimer >= 2.4f) Finish();
             }
         }
@@ -269,6 +296,29 @@ namespace ThreeDragons.UI
                     break;
                 default:
                     return;
+            }
+            // 작업 연출: 흙·씨앗·잎·물방울이 튑니다
+            RectTransform root = GetComponent<RectTransform>();
+            switch (_stage)
+            {
+                case Stage.Seed:
+                    MinigameFx.Splash(root, _cellPos[i],
+                        new Color(0.75f, 0.6f, 0.35f), false);
+                    break;
+                case Stage.Weed:
+                    MinigameFx.Splash(root, _cellPos[i],
+                        new Color(0.45f, 0.9f, 0.4f), true);
+                    break;
+                case Stage.Water:
+                    MinigameFx.Splash(root, _cellPos[i],
+                        new Color(0.45f, 0.8f, 1f), false);
+                    MinigameFx.RingPulse(root, _cellPos[i],
+                        new Color(0.5f, 0.85f, 1f), 130f);
+                    break;
+                default:
+                    MinigameFx.Splash(root, _cellPos[i],
+                        new Color(0.65f, 0.5f, 0.32f), false);
+                    break;
             }
             RefreshStageText();
             RefreshTimeText();
@@ -389,6 +439,43 @@ namespace ThreeDragons.UI
             if (_cellImages[i] != null) _cellImages[i].color = color;
             if (_cellLabels[i] != null)
                 _cellLabels[i].text = L.Get(labelKey);
+            if (_cellIcons[i] != null)
+            {
+                // 단계별 그림: 흙덩이/씨앗/잡초 잎/물방울/벼
+                switch (labelKey)
+                {
+                    case "farm_cell_seeded":
+                        _cellIcons[i].sprite = MinigameFx.StarSprite();
+                        _cellIcons[i].color =
+                            new Color(0.95f, 0.85f, 0.45f);
+                        break;
+                    case "farm_cell_weed":
+                        _cellIcons[i].sprite = MinigameFx.LeafSprite();
+                        _cellIcons[i].color =
+                            new Color(0.35f, 0.85f, 0.3f);
+                        break;
+                    case "farm_cell_watered":
+                        _cellIcons[i].sprite = MinigameFx.GlowSprite();
+                        _cellIcons[i].color =
+                            new Color(0.45f, 0.85f, 1f);
+                        break;
+                    case "farm_cell_rice":
+                        _cellIcons[i].sprite = MinigameFx.CoinSprite();
+                        _cellIcons[i].color = Color.white;
+                        break;
+                    case "farm_cell_sprout":
+                        _cellIcons[i].sprite = MinigameFx.LeafSprite();
+                        _cellIcons[i].color =
+                            new Color(0.55f, 1f, 0.45f);
+                        break;
+                    default:
+                        _cellIcons[i].sprite =
+                            MinigameFx.DiamondSprite();
+                        _cellIcons[i].color =
+                            new Color(0.6f, 0.47f, 0.32f);
+                        break;
+                }
+            }
         }
 
         private void RefreshStageText()

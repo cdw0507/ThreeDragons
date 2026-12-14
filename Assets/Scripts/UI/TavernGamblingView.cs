@@ -45,6 +45,7 @@ namespace ThreeDragons.UI
         private Text _infoText;
         private Text _resultText;
         private Text _displayText;
+        private readonly Image[] _symbolIcons = new Image[3];
         private Button _borrowButton;
         private Button _playButton;
         private Button[] _decisionButtons;
@@ -111,6 +112,26 @@ namespace ThreeDragons.UI
                 "?  ?  ?", 64, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
             Place(_displayText.rectTransform, 0, 175, 900, 100);
+            // 그림 심볼 3칸 (글자 대신 보석/동전/별 그림)
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform frame = UiFactory.CreatePanel(root,
+                    "SymbolFrame_" + i,
+                    new Color(0.20f, 0.14f, 0.22f));
+                Place(frame, (i - 1) * 190f, 175, 160, 140);
+                frame.GetComponent<Image>().raycastTarget = false;
+                RectTransform iconRt = UiFactory.CreatePanel(frame,
+                    "SymbolIcon", Color.white);
+                Image icon = iconRt.GetComponent<Image>();
+                icon.sprite = MinigameFx.DiamondSprite();
+                icon.color = new Color(0.5f, 0.5f, 0.55f);
+                icon.raycastTarget = false;
+                Place(iconRt, 0, 0, 96, 96);
+                _symbolIcons[i] = icon;
+            }
+            _displayText.gameObject.SetActive(false);
+            MinigameFx.SparkleField(root,
+                new Color(1f, 0.8f, 0.45f), 18);
 
             _resultText = UiFactory.CreateText(root, "Result",
                 L.Get("gambling_hint"), 18, UiFactory.TextSub,
@@ -226,7 +247,47 @@ namespace ThreeDragons.UI
                     : L.F("gambling_lose", _bet)) + urge +
                 (crowdMsg != null ? "\n" + crowdMsg : "") +
                 (guestMsg != null ? "\n" + guestMsg : "");
+            if (net > 0)
+            {
+                RectTransform root = GetComponent<RectTransform>();
+                MinigameFx.Burst(root, new Vector2(0f, 175f),
+                    new Color(1f, 0.88f, 0.4f), 30, 380f);
+                if (net >= _bet * 3)
+                    MinigameFx.CoinRain(root, 36);
+                MinigameFx.FloatingText(root,
+                    new Vector2(0f, 285f), "+" + net,
+                    new Color(1f, 0.9f, 0.4f), 36);
+            }
+            else if (net < 0)
+                MinigameFx.Flash(GetComponent<RectTransform>(),
+                    new Color(0.65f, 0.15f, 0.2f), 0.16f);
             RefreshInfo();
+        }
+
+        private void ShowSymbolIcons(int[] result)
+        {
+            Sprite[] sprites =
+            {
+                MinigameFx.CoinSprite(), MinigameFx.DiamondSprite(),
+                MinigameFx.StarSprite(), MinigameFx.LeafSprite(),
+                MinigameFx.FlagSprite(), MinigameFx.GlowSprite(),
+            };
+            Color[] colors =
+            {
+                Color.white, new Color(0.55f, 0.9f, 1f),
+                new Color(1f, 0.88f, 0.4f),
+                new Color(0.5f, 0.95f, 0.45f),
+                new Color(0.95f, 0.45f, 0.4f),
+                new Color(0.6f, 0.6f, 0.7f),
+            };
+            for (int i = 0; i < 3 && i < result.Length; i++)
+            {
+                if (_symbolIcons[i] == null) continue;
+                int idx = Mathf.Clamp(result[i], 0,
+                    sprites.Length - 1);
+                _symbolIcons[i].sprite = sprites[idx];
+                _symbolIcons[i].color = colors[idx];
+            }
         }
 
         private int PlaySlot()
@@ -243,6 +304,7 @@ namespace ThreeDragons.UI
                 result[2] = result[0];
             _displayText.text = Symbols[result[0]] + "  " +
                 Symbols[result[1]] + "  " + Symbols[result[2]];
+            ShowSymbolIcons(result);
             if (result[0] == result[1] && result[1] == result[2])
                 return _bet * (8 + intel / 25);
             if (result[0] == result[1] || result[1] == result[2] ||
@@ -265,6 +327,12 @@ namespace ThreeDragons.UI
             else multiplier = pocket < favorable + 2 ? 0.5f : 0f;
             _displayText.text = multiplier > 0f
                 ? "×" + multiplier.ToString("0.0") : "×0";
+            ShowSymbolIcons(new[]
+            {
+                multiplier >= 3f ? 0 : multiplier >= 1f ? 1 : 3,
+                multiplier >= 1f ? 1 : 4,
+                multiplier > 0f ? 2 : 5,
+            });
             float scale = 0.8f + intel / 250f;
             return (int)Math.Round(_bet * multiplier * scale);
         }

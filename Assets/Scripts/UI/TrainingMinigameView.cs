@@ -123,6 +123,16 @@ namespace ThreeDragons.UI
                     () => SelectUnit(unit));
                 Place(b.GetComponent<RectTransform>(), x, y, 138, 68);
                 _unitButtons[unit] = b;
+                // 부대 깃발 그림
+                RectTransform flagRt = UiFactory.CreatePanel(
+                    b.GetComponent<RectTransform>(), "Flag",
+                    reinforcement
+                        ? new Color(0.55f, 0.85f, 1f)
+                        : new Color(0.95f, 0.55f, 0.4f));
+                Image flag = flagRt.GetComponent<Image>();
+                flag.sprite = MinigameFx.FlagSprite();
+                flag.raycastTarget = false;
+                Place(flagRt, -44, 8, 44, 44);
             }
 
             // 오른쪽: 진형 자리 (5x2, 마지막 두 자리가 충원 빈틈)
@@ -227,6 +237,8 @@ namespace ThreeDragons.UI
                 (unit >= 8 && slot >= 8); // 충원은 어느 빈틈이든 가능
             if (!correct)
             {
+                MinigameFx.Flash(GetComponent<RectTransform>(),
+                    new Color(0.75f, 0.2f, 0.2f), 0.18f);
                 _mistakes++;
                 _timeLeft = Math.Max(0f, _timeLeft - 2f);
                 _statusText.text = L.F("training_wrong", Marks[unit],
@@ -246,6 +258,16 @@ namespace ThreeDragons.UI
                 .GetComponentInChildren<Text>();
             if (label != null)
                 label.text = L.F("training_slot_done", Marks[slot]);
+            // 배치 성공: 깃발이 꽂히는 폭발 + 링
+            Vector2 slotPos = _slotButtons[slot]
+                .GetComponent<RectTransform>().anchoredPosition;
+            MinigameFx.Burst(GetComponent<RectTransform>(), slotPos,
+                new Color(0.55f, 1f, 0.6f), 20, 280f);
+            MinigameFx.RingPulse(GetComponent<RectTransform>(),
+                slotPos, new Color(1f, 0.9f, 0.45f), 170f);
+            MinigameFx.FloatingText(GetComponent<RectTransform>(),
+                slotPos + new Vector2(0f, 74f), "◎",
+                new Color(0.6f, 1f, 0.65f), 36);
             _statusText.text = L.F("training_progress",
                 _placedCount, UnitCount, _mistakes);
             if (_placedCount >= UnitCount) Finish(Score());

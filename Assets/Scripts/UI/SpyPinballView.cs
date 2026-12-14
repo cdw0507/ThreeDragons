@@ -45,6 +45,7 @@ namespace ThreeDragons.UI
         private Vector2 _ballVel;
         private float _leftFlipper;
         private float _rightFlipper;
+        private float _trailTimer;
 
         private RectTransform _board;
         private RectTransform _ball;
@@ -190,7 +191,19 @@ namespace ThreeDragons.UI
                 "Bumper_" + _bumpers.Count,
                 new Color(0.30f, 0.35f, 0.60f));
             Image img = rect.GetComponent<Image>();
-            if (img != null) img.sprite = UiFactory.CircleSprite();
+            if (img != null)
+            {
+                // 고득점일수록 보석, 나머지는 글로우 범퍼
+                img.sprite = score >= 200
+                    ? MinigameFx.DiamondSprite()
+                    : MinigameFx.GlowSprite();
+                img.color = score >= 300
+                    ? new Color(1f, 0.8f, 0.3f)
+                    : score >= 200
+                        ? new Color(0.55f, 0.9f, 1f)
+                        : new Color(0.45f, 0.6f, 1f);
+                img.raycastTarget = false;
+            }
             Place(rect, pos.x, pos.y, radius * 2, radius * 2);
             Text label = UiFactory.CreateText(rect, "Label",
                 L.Get(labelKey), 13, UiFactory.TextMain,
@@ -333,6 +346,17 @@ namespace ThreeDragons.UI
                 int gained = b.Score * _multiplier;
                 _points += gained;
                 b.Flash = 0.25f;
+                // 범퍼 명중: 보드 좌표 -> 루트 좌표로 변환해 폭발
+                Vector2 rootPos = b.Pos + new Vector2(-170f, -40f);
+                MinigameFx.Burst(GetComponent<RectTransform>(),
+                    rootPos, new Color(0.6f, 0.9f, 1f), 16, 240f);
+                MinigameFx.RingPulse(GetComponent<RectTransform>(),
+                    rootPos, new Color(1f, 0.9f, 0.45f),
+                    b.Radius * 3.2f);
+                MinigameFx.FloatingText(
+                    GetComponent<RectTransform>(),
+                    rootPos + new Vector2(0f, 44f),
+                    "+" + gained, new Color(1f, 0.9f, 0.45f), 28);
                 _status.text = L.F("spy_bumper_hit", b.Label, gained,
                     _points);
                 RefreshInfo();
@@ -362,6 +386,17 @@ namespace ThreeDragons.UI
                 RefreshInfo();
             }
             Place(_ball, _ballPos.x, _ballPos.y, BallR * 2, BallR * 2);
+            // 공 잔상 궤적
+            _trailTimer -= Time.deltaTime;
+            if (_ballActive && _trailTimer <= 0f)
+            {
+                _trailTimer = 0.03f;
+                MinigameFx.Tracer(GetComponent<RectTransform>(),
+                    _ballPos + new Vector2(-170f, -40f),
+                    _ballPos + new Vector2(-170f, -40f) -
+                        _ballVel * 0.03f,
+                    new Color(0.65f, 0.85f, 1f, 0.7f));
+            }
         }
 
         private int CurrentLevel()
