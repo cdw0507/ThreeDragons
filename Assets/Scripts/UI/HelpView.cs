@@ -208,6 +208,7 @@ namespace ThreeDragons.UI
             "개인돈이 부족하면 보유 보물을 담보로 걸고, 그래도 부족하면 가족(딸/아내) 담보 단계까지 진행합니다. " +
             "오링나면 진 쪽 장수는 포로가 되고 담보 보물은 승자에게 이전됩니다. " +
             "가족 담보는 인질/의탁/가문 관계 수치로만 처리되며, 후속 선택지는 석방·몸값·혼인 동맹·인질 유지 같은 비성적 처리만 있습니다. " +
+            "부인이나 성인 딸은 정실/측실을 골라 혼인관계로 맞이할 수도 있습니다. 정실은 한 명만 가능하고, 교체하면 기존 정실은 측실로 내려가며 그 가문 관계가 나빠집니다. 혼인관계는 가문·세력 관계와 충성/원한, 화면 밖 자식 이벤트(후계 후보)로만 반영됩니다. " +
             "플레이어 장수가 져도 같은 규칙이 적용됩니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
@@ -369,6 +370,7 @@ namespace ThreeDragons.UI
             "If personal gold runs short, treasures are pledged first, then family (daughter/wife) collateral. " +
             "Going broke makes the loser a prisoner and transfers pledged treasures to the winner. " +
             "Family collateral is handled only as hostage/dependence/family-bond values, with non-sexual follow-ups: release, ransom, marriage alliance, or keeping them as hostage/dependents. " +
+            "A wife or adult daughter can also be taken into marriage as a primary or secondary spouse. Only one primary spouse is allowed; replacing her demotes the former primary and worsens that family bond. Marriage affects only family/faction relations, loyalty/grudge, and off-screen child events (heir candidates). " +
             "The same rules apply when your officer loses.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +

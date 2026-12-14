@@ -78,6 +78,7 @@ namespace ThreeDragons.Core
         public string FamilyOfficerId = "";
         public string FamilyOriginFactionId = "";
         public string FamilyWinnerFactionId = "";
+        public string FamilyWinnerOfficerId = "";
         public string FamilyKind = "";
 
         private readonly Random _rng;
@@ -670,6 +671,7 @@ namespace ThreeDragons.Core
                 FamilyOfficerId = loser.OfficerId;
                 FamilyOriginFactionId = loser.FactionId;
                 FamilyWinnerFactionId = winner.FactionId;
+                FamilyWinnerOfficerId = winner.OfficerId;
                 FamilyKind = kind;
                 text += "\n" + L.F("stake_family_hostage",
                     L.Name(loser.Officer),
@@ -734,7 +736,11 @@ namespace ThreeDragons.Core
             bool originAlive = State.Factions.TryGetValue(
                 FamilyOriginFactionId ?? "", out origin) && origin.Alive;
             int roll = _rng.Next(100);
-            if (originAlive && relation > -20 && roll < 18)
+            if (roll < 12)
+                return MarriageSystem.HasPrimary(State,
+                    FamilyWinnerOfficerId)
+                    ? "marry_secondary" : "marry_primary";
+            if (originAlive && relation > -20 && roll < 30)
                 return "marriage";
             if (originAlive && origin.Gold >=
                 SpyStakeDuel.FamilyRansomAmount(FamilyKind) && roll < 58)
@@ -746,8 +752,9 @@ namespace ThreeDragons.Core
         /// <summary>
         /// 가족 담보 이행 후 비성적 후속 처리:
         /// release(석방) / ransom(몸값) / marriage(혼인 동맹) /
-        /// hold(인질·의탁 유지). 가족은 인질/의탁/가문 관계 수치로만
-        /// 표현됩니다.
+        /// marry_primary·marry_secondary(부인/성인 딸을 정실/측실
+        /// 혼인관계로 맞이하기) / hold(인질·의탁 유지). 가족은
+        /// 인질/의탁/가문 관계·혼인관계 수치로만 표현됩니다.
         /// </summary>
         public string ResolveFamilyDecision(string choice, Random rng)
         {
@@ -820,6 +827,49 @@ namespace ThreeDragons.Core
                     msg = L.F("stake_family_marriage_done", winnerName,
                         originName, officerName);
                 }
+            }
+            else if (choice == "marry_primary" ||
+                     choice == "marry_secondary")
+            {
+                // 부인/성인 딸을 승자 장수의 혼인관계로 맞이합니다.
+                // 둘 다 담보였으면 정실 선택 시 아내가 정실, 성인 딸은
+                // 측실이 됩니다. 성적 묘사 없이 가문·관계 수치만 반영.
+                string rank = choice == "marry_primary"
+                    ? "primary" : "secondary";
+                var kinds = new List<string>();
+                if (FamilyKind == "daughter_wife")
+                {
+                    kinds.Add("wife");
+                    kinds.Add("daughter");
+                }
+                else kinds.Add(FamilyKind);
+                string notes = "";
+                var rankNames = new List<string>();
+                for (int i = 0; i < kinds.Count; i++)
+                {
+                    string thisRank = i == 0 ? rank : "secondary";
+                    notes += MarriageSystem.Marry(State,
+                        FamilyWinnerOfficerId, FamilyOfficerId,
+                        FamilyOriginFactionId, kinds[i], thisRank);
+                    rankNames.Add(MarriageSystem.RankName(thisRank));
+                }
+                ClearFamilyHostage(20);
+                State.AddRelation(FamilyWinnerFactionId,
+                    FamilyOriginFactionId, 10);
+                State.AddLoyalty(FamilyWinnerOfficerId, 3);
+                // 원래 가문 장수에게는 원한이 남습니다.
+                State.OfficerGrudgeFaction[FamilyOfficerId] =
+                    FamilyWinnerFactionId;
+                State.OfficerGrudge[FamilyOfficerId] = Math.Max(
+                    State.GrudgeOf(FamilyOfficerId), 15);
+                Officer winnerOfficer = null;
+                State.Data.OfficerById.TryGetValue(
+                    FamilyWinnerOfficerId ?? "", out winnerOfficer);
+                msg = L.F("stake_family_married",
+                    winnerOfficer != null ? L.Name(winnerOfficer)
+                        : winnerName,
+                    officerName, kindName,
+                    string.Join("/", rankNames.ToArray())) + notes;
             }
             else if (choice == "hold")
             {

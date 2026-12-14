@@ -10,7 +10,8 @@ namespace ThreeDragons.UI
     /// <summary>
     /// 적국 첩자 조우/판돈 대결 화면.
     /// 첩자 임무 차단, 슬롯식 판돈 대결, 패스/이탈, 보물·가족 담보,
-    /// 가족 담보 이행 후 석방/몸값/혼인 동맹/인질 유지 선택지를
+    /// 가족 담보 이행 후 석방/몸값/혼인 동맹/정실·측실 혼인관계/
+    /// 인질 유지 선택지를
     /// 제공합니다. 가족은 인질/의탁/가문 관계 수치로만 표시합니다.
     /// </summary>
     public class SpyStakeDuelView : MonoBehaviour
@@ -151,6 +152,16 @@ namespace ThreeDragons.UI
                 buttons.Add(MakeButton("FamilyMarriage",
                     L.Get("stake_family_marriage"), () =>
                         ResolveFamily("marriage")));
+                bool hasPrimary = MarriageSystem.HasPrimary(_state,
+                    _session.FamilyWinnerOfficerId);
+                buttons.Add(MakeButton("FamilyMarryPrimary",
+                    L.Get(hasPrimary
+                        ? "stake_family_marry_replace"
+                        : "stake_family_marry_primary"), () =>
+                        ResolveFamily("marry_primary")));
+                buttons.Add(MakeButton("FamilyMarrySecondary",
+                    L.Get("stake_family_marry_secondary"), () =>
+                        ResolveFamily("marry_secondary")));
                 buttons.Add(MakeButton("FamilyHold",
                     L.Get("stake_family_hold"), () =>
                         ResolveFamily("hold")));

@@ -234,6 +234,10 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerFamilyBond =
             new Dictionary<string, int>(); // 가문 관계 수치 -100~100
+        // 혼인관계: 가족 담보 이행 후 부인/성인 딸을 정실/측실로
+        // 맞이한 기록. 가문·관계·자식 수치로만 표현합니다.
+        public List<SpouseRecord> OfficerSpouses =
+            new List<SpouseRecord>();
 
         public FactionState PlayerFaction
         {

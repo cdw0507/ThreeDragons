@@ -336,6 +336,10 @@ namespace ThreeDragons.UI
                         SpyStakeDuel.FamilyKindName(familyKind),
                         _state.FactionName(familyHolder),
                         SpyStakeDuel.FamilyBondOf(_state, o.id));
+                string spouseSummary =
+                    MarriageSystem.SummaryFor(_state, o.id);
+                if (!string.IsNullOrEmpty(spouseSummary))
+                    gameLine += "\n" + spouseSummary;
             }
             Text sub = UiFactory.CreateText(_detailPanel, "Sub",
                 (L.IsEnglish ? o.name_ko : o.name_en) + "\n" + courtesy +
