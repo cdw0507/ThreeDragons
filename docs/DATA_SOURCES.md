@@ -1,6 +1,6 @@
 # 데이터 출처
 
-## 장수 데이터 (Assets/Data/officers.json) — 1,042명
+## 장수 데이터 (Assets/Data/officers.json) — 1,046명
 
 ### 출처
 
