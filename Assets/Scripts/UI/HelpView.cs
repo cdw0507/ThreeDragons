@@ -82,14 +82,14 @@ namespace ThreeDragons.UI
             "석방할 수 있습니다.\n\n" +
             "■ 유지보수 구독과 병종\n" +
             "상단 [내정·병종]에서 정탐/치안/치수/훈련/자동개간/자동탐색/자동첩자/자동상업 구독을 켜고 끌 수 있습니다. " +
-            "자동개간을 켜두면 미니게임을 하지 않아도 개간수치가 자동 상한 65까지 " +
+            "자동개간을 켜두면 미니게임을 하지 않아도 개간수치가 담당 정치 비례 상한까지 " +
             "매월 유지/상승해 쌀수입이 지켜집니다. 직접 개간을 고르면 팜 미니게임" +
             "(땅 고르기·씨앗 뿌리기·잡초 뽑기·물 주기)이 열리고, 잘하면 상한 95까지 " +
             "올라 수확 보너스도 받습니다. 비옥한 땅은 땅 고르기가 적고, 방치해 " +
             "개간수치가 낮아진 땅은 잡초가 무성합니다. 구독을 끄면 개간수치가 " +
             "매월 하락해 수입이 줄어듭니다. " +
             "구독료는 매월 도시 수와 개발도·병력에 비례해 나가고, 자동 처리는 수동 명령보다 " +
-            "상한이 낮습니다(치안 50, 훈련 70, 개간 65, 상업 65). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
+            "상한은 담당 장수 능력치에 비례합니다(정치·지력 100이면 개간·상업 상한 100, 능력치가 낮으면 상한도 낮음). 도시 패널에서 담당관을 지정할 수 있고, 지정하지 않으면 항목별 최고 장수가 자동 선정됩니다. 치안이 30 미만이면 도적이 침입하고, 재해가 " +
             "나면 수입이 줄어 치수 복구가 필요합니다. 병종 비율(보병/궁병/연노병/기마병/" +
             "중장기마병/투석거/충차)은 투자 비율이 그대로 구성 비율이 되며, 고급 병종은 " +
             "유지비 프리미엄이 들고 돈이 부족하면 보병으로 다운그레이드됩니다. " +
@@ -118,7 +118,7 @@ namespace ThreeDragons.UI
             "성 크기(중요도)에 맞고 강·산 같은 지형 모양이 반영됩니다. 도적이 " +
             "길을 따라 성문으로 몰려오면 병사 주둔지·화살탑·감시탑(인접 방어 " +
             "사거리/화력 보너스)을 배치해 막으세요. 피해 없이 막을수록 치안이 " +
-            "크게 오르고(자동 상한 50, 수동 최대 95) 성과가 공적으로 쌓입니다. " +
+            "크게 오르고(자동 상한은 담당 능력 비례, 수동 최대 95) 성과가 공적으로 쌓입니다. " +
             "무력이 높을수록 배치 포인트와 방어 화력이 오르고, 능력치가 부족해도 장수 개인돈으로 배치 포인트와 전체 강화를 살 수 " +
             "있습니다. 개인돈은 월급·포상·수확 보너스로 쌓이고, 공적 구간마다 " +
             "종사→부장→교위→중랑장→장군→대장군으로 진급해 명령 능력 보너스와 " +
@@ -153,7 +153,7 @@ namespace ThreeDragons.UI
             "우리 정보가 샐 수 있습니다.\n\n" +
             "■ 상업 룰렛과 능력치 원칙\n" +
             "상업 발달은 확실한 도박이라 룰렛으로 결정됩니다. 자동상업 구독은 " +
-            "상업수치를 상한 65까지만 유지하고, 직접 상업을 고르면 룰렛이 열립니다. " +
+            "상업수치를 담당 지력 비례 상한까지 유지하고, 직접 상업을 고르면 룰렛이 열립니다. " +
             "자금이나 장수 개인돈으로 베팅하고 올인도 할 수 있으며, 결과에 따라 " +
             "상업수치와 돈이 크게 오르내립니다. 지력이 높을수록 유리한 칸이 많고 " +
             "배당 배수가 크며, 지력 70 이상이면 다음 칸 미리보기, 90 이상이면 " +
@@ -213,15 +213,14 @@ namespace ThreeDragons.UI
             "■ Maintenance and Units\n" +
             "In [Upkeep & Units] you can toggle scouting/security/waterworks/training/" +
             "auto-cultivation/auto-search/auto-spy/auto-commerce subscriptions. With auto-cultivation on, cultivation is " +
-            "maintained up to the auto cap of 65 every month with no mini-game, " +
+            "maintained up to a politics-scaled auto cap every month with no mini-game, " +
             "protecting rice income. Choosing manual cultivation opens a farm " +
             "mini-game (till, sow, weed, water); doing well raises cultivation up " +
             "to 95 with a harvest bonus. Fertile land needs less tilling, while " +
             "neglected land with low cultivation is overgrown with weeds. Turning " +
             "the subscription off lets cultivation fall monthly and cuts income. " +
             "Subscriptions cost gold monthly in proportion to cities, development " +
-            "and troops, and auto caps are lower than manual commands (security 50, " +
-            "training 70, cultivation 65, commerce 65). Security below 30 invites bandits, and disasters cut income " +
+            "and troops. Auto caps scale with the assigned officer stats (politics/intelligence 100 gives cultivation/commerce cap 100; low stats mean a low cap). Assign an officer in the city panel, or the best officer per item is chosen automatically. Security below 30 invites bandits, and disasters cut income " +
             "until waterworks repair them. Your unit investment ratios (infantry/archers/" +
             "repeaters/cavalry/heavy cavalry/catapults/rams) become the army composition; " +
             "advanced units cost an upkeep premium and downgrade to infantry if unpaid. " +

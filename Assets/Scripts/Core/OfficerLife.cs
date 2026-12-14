@@ -344,7 +344,8 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 자동탐색 구독(수치만): 매월 세력당 30% 확률로, 연고지가
+        /// 자동탐색 구독(수치만): 매월 담당 지력/매력에 비례한
+        /// 확률로, 연고지가
         /// 그 세력 도시이거나 인접한 재야 장수를 목격/발견합니다.
         /// 발견된 장수는 그 도시 주점에 나타나 만남/등용 기회가 됩니다.
         /// 수동 탐색(슬롯머신)보다 확률이 낮습니다.
@@ -358,7 +359,8 @@ namespace ThreeDragons.Core
                 bool paid = false;
                 foreach (CityState cs in s.CitiesOf(f.Id))
                     if (cs.AutoSearchPaid) { paid = true; break; }
-                if (!paid || rng.NextDouble() > 0.30) continue;
+                if (!paid || rng.NextDouble() * 100 >=
+                    EconomyUnits.AutoSearchChancePct(s, f)) continue;
                 var candidates = new List<Officer>();
                 var candidateCity = new List<string>();
                 foreach (Officer o in s.FreeOfficers())

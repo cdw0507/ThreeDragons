@@ -143,7 +143,10 @@ namespace ThreeDragons.Core
                     state.SkillPowerMultiplier(atkOfficer, false)) *
                     EconomyUnits.TrainingFactor(from.Training) *
                     EconomyUnits.UnitPowerFactor(faction, true) *
-                    (from.AutoScoutPaid ? 1.04f : 1f); // 정탐 보정
+                    (from.AutoScoutPaid
+                        ? 1f + 0.04f * EconomyUnits.AutoScoreFor(state,
+                              from, EconomyUnits.AutoScoutKind) / 100f
+                        : 1f); // 정탐 보정: 담당 지력 비례 (최대 +4%)
 
                 City def = from.Def;
                 if (def.connections == null) continue;

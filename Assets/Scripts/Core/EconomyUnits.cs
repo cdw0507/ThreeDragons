@@ -162,12 +162,225 @@ namespace ThreeDragons.Core
         // 상한 95와 큰 자금 득실을 노릴 수 있습니다.
         public const float CommerceBase = 0.6f;
         public const float CommerceImportanceFactor = 0.12f;
-        public const int CultivationAutoCap = 65;    // 자동 상한 (수동 미니게임 95)
+        // 자동 성과 상한은 담당 장수의 관련 능력치에 비례합니다.
+        // 예: 개간/상업 상한 = 30 + 0.7×능력치라 정치·지력 100이면
+        // 100, 제갈량(정치 95/지력 100)은 96/100, 여포(정치 18/
+        // 지력 32)는 34/46입니다. 수동 미니게임 상한은 그대로 높게
+        // 유지하고, 경험치는 자동 처리로 거의 오르지 않습니다.
         public const int CultivationManualCap = 95;
-        public const int CommerceAutoCap = 65;        // 자동 상업 상한 (수동 룰렛 95)
         public const int CommerceManualCap = 95;
-        public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
-        public const float TrainingAutoCap = 70f;     // 자동 훈련 상한 (수동 90)
+        public const int AutoOfficialScore = 35; // 담당 장수 없을 때 관청 수준
+
+        // 자동 항목 종류 (구독 토글 순서와 동일)
+        public const int AutoScoutKind = 0;
+        public const int AutoSecurityKind = 1;
+        public const int AutoWaterKind = 2;
+        public const int AutoTrainingKind = 3;
+        public const int AutoCultivationKind = 4;
+        public const int AutoSearchKind = 5;
+        public const int AutoSpyKind = 6;
+        public const int AutoCommerceKind = 7;
+
+        /// <summary>자동 항목별 담당 능력 점수(0~100 안팎).
+        /// 치안=매력/무력/통솔, 치수=무력/정치, 훈련=통솔,
+        /// 개간=정치, 상업/정탐/첩자=지력, 탐색=지력/매력.</summary>
+        public static float AutoRelevantScore(GameState state, Officer o,
+            int kind)
+        {
+            if (state == null || o == null || o.stats == null)
+                return AutoOfficialScore;
+            float score;
+            switch (kind)
+            {
+                case AutoSecurityKind:
+                    score = state.EffectiveStat(o, "charm") * 0.45f +
+                            state.EffectiveMight(o) * 0.35f +
+                            state.EffectiveStat(o, "leadership") * 0.20f;
+                    break;
+                case AutoWaterKind:
+                    score = state.EffectiveMight(o) * 0.7f +
+                            state.EffectiveStat(o, "politics") * 0.3f;
+                    break;
+                case AutoTrainingKind:
+                    score = state.EffectiveStat(o, "leadership");
+                    break;
+                case AutoCultivationKind:
+                    score = state.EffectiveStat(o, "politics");
+                    break;
+                case AutoSearchKind:
+                    score = state.EffectiveIntelligence(o) * 0.7f +
+                            state.EffectiveStat(o, "charm") * 0.3f;
+                    break;
+                default: // 정탐/첩자/상업: 지력 계열
+                    score = state.EffectiveIntelligence(o);
+                    break;
+            }
+            return Math.Max(0f, Math.Min(110f, score));
+        }
+
+        /// <summary>플레이어가 지정한 도시 담당관. 그 도시에 실제로
+        /// 배치된 소유 세력 장수일 때만 유효합니다.</summary>
+        public static Officer DesignatedAutoOfficer(GameState state,
+            CityState cs)
+        {
+            if (state == null || cs == null ||
+                string.IsNullOrEmpty(cs.AutoOfficerId)) return null;
+            string faction, city;
+            Officer o;
+            if (!state.OfficerFaction.TryGetValue(cs.AutoOfficerId,
+                    out faction) || faction != cs.OwnerFactionId ||
+                !state.OfficerCity.TryGetValue(cs.AutoOfficerId, out city) ||
+                city != cs.Id || state.Data == null ||
+                !state.Data.OfficerById.TryGetValue(cs.AutoOfficerId, out o))
+                return null;
+            return o;
+        }
+
+        /// <summary>자동 항목 담당 장수: 지정 담당관이 있으면 그 장수,
+        /// 없으면 도시 내 관련 능력치 최고 장수 자동 선정.</summary>
+        public static Officer AutoOfficerFor(GameState state, CityState cs,
+            int kind)
+        {
+            Officer designated = DesignatedAutoOfficer(state, cs);
+            if (designated != null) return designated;
+            if (state == null || cs == null) return null;
+            Officer best = null;
+            float bestScore = -1f;
+            foreach (Officer o in state.OfficersIn(cs.Id))
+            {
+                string f;
+                if (!state.OfficerFaction.TryGetValue(o.id, out f) ||
+                    f != cs.OwnerFactionId) continue;
+                float score = AutoRelevantScore(state, o, kind);
+                if (score > bestScore) { bestScore = score; best = o; }
+            }
+            return best;
+        }
+
+        public static float AutoScoreFor(GameState state, CityState cs,
+            int kind)
+        {
+            Officer o = AutoOfficerFor(state, cs, kind);
+            return o != null ? AutoRelevantScore(state, o, kind)
+                             : AutoOfficialScore;
+        }
+
+        /// <summary>담당 능력 점수에 비례한 자동 성과 상한.
+        /// 치안 20+0.75×점수(100→95), 훈련 30+0.6×통솔(100→90),
+        /// 개간/상업 30+0.7×능력치(100→100). 치수/탐색/첩자/정탐은
+        /// 복구 속도·확률·정보 정밀도로 따로 환산합니다.</summary>
+        public static float AutoCapForScore(float score, int kind)
+        {
+            score = Math.Max(0f, Math.Min(110f, score));
+            switch (kind)
+            {
+                case AutoSecurityKind:
+                    return Math.Min(95f, 20f + score * 0.75f);
+                case AutoTrainingKind:
+                    return Math.Min(90f, 30f + score * 0.6f);
+                case AutoCultivationKind:
+                case AutoCommerceKind:
+                    return Math.Min(100f, 30f + score * 0.7f);
+                default:
+                    return score;
+            }
+        }
+
+        public static float AutoCapFor(GameState state, CityState cs,
+            int kind)
+        {
+            return AutoCapForScore(AutoScoreFor(state, cs, kind), kind);
+        }
+
+        public static int SecurityAutoCapFor(GameState state, CityState cs)
+        {
+            return (int)Math.Round(AutoCapFor(state, cs, AutoSecurityKind));
+        }
+
+        public static int CultivationAutoCapFor(GameState state,
+            CityState cs)
+        {
+            return (int)Math.Round(AutoCapFor(state, cs,
+                AutoCultivationKind));
+        }
+
+        public static int CommerceAutoCapFor(GameState state, CityState cs)
+        {
+            return (int)Math.Round(AutoCapFor(state, cs, AutoCommerceKind));
+        }
+
+        public static float TrainingAutoCapFor(GameState state,
+            CityState cs)
+        {
+            return AutoCapFor(state, cs, AutoTrainingKind);
+        }
+
+        /// <summary>자동 치수 월 복구량 상한: 담당 점수 비례
+        /// (구독 시 12+0.33×점수, 100이면 45). 미구독은 기존 소량.</summary>
+        public static int WaterRepairFor(GameState state, CityState cs,
+            bool paid)
+        {
+            float score = AutoScoreFor(state, cs, AutoWaterKind);
+            return paid ? (int)Math.Round(12f + score * 0.33f)
+                        : 6 + (int)(score / 20f);
+        }
+
+        /// <summary>세력 내 결제된 도시들 중 자동 항목 최고 담당 점수
+        /// (탐색/첩자처럼 세력 단위 자동 성과에 사용).</summary>
+        public static float BestAutoScoreInFaction(GameState state,
+            FactionState faction, int kind)
+        {
+            if (state == null || faction == null) return AutoOfficialScore;
+            float best = AutoOfficialScore;
+            bool anyPaid = false;
+            foreach (CityState cs in state.CitiesOf(faction.Id))
+            {
+                bool paid = kind == AutoSearchKind ? cs.AutoSearchPaid
+                    : kind == AutoSpyKind ? cs.AutoSpyPaid
+                    : kind == AutoScoutKind ? cs.AutoScoutPaid : true;
+                if (!paid) continue;
+                anyPaid = true;
+                best = Math.Max(best, AutoScoreFor(state, cs, kind));
+            }
+            return anyPaid ? best : AutoOfficialScore;
+        }
+
+        /// <summary>자동탐색 월 목격 확률(%): 담당 지력/매력 비례
+        /// (100이면 36%, 81이면 기존 30%, 50이면 20%).</summary>
+        public static float AutoSearchChancePct(GameState state,
+            FactionState faction)
+        {
+            float score = BestAutoScoreInFaction(state, faction,
+                AutoSearchKind);
+            return Math.Min(36f, 4f + score * 0.32f);
+        }
+
+        /// <summary>자동 첩자 월 성공 확률(%): 담당 지력 비례
+        /// (100이면 30%, 81이면 기존 25%, 50이면 17%).</summary>
+        public static float AutoSpyChancePct(GameState state,
+            FactionState faction)
+        {
+            float score = BestAutoScoreInFaction(state, faction,
+                AutoSpyKind);
+            return Math.Min(30f, 4f + score * 0.26f);
+        }
+
+        /// <summary>자동 첩자 정보 단계 상한: 지력 85 이상 담당관만
+        /// 드물게 2단계(장수 위치)까지, 그 외에는 1단계 기본 정보.</summary>
+        public static int AutoSpyLevelCap(GameState state,
+            FactionState faction)
+        {
+            return BestAutoScoreInFaction(state, faction, AutoSpyKind) >= 85f
+                ? 2 : 1;
+        }
+
+        /// <summary>정탐 병력 표시 단위: 담당 지력이 높을수록 정확
+        /// (85+ 100단위, 65+ 500단위, 그 외 1000단위).</summary>
+        public static int ScoutTroopRounding(GameState state, CityState cs)
+        {
+            float score = AutoScoreFor(state, cs, AutoScoutKind);
+            return score >= 85f ? 100 : score >= 65f ? 500 : 1000;
+        }
         public const int BanditThreshold = 30;
         public const float DisasterChancePct = 0.8f;  // 도시당 월 %
         public const int CommandStaminaCost = 25;
@@ -631,21 +844,23 @@ namespace ThreeDragons.Core
                 bool isPlayer = cs.OwnerFactionId == state.PlayerFactionId;
 
                 int cityMight = BestMightInCity(state, cs);
+                // 자동 상한은 담당 장수 관련 능력치에 비례합니다.
+                // 담당관이 바뀌면 상한도 바뀌고, 상한 초과분은 월 -1씩
+                // 서서히 내려갑니다(수동 성과가 즉시 사라지지 않음).
+                int securityCap = SecurityAutoCapFor(state, cs);
                 if (cs.AutoSecurityPaid)
                 {
-                    // 자동 치안도 담당 장수 무력이 반영됩니다 (상승폭 보너스)
-                    if (cs.Security < SecurityAutoCap)
-                        cs.Security = Math.Min(SecurityAutoCap,
+                    if (cs.Security < securityCap)
+                        cs.Security = Math.Min(securityCap,
                             cs.Security + 4 + cityMight / 34);
-                    else if (cs.Security > SecurityAutoCap)
+                    else if (cs.Security > securityCap)
                         cs.Security--;
                 }
                 else cs.Security = Math.Max(25, cs.Security - 1);
 
-                // 치수 복구 속도에도 무력이 반영됩니다 (인력 동원)
+                // 치수 복구 속도 상한도 담당 무력/정치에 비례합니다
                 cs.WaterDamage = Math.Max(0, cs.WaterDamage -
-                    (cs.AutoWaterPaid ? 25 + cityMight / 5
-                                      : 6 + cityMight / 20));
+                    WaterRepairFor(state, cs, cs.AutoWaterPaid));
 
                 // 자동개간 구독: 켜져 있으면 미니게임 없이 자동 상한까지
                 // 매월 +4 유지/상승. 수동 미니게임으로 올린 상한 초과분은
@@ -653,12 +868,13 @@ namespace ThreeDragons.Core
                 // -1 하락해 쌀수입이 줄고 미니게임 잡초가 무성해집니다.
                 // 구독이 켜져 있는데 자금 부족으로 미납이면 상승만 없고
                 // 수치는 유지됩니다(악순환 방지).
+                int cultivationCap = CultivationAutoCapFor(state, cs);
                 if (cs.AutoCultivationPaid)
                 {
-                    if (cs.Cultivation < CultivationAutoCap)
-                        cs.Cultivation = Math.Min(CultivationAutoCap,
+                    if (cs.Cultivation < cultivationCap)
+                        cs.Cultivation = Math.Min(cultivationCap,
                             cs.Cultivation + 4);
-                    else if (cs.Cultivation > CultivationAutoCap)
+                    else if (cs.Cultivation > cultivationCap)
                         cs.Cultivation--;
                 }
                 else if (!owner.AutoCultivation &&
@@ -669,20 +885,22 @@ namespace ThreeDragons.Core
                 // 자동 상한까지 매월 +3 유지/상승합니다. 수동 룰렛으로
                 // 올린 상한 초과분은 월 -1씩 내려갑니다. 구독을 끄면
                 // 두 달에 -1 하락, 미납이면 수치만 유지됩니다.
+                int commerceCap = CommerceAutoCapFor(state, cs);
                 if (cs.AutoCommercePaid)
                 {
-                    if (cs.Commerce < CommerceAutoCap)
-                        cs.Commerce = Math.Min(CommerceAutoCap,
+                    if (cs.Commerce < commerceCap)
+                        cs.Commerce = Math.Min(commerceCap,
                             cs.Commerce + 3);
-                    else if (cs.Commerce > CommerceAutoCap)
+                    else if (cs.Commerce > commerceCap)
                         cs.Commerce--;
                 }
                 else if (!owner.AutoCommerce &&
                          state.TurnCount % 2 == 0)
                     cs.Commerce = Math.Max(10, cs.Commerce - 1);
 
-                if (cs.AutoTrainingPaid && cs.Training < TrainingAutoCap)
-                    cs.Training = Math.Min(TrainingAutoCap, cs.Training + 4f);
+                float trainingCap = TrainingAutoCapFor(state, cs);
+                if (cs.AutoTrainingPaid && cs.Training < trainingCap)
+                    cs.Training = Math.Min(trainingCap, cs.Training + 4f);
                 // 훈련 자연로그 감쇠 (하한 35)
                 cs.Training = Math.Max(35f, cs.Training -
                     1.2f * (float)Math.Log10(cs.Training / 10f + 1f));
@@ -772,8 +990,9 @@ namespace ThreeDragons.Core
 
 
         /// <summary>
-        /// 자동 첩자 구독(성과 제한): 매월 세력당 25% 확률로 국경
-        /// 인접 적 세력의 기본 정보(1단계 도시 정보)만 얻습니다.
+        /// 자동 첩자 구독(성과 제한): 매월 담당 지력에 비례한 확률로
+        /// 국경 인접 적 세력의 기본 정보를 얻습니다. 지력 85 이상
+        /// 담당관만 드물게 2단계(장수 위치)까지 파고듭니다.
         /// 발각 위험은 낮지만(3%) 발각되면 관계가 나빠집니다.
         /// AI 세력도 같은 규칙으로 활동해 플레이어 정보가 샐 수
         /// 있고, 드물게 2단계(장수 위치)까지 파고듭니다.
@@ -800,7 +1019,8 @@ namespace ThreeDragons.Core
                             targets.Add(other);
                     }
                 }
-                if (targets.Count == 0 || rng.NextDouble() > 0.25)
+                if (targets.Count == 0 ||
+                    rng.NextDouble() * 100 >= AutoSpyChancePct(state, f))
                     continue;
                 CityState targetCity = targets[rng.Next(targets.Count)];
                 string targetId = targetCity.OwnerFactionId;
@@ -817,8 +1037,9 @@ namespace ThreeDragons.Core
                     continue;
                 }
                 int level = 1;
-                // AI는 드물게 장수 위치까지 (플레이어 정보 유출 이벤트)
-                if (!f.IsPlayer && rng.NextDouble() < 0.15) level = 2;
+                // 담당 지력이 높을 때만 드물게 장수 위치까지
+                if (AutoSpyLevelCap(state, f) >= 2 &&
+                    rng.NextDouble() < 0.20) level = 2;
                 state.GrantIntel(f.Id, targetId, targetCity.Id, level);
                 if (f.Id == state.PlayerFactionId)
                 {

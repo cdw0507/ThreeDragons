@@ -20,7 +20,7 @@ namespace ThreeDragons.Core
         public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
         public bool AutoSearch = true; // 자동탐색: 켜면 수치로 재야 장수 목격/발견 확률 유지
         public bool AutoSpy = true; // 자동 첩자: 성과 제한(기본 정보만), 수동 핀볼이 상위 정보
-        public bool AutoCommerce = true; // 자동상업: 성과 제한(상한 65), 수동 룰렛이 상위 성과
+        public bool AutoCommerce = true; // 자동상업: 상한은 담당 지력 비례, 수동 룰렛이 상위 성과
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
         public float[] UnitRatios;
@@ -41,11 +41,13 @@ namespace ThreeDragons.Core
         public int Development; // 0~100, 수입과 병력 상한에 영향
         public int Morale = 65; // 민심 0~100, 수입에 영향 (65에서 약 0.95배)
         public int LastCommandTurn = -1; // 도시 명령은 턴당 1회
-        public int Security = 50; // 치안 0~100 (자동 상한 50, 수동 90)
-        public float Training = 50f; // 훈련 35~90 (자동 상한 70, 수동 90)
+        public int Security = 50; // 치안 0~100 (자동 상한 담당 능력 비례, 수동 90)
+        public float Training = 50f; // 훈련 35~90 (자동 상한 담당 통솔 비례, 수동 90)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
-        public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 65/수동 95)
-        public int Commerce = 50; // 상업수치 0~100 (수입 반영, 자동 상한 65/수동 룰렛 95, 변동성 큼)
+        public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 담당 정치 비례/수동 95)
+        public int Commerce = 50; // 상업수치 0~100 (수입 반영, 자동 상한 담당 지력 비례/수동 룰렛 95)
+        // 플레이어 지정 자동 담당관 id (비어 있으면 항목별 최고 장수 자동 선정)
+        public string AutoOfficerId = "";
         // 이번 달 구독 결제 여부 (월말 정산에서 결정)
         public bool AutoScoutPaid;
         public bool AutoSecurityPaid;
@@ -59,9 +61,9 @@ namespace ThreeDragons.Core
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
         // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
-        // 개간수치(쌀수입): 50에서 1.0배, 자동 상한 65에서 1.03배,
+        // 개간수치(쌀수입): 50에서 1.0배, 65에서 1.03배,
         // 수동 미니게임 상한 95에서 1.09배, 방치해 20까지 떨어지면 0.94배
-        // 상업수치: 50에서 1.0배, 자동 상한 65에서 약 1.045배,
+        // 상업수치: 50에서 1.0배, 65에서 약 1.045배,
         // 수동 룰렛 상한 95에서 약 1.135배, 도박 실패로 20까지
         // 떨어지면 0.91배 (개간보다 변동성이 큰 확실한 도박)
         // 재해 피해도만큼 수입 감소 (피해 100이면 절반)
@@ -1797,7 +1799,7 @@ namespace ThreeDragons.Core
                     int cap = cs.TroopCap * 13 / 10;
                     cs.Troops = Math.Min(cap, cs.Troops + gain);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
-                    // 수동 훈련 상한 90 (자동 70보다 높음)
+                    // 수동 훈련 상한 90 (자동 상한은 담당 통솔 비례)
                     cs.Training = Math.Min(90f, cs.Training + 6f);
                     msg = L.F("log_cmd_conscript", L.Name(cs.Def), who,
                         cs.Troops);
@@ -1805,13 +1807,16 @@ namespace ThreeDragons.Core
                 }
                 case CityCommand.Cultivate:
                 {
-                    // 자동 개간 명령: 미니게임 없이 처리되지만 자동 상한 65까지만.
+                    // 자동 개간 명령: 미니게임 없이 처리되며 상한은
+                    // 실행 장수 정치에 비례합니다(정치 100이면 100).
                     // 구독 자동개간이 켜져 있으면 굳이 명령을 쓰지 않아도
                     // 매월 유지/상승합니다. 직접 미니게임은 상한 95+수확 보너스.
                     int gain = 4 + stat / 15 +
                         (execEff != null ? execEff.develop_bonus / 2 : 0);
-                    cs.Cultivation = Math.Min(
-                        EconomyUnits.CultivationAutoCap,
+                    int cultivateCap = (int)Math.Round(
+                        EconomyUnits.AutoCapForScore(stat,
+                            EconomyUnits.AutoCultivationKind));
+                    cs.Cultivation = Math.Min(cultivateCap,
                         cs.Cultivation + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 1);
                     msg = L.F("log_cmd_cultivate", L.Name(cs.Def), who,
@@ -1820,14 +1825,18 @@ namespace ThreeDragons.Core
                 }
                 case CityCommand.Commerce:
                 {
-                    // 자동 상업 명령: 도박 없이 수치만, 자동 상한 65까지만.
+                    // 자동 상업 명령: 도박 없이 수치만, 상한은
+                    // 실행 장수 지력에 비례합니다(지력 100이면 100).
                     // 자동상업 구독이 켜져 있으면 매월 유지/상승하고,
                     // 직접 룰렛은 상한 95와 큰 자금 득실을 노립니다.
                     // 지력이 높을수록 상승폭이 크고 하락 위험이 줄어듭니다.
                     int gain = 2 + stat / 18 + rng.Next(5) - 2;
                     if (stat >= 80) gain += 2;
+                    int commerceCap = (int)Math.Round(
+                        EconomyUnits.AutoCapForScore(stat,
+                            EconomyUnits.AutoCommerceKind));
                     cs.Commerce = Math.Max(10, Math.Min(
-                        EconomyUnits.CommerceAutoCap, cs.Commerce + gain));
+                        commerceCap, cs.Commerce + gain));
                     if (executor != null)
                         AddExp(executor.id, "intelligence", 1);
                     msg = L.F("log_cmd_commerce", L.Name(cs.Def), who,
@@ -1839,7 +1848,7 @@ namespace ThreeDragons.Core
                     int gain = 8 + stat / 10 +
                         (execEff != null ? execEff.pacify_bonus : 0);
                     cs.Morale = Math.Min(100, cs.Morale + gain);
-                    // 수동 치안 상한 90 (자동 50보다 높음).
+                    // 수동 치안 상한 90 (자동 상한은 담당 능력 비례).
                     // 무력 높은 장수일수록 치안 상승폭이 큽니다.
                     int securityGain = 12 + (executor != null
                         ? EffectiveMight(executor) / 12 : 0);
@@ -2015,7 +2024,7 @@ namespace ThreeDragons.Core
         /// <summary>
         /// 치안 타워디펜스 결과 적용. score01은 방어 성과, damage01은
         /// 도시 피해 비율입니다. 피해 없이 막으면 치안이 크게 오르고
-        /// 자동 상한(50)과 민심 명령 상한(90)을 넘어 95까지 갑니다.
+        /// 자동 상한(담당 능력 비례)과 민심 명령 상한(90)을 넘어 95까지 갑니다.
         /// 피해가 크면 상승폭이 줄거나 하락합니다. 성과는 공적으로
         /// 누적되어 진급으로 이어집니다. 비용·명령 턴·기력은 민심
         /// 명령과 같은 규칙입니다. 개인돈 지출은 미니게임 안에서

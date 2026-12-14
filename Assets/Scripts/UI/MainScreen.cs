@@ -695,6 +695,7 @@ namespace ThreeDragons.UI
                     ShowManagement();
                 });
             }
+            AddInfoRow(content, L.Get("auto_cap_note"));
             AddInfoRow(content, L.F("auto_due",
                 (int)EconomyUnits.EstimatedAutoDue(_state, faction),
                 _state.CitiesOf(faction.Id).Count));

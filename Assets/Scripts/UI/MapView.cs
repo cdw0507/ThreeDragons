@@ -563,6 +563,7 @@ namespace ThreeDragons.UI
                 // 정탐 자동구독: 국경 인접 1칸 도시 정보까지만.
                 // 그 이상은 첩자 미션 정보 보고서가 있어야 보입니다.
                 bool scouted = false;
+                int scoutRounding = 1000;
                 if (!isMine && c.connections != null)
                     foreach (CityConnection conn in c.connections)
                     {
@@ -571,7 +572,13 @@ namespace ThreeDragons.UI
                             mineCity.OwnerFactionId ==
                                 _state.PlayerFactionId &&
                             mineCity.AutoScoutPaid)
+                        {
                             scouted = true;
+                            // 담당 지력이 높을수록 정탐이 정확합니다
+                            scoutRounding = Math.Min(scoutRounding,
+                                EconomyUnits.ScoutTroopRounding(_state,
+                                    mineCity));
+                        }
                     }
                 IntelReport intel = isMine ? null
                     : _state.BestIntel(_state.PlayerFactionId,
@@ -600,7 +607,8 @@ namespace ThreeDragons.UI
                 }
                 else if (cityKnown)
                 {
-                    int troopsApprox = (cs.Troops + 250) / 500 * 500;
+                    int troopsApprox = (cs.Troops + scoutRounding / 2) /
+                        scoutRounding * scoutRounding;
                     gameInfoText += "\n" + L.F("scout_info_approx",
                         troopsApprox, cs.Security, (int)cs.Training,
                         cs.WaterDamage);
@@ -624,6 +632,62 @@ namespace ThreeDragons.UI
                 UiFactory.SetRect(gameInfo.rectTransform, new Vector2(0f, 1f),
                     new Vector2(1f, 1f), new Vector2(16f, y), new Vector2(-16f, 76f), true);
                 y -= 84f;
+
+                // 자동 담당관과 능력치 비례 상한 표시/지정 (내 도시)
+                if (isMine)
+                {
+                    Officer designated =
+                        EconomyUnits.DesignatedAutoOfficer(_state, cs);
+                    string officerLabel = designated != null
+                        ? L.Name(designated) : L.Get("auto_officer_auto");
+                    Text autoInfo = UiFactory.CreateText(_detailPanel,
+                        "AutoOfficerInfo",
+                        L.F("auto_officer_row", officerLabel,
+                            EconomyUnits.SecurityAutoCapFor(_state, cs),
+                            (int)EconomyUnits.TrainingAutoCapFor(_state, cs),
+                            EconomyUnits.CultivationAutoCapFor(_state, cs),
+                            EconomyUnits.CommerceAutoCapFor(_state, cs),
+                            EconomyUnits.WaterRepairFor(_state, cs, true)),
+                        15, UiFactory.TextSub);
+                    UiFactory.SetRect(autoInfo.rectTransform,
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
+                    y -= 48f;
+                    City capturedCity2 = c;
+                    Button assignButton = UiFactory.CreateButton(
+                        _detailPanel, "Cmd_AutoOfficer",
+                        L.F("auto_officer_button", officerLabel), 15,
+                        UiFactory.PanelLight, () =>
+                        {
+                            CityState cityState;
+                            if (!_state.Cities.TryGetValue(
+                                    capturedCity2.id, out cityState)) return;
+                            // 자동 선정 -> 도시 내 장수 순환 지정
+                            var candidates = new System.Collections.Generic.List<Officer>();
+                            foreach (Officer o in _state.OfficersIn(
+                                         capturedCity2.id))
+                            {
+                                string f;
+                                if (_state.OfficerFaction.TryGetValue(
+                                        o.id, out f) &&
+                                    f == cityState.OwnerFactionId)
+                                    candidates.Add(o);
+                            }
+                            int idx = -1;
+                            for (int i = 0; i < candidates.Count; i++)
+                                if (candidates[i].id ==
+                                    cityState.AutoOfficerId) idx = i;
+                            cityState.AutoOfficerId =
+                                idx + 1 < candidates.Count
+                                    ? candidates[idx + 1].id : "";
+                            ShowCity(capturedCity2);
+                        });
+                    UiFactory.SetRect(
+                        assignButton.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 32f), true);
+                    y -= 38f;
+                }
 
                 // 첩자 미션: 적 도시에서 핀볼 미니게임으로 정보 획득
                 if (!isMine && cs.OwnerFactionId != "Neutral")
@@ -749,7 +813,7 @@ namespace ThreeDragons.UI
                         if (i % 2 == 1) y -= 40f;
                     }
                     if (commands.Length % 2 == 1) y -= 40f;
-                    // 직접 개간: 팜 미니게임 (자동 상한 65를 넘어 95까지)
+                    // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
                     {
                         City capturedCity = c;
                         Officer executor = _state.BestOfficerForCommand(
@@ -795,7 +859,7 @@ namespace ThreeDragons.UI
                             true);
                         y -= 40f;
                     }
-                    // 직접 치안: 타워디펜스 (자동 치안 상한 50을 넘어 상승)
+                    // 직접 치안: 타워디펜스 (담당 능력 비례 자동 상한을 넘어 상승)
                     {
                         City capturedCity = c;
                         Officer executor = _state.BestOfficerForCommand(

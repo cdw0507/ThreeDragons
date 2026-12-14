@@ -43,6 +43,8 @@ namespace ThreeDragons.Core
         public int cultivation;
         // v10: 상업수치 (구버전 저장은 초기 상업 기본값)
         public int commerce;
+        // v11: 지정 자동 담당관 id (구버전은 항목별 자동 선정)
+        public string auto_officer;
     }
 
     [Serializable]
@@ -90,7 +92,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 10;
+        public int version = 11;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -182,6 +184,7 @@ namespace ThreeDragons.Core
                     water_damage = cs.WaterDamage,
                     cultivation = cs.Cultivation,
                     commerce = cs.Commerce,
+                    auto_officer = cs.AutoOfficerId ?? "",
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
@@ -402,6 +405,8 @@ namespace ThreeDragons.Core
                     if (d.version >= 10)
                         cs.Commerce = Math.Max(0,
                             Math.Min(100, sc.commerce));
+                    if (d.version >= 11)
+                        cs.AutoOfficerId = sc.auto_officer ?? "";
                     // 구버전: Create 시점 초기 비옥도/상업 유지
                 }
             }

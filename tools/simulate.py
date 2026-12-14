@@ -54,11 +54,15 @@ PARAMS = {
     "bandit_threshold": 30,      # 치안 이 값 미만이면 도적 침입 확률 발생
     "disaster_chance": 0.8,      # 도시당 월 재해 발생 확률(%)
     "command_stamina_cost": 25,  # 수동 명령 1회 장수 기력 소모
-    # 자동개간 구독 (본체 EconomyUnits와 동일): 켜면 미니게임 없이
-    # 개간수치가 자동 상한 65까지 매월 유지/상승, 수동 미니게임 상한 95
+    # 자동개간/자동상업 구독 (본체 EconomyUnits와 동일): 자동 상한은
+    # 담당 장수 관련 능력치에 비례 (개간/상업 30+0.7×능력치,
+    # 치안 20+0.75×점수, 훈련 30+0.6×통솔). auto_cap_by_officer=0이면
+    # 옛 고정 상한(치안 50/훈련 70/개간·상업 65)으로 비교 실험 가능.
     "auto_cultivation_base": 0.5,       # 도시당 월 기본 비용
     "auto_cultivation_importance": 0.1,
-    "cultivation_auto_cap": 65,
+    "auto_commerce_base": 0.6,
+    "auto_commerce_importance": 0.12,
+    "auto_cap_by_officer": 1,
     "cultivation_manual_cap": 95,
     "stamina_regen": 10,         # 월 기력 회복
     # --- 병종 비율/유지비 설계 (기본 꺼짐, --units 로 켬) ---
@@ -194,6 +198,16 @@ def alive_in(o, year):
 
 
 
+def initial_commerce(city):
+    """도시 초기 상업수치. 본체 EconomyUnits.InitialCommerce와 동일."""
+    v = 32 + city["importance"] * 6
+    bonus = {"coast": 9, "river": 7, "lake": 5, "plain": 4, "basin": 3,
+             "oasis": 3, "steppe": -2, "plateau": -3, "frontier": -4,
+             "mountain": -6, "desert": -5}
+    v += sum(bonus.get(t, 0) for t in city.get("terrain") or [])
+    return max(20, min(78, v))
+
+
 def initial_cultivation(city):
     """도시 초기 개간수치(비옥도). 본체 EconomyUnits.InitialCultivation와 동일."""
     v = 34 + city["importance"] * 6
@@ -263,6 +277,7 @@ class Sim:
             cs["training"] = 50.0
             cs["water_damage"] = 0
             cs["cultivation"] = initial_cultivation(cs["def"])
+            cs["commerce"] = initial_commerce(cs["def"])
             cs["auto"] = False     # 이번 달 자동화 구독 활성 여부
             cs["scout"] = False
         # 병종 설계 상태
@@ -396,10 +411,13 @@ class Sim:
             best = max(best, skill_effects(self.data, self.officers[oid]).get("income_pct", 0))
         income = income * (100 + best) // 100
         if self.economy:
-            # 개간수치(쌀수입): 50에서 1.0배, 자동 상한 65에서 1.03배,
+            # 개간수치(쌀수입): 50에서 1.0배, 65에서 1.03배,
             # 수동 상한 95에서 1.09배, 방치해 20이면 0.94배
             cult = max(0, min(100, cs.get("cultivation", 55)))
             income = income * (900 + cult * 2) // 1000
+            # 상업수치: 50에서 1.0배, 65에서 약 1.045배, 95에서 1.135배
+            comm = max(0, min(100, cs.get("commerce", 50)))
+            income = income * (850 + comm * 3) // 1000
         if self.economy and cs.get("water_damage"):
             loss = income * cs["water_damage"] // 200  # 피해 100이면 수입 절반
             self.eco["disaster_income_loss"] += loss
@@ -420,6 +438,51 @@ class Sim:
             if best is None or battle_power(o) > battle_power(best):
                 best = o
         return best
+
+    def auto_score(self, cs, kind, officers_by_city=None):
+        """자동 항목 담당 점수: 도시 내 관련 능력치 최고 장수.
+        본체 EconomyUnits.AutoRelevantScore와 동일 (지정 담당관은
+        플레이어 전용이라 시뮬레이터에서는 자동 선정만)."""
+        if officers_by_city is None:
+            officers_by_city = {}
+            for oid, cid in self.officer_city.items():
+                officers_by_city.setdefault(cid, []).append(oid)
+        best = 35.0  # 담당 장수 없을 때 관청 수준
+        for oid in officers_by_city.get(cs["def"]["id"], []):
+            if self.officer_faction.get(oid) != cs["owner"]:
+                continue
+            st = self.officers[oid]["stats"]
+            pen = self.stat_penalty.get(oid, 0)
+            def eff(k):
+                return max(1, st[k] - pen)
+            if kind == "security":
+                score = eff("charm") * 0.45 + eff("might") * 0.35 \
+                    + eff("leadership") * 0.20
+            elif kind == "water":
+                score = eff("might") * 0.7 + eff("politics") * 0.3
+            elif kind == "training":
+                score = eff("leadership")
+            elif kind == "cultivation":
+                score = eff("politics")
+            elif kind == "search":
+                score = eff("intelligence") * 0.7 + eff("charm") * 0.3
+            else:  # commerce/scout/spy: 지력
+                score = eff("intelligence")
+            best = max(best, min(110.0, score))
+        return best
+
+    def auto_cap(self, cs, kind, officers_by_city=None):
+        """담당 능력치 비례 자동 상한 (본체 AutoCapForScore와 동일).
+        auto_cap_by_officer=0이면 옛 고정 상한."""
+        if not self.p.get("auto_cap_by_officer"):
+            return {"security": 50, "training": 70.0,
+                    "cultivation": 65, "commerce": 65}[kind]
+        score = self.auto_score(cs, kind, officers_by_city)
+        if kind == "security":
+            return min(95.0, 20 + score * 0.75)
+        if kind == "training":
+            return min(90.0, 30 + score * 0.6)
+        return min(100.0, 30 + score * 0.7)  # cultivation/commerce
 
     def add_loyalty(self, oid, delta):
         fid = self.officer_faction.get(oid)
@@ -1246,11 +1309,12 @@ class Sim:
             if self.economy:
                 cs["training"] = min(90.0, cs["training"] + 6)  # 수동 훈련 상한 90 > 자동 70
         elif command == "cultivate":
-            # 자동 개간 명령 (AI/오토): 자동 상한 65까지만.
+            # 자동 개간 명령 (AI/오토): 상한은 실행 장수 정치 비례.
             # 수동 미니게임은 플레이어 전용이라 시뮬레이터에 없음.
             gain = 4 + stat // 15 + exec_eff.get("develop_bonus", 0) // 2
-            cs["cultivation"] = min(self.p["cultivation_auto_cap"],
-                                    cs.get("cultivation", 55) + gain)
+            cap = self.auto_cap(cs, "cultivation") \
+                if self.p.get("auto_cap_by_officer") else 65
+            cs["cultivation"] = min(cap, cs.get("cultivation", 55) + gain)
             cs["morale"] = min(100, cs["morale"] + 1)
         elif command == "pacify":
             cs["morale"] = min(100, cs["morale"] + 8 + stat // 10
@@ -1548,7 +1612,9 @@ class Sim:
                 + cs["def"]["importance"] * p["auto_water_importance"]
                 + cs["troops"] / 1000.0 * p["auto_training_per_1000"]
                 + p["auto_cultivation_base"]
-                + cs["def"]["importance"] * p["auto_cultivation_importance"])
+                + cs["def"]["importance"] * p["auto_cultivation_importance"]
+                + p["auto_commerce_base"]
+                + cs["def"]["importance"] * p["auto_commerce_importance"])
         if border:
             cost += p["auto_scout_cost"]
         return cost * p["auto_cost_scale"]
@@ -1588,26 +1654,41 @@ class Sim:
             if f["gold"] <= 0:
                 self.eco["bankrupt_faction_months"] += 1
         # 2) 도시별 유지보수 효과/사건
+        officers_by_city = {}
+        for oid, cid in self.officer_city.items():
+            officers_by_city.setdefault(cid, []).append(oid)
         for cs in self.cities.values():
             if cs["owner"] == "Neutral":
                 continue
             owner = self.factions[cs["owner"]]
             if cs["auto"]:
-                # 자동 치안은 50 유지 (수동 최대 90보다 낮음)
-                if cs["security"] < 50:
-                    cs["security"] = min(50, cs["security"] + 4)
-                elif cs["security"] > 50:
+                # 자동 상한은 담당 장수 능력치 비례 (수동 상한보다 낮거나 근접)
+                sec_cap = self.auto_cap(cs, "security", officers_by_city)
+                city_might = self.auto_score(cs, "water", officers_by_city)
+                if cs["security"] < sec_cap:
+                    cs["security"] = min(sec_cap, cs["security"] + 4
+                                         + int(city_might) // 34)
+                elif cs["security"] > sec_cap:
                     cs["security"] -= 1
-                cs["water_damage"] = max(0, cs["water_damage"] - 25)
-                # 자동개간: 미니게임 없이 자동 상한까지 매월 +3 유지/상승
-                if cs.get("cultivation", 55) < self.p["cultivation_auto_cap"]:
-                    cs["cultivation"] = min(
-                        self.p["cultivation_auto_cap"],
+                # 치수 복구 속도 상한도 담당 무력/정치 비례
+                repair = round(12 + city_might * 0.33) \
+                    if self.p.get("auto_cap_by_officer") else 25
+                cs["water_damage"] = max(0, cs["water_damage"] - repair)
+                cult_cap = self.auto_cap(cs, "cultivation", officers_by_city)
+                if cs.get("cultivation", 55) < cult_cap:
+                    cs["cultivation"] = min(cult_cap,
                         cs.get("cultivation", 55) + 4)
-                elif cs.get("cultivation", 55) > self.p["cultivation_auto_cap"]:
+                elif cs.get("cultivation", 55) > cult_cap:
                     cs["cultivation"] -= 1
-                if cs["training"] < 70:
-                    cs["training"] = min(70.0, cs["training"] + 4)
+                comm_cap = self.auto_cap(cs, "commerce", officers_by_city)
+                if cs.get("commerce", 50) < comm_cap:
+                    cs["commerce"] = min(comm_cap,
+                        cs.get("commerce", 50) + 3)
+                elif cs.get("commerce", 50) > comm_cap:
+                    cs["commerce"] -= 1
+                train_cap = self.auto_cap(cs, "training", officers_by_city)
+                if cs["training"] < train_cap:
+                    cs["training"] = min(train_cap, cs["training"] + 4)
             else:
                 cs["security"] = max(25, cs["security"] - 1)
                 cs["water_damage"] = max(0, cs["water_damage"] - 6)
@@ -1623,7 +1704,8 @@ class Sim:
                 if self.rng.random() * 100 < chance:
                     self.eco["bandit_events"] += 1
                     defend = 0.35 + cs["troops"] / max(1, self.troop_cap(cs)) * 0.5 \
-                        + cs["security"] / 200.0
+                        + cs["security"] / 200.0 \
+                        + self.auto_score(cs, "water", officers_by_city) / 500.0
                     if self.rng.random() > defend:
                         gold_loss = min(owner["gold"],
                                         100 + cs["development"] * 3)
@@ -1633,6 +1715,7 @@ class Sim:
                         cs["morale"] = max(5, cs["morale"] - 3)
                         cs["development"] = max(10, cs["development"] - 2)
                         cs["cultivation"] = max(10, cs.get("cultivation", 55) - 3)
+                        cs["commerce"] = max(10, cs.get("commerce", 50) - 4)
                         self.eco["bandit_success"] += 1
                         self.eco["bandit_gold_loss"] += gold_loss
                         self.eco["bandit_troop_loss"] += troop_loss
@@ -1644,6 +1727,7 @@ class Sim:
                 cs["development"] = max(10, cs["development"] - 2)
                 cs["morale"] = max(5, cs["morale"] - 3)
                 cs["cultivation"] = max(10, cs.get("cultivation", 55) - 6)
+                cs["commerce"] = max(10, cs.get("commerce", 50) - 3)
         # 3) 장수 기력 회복/병 회복
         for oid in list(self.officer_faction.keys()):
             ill = self.illness.get(oid, 0)
@@ -1903,6 +1987,9 @@ def run_scenario(data, scenario, params, seeds, turns):
             "cultivation_avg": (statistics.mean(
                 cs.get("cultivation", 55) for cs in sim.cities.values()
                 if cs["owner"] != "Neutral") if sim.economy else None),
+            "commerce_avg": (statistics.mean(
+                cs.get("commerce", 50) for cs in sim.cities.values()
+                if cs["owner"] != "Neutral") if sim.economy else None),
         })
     return runs
 
@@ -1975,7 +2062,8 @@ def report(scenario, runs, turns):
               f"영구 능력치 하락 합계 {avg['stat_loss_points']:.0f}점, "
               f"훈련치 평균 {statistics.mean(r['training_avg'] for r in runs):.1f}, "
               f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}, "
-              f"개간수치 평균 {statistics.mean(r['cultivation_avg'] for r in runs):.1f}")
+              f"개간수치 평균 {statistics.mean(r['cultivation_avg'] for r in runs):.1f}, "
+              f"상업수치 평균 {statistics.mean(r['commerce_avg'] for r in runs):.1f}")
     if runs and runs[0].get("unit"):
         ukeys = ["battles", "rounds", "sieges", "gate_rounds", "gate_broken",
                  "atk_hp_loss_ratio", "def_hp_loss_ratio", "ladder_installed",
