@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 총 1,020명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 총 1,021명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18359,6 +18359,24 @@
     "leadership": 82,
     "might": 70,
     "politics": 75
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": "Wenyou",
+   "courtesy_ko": "문우",
+   "death": 192,
+   "faction": "DongZhuo",
+   "id": "li_ru",
+   "name_en": "Li Ru",
+   "name_hanja": "李儒",
+   "name_ko": "이유",
+   "stats": {
+    "charm": 60,
+    "intelligence": 90,
+    "leadership": 62,
+    "might": 45,
+    "politics": 78
    }
   }
  ],
