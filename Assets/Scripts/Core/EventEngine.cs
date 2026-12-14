@@ -32,7 +32,7 @@ namespace ThreeDragons.Core
         /// <summary>이벤트 데이터의 세력 id를 현재 시나리오의 세력 id로 바꿉니다. 없으면 null.</summary>
         public static string ResolveFactionId(GameState state, string id)
         {
-            if (string.IsNullOrEmpty(id)) return null;
+            if (state == null || string.IsNullOrEmpty(id)) return null;
             if (id == "player") return state.PlayerFactionId;
             if (state.Factions.ContainsKey(id)) return id;
             string[] candidates;
@@ -44,25 +44,30 @@ namespace ThreeDragons.Core
 
         public static HistoricalEvent Find(GameState state, string eventId)
         {
+            if (state == null || state.Data == null || state.Data.Events == null)
+                return null;
             foreach (HistoricalEvent e in state.Data.Events)
-                if (e.id == eventId) return e;
+                if (e != null && e.id == eventId) return e;
             return null;
         }
 
         public static string Title(HistoricalEvent e)
         {
+            if (e == null) return "";
             return L.IsEnglish && !string.IsNullOrEmpty(e.title_en)
                 ? e.title_en : e.title_ko;
         }
 
         public static string Description(HistoricalEvent e)
         {
+            if (e == null) return "";
             return L.IsEnglish && !string.IsNullOrEmpty(e.description_en)
                 ? e.description_en : e.description_ko;
         }
 
         public static string ChoiceLabel(EventChoice c)
         {
+            if (c == null) return "";
             return L.IsEnglish && !string.IsNullOrEmpty(c.label_en)
                 ? c.label_en : c.label_ko;
         }
@@ -106,7 +111,8 @@ namespace ThreeDragons.Core
         public static void Check(GameState state, Random rng)
         {
             if (rng == null) rng = new Random();
-            if (state.Data == null || state.Data.Events == null) return;
+            if (state == null || state.Data == null || state.Data.Events == null ||
+                state.Scenario == null) return;
             int startMonth = state.Scenario.start_month > 0
                 ? state.Scenario.start_month : 1;
             int start = DateValue(state.Scenario.year, startMonth);
@@ -114,6 +120,7 @@ namespace ThreeDragons.Core
 
             foreach (HistoricalEvent e in state.Data.Events)
             {
+                if (e == null || string.IsNullOrEmpty(e.id)) continue;
                 if (state.FiredEvents.Contains(e.id)) continue;
                 int when = DateValue(e.year, e.month > 0 ? e.month : 1);
                 if (when < start || when > now) continue;
@@ -142,6 +149,7 @@ namespace ThreeDragons.Core
             int choiceIndex, Random rng)
         {
             if (rng == null) rng = new Random();
+            if (state == null || e == null) return null;
             state.PendingEventIds.Remove(e.id);
             string actor = PrimaryFaction(state, e);
             ApplyEffects(state, e.effects, actor);
@@ -195,6 +203,7 @@ namespace ThreeDragons.Core
             if (effects == null) return;
             foreach (EventEffect ef in effects)
             {
+                if (ef == null) continue;
                 string fid = ResolveActor(state, ef.faction_id, actor);
                 FactionState faction = null;
                 if (fid != null) state.Factions.TryGetValue(fid, out faction);

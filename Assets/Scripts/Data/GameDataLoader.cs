@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using ThreeDragons.Core;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -58,7 +59,9 @@ namespace ThreeDragons.Data
                     data.SkillGenericRule = skillFile.generic_rule;
                     if (skillFile.assignments != null)
                         foreach (SkillAssignment a in skillFile.assignments)
-                            data.SkillIdByOfficer[a.officer_id] = a.skill_id;
+                            if (a != null && !string.IsNullOrEmpty(a.officer_id) &&
+                                !string.IsNullOrEmpty(a.skill_id))
+                                data.SkillIdByOfficer[a.officer_id] = a.skill_id;
                 }
                 if (scenarioFile != null && scenarioFile.scenarios != null)
                     data.Scenarios = scenarioFile.scenarios;
@@ -70,6 +73,14 @@ namespace ThreeDragons.Data
                     if (cityFile.provinces != null) data.Provinces = cityFile.provinces;
                 }
                 data.BuildIndexes();
+                if (data.Officers.Count == 0 || data.Cities.Count == 0 ||
+                    data.Scenarios.Count == 0)
+                {
+                    if (onError != null)
+                        onError(L.F("data_parse_failed",
+                            "officers/cities/scenarios empty"));
+                    yield break;
+                }
             }
             catch (Exception ex)
             {
@@ -93,6 +104,20 @@ namespace ThreeDragons.Data
 
         private static IEnumerator LoadText(string fileName, Action<string> onOk, Action<string> onError)
         {
+#if UNITY_EDITOR
+            // 에디터에서는 파일 경로를 직접 읽습니다.
+            // (프로젝트 경로에 공백/한글/# 등이 있어도 file:// URL 문제가 없음)
+            string editorPath = Path.Combine(Application.dataPath, "Data", fileName);
+            try
+            {
+                onOk(File.ReadAllText(editorPath));
+            }
+            catch (Exception ex)
+            {
+                onError(L.F("data_file_failed", fileName, editorPath, ex.Message));
+            }
+            yield break;
+#else
             string url = UrlFor(fileName);
             using (UnityWebRequest req = UnityWebRequest.Get(url))
             {
@@ -111,6 +136,7 @@ namespace ThreeDragons.Data
                     onOk(req.downloadHandler.text);
                 }
             }
+#endif
         }
     }
 }

@@ -185,6 +185,8 @@ namespace ThreeDragons.UI
         /// <summary>factionColor가 있으면 그 색(시나리오 세력 색)을 배경으로 씁니다.</summary>
         public void SetOfficer(Officer officer, Color? factionColor)
         {
+            if (_bg == null || _initial == null || _grade == null ||
+                _spriteImage == null || _border == null) return;
             HasSprite = false;
             _spriteImage.gameObject.SetActive(false);
             _initial.gameObject.SetActive(true);
@@ -210,6 +212,7 @@ namespace ThreeDragons.UI
 
         public void SetSprite(Sprite sprite)
         {
+            if (_initial == null || _spriteImage == null) return;
             HasSprite = true;
             _initial.gameObject.SetActive(false);
             _spriteImage.gameObject.SetActive(true);

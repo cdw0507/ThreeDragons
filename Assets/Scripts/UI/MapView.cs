@@ -89,7 +89,8 @@ namespace ThreeDragons.UI
             // 수도 표시: 시나리오 세력 수도만 ★
             HashSet<string> capitals = new HashSet<string>();
             foreach (FactionState f in _state.Factions.Values)
-                if (f.Alive && !string.IsNullOrEmpty(f.Def.capital_city_id))
+                if (f.Alive && f.Def != null &&
+                    !string.IsNullOrEmpty(f.Def.capital_city_id))
                     capitals.Add(f.Def.capital_city_id);
             foreach (KeyValuePair<string, GameObject> kv in _capitalMarks)
                 kv.Value.SetActive(capitals.Contains(kv.Key));
@@ -128,6 +129,11 @@ namespace ThreeDragons.UI
                 rows.Add(new[] { L.Get("crossing_sea") }); colors.Add(CrossingColor("sea"));
             }
 
+            if (rows.Count == 0)
+            {
+                _legendRoot.sizeDelta = new Vector2(170f, 12f);
+                return;
+            }
             int columns = rows.Count > 8 ? 2 : 1;
             int perColumn = (rows.Count + columns - 1) / columns;
             _legendRoot.sizeDelta = new Vector2(columns == 2 ? 300f : 170f,
@@ -153,7 +159,7 @@ namespace ThreeDragons.UI
 
         public MapView Build(RectTransform root, GameData data)
         {
-            _data = data;
+            _data = data ?? new GameData();
             ComputeBounds();
 
             _viewport = UiFactory.CreatePanel(root, "MapViewport",
@@ -177,8 +183,10 @@ namespace ThreeDragons.UI
             handler._mapRoot = _mapRoot;
             handler._viewport = _viewport;
 
+            if (_data.Cities != null)
             foreach (City c in _data.Cities)
-                _cityPos[c.id] = Project(c.longitude, c.latitude);
+                if (c != null && !string.IsNullOrEmpty(c.id))
+                    _cityPos[c.id] = Project(c.longitude, c.latitude);
             handler._cityPos.Clear();
             foreach (KeyValuePair<string, Vector2> kv in _cityPos)
                 handler._cityPos[kv.Key] = kv.Value;
@@ -249,8 +257,14 @@ namespace ThreeDragons.UI
         {
             _minLon = float.MaxValue; _maxLon = float.MinValue;
             _minLat = float.MaxValue; _maxLat = float.MinValue;
+            if (_data == null || _data.Cities == null || _data.Cities.Count == 0)
+            {
+                _minLon = 94f; _maxLon = 128f; _minLat = 16f; _maxLat = 43f;
+                return;
+            }
             foreach (City c in _data.Cities)
             {
+                if (c == null) continue;
                 _minLon = Mathf.Min(_minLon, c.longitude);
                 _maxLon = Mathf.Max(_maxLon, c.longitude);
                 _minLat = Mathf.Min(_minLat, c.latitude);
@@ -279,11 +293,14 @@ namespace ThreeDragons.UI
             drawer.raycastTarget = false;
 
             HashSet<string> drawn = new HashSet<string>();
+            if (_data.Cities == null) return;
             foreach (City c in _data.Cities)
             {
-                if (c.connections == null) continue;
+                if (c == null || string.IsNullOrEmpty(c.id) ||
+                    c.connections == null) continue;
                 foreach (CityConnection conn in c.connections)
                 {
+                    if (conn == null || string.IsNullOrEmpty(conn.to)) continue;
                     string key = c.id.CompareTo(conn.to) < 0
                         ? c.id + "|" + conn.to : conn.to + "|" + c.id;
                     if (!drawn.Add(key)) continue;
@@ -332,8 +349,11 @@ namespace ThreeDragons.UI
 
         private void DrawCities(MapView handler)
         {
+            if (_data.Cities == null) return;
             foreach (City c in _data.Cities)
             {
+                if (c == null || string.IsNullOrEmpty(c.id) ||
+                    !_cityPos.ContainsKey(c.id)) continue;
                 float size = 8f + c.importance * 4f; // 중요도 2~5 → 16~28
                 // 어두운 테두리 링 (배경 위에서도 점이 보이게)
                 GameObject ringGo = new GameObject("CityRing_" + c.id,
@@ -381,8 +401,10 @@ namespace ThreeDragons.UI
                     new Vector2(size * 0.5f + 6f, size * 0.5f + 4f);
                 cmRt.sizeDelta = new Vector2(22f, 22f);
                 Province prov;
-                bool isProvinceCapital = _data.ProvinceById.TryGetValue(
-                    c.province, out prov) && prov.capital_city_id == c.id;
+                bool isProvinceCapital =
+                    !string.IsNullOrEmpty(c.province) &&
+                    _data.ProvinceById.TryGetValue(c.province, out prov) &&
+                    prov.capital_city_id == c.id;
                 capitalMark.gameObject.SetActive(isProvinceCapital);
                 _capitalMarks[c.id] = capitalMark.gameObject;
 
@@ -484,7 +506,7 @@ namespace ThreeDragons.UI
             _selected = c;
             if (_highlight != null)
             {
-                Vector2 pos;
+                Vector2 pos = Vector2.zero;
                 bool show = c != null && _cityPos.TryGetValue(c.id, out pos);
                 _highlight.gameObject.SetActive(show);
                 if (show) _highlight.anchoredPosition = pos;
@@ -502,8 +524,9 @@ namespace ThreeDragons.UI
                 return;
             }
 
-            Province province;
-            _data.ProvinceById.TryGetValue(c.province, out province);
+            Province province = null;
+            if (_data != null && !string.IsNullOrEmpty(c.province))
+                _data.ProvinceById.TryGetValue(c.province, out province);
             string provinceName = province != null
                 ? L.Name(province) + " (" + province.name_hanja + ")" : c.province;
 
@@ -520,7 +543,8 @@ namespace ThreeDragons.UI
                 L.Get("province") + ": " + provinceName + "\n" +
                 L.Get("modern_name") + ": " +
                 (L.IsEnglish ? c.modern_name_en : c.modern_name_ko) + "\n" +
-                L.Get("importance") + ": " + new string('★', c.importance) + "\n" +
+                L.Get("importance") + ": " +
+                new string('★', Math.Max(0, Math.Min(5, c.importance))) + "\n" +
                 L.Get("terrain") + ": " + terrain + "\n" +
                 L.Get("coordinates") + ": " + c.latitude.ToString("F2") + ", " +
                 c.longitude.ToString("F2"),
@@ -529,9 +553,12 @@ namespace ThreeDragons.UI
                 new Vector2(16f, y), new Vector2(-16f, 180f), true);
             y -= 190f;
 
-            if (_state != null)
+            CityState selectedState = null;
+            if (_state != null && !string.IsNullOrEmpty(c.id))
+                _state.Cities.TryGetValue(c.id, out selectedState);
+            if (selectedState != null)
             {
-                CityState cs = _state.Cities[c.id];
+                CityState cs = selectedState;
                 Text gameInfo = UiFactory.CreateText(_detailPanel, "GameInfo",
                     L.Get("owner") + ": " + _state.FactionName(cs.OwnerFactionId) +
                     " · " + L.Get("troops") + " " + cs.Troops + " / " + cs.TroopCap +
@@ -629,11 +656,16 @@ namespace ThreeDragons.UI
                 foreach (CityConnection conn in c.connections)
                 {
                     City other;
-                    if (!_data.CityById.TryGetValue(conn.to, out other)) continue;
+                    if (conn == null || string.IsNullOrEmpty(conn.to) ||
+                        _data == null ||
+                        !_data.CityById.TryGetValue(conn.to, out other)) continue;
                     string crossing = string.IsNullOrEmpty(conn.crossing)
                         ? "" : "  (" + CrossingKorean(conn.crossing) + ")";
+                    CityState fromState;
                     bool canOrder = _state != null &&
-                        _state.Cities[c.id].OwnerFactionId == _state.PlayerFactionId;
+                        _state.Cities.TryGetValue(c.id, out fromState) &&
+                        fromState.OwnerFactionId == _state.PlayerFactionId &&
+                        _state.Cities.ContainsKey(other.id);
                     string label = L.Name(other) + crossing;
                     if (canOrder)
                     {
@@ -712,7 +744,8 @@ namespace ThreeDragons.UI
         /// <summary>장수 상세/행동: 나이·충성도 표시, 포상, 자기 도시 간 이동.</summary>
         private void ShowOfficerActions(Officer o, City backCity)
         {
-            if (_detailPanel == null || _state == null) return;
+            if (_detailPanel == null || _state == null || o == null ||
+                backCity == null) return;
             foreach (Transform child in _detailPanel)
                 Destroy(child.gameObject);
             float y = -20f;

@@ -97,6 +97,7 @@ namespace ThreeDragons.UI
 
         public static void Stretch(RectTransform rt)
         {
+            if (rt == null) return;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero;
@@ -113,7 +114,7 @@ namespace ThreeDragons.UI
             text.fontSize = fontSize;
             text.color = color;
             text.alignment = anchor;
-            text.text = content;
+            text.text = content ?? "";
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             return text;
@@ -296,6 +297,7 @@ namespace ThreeDragons.UI
         public static void SetRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax,
             Vector2 anchoredPos, Vector2 size, bool stretchX = false)
         {
+            if (rt == null) return;
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = new Vector2(anchorMin.x, 1f);

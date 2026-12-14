@@ -32,6 +32,11 @@ namespace ThreeDragons.UI
 
         public void Build(GameData data)
         {
+            if (data == null)
+            {
+                ShowMessage(L.F("data_load_failed", "no data"));
+                return;
+            }
             _data = data;
             GameSettings.Load();
             GameSettings.ApplyDisplay();
@@ -301,8 +306,9 @@ namespace ThreeDragons.UI
             _resultShown = false;
             SoundManager.Ensure().PlayBgm("map");
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
+            _selectRoot = null;
             ClosePanel();
-            _mapView.SetGameState(_state, RefreshStatus);
+            if (_mapView != null) _mapView.SetGameState(_state, RefreshStatus);
             if (_officerView != null) _officerView.SetGameState(_state);
             ShowTab(false);
             RefreshStatus();
@@ -363,7 +369,8 @@ namespace ThreeDragons.UI
             _resultShown = false;
             SoundManager.Ensure().PlayBgm("map");
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
-            _mapView.SetGameState(_state, RefreshStatus);
+            _selectRoot = null;
+            if (_mapView != null) _mapView.SetGameState(_state, RefreshStatus);
             if (_officerView != null) _officerView.SetGameState(_state);
             ShowTab(false);
             RefreshStatus();
@@ -374,14 +381,15 @@ namespace ThreeDragons.UI
             if (_state == null) return;
             SoundManager.Ensure().PlaySfx("turn");
             TurnEngine.EndTurn(_state, new System.Random());
-            _mapView.RefreshColors();
+            if (_mapView != null) _mapView.RefreshColors();
             RefreshStatus();
         }
 
         private void RefreshStatus()
         {
-            if (_state == null) return;
+            if (_state == null || _statusText == null) return;
             FactionState me = _state.PlayerFaction;
+            if (me == null || me.Def == null) return;
             _statusText.text =
                 L.YearMonthText(_state.Year, _state.Month) + " · " + L.Name(me.Def) +
                 " · " + L.Get("city") + " " + _state.CitiesOf(me.Id).Count +
@@ -594,7 +602,12 @@ namespace ThreeDragons.UI
 
         private void ShowRecruit()
         {
-            if (_state == null) return;
+            ShowRecruitPanel();
+        }
+
+        private RectTransform ShowRecruitPanel()
+        {
+            if (_state == null || _state.PlayerFaction == null) return null;
             RectTransform content = OpenPanel(L.Get("recruit_title") + " (" +
                 L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
             List<Officer> free = _state.FreeOfficers();
@@ -615,19 +628,22 @@ namespace ThreeDragons.UI
                         _state.OfficerFaction.ContainsKey(captured.id))
                         SoundManager.Ensure().PlaySfx("recruit");
                     RefreshStatus();
-                    ShowRecruit();
-                    if (result == null)
-                        AddInfoRow(content, L.Get("not_enough_gold"));
+                    // ShowRecruit가 새 패널을 만들므로, 안내 행은 그 뒤에
+                    // 새 패널 내용에 붙여야 합니다 (옛 content는 파괴됨).
+                    RectTransform newContent = ShowRecruitPanel();
+                    if (result == null && newContent != null)
+                        AddInfoRow(newContent, L.Get("not_enough_gold"));
                 }, 56f, captured);
             }
             if (free.Count == 0) AddInfoRow(content, L.Get("no_free_officers"));
+            return content;
         }
 
         // ---------- 외교 ----------
 
         private void ShowDiplomacy()
         {
-            if (_state == null) return;
+            if (_state == null || _state.PlayerFaction == null) return;
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
                 L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
             foreach (FactionState other in _state.Factions.Values)
@@ -684,6 +700,7 @@ namespace ThreeDragons.UI
 
         private void ShowResult()
         {
+            if (_state == null) return;
             _resultShown = true;
             RectTransform content = OpenPanel(_state.PlayerWon ? L.Get("victory") : L.Get("defeat"));
             AddInfoRow(content, _state.ResultText);
@@ -718,6 +735,7 @@ namespace ThreeDragons.UI
         private void RebuildForLanguage()
         {
             _overlayRoot = null;
+            _eventPanelOpen = false;
             if (_canvasRoot != null) Destroy(_canvasRoot);
             _canvasRoot = null;
             _panelRoot = null;

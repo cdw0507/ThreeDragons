@@ -12,9 +12,11 @@ namespace ThreeDragons.Core
         public static void EndTurn(GameState state, Random rng)
         {
             if (rng == null) rng = new Random();
-            if (state.GameOver) return;
+            if (state == null || state.GameOver) return;
 
-            foreach (FactionState faction in state.Factions.Values)
+            foreach (FactionState faction in
+                     new System.Collections.Generic.List<FactionState>(
+                         state.Factions.Values))
             {
                 if (faction.IsPlayer || faction.Id == "Neutral") continue;
                 FactionAi.TakeTurn(state, faction, rng);
@@ -41,10 +43,13 @@ namespace ThreeDragons.Core
         /// <summary>도시 수입에서 병력 유지비를 빼 자금에 반영하고, 병력을 상한까지 점진 회복.</summary>
         public static void ApplyMonthlyEconomy(GameState state)
         {
+            if (state == null) return;
             foreach (CityState cs in state.Cities.Values)
             {
+                if (cs == null || cs.Def == null) continue;
                 FactionState owner;
-                if (state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
+                if (!string.IsNullOrEmpty(cs.OwnerFactionId) &&
+                    state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
                     owner.Gold = Math.Max(0,
                         owner.Gold +
                         (int)(cs.EffectiveIncome *

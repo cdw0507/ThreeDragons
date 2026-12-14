@@ -14,7 +14,7 @@ namespace ThreeDragons.UI
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
-            if (Points.Count < 3) return;
+            if (Points == null || Points.Count < 3) return;
             // 오목 다각형도 채울 수 있게 귀 자르기(ear clipping)로 삼각분할
             List<int> idx = new List<int>();
             for (int i = 0; i < Points.Count; i++) idx.Add(i);
@@ -187,6 +187,7 @@ namespace ThreeDragons.UI
 
         public void Build(RectTransform mapRoot, Func<float, float, Vector2> project)
         {
+            if (mapRoot == null || project == null) return;
             // 바다 바탕
             RectTransform sea = UiFactory.CreatePanel(mapRoot, "Sea", Sea);
             UiFactory.Stretch(sea);
@@ -250,6 +251,7 @@ namespace ThreeDragons.UI
         public static void Build(RectTransform mapRoot,
             Func<float, float, Vector2> project)
         {
+            if (mapRoot == null || project == null) return;
             CommercialMapBackgroundProvider commercial =
                 new CommercialMapBackgroundProvider();
             if (commercial.HasImage)

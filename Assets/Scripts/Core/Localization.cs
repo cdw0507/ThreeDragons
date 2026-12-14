@@ -225,14 +225,17 @@ namespace ThreeDragons.Core
         public static string Get(string key)
         {
             string[] pair;
-            if (!Table.TryGetValue(key, out pair)) return key;
-            return IsEnglish ? pair[1] : pair[0];
+            if (key == null || !Table.TryGetValue(key, out pair) ||
+                pair == null || pair.Length == 0) return key ?? "";
+            if (IsEnglish && pair.Length > 1) return pair[1];
+            return pair[0];
         }
 
         /// <summary>{0}, {1} 자리표시자가 있는 문장 키를 채워 반환합니다.</summary>
         public static string F(string key, params object[] args)
         {
-            return string.Format(Get(key), args);
+            try { return string.Format(Get(key), args); }
+            catch (FormatException) { return Get(key); }
         }
 
         /// <summary>능력치 한 줄 요약 (통/무/지/정/매).</summary>

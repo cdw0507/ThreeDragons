@@ -16,6 +16,8 @@ namespace ThreeDragons.Core
 
         public static void TakeTurn(GameState state, FactionState faction, Random rng)
         {
+            if (state == null || faction == null || faction.Def == null) return;
+            if (rng == null) rng = new Random();
             if (!faction.Alive || faction.Id == "Neutral") return;
             List<CityState> mine = state.CitiesOf(faction.Id);
             if (mine.Count == 0) return;
@@ -101,7 +103,7 @@ namespace ThreeDragons.Core
         private static bool IsBorderCity(GameState state, CityState cs,
             string factionId)
         {
-            if (cs.Def.connections == null) return false;
+            if (cs == null || cs.Def == null || cs.Def.connections == null) return false;
             foreach (CityConnection conn in cs.Def.connections)
             {
                 CityState other;

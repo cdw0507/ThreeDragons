@@ -79,6 +79,7 @@ namespace ThreeDragons.Core
 
         public static SaveData Capture(GameState state)
         {
+            if (state == null || state.Scenario == null) return new SaveData();
             SaveData d = new SaveData
             {
                 saved_at = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
@@ -139,6 +140,7 @@ namespace ThreeDragons.Core
 
         public static bool Save(GameState state, int slot)
         {
+            if (state == null) return false;
             try
             {
                 File.WriteAllText(PathFor(slot),
@@ -181,22 +183,32 @@ namespace ThreeDragons.Core
         /// <summary>저장 데이터를 GameState로 복원합니다. 실패하면 null.</summary>
         public static GameState Load(GameData data, int slot)
         {
+            if (data == null || data.Scenarios == null) return null;
             SaveData d = Peek(slot);
             if (d == null) return null;
             Scenario scenario = null;
             foreach (Scenario s in data.Scenarios)
-                if (s.id == d.scenario_id) scenario = s;
+                if (s != null && s.id == d.scenario_id) scenario = s;
             if (scenario == null) return null;
+            // 플레이어 세력이 시나리오에 없으면 손상된 저장으로 취급
+            bool playerKnown = false;
+            if (scenario.factions != null)
+                foreach (ScenarioFaction f in scenario.factions)
+                    if (f != null && f.id == d.player_faction_id)
+                        playerKnown = true;
+            if (!playerKnown) return null;
 
             GameState state = GameState.Create(data, scenario, d.player_faction_id);
-            state.Year = d.year;
-            state.Month = d.month;
+            state.Year = d.year > 0 ? d.year : scenario.year;
+            state.Month = Math.Max(1, Math.Min(12, d.month));
             state.TurnCount = d.turn_count;
 
+            if (d.factions != null)
             foreach (SaveFaction sf in d.factions)
             {
                 FactionState f;
-                if (state.Factions.TryGetValue(sf.id, out f))
+                if (sf != null && !string.IsNullOrEmpty(sf.id) &&
+                    state.Factions.TryGetValue(sf.id, out f))
                 {
                     f.Gold = sf.gold;
                     f.Alive = sf.alive;
@@ -204,12 +216,17 @@ namespace ThreeDragons.Core
                         f.RulerOfficerId = sf.ruler_officer_id;
                 }
             }
+            if (d.cities != null)
             foreach (SaveCity sc in d.cities)
             {
                 CityState cs;
-                if (state.Cities.TryGetValue(sc.id, out cs))
+                if (sc != null && !string.IsNullOrEmpty(sc.id) &&
+                    state.Cities.TryGetValue(sc.id, out cs))
                 {
-                    cs.OwnerFactionId = sc.owner;
+                    cs.OwnerFactionId =
+                        !string.IsNullOrEmpty(sc.owner) &&
+                        state.Factions.ContainsKey(sc.owner)
+                            ? sc.owner : "Neutral";
                     cs.Troops = sc.troops;
                     cs.Development = sc.development;
                     cs.Morale = sc.morale > 0 ? sc.morale : 65; // 구버전 저장 호환
@@ -220,9 +237,13 @@ namespace ThreeDragons.Core
             state.OfficerCity.Clear();
             state.OfficerLoyalty.Clear();
             state.OfficerLastActiveTurn.Clear();
+            if (d.officers != null)
             foreach (SaveOfficer so in d.officers)
             {
-                if (!data.OfficerById.ContainsKey(so.id)) continue;
+                if (so == null || string.IsNullOrEmpty(so.id) ||
+                    string.IsNullOrEmpty(so.faction) ||
+                    !state.Factions.ContainsKey(so.faction) ||
+                    !data.OfficerById.ContainsKey(so.id)) continue;
                 state.OfficerFaction[so.id] = so.faction;
                 if (!string.IsNullOrEmpty(so.city) && state.Cities.ContainsKey(so.city))
                     state.OfficerCity[so.id] = so.city;
@@ -237,7 +258,8 @@ namespace ThreeDragons.Core
             if (d.prisoners != null)
                 foreach (SavePrisoner sp in d.prisoners)
                 {
-                    if (!data.OfficerById.ContainsKey(sp.id)) continue;
+                    if (sp == null || string.IsNullOrEmpty(sp.id) ||
+                        !data.OfficerById.ContainsKey(sp.id)) continue;
                     state.PrisonerOf[sp.id] = sp.captor;
                     state.PrisonerOrigin[sp.id] = sp.origin;
                 }
@@ -265,12 +287,16 @@ namespace ThreeDragons.Core
                         state.FiredEvents.Add(e.id);
             }
             state.Relations.Clear();
-            foreach (SaveRelation sr in d.relations)
-                state.Relations[sr.pair] = sr.value;
+            if (d.relations != null)
+                foreach (SaveRelation sr in d.relations)
+                    if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                        state.Relations[sr.pair] = sr.value;
             state.Alliances.Clear();
-            foreach (string pair in d.alliances) state.Alliances.Add(pair);
+            if (d.alliances != null)
+                foreach (string pair in d.alliances)
+                    if (!string.IsNullOrEmpty(pair)) state.Alliances.Add(pair);
             state.Log.Clear();
-            state.Log.AddRange(d.log);
+            if (d.log != null) state.Log.AddRange(d.log);
             state.AddLog(L.F("log_loaded", d.saved_at));
             return state;
         }

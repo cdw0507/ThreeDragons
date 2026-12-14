@@ -22,6 +22,7 @@ namespace ThreeDragons.UI
         private string _factionFilter = ""; // ""=전체, Wei/Shu/Wu, "Other"=그 외
         private string _sortKey = "might";
         private readonly List<GameObject> _rowPool = new List<GameObject>();
+        private readonly List<Text> _rowLabels = new List<Text>();
         private readonly List<Button> _filterButtons = new List<Button>();
         private readonly List<Button> _sortButtons = new List<Button>();
 
@@ -54,7 +55,7 @@ namespace ThreeDragons.UI
 
         public void Build(RectTransform root, GameData data)
         {
-            _data = data;
+            _data = data ?? new GameData();
 
             // 상단 도구줄: 세력 필터
             float x = 12f;
@@ -134,8 +135,10 @@ namespace ThreeDragons.UI
         {
             string query = _searchField != null ? _searchField.text.Trim() : "";
             List<Officer> result = new List<Officer>();
+            if (_data == null || _data.Officers == null) return result;
             foreach (Officer o in _data.Officers)
             {
+                if (o == null) continue;
                 if (_factionFilter == "Wei" || _factionFilter == "Shu" || _factionFilter == "Wu")
                 {
                     if (o.faction != _factionFilter) continue;
@@ -169,7 +172,7 @@ namespace ThreeDragons.UI
 
         private static int StatOf(Officer o, string key)
         {
-            if (o.stats == null) return 0;
+            if (o == null || o.stats == null) return 0;
             switch (key)
             {
                 case "leadership": return o.stats.leadership;
@@ -203,7 +206,8 @@ namespace ThreeDragons.UI
                     if (sprite != null) portrait.SetSprite(sprite);
                     else portrait.SetOfficer(o, null);
                 }
-                Text label = row.GetComponentInChildren<Text>();
+                Text label = i < _rowLabels.Count ? _rowLabels[i] : null;
+                if (label == null) continue;
                 label.text = string.Format("{0}  {1}  [{2}]   {3}",
                     L.Name(o), o.name_hanja, L.FactionCodeName(o.faction),
                     L.StatLine(o));
@@ -250,6 +254,7 @@ namespace ThreeDragons.UI
                 prt.pivot = new Vector2(0f, 0.5f);
                 prt.anchoredPosition = new Vector2(4f, 0f);
                 _rowPool.Add(b.gameObject);
+                _rowLabels.Add(label);
             }
             return _rowPool[index];
         }
@@ -312,11 +317,12 @@ namespace ThreeDragons.UI
                 new Vector2(136f, y), new Vector2(-16f, 84f), true);
             y -= 104f;
 
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), o.stats.leadership, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), o.stats.might, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), o.stats.intelligence, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), o.stats.politics, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), o.stats.charm, y); y -= 40f;
+            OfficerStats stats = o.stats ?? new OfficerStats();
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), stats.leadership, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), stats.might, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), stats.intelligence, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), stats.politics, y); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), stats.charm, y); y -= 40f;
 
             OfficerSkill skill = _data != null ? _data.SkillOf(o) : null;
             string skillText = skill == null

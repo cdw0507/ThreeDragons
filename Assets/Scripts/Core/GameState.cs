@@ -84,12 +84,15 @@ namespace ThreeDragons.Core
             get
             {
                 FactionState f;
-                return Factions.TryGetValue(PlayerFactionId, out f) ? f : null;
+                return !string.IsNullOrEmpty(PlayerFactionId) &&
+                       Factions.TryGetValue(PlayerFactionId, out f) ? f : null;
             }
         }
 
         public static GameState Create(GameData data, Scenario scenario, string playerFactionId)
         {
+            if (data == null) data = new GameData();
+            if (scenario == null) scenario = new Scenario();
             GameState s = new GameState
             {
                 Data = data,
@@ -99,8 +102,10 @@ namespace ThreeDragons.Core
                 PlayerFactionId = playerFactionId,
             };
 
+            if (scenario.factions != null)
             foreach (ScenarioFaction def in scenario.factions)
             {
+                if (def == null || string.IsNullOrEmpty(def.id)) continue;
                 s.Factions[def.id] = new FactionState
                 {
                     Def = def,
@@ -113,10 +118,14 @@ namespace ThreeDragons.Core
             Dictionary<string, string> ownerByCity = new Dictionary<string, string>();
             if (scenario.city_owners != null)
                 foreach (ScenarioCityOwner o in scenario.city_owners)
-                    ownerByCity[o.city_id] = o.faction_id;
+                    if (o != null && !string.IsNullOrEmpty(o.city_id) &&
+                        !string.IsNullOrEmpty(o.faction_id))
+                        ownerByCity[o.city_id] = o.faction_id;
 
+            if (data.Cities != null)
             foreach (City c in data.Cities)
             {
+                if (c == null || string.IsNullOrEmpty(c.id)) continue;
                 string owner;
                 if (!ownerByCity.TryGetValue(c.id, out owner) ||
                     !s.Factions.ContainsKey(owner))
@@ -142,18 +151,22 @@ namespace ThreeDragons.Core
         {
             // officers.json faction -> 시나리오 세력 매핑
             Dictionary<string, string> sourceToFaction = new Dictionary<string, string>();
+            if (Scenario.factions != null)
             foreach (ScenarioFaction def in Scenario.factions)
             {
-                if (def.officer_source_factions == null) continue;
+                if (def == null || def.officer_source_factions == null) continue;
                 foreach (string src in def.officer_source_factions)
-                    sourceToFaction[src] = def.id;
+                    if (!string.IsNullOrEmpty(src) &&
+                        !string.IsNullOrEmpty(def.id))
+                        sourceToFaction[src] = def.id;
             }
 
             Dictionary<string, ScenarioOfficerOverride> overrides =
                 new Dictionary<string, ScenarioOfficerOverride>();
             if (Scenario.officer_overrides != null)
                 foreach (ScenarioOfficerOverride o in Scenario.officer_overrides)
-                    overrides[o.officer_id] = o;
+                    if (o != null && !string.IsNullOrEmpty(o.officer_id))
+                        overrides[o.officer_id] = o;
 
             // 세력별 도시 목록 (중요도 높은 순) - 장수 분산 배치용
             Dictionary<string, List<CityState>> citiesByFaction =
@@ -174,13 +187,16 @@ namespace ThreeDragons.Core
             // (생몰년 미상 장수가 많아 생존 필터만으로는 부족합니다. 군주/override는 항상 포함)
             Dictionary<string, List<Officer>> candidates =
                 new Dictionary<string, List<Officer>>();
+            if (Data.Officers == null) return;
             foreach (Officer o in Data.Officers)
             {
+                if (o == null || string.IsNullOrEmpty(o.id)) continue;
                 if (!IsAliveIn(o, Year)) continue;
                 string fid;
                 ScenarioOfficerOverride ov0;
                 if (overrides.TryGetValue(o.id, out ov0)) fid = ov0.faction_id;
                 else if (!sourceToFaction.TryGetValue(o.faction ?? "", out fid)) continue;
+                if (string.IsNullOrEmpty(fid)) continue;
                 List<Officer> list;
                 if (!candidates.TryGetValue(fid, out list))
                     candidates[fid] = list = new List<Officer>();
@@ -208,7 +224,7 @@ namespace ThreeDragons.Core
 
             foreach (Officer o in Data.Officers)
             {
-                if (!included.Contains(o.id)) continue;
+                if (o == null || !included.Contains(o.id)) continue;
 
                 string factionId;
                 string cityId = null;
@@ -222,7 +238,8 @@ namespace ThreeDragons.Core
                 {
                     continue; // 이 시나리오에 등장하지 않는 세력의 장수
                 }
-                if (!Factions.ContainsKey(factionId)) continue;
+                if (string.IsNullOrEmpty(factionId) ||
+                    !Factions.ContainsKey(factionId)) continue;
 
                 if (string.IsNullOrEmpty(cityId) || !Cities.ContainsKey(cityId))
                 {
@@ -258,6 +275,7 @@ namespace ThreeDragons.Core
 
         public static bool IsAliveIn(Officer o, int year)
         {
+            if (o == null) return false;
             if (o.birth > 0 && o.birth > year - 15) return false; // 15세 미만 제외
             if (o.death > 0 && o.death < year) return false;
             return true;
@@ -370,7 +388,8 @@ namespace ThreeDragons.Core
         public bool AreAdjacent(string a, string b)
         {
             City ca;
-            if (!Data.CityById.TryGetValue(a, out ca) || ca.connections == null)
+            if (Data == null || string.IsNullOrEmpty(a) ||
+                !Data.CityById.TryGetValue(a, out ca) || ca.connections == null)
                 return false;
             foreach (CityConnection conn in ca.connections)
                 if (conn.to == b) return true;
@@ -381,7 +400,8 @@ namespace ThreeDragons.Core
         {
             FactionState f;
             Color c;
-            if (Factions.TryGetValue(factionId, out f) &&
+            if (!string.IsNullOrEmpty(factionId) &&
+                Factions.TryGetValue(factionId, out f) && f.Def != null &&
                 ColorUtility.TryParseHtmlString(f.Def.color, out c))
                 return c;
             return Color.gray;
@@ -390,7 +410,9 @@ namespace ThreeDragons.Core
         public string FactionName(string factionId)
         {
             FactionState f;
-            return Factions.TryGetValue(factionId, out f) ? L.Name(f.Def) : factionId;
+            return !string.IsNullOrEmpty(factionId) &&
+                   Factions.TryGetValue(factionId, out f)
+                ? L.Name(f.Def) : (factionId ?? "");
         }
 
         public void AddLog(string message)
@@ -409,8 +431,11 @@ namespace ThreeDragons.Core
         public string OrderMove(string factionId, string fromCityId, string toCityId,
             int troops, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             CityState from, to;
-            if (!Cities.TryGetValue(fromCityId, out from) ||
+            if (string.IsNullOrEmpty(fromCityId) ||
+                string.IsNullOrEmpty(toCityId) ||
+                !Cities.TryGetValue(fromCityId, out from) ||
                 !Cities.TryGetValue(toCityId, out to))
                 return null;
             if (from.OwnerFactionId != factionId) return null;
@@ -498,7 +523,10 @@ namespace ThreeDragons.Core
         private void HandleCapturedOfficers(string cityId, string defenderFaction,
             string captorFaction, System.Random rng)
         {
-            City city = Data.CityById[cityId];
+            if (rng == null) rng = new System.Random();
+            City city;
+            if (Data == null || string.IsNullOrEmpty(cityId) ||
+                !Data.CityById.TryGetValue(cityId, out city)) return;
             string retreatTo = null;
             if (city.connections != null)
             {
@@ -523,7 +551,8 @@ namespace ThreeDragons.Core
             }
             foreach (string id in ids)
             {
-                Officer o = Data.OfficerById[id];
+                Officer o;
+                if (!Data.OfficerById.TryGetValue(id, out o)) continue;
                 OfficerCity.Remove(id);
                 OfficerFaction.Remove(id);
                 OfficerLoyalty.Remove(id);
@@ -565,9 +594,12 @@ namespace ThreeDragons.Core
         /// <summary>AI가 잡은 포로 처우: 등용을 시도하고 실패하면 석방(재야).</summary>
         private void DecidePrisonerAi(string officerId, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             string captor;
-            if (!PrisonerOf.TryGetValue(officerId, out captor)) return;
-            Officer o = Data.OfficerById[officerId];
+            if (string.IsNullOrEmpty(officerId) ||
+                !PrisonerOf.TryGetValue(officerId, out captor)) return;
+            Officer o;
+            if (!Data.OfficerById.TryGetValue(officerId, out o)) return;
             PrisonerOf.Remove(officerId);
             PrisonerOrigin.Remove(officerId);
             if (rng.Next(100) < PrisonerRecruitChance(captor, o))
@@ -585,6 +617,7 @@ namespace ThreeDragons.Core
         /// <summary>포로 등용 성공 확률(%).</summary>
         public int PrisonerRecruitChance(string captorFaction, Officer o)
         {
+            if (o == null || string.IsNullOrEmpty(o.id)) return 5;
             int rulerCharm = 50;
             Officer ruler = RulerOf(captorFaction);
             if (ruler != null && ruler.stats != null) rulerCharm = ruler.stats.charm;
@@ -608,10 +641,13 @@ namespace ThreeDragons.Core
         /// </summary>
         public string DecidePrisoner(string officerId, bool recruit, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             string captor;
-            if (!PrisonerOf.TryGetValue(officerId, out captor)) return null;
+            if (string.IsNullOrEmpty(officerId) ||
+                !PrisonerOf.TryGetValue(officerId, out captor)) return null;
             Officer o;
-            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            if (Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o)) return null;
             string origin;
             PrisonerOrigin.TryGetValue(officerId, out origin);
             int chance = PrisonerRecruitChance(captor, o);
@@ -643,7 +679,9 @@ namespace ThreeDragons.Core
         public void JoinFaction(string officerId, string factionId, int loyalty)
         {
             FactionState f;
-            if (!Factions.TryGetValue(factionId, out f)) return;
+            if (string.IsNullOrEmpty(officerId) ||
+                string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f) || f.Def == null) return;
             string cityId = f.Def.capital_city_id;
             CityState cap;
             if (string.IsNullOrEmpty(cityId) ||
@@ -670,6 +708,7 @@ namespace ThreeDragons.Core
         {
             if (GameOver) return true;
             int total = Cities.Count;
+            if (total == 0) return false;
             int mine = CitiesOf(PlayerFactionId).Count;
             if (mine == 0)
             {
@@ -711,6 +750,7 @@ namespace ThreeDragons.Core
 
         public static string PairKey(string a, string b)
         {
+            a = a ?? ""; b = b ?? "";
             return string.CompareOrdinal(a, b) < 0 ? a + "|" + b : b + "|" + a;
         }
 
@@ -749,7 +789,8 @@ namespace ThreeDragons.Core
         public string SendGift(string fromId, string toId)
         {
             FactionState from, to;
-            if (!Factions.TryGetValue(fromId, out from) ||
+            if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId) ||
+                !Factions.TryGetValue(fromId, out from) ||
                 !Factions.TryGetValue(toId, out to) || !to.Alive) return null;
             if (from.Gold < GiftCost) return null;
             from.Gold -= GiftCost;
@@ -763,6 +804,8 @@ namespace ThreeDragons.Core
         /// <summary>동맹 제안. 우호도 40 이상 필요, 상대가 약할수록 수락 확률 상승.</summary>
         public string ProposeAlliance(string fromId, string toId, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
+            if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)) return null;
             if (AreAllied(fromId, toId)) return null;
             FactionState to;
             if (!Factions.TryGetValue(toId, out to) || !to.Alive) return null;
@@ -807,8 +850,10 @@ namespace ThreeDragons.Core
         public List<Officer> FreeOfficers()
         {
             List<Officer> result = new List<Officer>();
+            if (Data == null || Data.Officers == null) return result;
             foreach (Officer o in Data.Officers)
             {
+                if (o == null || string.IsNullOrEmpty(o.id)) continue;
                 if (OfficerFaction.ContainsKey(o.id)) continue;
                 if (DeadOfficers.Contains(o.id) || PrisonerOf.ContainsKey(o.id))
                     continue;
@@ -859,19 +904,25 @@ namespace ThreeDragons.Core
         /// <summary>재야 장수 등용 시도. 비용을 지출하고 성공 시 수도(없으면 최대 도시)에 배치.</summary>
         public string TryRecruit(string factionId, string officerId, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             FactionState f;
             Officer o;
-            if (!Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(officerId) || Data == null ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
             if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
             if (OfficerFaction.ContainsKey(officerId)) return null;
+            if (CitiesOf(factionId).Count == 0) return null;
             int cost = RecruitCost(o);
             if (f.Gold < cost) return null;
             f.Gold -= cost;
             if (rng.Next(100) < RecruitChance(factionId, o, cost))
             {
-                if (CitiesOf(factionId).Count == 0) return null;
                 JoinFaction(officerId, factionId, 60);
-                string cityId = OfficerCity[officerId];
+                string cityId;
+                if (!OfficerCity.TryGetValue(officerId, out cityId) ||
+                    !Cities.ContainsKey(cityId))
+                    return null;
                 string msg = L.F("log_recruited", L.Name(o),
                     FactionName(factionId), L.Name(Cities[cityId].Def));
                 AddLog(msg);
@@ -887,12 +938,14 @@ namespace ThreeDragons.Core
         public int LoyaltyOf(string officerId)
         {
             int v;
-            return OfficerLoyalty.TryGetValue(officerId, out v) ? v : 0;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerLoyalty.TryGetValue(officerId, out v) ? v : 0;
         }
 
         public void AddLoyalty(string officerId, int delta)
         {
-            if (!OfficerFaction.ContainsKey(officerId)) return;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.ContainsKey(officerId)) return;
             string factionId = OfficerFaction[officerId];
             FactionState f;
             if (Factions.TryGetValue(factionId, out f) &&
@@ -915,7 +968,8 @@ namespace ThreeDragons.Core
         {
             FactionState f;
             Officer ruler;
-            if (Factions.TryGetValue(factionId, out f) &&
+            if (Data != null && !string.IsNullOrEmpty(factionId) &&
+                Factions.TryGetValue(factionId, out f) &&
                 !string.IsNullOrEmpty(f.RulerOfficerId) &&
                 Data.OfficerById.TryGetValue(f.RulerOfficerId, out ruler))
                 return ruler;
@@ -930,7 +984,9 @@ namespace ThreeDragons.Core
             FactionState f;
             Officer o;
             string owner;
-            if (!Factions.TryGetValue(factionId, out f) || f.Gold < RewardCost)
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(officerId) || Data == null ||
+                !Factions.TryGetValue(factionId, out f) || f.Gold < RewardCost)
                 return null;
             if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
             if (!OfficerFaction.TryGetValue(officerId, out owner) ||
@@ -950,7 +1006,9 @@ namespace ThreeDragons.Core
             Officer o;
             string owner;
             CityState to;
-            if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            if (string.IsNullOrEmpty(officerId) ||
+                string.IsNullOrEmpty(toCityId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o)) return null;
             if (!OfficerFaction.TryGetValue(officerId, out owner) ||
                 owner != factionId) return null;
             if (!Cities.TryGetValue(toCityId, out to) ||
@@ -968,6 +1026,7 @@ namespace ThreeDragons.Core
         /// </summary>
         public void ProcessMonthlyLoyalty(System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             List<string> ids = new List<string>(OfficerFaction.Keys);
             foreach (string id in ids)
             {
@@ -1005,7 +1064,9 @@ namespace ThreeDragons.Core
 
                 if (loyalty < 35 && rng.Next(100) < 35 - loyalty)
                 {
-                    Officer o = Data.OfficerById[id];
+                    Officer o;
+                    if (Data == null ||
+                        !Data.OfficerById.TryGetValue(id, out o)) continue;
                     OfficerFaction.Remove(id);
                     OfficerCity.Remove(id);
                     OfficerLoyalty.Remove(id);
@@ -1026,8 +1087,11 @@ namespace ThreeDragons.Core
         /// </summary>
         public void ProcessDeaths(System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
+            if (Data == null || Data.Officers == null) return;
             foreach (Officer o in Data.Officers)
             {
+                if (o == null || string.IsNullOrEmpty(o.id)) continue;
                 if (DeadOfficers.Contains(o.id)) continue;
                 bool died = false;
                 if (o.death > 0 && o.death < Year) died = true;
@@ -1073,14 +1137,17 @@ namespace ThreeDragons.Core
         public void ChooseSuccessor(string factionId, string reason)
         {
             FactionState f;
-            if (!Factions.TryGetValue(factionId, out f)) return;
+            if (string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f)) return;
             Officer best = null;
             int bestScore = -1;
             foreach (KeyValuePair<string, string> kv in OfficerFaction)
             {
                 if (kv.Value != factionId) continue;
-                Officer o = Data.OfficerById[kv.Key];
-                if (o.stats == null) continue;
+                Officer o;
+                if (Data == null ||
+                    !Data.OfficerById.TryGetValue(kv.Key, out o) ||
+                    o.stats == null) continue;
                 int score = o.stats.charm * 2 + o.stats.leadership +
                             o.stats.politics;
                 if (score > bestScore) { bestScore = score; best = o; }
@@ -1199,9 +1266,12 @@ namespace ThreeDragons.Core
         public string ExecuteCityCommand(string factionId, string cityId,
             CityCommand command, System.Random rng)
         {
+            if (rng == null) rng = new System.Random();
             FactionState f;
             CityState cs;
-            if (!Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
             if (!Cities.TryGetValue(cityId, out cs) ||
                 cs.OwnerFactionId != factionId) return null;
             if (cs.LastCommandTurn == TurnCount) return null;

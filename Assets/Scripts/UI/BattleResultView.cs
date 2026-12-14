@@ -40,6 +40,7 @@ namespace ThreeDragons.UI
         public static BattleResultView Show(RectTransform parent, BattleReport report,
             Action onClose)
         {
+            if (report == null) report = new BattleReport();
             RectTransform root = UiFactory.CreateFullPanel(parent, "BattleResult",
                 new Color(0.05f, 0.05f, 0.07f, 0.82f));
             BattleResultView view = root.gameObject.AddComponent<BattleResultView>();
@@ -165,6 +166,9 @@ namespace ThreeDragons.UI
 
         private void SetTroops(float ratio)
         {
+            if (_report == null || _attackerTroops == null ||
+                _defenderTroops == null || _attackerBar == null ||
+                _defenderBar == null) return;
             int atk = Mathf.RoundToInt(Mathf.Lerp(
                 _report.AttackerTroopsBefore, _report.AttackerTroopsAfter, ratio));
             int def = Mathf.RoundToInt(Mathf.Lerp(

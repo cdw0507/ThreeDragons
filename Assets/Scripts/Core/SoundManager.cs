@@ -78,7 +78,7 @@ namespace ThreeDragons.Core
         /// <summary>이름은 "title", "map" 등. 파일이 없으면 아무 일도 일어나지 않습니다.</summary>
         public void PlayBgm(string name)
         {
-            if (_bgm == null || _currentBgm == name) return;
+            if (_bgm == null || string.IsNullOrEmpty(name) || _currentBgm == name) return;
             _currentBgm = name;
             AudioClip clip = LoadClip("Audio/BGM/" + name);
             if (clip == null) { _bgm.Stop(); return; }
@@ -96,7 +96,7 @@ namespace ThreeDragons.Core
         /// <summary>이름은 "click", "turn", "battle_win" 등. 파일이 없으면 무음.</summary>
         public void PlaySfx(string name)
         {
-            if (Muted) return;
+            if (Muted || string.IsNullOrEmpty(name)) return;
             AudioClip clip = LoadClip("Audio/SFX/" + name);
             if (clip == null) return;
             foreach (AudioSource s in _sfxPool)

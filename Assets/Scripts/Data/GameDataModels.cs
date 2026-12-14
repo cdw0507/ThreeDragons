@@ -210,13 +210,25 @@ namespace ThreeDragons.Data
         public void BuildIndexes()
         {
             OfficerById.Clear();
-            foreach (Officer o in Officers) OfficerById[o.id] = o;
+            if (Officers != null)
+                foreach (Officer o in Officers)
+                    if (o != null && !string.IsNullOrEmpty(o.id))
+                        OfficerById[o.id] = o;
             CityById.Clear();
-            foreach (City c in Cities) CityById[c.id] = c;
+            if (Cities != null)
+                foreach (City c in Cities)
+                    if (c != null && !string.IsNullOrEmpty(c.id))
+                        CityById[c.id] = c;
             ProvinceById.Clear();
-            foreach (Province p in Provinces) ProvinceById[p.id] = p;
+            if (Provinces != null)
+                foreach (Province p in Provinces)
+                    if (p != null && !string.IsNullOrEmpty(p.id))
+                        ProvinceById[p.id] = p;
             SkillById.Clear();
-            foreach (OfficerSkill sk in Skills) SkillById[sk.id] = sk;
+            if (Skills != null)
+                foreach (OfficerSkill sk in Skills)
+                    if (sk != null && !string.IsNullOrEmpty(sk.id))
+                        SkillById[sk.id] = sk;
         }
 
         /// <summary>
@@ -226,7 +238,7 @@ namespace ThreeDragons.Data
         /// </summary>
         public OfficerSkill SkillOf(Officer o)
         {
-            if (o == null) return null;
+            if (o == null || string.IsNullOrEmpty(o.id)) return null;
             string skillId;
             OfficerSkill skill;
             if (SkillIdByOfficer.TryGetValue(o.id, out skillId) &&
