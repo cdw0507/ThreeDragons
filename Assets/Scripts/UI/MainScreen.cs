@@ -42,6 +42,7 @@ namespace ThreeDragons.UI
         private Scenario _pendingScenario;
         private string _pendingFactionId = "";
         private bool _customForStart; // 신무장 폼을 시작 화면에서 연 경우
+        private bool _recruitBannerTab; // 등용 패널 탭: false=재야 등용, true=거병
 
         public void Build(GameData data)
         {
@@ -971,7 +972,7 @@ namespace ThreeDragons.UI
                 AddInfoRow(content, L.Get("none"));
         }
 
-        private static void AddRow(RectTransform content, string label, Color color,
+        private static Button AddRow(RectTransform content, string label, Color color,
             Action onClick, float height = 52f, Officer portraitOfficer = null)
         {
             Button b = UiFactory.CreateButton(content, "Row", label, 18, color,
@@ -991,6 +992,7 @@ namespace ThreeDragons.UI
                 prt.pivot = new Vector2(0f, 0.5f);
                 prt.anchoredPosition = new Vector2(4f, 0f);
             }
+            return b;
         }
 
         private static void AddInfoRow(RectTransform content, string label)
@@ -1225,20 +1227,76 @@ namespace ThreeDragons.UI
                     ClosePanel, 52f);
         }
 
-        // ---------- 등용 ----------
+        // ---------- 등용 / 거병 (탭 분리) ----------
 
         private void ShowRecruit()
         {
+            _recruitBannerTab = false;
             ShowRecruitPanel();
+        }
+
+        private string RecruitLocationText(Officer o)
+        {
+            string cityId;
+            CityState cs;
+            if (_state.OfficerCity.TryGetValue(o.id, out cityId) &&
+                _state.Cities.TryGetValue(cityId, out cs))
+                return L.Name(cs.Def);
+            string homeId = OfficerLife.HomeCityOf(_state, o);
+            if (homeId != null && _state.Cities.TryGetValue(homeId, out cs))
+                return L.F("recruit_home_city", L.Name(cs.Def));
+            return L.Get("strategist_none");
+        }
+
+        private void AddRecruitTabs(RectTransform content)
+        {
+            GameObject rowGo = new GameObject("RecruitTabs",
+                typeof(RectTransform));
+            rowGo.transform.SetParent(content, false);
+            HorizontalLayoutGroup layout =
+                rowGo.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 4f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            LayoutElement rowLayout =
+                rowGo.AddComponent<LayoutElement>();
+            rowLayout.preferredHeight = 52f;
+            Button recruitTab = UiFactory.CreateButton(rowGo.transform,
+                "TabRecruit", L.Get("recruit_tab"), 19,
+                _recruitBannerTab ? UiFactory.PanelLight
+                                  : UiFactory.Accent,
+                () => { _recruitBannerTab = false; ShowRecruitPanel(); });
+            recruitTab.gameObject.AddComponent<LayoutElement>()
+                .flexibleWidth = 1f;
+            Button bannerTab = UiFactory.CreateButton(rowGo.transform,
+                "TabRaiseBanner", L.Get("raise_banner_tab"), 19,
+                _recruitBannerTab ? UiFactory.Accent
+                                  : UiFactory.PanelLight,
+                () => { _recruitBannerTab = true; ShowRecruitPanel(); });
+            bannerTab.gameObject.AddComponent<LayoutElement>()
+                .flexibleWidth = 1f;
         }
 
         private RectTransform ShowRecruitPanel()
         {
             if (_state == null || _state.PlayerFaction == null) return null;
-            RectTransform content = OpenPanel(L.Get("recruit_title") + " (" +
-                L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
+            string title = _recruitBannerTab
+                ? L.Get("raise_banner_title")
+                : L.Get("recruit_title") + " (" + L.Get("gold") + " " +
+                  _state.PlayerFaction.Gold + ")";
+            RectTransform content = OpenPanel(title);
+            AddRecruitTabs(content);
+            if (_recruitBannerTab)
+                ShowRaiseBannerTab(content);
+            else
+                ShowRecruitTab(content);
+            return content;
+        }
+
+        private void ShowRecruitTab(RectTransform content)
+        {
+            AddInfoRow(content, L.Get("recruit_note"));
             // FA 시장: 방출된 장수 목록과 영입 가능 여부.
-            // 원한 세력에는 가지 않거나 불리하고, 적대 세력에는 유리합니다.
             List<Officer> freeAgents = _state.FreeAgents();
             if (freeAgents.Count > 0)
             {
@@ -1251,6 +1309,8 @@ namespace ThreeDragons.UI
                         _state.PlayerFactionId, o);
                     int faChance = _state.RecruitChance(
                         _state.PlayerFactionId, o, faCost);
+                    bool affordable =
+                        _state.PlayerFaction.Gold >= faCost;
                     string grudgeTarget = _state.GrudgeFactionOf(o.id);
                     string faLabel = L.F("fa_row", L.Name(o),
                         L.StatLine(o), _state.MeritOf(o.id),
@@ -1260,10 +1320,15 @@ namespace ThreeDragons.UI
                         faCost,
                         faChance <= 0
                             ? L.Get("fa_unavailable_grudge")
-                            : L.F("fa_available", faChance));
-                    AddRow(content, faLabel,
-                        faChance <= 0 ? UiFactory.PanelLight
-                                      : UiFactory.Accent, () =>
+                            : !affordable
+                                ? L.Get("recruit_unavailable_gold")
+                                : L.F("fa_available", faChance)) +
+                        " · " + RecruitLocationText(o);
+                    Button row = AddRow(content,
+                        L.Get("recruit_action_prefix") + faLabel,
+                        faChance > 0 && affordable
+                            ? UiFactory.Accent : UiFactory.PanelLight,
+                        () =>
                         {
                             string result = _state.TryRecruit(
                                 _state.PlayerFactionId, capturedFa.id,
@@ -1280,13 +1345,61 @@ namespace ThreeDragons.UI
                             else if (result != null && newContent != null)
                                 AddInfoRow(newContent, result);
                         }, 56f, capturedFa);
+                    row.interactable = faChance > 0 && affordable;
                 }
-                AddInfoRow(content, L.Get("free_officers_title"));
             }
-            // 거병: 사병을 갖춘 재야 장수는 빈도시 민병대와 싸워
-            // 자기 세력을 세울 수 있습니다.
-            AddInfoRow(content, L.Get("raise_banner_title"));
+            AddInfoRow(content, L.Get("free_officers_title"));
+            List<Officer> free = _state.FreeOfficers();
+            int shown = 0;
+            foreach (Officer o in free)
+            {
+                if (_state.IsFreeAgent(o.id)) continue;
+                if (shown++ >= 100) break;
+                Officer captured = o;
+                int cost = _state.RecruitCostFor(
+                    _state.PlayerFactionId, o);
+                int chance = _state.RecruitChance(
+                    _state.PlayerFactionId, o, cost);
+                bool affordable = _state.PlayerFaction.Gold >= cost;
+                string label = L.Get("recruit_action_prefix") +
+                    L.Name(o) + " (" + o.name_hanja + ") " +
+                    L.StatLine(o) + " · " + RecruitLocationText(o) +
+                    L.F("recruit_row_suffix", cost, chance) +
+                    (affordable ? ""
+                        : " · " + L.Get("recruit_unavailable_gold"));
+                Button row = AddRow(content, label,
+                    affordable ? UiFactory.PanelLight
+                               : UiFactory.Panel, () =>
+                {
+                    string result = _state.TryRecruit(
+                        _state.PlayerFactionId, captured.id,
+                        new System.Random());
+                    if (result != null &&
+                        _state.OfficerFaction.ContainsKey(captured.id))
+                        SoundManager.Ensure().PlaySfx("recruit");
+                    RefreshStatus();
+                    RectTransform newContent = ShowRecruitPanel();
+                    if (result == null && newContent != null)
+                        AddInfoRow(newContent,
+                            L.Get("not_enough_gold"));
+                    else if (result != null && newContent != null)
+                        AddInfoRow(newContent, result);
+                }, 56f, captured);
+                row.interactable = affordable;
+            }
+            if (shown == 0)
+                AddInfoRow(content, L.Get("no_free_officers"));
+        }
+
+        private void ShowRaiseBannerTab(RectTransform content)
+        {
             AddInfoRow(content, L.Get("raise_banner_note"));
+            // 거병 가능한 빈도시 중 가장 낮은 필요 사병 수 (기준 표시용)
+            int minRequired = int.MaxValue;
+            foreach (CityState cs in _state.Cities.Values)
+                if (cs.OwnerFactionId == "Neutral")
+                    minRequired = Math.Min(minRequired,
+                        GameState.RaiseBannerRequiredPrivate(cs));
             int bannerShown = 0;
             foreach (Officer o in _state.FreeOfficers())
             {
@@ -1298,14 +1411,17 @@ namespace ThreeDragons.UI
                 Officer capturedBanner = o;
                 CityState capturedTarget = target;
                 string bannerLabel = target != null
-                    ? L.F("raise_banner_row", L.Name(o), privates,
+                    ? L.F("raise_banner_available_row", L.Name(o),
+                        L.StatLine(o), privates,
+                        GameState.RaiseBannerRequiredPrivate(target),
                         L.Name(target.Def),
-                        GameState.MilitiaTroops(target),
-                        GameState.RaiseBannerRequiredPrivate(target))
-                    : L.F("raise_banner_short", L.Name(o), privates);
-                AddRow(content, bannerLabel,
+                        GameState.MilitiaTroops(target))
+                    : L.F("raise_banner_unavailable_row", L.Name(o),
+                        L.StatLine(o), privates,
+                        minRequired == int.MaxValue ? 0 : minRequired);
+                Button row = AddRow(content, bannerLabel,
                     target != null ? UiFactory.Accent
-                                   : UiFactory.PanelLight, () =>
+                                   : UiFactory.Panel, () =>
                     {
                         if (capturedTarget == null) return;
                         string result = _state.RaiseBanner(
@@ -1316,37 +1432,10 @@ namespace ThreeDragons.UI
                         if (result != null && newContent != null)
                             AddInfoRow(newContent, result);
                     }, 56f, capturedBanner);
+                row.interactable = target != null;
             }
             if (bannerShown == 0)
                 AddInfoRow(content, L.Get("raise_banner_none"));
-            List<Officer> free = _state.FreeOfficers();
-            int shown = 0;
-            foreach (Officer o in free)
-            {
-                if (_state.IsFreeAgent(o.id)) continue;
-                if (shown++ >= 100) break;
-                Officer captured = o;
-                int cost = _state.RecruitCostFor(_state.PlayerFactionId, o);
-                int chance = _state.RecruitChance(_state.PlayerFactionId, o, cost);
-                string label = L.Name(o) + " (" + o.name_hanja + ") " +
-                    L.StatLine(o) + L.F("recruit_row_suffix", cost, chance);
-                AddRow(content, label, UiFactory.PanelLight, () =>
-                {
-                    string result = _state.TryRecruit(_state.PlayerFactionId,
-                        captured.id, new System.Random());
-                    if (result != null &&
-                        _state.OfficerFaction.ContainsKey(captured.id))
-                        SoundManager.Ensure().PlaySfx("recruit");
-                    RefreshStatus();
-                    // ShowRecruit가 새 패널을 만들므로, 안내 행은 그 뒤에
-                    // 새 패널 내용에 붙여야 합니다 (옛 content는 파괴됨).
-                    RectTransform newContent = ShowRecruitPanel();
-                    if (result == null && newContent != null)
-                        AddInfoRow(newContent, L.Get("not_enough_gold"));
-                }, 56f, captured);
-            }
-            if (free.Count == 0) AddInfoRow(content, L.Get("no_free_officers"));
-            return content;
         }
 
 
