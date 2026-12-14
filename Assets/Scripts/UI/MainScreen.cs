@@ -555,7 +555,8 @@ namespace ThreeDragons.UI
             string defaultName = L.IsEnglish
                 ? child.DefaultNameEn : child.DefaultNameKo;
             AddInfoRow(content, L.F("child_naming_desc", fatherName,
-                defaultName, MarriageSystem.ChildStatsText(child),
+                defaultName, MarriageSystem.ChildGenderName(child),
+                MarriageSystem.ChildStatsText(child),
                 child.Potential));
             if (!string.IsNullOrEmpty(child.TalentStat))
                 AddInfoRow(content, L.F("child_talent",

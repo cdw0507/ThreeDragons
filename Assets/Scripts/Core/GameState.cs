@@ -284,6 +284,9 @@ namespace ThreeDragons.Core
         {
             if (data == null) data = new GameData();
             if (scenario == null) scenario = new Scenario();
+            // 이전 게임에서 성장한 동적 신무장은 새 게임에 섞이지
+            // 않게 제거합니다(불러오기에서는 저장 기록으로 재등록).
+            MarriageSystem.ClearDynamicChildOfficers(data);
             GameState s = new GameState
             {
                 Data = data,

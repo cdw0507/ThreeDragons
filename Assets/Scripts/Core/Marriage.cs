@@ -164,6 +164,9 @@ namespace ThreeDragons.Core
         public string DefaultNameEn = "";
         public bool IsHistorical;  // 역사적 자식이면 이름 고정
         public string HistoricalChildOfficerId = "";
+        // 신무장이 될 때 남성/여성 둘 다 가능합니다.
+        public string Gender = "male"; // male / female
+        public string OfficerId = "";  // 성장 후 신무장 id
         public bool NamingPending; // 유저 이름 입력 대기
     }
 
@@ -651,6 +654,7 @@ namespace ThreeDragons.Core
             };
             child.Potential = (stats[0] + stats[1] + stats[2] +
                 stats[3] + stats[4]) / 5;
+            child.Gender = rng.Next(2) == 0 ? "male" : "female";
             if (historical != null)
             {
                 // 어머니가 해당 남편과 같은 세력에서 혼인관계일
@@ -659,6 +663,8 @@ namespace ThreeDragons.Core
                 child.IsHistorical = true;
                 child.HistoricalChildOfficerId =
                     historical.ChildOfficerId;
+                child.Gender = IsFemaleOfficer(
+                    historical.ChildOfficerId) ? "female" : "male";
                 Officer historicalChild = null;
                 if (state != null && state.Data != null)
                     state.Data.OfficerById.TryGetValue(
@@ -892,6 +898,89 @@ namespace ThreeDragons.Core
             };
         }
 
+        public static string ChildGenderName(ChildRecord child)
+        {
+            return L.Get(child != null && child.Gender == "female"
+                ? "child_gender_female" : "child_gender_male");
+        }
+
+        /// <summary>
+        /// 성장한 자식을 신무장 장수 데이터로 등록합니다. 남성/
+        /// 여성 모두 가능하며, 여성 신무장은 여성 장수 목록에도
+        /// 등록되어 혼인관계 등 기존 규칙을 그대로 따릅니다.
+        /// </summary>
+        public static Officer EnsureChildOfficer(GameState state,
+            ChildRecord child)
+        {
+            if (state == null || state.Data == null || child == null)
+                return null;
+            if (string.IsNullOrEmpty(child.OfficerId))
+            {
+                if (child.IsHistorical &&
+                    !string.IsNullOrEmpty(
+                        child.HistoricalChildOfficerId))
+                    child.OfficerId = child.HistoricalChildOfficerId;
+                else
+                {
+                    string baseId = "child_" +
+                        child.FatherOfficerId + "_" + child.BirthTurn;
+                    string id = baseId;
+                    int suffix = 1;
+                    while (state.Data.OfficerById.ContainsKey(id))
+                        id = baseId + "_" + (++suffix);
+                    child.OfficerId = id;
+                }
+            }
+            Officer officer;
+            if (!state.Data.OfficerById.TryGetValue(
+                    child.OfficerId, out officer))
+            {
+                string fatherFaction;
+                state.OfficerFaction.TryGetValue(
+                    child.FatherOfficerId ?? "", out fatherFaction);
+                officer = new Officer
+                {
+                    id = child.OfficerId,
+                    name_ko = child.NameKo ?? "",
+                    name_en = child.NameEn ?? "",
+                    name_hanja = "",
+                    courtesy_ko = "",
+                    courtesy_en = "",
+                    faction = fatherFaction ?? "",
+                    birth = child.BirthYear,
+                    death = 0,
+                    stats = ChildOfficerStats(child),
+                };
+                state.Data.Officers.Add(officer);
+                state.Data.OfficerById[officer.id] = officer;
+            }
+            if (child.Gender == "female")
+                FemaleOfficerIds.Add(child.OfficerId);
+            return officer;
+        }
+
+        /// <summary>
+        /// 새 게임 시작 시 이전 게임의 동적 신무장(child_*)을
+        /// 데이터에서 제거합니다. 불러오기에서는 저장 기록으로
+        /// 다시 등록됩니다.
+        /// </summary>
+        public static void ClearDynamicChildOfficers(GameData data)
+        {
+            if (data == null) return;
+            if (data.Officers != null)
+                data.Officers.RemoveAll(o => o != null &&
+                    !string.IsNullOrEmpty(o.id) &&
+                    o.id.StartsWith("child_"));
+            var remove = new List<string>();
+            foreach (string id in data.OfficerById.Keys)
+                if (id.StartsWith("child_")) remove.Add(id);
+            foreach (string id in remove)
+            {
+                data.OfficerById.Remove(id);
+                FemaleOfficerIds.Remove(id);
+            }
+        }
+
         public static string ChildStatName(string statKey)
         {
             return L.Get("stat_" + (statKey ?? ""));
@@ -924,7 +1013,8 @@ namespace ThreeDragons.Core
         {
             if (child == null) return "";
             string suffix = " " + L.F("child_inherited_stats",
-                ChildDisplayName(child), ChildStatsText(child));
+                ChildDisplayName(child), ChildGenderName(child),
+                ChildStatsText(child));
             if (child.IsHistorical)
                 suffix += " " + L.Get("child_historical_born");
             if (!string.IsNullOrEmpty(child.TalentStat))
@@ -3292,14 +3382,38 @@ namespace ThreeDragons.Core
                         ChildMatureMonths)
                     continue;
                 child.Matured = true;
+                Officer newOfficer = EnsureChildOfficer(state, child);
+                string fatherFaction;
+                if (newOfficer != null &&
+                    !state.DeadOfficers.Contains(child.OfficerId) &&
+                    !state.PrisonerOf.ContainsKey(child.OfficerId) &&
+                    !state.OfficerFaction.ContainsKey(child.OfficerId) &&
+                    state.OfficerFaction.TryGetValue(
+                        child.FatherOfficerId ?? "",
+                        out fatherFaction) &&
+                    !string.IsNullOrEmpty(fatherFaction))
+                {
+                    state.JoinFaction(child.OfficerId,
+                        fatherFaction, 80);
+                    string fatherCity;
+                    CityState cityState;
+                    if (state.OfficerCity.TryGetValue(
+                            child.FatherOfficerId ?? "",
+                            out fatherCity) &&
+                        state.Cities.TryGetValue(fatherCity,
+                            out cityState) &&
+                        cityState.OwnerFactionId == fatherFaction)
+                        state.OfficerCity[child.OfficerId] =
+                            fatherCity;
+                }
                 Officer father;
                 string fatherName = state.Data != null &&
                     state.Data.OfficerById.TryGetValue(
                         child.FatherOfficerId ?? "", out father)
                     ? L.Name(father) : "";
                 string matureMsg = L.F("child_matured", fatherName,
-                    ChildDisplayName(child), child.Potential,
-                    ChildStatsText(child));
+                    ChildDisplayName(child), ChildGenderName(child),
+                    child.Potential, ChildStatsText(child));
                 state.AddLog(matureMsg);
                 if (IsPlayerHolder(state, child.FatherOfficerId))
                     state.Alerts.Add(matureMsg);

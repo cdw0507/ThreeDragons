@@ -203,6 +203,7 @@ namespace ThreeDragons.Core
         public string default_name_ko; public string default_name_en;
         public bool is_historical; public bool naming_pending;
         public string historical_child_officer;
+        public string gender; public string officer_id;
     }
 
     [Serializable]
@@ -621,6 +622,8 @@ namespace ThreeDragons.Core
                         naming_pending = child.NamingPending,
                         historical_child_officer =
                             child.HistoricalChildOfficerId ?? "",
+                        gender = child.Gender ?? "male",
+                        officer_id = child.OfficerId ?? "",
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -776,6 +779,48 @@ namespace ThreeDragons.Core
             if (!playerKnown) return null;
 
             GameState state = GameState.Create(data, scenario, d.player_faction_id);
+            // 성장한 자식 신무장(남성/여성 모두)을 장수 상태 복원
+            // 전에 데이터에 다시 등록합니다.
+            if (d.version >= 26 && d.children_records != null)
+                foreach (SaveChild sc in d.children_records)
+                {
+                    if (sc == null || !sc.matured ||
+                        string.IsNullOrEmpty(sc.officer_id) ||
+                        data.OfficerById.ContainsKey(sc.officer_id))
+                        continue;
+                    MarriageSystem.EnsureChildOfficer(state,
+                        new ChildRecord
+                        {
+                            FatherOfficerId = sc.father ?? "",
+                            MotherOfficerId =
+                                sc.mother_officer ?? "",
+                            MotherNameKo = sc.mother_name_ko ?? "",
+                            MotherNameEn = sc.mother_name_en ?? "",
+                            MotherRank = sc.mother_rank ?? "secondary",
+                            BirthTurn = sc.birth_turn,
+                            BirthYear = sc.birth_year,
+                            Leadership = sc.leadership,
+                            Might = sc.might,
+                            Intelligence = sc.intelligence,
+                            Politics = sc.politics,
+                            Charm = sc.charm,
+                            Potential = sc.potential,
+                            TalentStat = sc.talent_stat ?? "",
+                            Matured = true,
+                            NameKo = sc.name_ko ?? "",
+                            NameEn = sc.name_en ?? "",
+                            DefaultNameKo =
+                                sc.default_name_ko ?? "",
+                            DefaultNameEn =
+                                sc.default_name_en ?? "",
+                            IsHistorical = sc.is_historical,
+                            HistoricalChildOfficerId =
+                                sc.historical_child_officer ?? "",
+                            Gender = sc.gender == "female"
+                                ? "female" : "male",
+                            OfficerId = sc.officer_id,
+                        });
+                }
             state.Year = d.year > 0 ? d.year : scenario.year;
             state.Month = Math.Max(1, Math.Min(12, d.month));
             state.TurnCount = d.turn_count;
@@ -1370,6 +1415,9 @@ namespace ThreeDragons.Core
                         IsHistorical = sc.is_historical,
                         HistoricalChildOfficerId =
                             sc.historical_child_officer ?? "",
+                        Gender = sc.gender == "female"
+                            ? "female" : "male",
+                        OfficerId = sc.officer_id ?? "",
                         NamingPending = sc.naming_pending &&
                             !sc.is_historical,
                     });
