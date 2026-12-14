@@ -73,6 +73,9 @@ namespace ThreeDragons.Core
         public bool RetreatBattle;   // 후퇴전까지 갔는지
         public bool RetreatEscaped;  // 후퇴 장수가 퇴각로 끝까지 도달했는지
         public bool GeneralCapturedOrKilled; // 후퇴/일기토에서 장수 체력 0
+        public int ManualSoldiersDefeated; // 수동 전투에서 플레이어 장수가 쓰러뜨린 병졸 수 (1:100 연출)
+        public int ManualMaxCombo;         // 수동 전투 최대 연속 타격
+        public bool ManualCaptureBonus;    // 적 병사 신속 처리로 적 장수 포로 기회 상승
     }
 
     /// <summary>

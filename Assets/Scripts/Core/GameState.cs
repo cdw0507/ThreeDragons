@@ -822,6 +822,11 @@ namespace ThreeDragons.Core
                 if (r.RetreatBattle)
                     manualText += " " + L.Get(r.RetreatEscaped
                         ? "manual_retreat_escaped" : "manual_retreat_caught");
+                if (r.ManualSoldiersDefeated > 0)
+                    manualText += " " + L.F("manual_soldiers_down",
+                        r.ManualSoldiersDefeated, r.ManualMaxCombo);
+                if (r.ManualCaptureBonus)
+                    manualText += " " + L.Get("manual_capture_bonus");
                 LastSiegeDetail = string.IsNullOrEmpty(LastSiegeDetail)
                     ? manualText : LastSiegeDetail + " " + manualText;
                 AddLog(L.F("log_manual_detail", L.Name(to.Def), manualText));
@@ -859,7 +864,10 @@ namespace ThreeDragons.Core
                     AddMerit(attacker.id, 20); // 점령 공적
                 }
                 // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
-                HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng);
+                // 수동 전투에서 적 병사를 빨리 처리하면 수비 장수 포로 확정
+                HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng,
+                    r.ManualCaptureBonus && defender != null
+                        ? defender.id : null);
                 result = L.F("log_capture", FactionName(factionId),
                     L.Name(to.Def), r.AttackerRemaining, r.DefenderLosses);
             }
@@ -891,7 +899,8 @@ namespace ThreeDragons.Core
         /// 플레이어가 잡은 포로는 처우 선택 대기 목록에, AI 포로는 즉시 판정합니다.
         /// </summary>
         private void HandleCapturedOfficers(string cityId, string defenderFaction,
-            string captorFaction, System.Random rng)
+            string captorFaction, System.Random rng,
+            string guaranteedCaptureId = null)
         {
             if (rng == null) rng = new System.Random();
             City city;
@@ -928,6 +937,7 @@ namespace ThreeDragons.Core
                 OfficerLoyalty.Remove(id);
                 SkillEffects capEff = SkillEffectsOf(o);
                 int captureChance = 40 - (capEff != null ? capEff.capture_avoid : 0);
+                if (id == guaranteedCaptureId) captureChance = 100;
                 if (rng.Next(100) < Math.Max(0, captureChance))
                 {
                     PrisonerOf[id] = captorFaction;

@@ -52,6 +52,15 @@ namespace ThreeDragons.UI
     ///    있고, 체력 0이면 사로잡히거나 사망, 끝까지 닿으면 퇴각 성공.
     ///    상대 장수는 체력이 나쁘면 만두를 먹으러 물러나고 여유
     ///    병력이 더 투입됩니다.
+    /// 4) 1:100 액션: 일기토/후퇴전에서는 양측 병졸이 최대
+    ///    100명 규모 풀에서 계속 투입됩니다. 무력이 높을수록 타격
+    ///    범위·위력·이동 속도·기력 상한이 커서 처절하게 조종하면
+    ///    100명도 쓰러뜨릴 수 있지만, 아무 조작도 안 하고 가만히
+    ///    있으면 화살이 꽂혀 고슴도치가 되고 기력이 닳아 결국
+    ///    사로잡히거나 죽습니다. 화살 튕겨내기, 공격 흘리기,
+    ///    커맨드 기술(위+손 어퍼컷, 점프 중 손 승룡권)로 막고
+    ///    베어야 합니다. 적 병사를 빨리 처리하면 적 장수를
+    ///    사로잡을 기회가 커집니다.
     ///
     /// 장수 얼굴은 기존 초상화(ArtLoader)를 몸통 스프라이트 머리에
     /// 얹고 체력바 옆 아이콘 + 필살기 컷인으로 반영합니다.
@@ -134,6 +143,37 @@ namespace ThreeDragons.UI
             public readonly List<Squad> ThrowHitSquads = new List<Squad>();
             public RectTransform Root;
             public RectTransform Weapon;
+            public Image BodyImage;
+            public Color BodyColor;
+            public float FlashTimer;
+            // 1:100 액션: 기력/방치/연속 타격
+            public float Stamina = 100f;
+            public float MaxStamina = 100f;
+            public float IdleTimer;     // 아무 조작도 안 한 시간
+            public int StuckArrows;     // 몸에 꽂힌 화살 수 (고슴도치)
+            public float InvulnTimer;   // 승룡권 등 무적 시간
+            public int Combo;           // 연속 타격 카운터
+            public float ComboTimer;
+            public int MaxCombo;
+            public int SoldiersDefeated; // 쓰러뜨린 적 병졸 수
+            public bool Exhausted;      // 기력 고갈로 쓰러진 상태
+        }
+
+        // 일기토/후퇴전에 투입되는 병졸 한 명 (최대 100명 풀)
+        private class Mob
+        {
+            public bool PlayerSide; // 어느 쪽 병졸인지
+            public bool Archer;
+            public float Hp;
+            public Vector2 Pos;
+            public float Vy;
+            public float KnockVx;
+            public float Stagger;
+            public float AttackCooldown;
+            public float ShootCooldown;
+            public bool Dead;
+            public RectTransform Root;
+            public Image Body;
         }
 
         private static readonly Color[] UnitColors =
@@ -179,6 +219,16 @@ namespace ThreeDragons.UI
 
         private Fighter _playerFighter;
         private Fighter _enemyFighter;
+        private readonly List<Mob> _mobs = new List<Mob>();
+        private int _soldierPoolAtk;   // 아직 투입 안 된 공격측 병졸 풀
+        private int _soldierPoolDef;   // 아직 투입 안 된 수비측 병졸 풀
+        private int _soldierPoolAtkTotal;
+        private int _soldierPoolDefTotal;
+        private float _mobSpawnTimer;
+        private float _duelElapsed;
+        private bool _captureBonus;    // 병사 신속 처리로 포로 기회 상승
+        private float _shakeTimer;
+        private Text _comboText;
         private float _arrowTimer;
         private float _subordinateTimer;
         private float _touchMoveTimer;
@@ -242,6 +292,9 @@ namespace ThreeDragons.UI
                 new Color(0.3f, 0.9f, 0.4f, 0.35f));
             Place(exit, -585, 0, 26, 440);
 
+            _comboText = UiFactory.CreateText(root, "Combo", "", 24,
+                new Color(1f, 0.85f, 0.3f), TextAnchor.MiddleCenter);
+            Place(_comboText.rectTransform, 0, 215, 700, 34);
             _status = UiFactory.CreateText(root, "Status", "", 18,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
             Place(_status.rectTransform, 0, -222, 1100, 30);
@@ -344,23 +397,27 @@ namespace ThreeDragons.UI
                 new Color(0f, 0f, 0f, 0f));
             _duelBar.GetComponent<Image>().raycastTarget = false;
             Place(_duelBar, 0, -305, 1200, 52);
-            BarButton(_duelBar, "Left", "◀", -540, 80,
+            BarButton(_duelBar, "Left", "◀", -555, 70,
                 () => TouchMove(-1));
-            BarButton(_duelBar, "Right", "▶", -445, 80,
+            BarButton(_duelBar, "Right", "▶", -480, 70,
                 () => TouchMove(1));
-            BarButton(_duelBar, "Hand", L.Get("bs_hand"), -320, 110,
+            BarButton(_duelBar, "Hand", L.Get("bs_hand"), -395, 90,
                 () => PlayerAttack(false));
-            BarButton(_duelBar, "Foot", L.Get("bs_foot"), -195, 110,
+            BarButton(_duelBar, "Foot", L.Get("bs_foot"), -300, 90,
                 () => PlayerAttack(true));
-            BarButton(_duelBar, "Jump", L.Get("bs_jump"), -70, 110,
+            BarButton(_duelBar, "Jump", L.Get("bs_jump"), -205, 90,
                 () => PlayerJump());
-            BarButton(_duelBar, "Special", L.Get("bs_special"), 65, 130,
+            BarButton(_duelBar, "Upper", L.Get("bs_uppercut"), -105, 100,
+                () => PlayerUppercut());
+            BarButton(_duelBar, "Rising", L.Get("bs_rising"), 5, 110,
+                () => PlayerRising());
+            BarButton(_duelBar, "Special", L.Get("bs_special"), 125, 110,
                 () => PlayerSpecial());
-            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 210,
-                120, () => { _duelAuto = !_duelAuto; });
+            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 240,
+                100, () => { _duelAuto = !_duelAuto; });
             // 일기토/후퇴전 도중에도 패스해 자동 판정으로 넘길 수 있음
             BarButton(_duelBar, "PassAuto",
-                L.Get("minigame_pass_auto"), 405, 210,
+                L.Get("minigame_pass_auto"), 430, 230,
                 () => FinishByAuto());
         }
 
@@ -481,6 +538,21 @@ namespace ThreeDragons.UI
                     BattleResolver.LeadershipOf(_setup.Defender),
                     (int)Math.Round(BattleResolver.FormationSpeedFactor(
                         _setup.Defender) * 100f));
+            if (_playerFighter != null && _enemyFighter != null &&
+                (_mode == Mode.Duel || _mode == Mode.Retreat))
+            {
+                _atkInfo.text += " · " + L.F("bs_stamina",
+                    (int)_playerFighter.Stamina,
+                    _playerFighter.SoldiersDefeated);
+                _defInfo.text += " · " + L.F("bs_stamina",
+                    (int)_enemyFighter.Stamina,
+                    _enemyFighter.SoldiersDefeated);
+                int combo = Math.Max(_playerFighter.Combo,
+                    _enemyFighter.Combo);
+                _comboText.text = combo >= 3
+                    ? L.F("bs_combo", combo) : "";
+            }
+            else if (_comboText != null) _comboText.text = "";
             SetHpFill(_atkHpFill, _atkHp / Math.Max(1f, _atkMaxHp), false);
             SetHpFill(_defHpFill, _defHp / Math.Max(1f, _defMaxHp), true);
         }
@@ -511,6 +583,15 @@ namespace ThreeDragons.UI
             {
                 _cutInTimer -= Time.deltaTime;
                 if (_cutInTimer <= 0f) _cutIn.gameObject.SetActive(false);
+            }
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer -= Time.deltaTime;
+                _field.anchoredPosition = new Vector2(
+                    (float)(_rng.NextDouble() - 0.5) * 14f,
+                    20f + (float)(_rng.NextDouble() - 0.5) * 10f);
+                if (_shakeTimer <= 0f)
+                    _field.anchoredPosition = new Vector2(0f, 20f);
             }
             switch (_mode)
             {
@@ -681,6 +762,490 @@ namespace ThreeDragons.UI
                 Finish(atk * _atkHp > def * _defHp, false);
         }
 
+
+        // ---------- 1:100 병졸 다수전 ----------
+        // 일기토/후퇴전에서는 양측 병졸이 최대 100명 규모 풀에서
+        // 계속 투입됩니다. 병졸 한 명은 부대 병력의 일부를 대표해
+        // 쓰러지면 해당 부대 병력도 그만큼 줄어듭니다. 무력이
+        // 높을수록 타격 범위·위력·이동 속도·기력 상한이 커서
+        // 처절하게 조종하면 100명도 쓰러뜨릴 수 있지만, 가만히
+        // 있으면 화살이 꽂혀 고슴도치가 되고 기력이 닳아
+        // 사로잡히거나 죽습니다.
+        private void InitSoldierPools(bool retreat)
+        {
+            ClearMobs();
+            _soldierPoolAtkTotal = SoldierPoolSize(_setup.AttackerTroops);
+            _soldierPoolDefTotal = SoldierPoolSize(_setup.DefenderTroops);
+            if (retreat)
+            {
+                // 후퇴전: 추격측 병졸이 대거 쫓아오고 후퇴측은 소수 호위
+                if (_retreatPlayerSide) _soldierPoolAtkTotal =
+                    Math.Min(_soldierPoolAtkTotal, 12);
+                else _soldierPoolDefTotal =
+                    Math.Min(_soldierPoolDefTotal, 12);
+            }
+            _soldierPoolAtk = _soldierPoolAtkTotal;
+            _soldierPoolDef = _soldierPoolDefTotal;
+            _mobSpawnTimer = 0.5f;
+            _duelElapsed = 0f;
+        }
+
+        private static int SoldierPoolSize(int troops)
+        {
+            // 병력이 많을수록 최대 100명까지 연출
+            return Math.Max(6, Math.Min(100, troops / 20));
+        }
+
+        private void ClearMobs()
+        {
+            foreach (Mob m in _mobs)
+                if (m.Root != null) Destroy(m.Root.gameObject);
+            _mobs.Clear();
+        }
+
+        private int ActiveMobs(bool playerSide)
+        {
+            int n = 0;
+            foreach (Mob m in _mobs)
+                if (!m.Dead && m.PlayerSide == playerSide) n++;
+            return n;
+        }
+
+        private void SpawnMob(bool playerSide)
+        {
+            float[] comp = playerSide
+                ? _setup.AttackerComp : _setup.DefenderComp;
+            float ranged = 0f;
+            if (comp != null && comp.Length > 2)
+                ranged = comp[1] + comp[2];
+            bool archer = _rng.NextDouble() < ranged * 0.8;
+            float x = playerSide ? -560f : 560f;
+            float y = -150f + (float)_rng.NextDouble() * 55f;
+            Color color = playerSide
+                ? _setup.AttackerColor : _setup.DefenderColor;
+            color = Color.Lerp(color, Color.black, 0.25f);
+            RectTransform rt = UiFactory.CreatePanel(_field, "Mob", color);
+            rt.GetComponent<Image>().raycastTarget = false;
+            Place(rt, x, y, 30, 54);
+            RectTransform head = UiFactory.CreatePanel(rt, "Head",
+                new Color(0.92f, 0.78f, 0.62f));
+            Place(head, 0, 36, 20, 20);
+            if (archer)
+            {
+                RectTransform bow = UiFactory.CreatePanel(rt, "Bow",
+                    new Color(0.6f, 0.4f, 0.2f));
+                Place(bow, playerSide ? 20f : -20f, 8, 6, 40);
+            }
+            _mobs.Add(new Mob
+            {
+                PlayerSide = playerSide,
+                Archer = archer,
+                // 병졸은 한두 방: 무력 높으면 한 방, 낮으면 두 방
+                Hp = 30f,
+                Pos = new Vector2(x, y),
+                AttackCooldown = 0.4f + (float)_rng.NextDouble() * 0.6f,
+                ShootCooldown = 1.2f + (float)_rng.NextDouble() * 1.6f,
+                Root = rt,
+                Body = rt.GetComponent<Image>(),
+            });
+        }
+
+        private void UpdateMobs(float dt, Fighter p, Fighter e)
+        {
+            // 투입: 화면 동시 병졸 수 제한, 풀에서 계속 충원
+            _mobSpawnTimer -= dt;
+            if (_mobSpawnTimer <= 0f)
+            {
+                _mobSpawnTimer = 0.55f;
+                if (_soldierPoolAtk > 0 && ActiveMobs(true) < 8)
+                {
+                    _soldierPoolAtk--;
+                    SpawnMob(true);
+                }
+                if (_soldierPoolDef > 0 && ActiveMobs(false) < 8)
+                {
+                    _soldierPoolDef--;
+                    SpawnMob(false);
+                }
+            }
+            foreach (Mob m in _mobs)
+            {
+                if (m.Dead) continue;
+                Fighter target = m.PlayerSide ? e : p;
+                if (target == null) continue;
+                if (m.Stagger > 0f) m.Stagger -= dt;
+                if (m.AttackCooldown > 0f) m.AttackCooldown -= dt;
+                if (m.ShootCooldown > 0f) m.ShootCooldown -= dt;
+                // 밀려남/공중
+                if (Math.Abs(m.KnockVx) > 1f)
+                {
+                    m.Pos.x += m.KnockVx * dt;
+                    m.KnockVx *= Math.Max(0f, 1f - dt * 5f);
+                }
+                if (m.Vy != 0f || m.Pos.y > -150f)
+                {
+                    m.Pos.y += m.Vy * dt;
+                    m.Vy -= 1100f * dt;
+                    if (m.Pos.y <= -150f) { m.Pos.y = -150f; m.Vy = 0f; }
+                }
+                float dx = target.Pos.x - m.Pos.x;
+                float dist = Math.Abs(dx);
+                if (m.Stagger <= 0f && m.Pos.y <= -140f)
+                {
+                    if (m.Archer)
+                    {
+                        // 궁병 병졸: 거리 유지하며 화살
+                        if (dist < 200f)
+                            m.Pos.x -= Math.Sign(dx) * 90f * dt;
+                        else if (dist > 340f)
+                            m.Pos.x += Math.Sign(dx) * 110f * dt;
+                        else if (m.ShootCooldown <= 0f)
+                        {
+                            m.ShootCooldown = 2.2f +
+                                (float)_rng.NextDouble() * 1.4f;
+                            SpawnMobArrow(m, target);
+                        }
+                    }
+                    else
+                    {
+                        float speed = 105f +
+                            (float)_rng.NextDouble() * 35f;
+                        if (dist > 52f)
+                            m.Pos.x += Math.Sign(dx) * speed * dt;
+                        else if (m.AttackCooldown <= 0f)
+                        {
+                            m.AttackCooldown = 1.0f +
+                                (float)_rng.NextDouble() * 0.7f;
+                            MobStrike(m, target);
+                        }
+                    }
+                }
+                m.Pos.x = Mathf.Clamp(m.Pos.x, -575f, 575f);
+                if (m.Root != null) m.Root.anchoredPosition = m.Pos;
+            }
+            // 죽은 병졸 정리
+            for (int i = _mobs.Count - 1; i >= 0; i--)
+                if (_mobs[i].Dead)
+                {
+                    if (_mobs[i].Root != null)
+                        Destroy(_mobs[i].Root.gameObject);
+                    _mobs.RemoveAt(i);
+                }
+        }
+
+        private void SpawnMobArrow(Mob m, Fighter target)
+        {
+            RectTransform rt = UiFactory.CreatePanel(_field, "Arrow",
+                new Color(0.95f, 0.85f, 0.5f));
+            rt.GetComponent<Image>().raycastTarget = false;
+            Place(rt, m.Pos.x, m.Pos.y + 55f, 34, 5);
+            _arrows.Add(new Arrow
+            {
+                Root = rt,
+                Pos = new Vector2(m.Pos.x, m.Pos.y + 55f),
+                Vx = (target.Pos.x >= m.Pos.x ? 1 : -1) * 540f,
+                FromPlayerSide = m.PlayerSide,
+            });
+        }
+
+        // 병졸의 육탄 공격: 가만히 있으면 계속 맞고 기력이 닳음
+        private void MobStrike(Mob m, Fighter target)
+        {
+            if (target.InvulnTimer > 0f || target.Thrown) return;
+            // 이동 중이거나 무력이 높으면 피하거나 막을 확률
+            bool moving = target.IdleTimer < 0.4f;
+            double evade = moving
+                ? 0.15 + MightOf(target.Officer) / 300.0 : 0.02;
+            if (_rng.NextDouble() < evade) return;
+            float dmg = 4f + (float)_rng.NextDouble() * 4f;
+            target.Hp -= dmg;
+            target.Stamina = Math.Max(0f, target.Stamina - 3f);
+            target.Combo = 0;
+            FlashFighter(target);
+            if (_rng.NextDouble() < 0.35)
+                target.Stagger = Math.Max(target.Stagger, 0.25f);
+        }
+
+        private void FlashFighter(Fighter f)
+        {
+            f.FlashTimer = 0.12f;
+            if (f.BodyImage != null) f.BodyImage.color = Color.white;
+        }
+
+        // 장수 공격이 닿는 범위의 적 병졸들을 함께 벰 (무력 비례 범위)
+        private int HitMobsInArc(Fighter self, float range, float dmg,
+            float knock, float launchVy)
+        {
+            if (self == null) return 0;
+            int hits = 0;
+            foreach (Mob m in _mobs)
+            {
+                if (m.Dead || m.PlayerSide == self.PlayerSide) continue;
+                float dx = m.Pos.x - self.Pos.x;
+                if (Math.Abs(dx) > range) continue;
+                if (Math.Abs(m.Pos.y - self.Pos.y) > 120f) continue;
+                // 바라보는 쪽 위주, 등 뒤는 가까운 경우만
+                if ((dx >= 0f ? 1 : -1) != self.Facing &&
+                    Math.Abs(dx) > 55f) continue;
+                DamageMob(self, m, dmg, knock, launchVy);
+                hits++;
+            }
+            return hits;
+        }
+
+        private void DamageMob(Fighter self, Mob m, float dmg,
+            float knock, float launchVy)
+        {
+            if (m.Dead) return;
+            m.Hp -= dmg;
+            m.Stagger = Math.Max(m.Stagger, 0.45f);
+            int dir = m.Pos.x >= self.Pos.x ? 1 : -1;
+            m.KnockVx = dir * knock;
+            if (launchVy > 0f) m.Vy = launchVy;
+            if (m.Body != null) m.Body.color = Color.white;
+            RegisterComboHit(self);
+            if (m.Hp > 0f) return;
+            m.Dead = true;
+            self.SoldiersDefeated++;
+            // 병졸 한 명이 대표하는 부대 병력만큼 차감
+            int poolTotal = m.PlayerSide
+                ? _soldierPoolAtkTotal : _soldierPoolDefTotal;
+            int troopsTotal = m.PlayerSide
+                ? _setup.AttackerTroops : _setup.DefenderTroops;
+            float represented = poolTotal > 0
+                ? (float)troopsTotal / poolTotal : 1f;
+            DeductSquadTroops(m.PlayerSide, represented);
+            if (self.SoldiersDefeated % 10 == 0)
+                SetStatus(L.F("bs_soldiers_down",
+                    L.Name(self.Officer), self.SoldiersDefeated));
+            CheckCaptureBonus(self);
+        }
+
+        private void DeductSquadTroops(bool playerSide, float amount)
+        {
+            Squad biggest = null;
+            foreach (Squad sq in _squads)
+                if (sq.PlayerSide == playerSide && sq.Troops > 0f &&
+                    (biggest == null || sq.Troops > biggest.Troops))
+                    biggest = sq;
+            if (biggest != null)
+                biggest.Troops = Math.Max(0f, biggest.Troops - amount);
+        }
+
+        private void RegisterComboHit(Fighter self)
+        {
+            self.Combo++;
+            self.ComboTimer = 2.2f;
+            if (self.Combo > self.MaxCombo) self.MaxCombo = self.Combo;
+            if (self.Combo > 0 && self.Combo % 10 == 0)
+                _shakeTimer = 0.15f; // 손맛: 연속 타격 시 화면 흔들림
+        }
+
+        // 적 병사를 빨리/많이 처리하면 적 장수 포로 기회 상승
+        private void CheckCaptureBonus(Fighter self)
+        {
+            if (_captureBonus) return;
+            int enemyPoolTotal = self.PlayerSide
+                ? _soldierPoolDefTotal : _soldierPoolAtkTotal;
+            int enemyPoolLeft = self.PlayerSide
+                ? _soldierPoolDef : _soldierPoolAtk;
+            int enemyActive = ActiveMobs(!self.PlayerSide);
+            bool cleared = enemyPoolLeft <= 0 && enemyActive <= 1;
+            bool routed = enemyPoolTotal >= 20 &&
+                self.SoldiersDefeated >= enemyPoolTotal * 0.6f;
+            if ((cleared || routed) && self.PlayerSide)
+            {
+                _captureBonus = true;
+                SetStatus(L.Get("bs_capture_chance"));
+            }
+        }
+
+        // 기력/방치: 가만히 있으면 화살이 꽂히고 기력이 닳아
+        // 결국 사로잡히거나 죽습니다. 이동/공격/튕겨내기/흘리기를
+        // 계속 해야 생존합니다.
+        private void UpdateFighterStamina(Fighter f, bool acted, float dt)
+        {
+            if (f == null) return;
+            if (f.InvulnTimer > 0f) f.InvulnTimer -= dt;
+            if (f.ComboTimer > 0f)
+            {
+                f.ComboTimer -= dt;
+                if (f.ComboTimer <= 0f) f.Combo = 0;
+            }
+            if (f.FlashTimer > 0f)
+            {
+                f.FlashTimer -= dt;
+                if (f.FlashTimer <= 0f && f.BodyImage != null)
+                    f.BodyImage.color = f.BodyColor;
+            }
+            bool aiControlled = !f.PlayerSide || _duelAuto;
+            if (acted || aiControlled)
+            {
+                f.IdleTimer = 0f;
+                // 움직이며 싸우면 기력이 조금씩 회복
+                f.Stamina = Math.Min(f.MaxStamina, f.Stamina + 2.5f * dt);
+            }
+            else
+            {
+                f.IdleTimer += dt;
+                if (f.IdleTimer > 1.2f)
+                {
+                    // 방치할수록 기력이 빠르게 닳음
+                    f.Stamina = Math.Max(0f, f.Stamina -
+                        dt * (3f + f.IdleTimer * 1.5f));
+                    if (f.PlayerSide && f.IdleTimer > 2.5f &&
+                        (int)(f.IdleTimer * 2f) !=
+                        (int)((f.IdleTimer - dt) * 2f))
+                        SetStatus(L.Get("bs_idle_warning"));
+                }
+            }
+            if (f.Stamina <= 0f && !f.Exhausted)
+            {
+                f.Exhausted = true;
+                f.Stagger = Math.Max(f.Stagger, 2.0f);
+                SetStatus(L.F("bs_exhausted", L.Name(f.Officer)));
+            }
+            if (f.Exhausted && f.Stamina > f.MaxStamina * 0.25f)
+                f.Exhausted = false;
+        }
+
+        private bool SpendFighterStamina(Fighter f, float amount)
+        {
+            if (f == null) return false;
+            if (f.Stamina < amount) return false;
+            f.Stamina -= amount;
+            f.IdleTimer = 0f;
+            return true;
+        }
+
+        // 화살 튕겨내기: 날아오는 화살을 향해 칼을 휘두르면 튕겨냄
+        private int TryDeflectArrows(Fighter self)
+        {
+            if (self == null) return 0;
+            int deflected = 0;
+            float range = 115f + MightOf(self.Officer) * 0.5f;
+            foreach (Arrow a in _arrows)
+            {
+                if (a.Dead || a.FromPlayerSide == self.PlayerSide)
+                    continue;
+                float dx = a.Pos.x - self.Pos.x;
+                bool incoming = (a.Vx > 0f && dx < 0f) ||
+                                (a.Vx < 0f && dx > 0f);
+                if (!incoming || Math.Abs(dx) > range) continue;
+                if (Math.Abs(a.Pos.y - (self.Pos.y + 40f)) > 85f)
+                    continue;
+                a.Dead = true;
+                if (a.Root != null) a.Root.gameObject.SetActive(false);
+                deflected++;
+                RegisterComboHit(self);
+            }
+            if (deflected > 0)
+            {
+                self.IdleTimer = 0f;
+                SetStatus(L.Get("bs_arrow_deflect"));
+            }
+            return deflected;
+        }
+
+        // 커맨드 기술: 위+손 어퍼컷 (이동방향 위, 천지를 먹다 모션)
+        private void PlayerUppercut()
+        {
+            if (_mode == Mode.Duel && !_duelAuto)
+                FighterUppercut(_playerFighter, _enemyFighter);
+            else if (_mode == Mode.Retreat)
+                FighterUppercut(
+                    _retreatPlayerSide ? _playerFighter : _enemyFighter,
+                    _retreatPlayerSide ? _enemyFighter : _playerFighter);
+        }
+
+        private void FighterUppercut(Fighter self, Fighter foe)
+        {
+            if (self == null || self.AttackCooldown > 0f ||
+                self.Stagger > 0f || self.Thrown ||
+                self.HeldBy != null || self.Holding != null) return;
+            if (!SpendFighterStamina(self, 12f))
+            {
+                SetStatus(L.Get("bs_no_stamina"));
+                return;
+            }
+            self.AttackCooldown = 0.75f;
+            self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.4f);
+            if (self.Weapon != null)
+                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * 85f); // 아래에서 위로 올려침
+            int might = MightOf(self.Officer);
+            float range = 125f + might * 0.6f;
+            HitMobsInArc(self, range, 22f + might * 0.55f,
+                180f + might * 2f, 520f);
+            if (foe != null && !foe.Thrown &&
+                Math.Abs(foe.Pos.x - self.Pos.x) <= range &&
+                Math.Abs(foe.Pos.y - self.Pos.y) < 110f &&
+                foe.InvulnTimer <= 0f)
+            {
+                foe.Hp -= 16f + might * 0.5f;
+                foe.Vy = 560f; // 공중으로 띄움
+                foe.Stagger = Math.Max(foe.Stagger, 0.7f);
+                foe.PendingActive = false;
+                FlashFighter(foe);
+                RegisterComboHit(self);
+            }
+            SetStatus(L.F("bs_uppercut_done", L.Name(self.Officer)));
+        }
+
+        // 커맨드 기술: 점프 중 손 승룡권 (회전하며 솟구침, 짧은 무적)
+        private void PlayerRising()
+        {
+            if (_mode == Mode.Duel && !_duelAuto)
+                FighterRising(_playerFighter, _enemyFighter);
+            else if (_mode == Mode.Retreat)
+                FighterRising(
+                    _retreatPlayerSide ? _playerFighter : _enemyFighter,
+                    _retreatPlayerSide ? _enemyFighter : _playerFighter);
+        }
+
+        private void FighterRising(Fighter self, Fighter foe)
+        {
+            if (self == null || self.AttackCooldown > 0f ||
+                self.Stagger > 0f || self.Thrown ||
+                self.HeldBy != null || self.Holding != null) return;
+            if (!SpendFighterStamina(self, 16f))
+            {
+                SetStatus(L.Get("bs_no_stamina"));
+                return;
+            }
+            self.AttackCooldown = 0.9f;
+            self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.5f);
+            self.Vy = 640f;
+            self.InvulnTimer = 0.5f;
+            if (self.Root != null)
+                self.Root.localRotation = Quaternion.Euler(0f, 0f,
+                    self.Facing * -30f);
+            int might = MightOf(self.Officer);
+            float range = 150f + might * 0.7f;
+            // 주변 병졸을 회전 타격으로 쓸어냄
+            foreach (Mob m in _mobs)
+            {
+                if (m.Dead || m.PlayerSide == self.PlayerSide) continue;
+                if (Math.Abs(m.Pos.x - self.Pos.x) > range) continue;
+                DamageMob(self, m, 26f + might * 0.6f,
+                    260f + might * 2.5f, 600f);
+            }
+            if (foe != null && !foe.Thrown &&
+                Math.Abs(foe.Pos.x - self.Pos.x) <= range &&
+                Math.Abs(foe.Pos.y - self.Pos.y) < 130f &&
+                foe.InvulnTimer <= 0f)
+            {
+                foe.Hp -= 20f + might * 0.65f;
+                foe.Vy = 620f;
+                foe.Stagger = Math.Max(foe.Stagger, 0.8f);
+                foe.PendingActive = false;
+                FlashFighter(foe);
+                RegisterComboHit(self);
+            }
+            _shakeTimer = Math.Max(_shakeTimer, 0.12f);
+            SetStatus(L.F("bs_rising_done", L.Name(self.Officer)));
+        }
+
         // ---------- 일기토 ----------
         private void ChallengeDuel()
         {
@@ -729,6 +1294,15 @@ namespace ThreeDragons.UI
                     ? " · " + weapon.Name : ""),
                 15, Color.white, TextAnchor.MiddleCenter);
             Place(name.rectTransform, 0, 92, 180, 24);
+            int might = MightOf(officer);
+            // 무력이 높을수록 기력 상한이 커서 1:100도 버틸 수 있음
+            float maxStamina = 70f + might * 0.6f;
+            float startStamina = maxStamina;
+            if (_setup != null && _setup.State != null && officer != null)
+                startStamina = Math.Max(maxStamina * 0.45f,
+                    Math.Min(maxStamina,
+                        EconomyUnits.StaminaOf(_setup.State, officer.id) *
+                        maxStamina / 100f));
             return new Fighter
             {
                 Officer = officer,
@@ -739,6 +1313,10 @@ namespace ThreeDragons.UI
                 Facing = playerSide ? 1 : -1,
                 Root = root,
                 Weapon = weaponRt,
+                BodyImage = body.GetComponent<Image>(),
+                BodyColor = bodyColor,
+                Stamina = startStamina,
+                MaxStamina = maxStamina,
             };
         }
 
@@ -798,6 +1376,9 @@ namespace ThreeDragons.UI
                 _defHp, _defMaxHp, 260f);
             _arrowTimer = 2.5f;
             _subordinateTimer = 4f;
+            InitSoldierPools(false);
+            SetStatus(L.F("bs_duel_soldiers",
+                _soldierPoolDefTotal, _soldierPoolAtkTotal));
         }
 
         private static int MightOf(Officer o)
@@ -834,6 +1415,13 @@ namespace ThreeDragons.UI
                 }
                 if (TryParryInput(_playerFighter, _enemyFighter, foot))
                     return;
+                // 화살 튕겨내기: 날아오는 화살을 향해 휘두르면 튕겨냄
+                if (TryDeflectArrows(_playerFighter) > 0)
+                {
+                    _playerFighter.AttackCooldown = Math.Max(
+                        _playerFighter.AttackCooldown, 0.25f);
+                    return;
+                }
                 FighterAttack(_playerFighter, _enemyFighter, foot, false);
             }
             else if (_mode == Mode.Retreat)
@@ -885,6 +1473,10 @@ namespace ThreeDragons.UI
             float dmg = (foot ? 14f : 10f) +
                         MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
             foe.Hp -= dmg; // 반격은 흘리기로 확정, 다시 흘릴 수 없음
+            FlashFighter(foe);
+            RegisterComboHit(self);
+            HitMobsInArc(self, 120f + MightOf(self.Officer) * 0.5f,
+                dmg, 200f, 0f);
             self.AttackCooldown = Math.Max(self.AttackCooldown, 0.30f);
             SetStatus(L.Get("bs_parry_success"));
         }
@@ -1124,11 +1716,18 @@ namespace ThreeDragons.UI
             // 필살기: 자기 체력 일정 소모
             self.Hp = Math.Max(1f, self.Hp - self.MaxHp * 0.05f);
             ShowCutIn(self.Officer);
-            if (Math.Abs(self.Pos.x - foe.Pos.x) < 190f)
+            float range = 190f + MightOf(self.Officer) * 0.8f;
+            HitMobsInArc(self, range,
+                30f + MightOf(self.Officer) * 0.9f, 320f, 420f);
+            if (Math.Abs(self.Pos.x - foe.Pos.x) < range &&
+                foe.InvulnTimer <= 0f)
             {
                 float dmg = (30f + MightOf(self.Officer) * 0.9f);
                 DealFighterDamage(foe, dmg, self);
+                FlashFighter(foe);
+                RegisterComboHit(self);
             }
+            _shakeTimer = Math.Max(_shakeTimer, 0.15f);
         }
 
         private void ShowCutIn(Officer officer)
@@ -1148,7 +1747,12 @@ namespace ThreeDragons.UI
             if (self == null || foe == null || self.AttackCooldown > 0f ||
                 self.Stagger > 0f || self.EatingMantou || self.Thrown ||
                 foe.Thrown || self.Holding != null ||
-                self.HeldBy != null || self.PendingActive) return;
+                self.HeldBy != null || self.PendingActive ||
+                self.Exhausted) return;
+            // 공격에도 기력이 조금씩 닳음 (무력 높을수록 효율적)
+            self.Stamina = Math.Max(0f, self.Stamina -
+                Math.Max(1f, 3.5f - MightOf(self.Officer) / 50f));
+            self.IdleTimer = 0f;
             // 예고 동작: 손/발 종류가 보이게 무기 자세를 취하고,
             // 닿기까지 짧은 시간이 있어 상대가 같은 종류로 흘릴 수 있음
             float windup = foot ? 0.48f : 0.38f;
@@ -1231,13 +1835,22 @@ namespace ThreeDragons.UI
             if (self.Weapon != null)
                 self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
                     self.Facing * (foot ? 40f : -55f));
-            float range = foot ? 150f : 125f;
+            int might = MightOf(self.Officer);
+            // 무력이 높을수록 타격 범위가 넓어 병졸 여럿을 한 번에 벰
+            float range = (foot ? 150f : 125f) + might * 0.55f;
+            float dmg = (foot ? 14f : 10f) +
+                        might * (foot ? 0.35f : 0.28f);
+            HitMobsInArc(self, range, dmg * 1.25f,
+                170f + might * 2f, foot ? 260f : 0f);
             if (Math.Abs(self.Pos.x - foe.Pos.x) <= range &&
-                Math.Abs(self.Pos.y - foe.Pos.y) < 90f)
+                Math.Abs(self.Pos.y - foe.Pos.y) < 90f &&
+                foe.InvulnTimer <= 0f)
             {
-                float dmg = (foot ? 14f : 10f) +
-                            MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
                 foe.Hp -= dmg;
+                FlashFighter(foe);
+                RegisterComboHit(self);
+                foe.Pos.x = Mathf.Clamp(foe.Pos.x +
+                    self.Facing * (12f + might * 0.25f), -540f, 540f);
                 // 맞으면 잠시 경직: 공격 중에 붙어 잡으려던 쪽도
                 // 그대로 맞고, 곧바로 잡기로 이어지지 않습니다.
                 foe.Stagger = Math.Max(foe.Stagger, 0.35f);
@@ -1251,17 +1864,29 @@ namespace ThreeDragons.UI
             foe.Hp -= dmg;
         }
 
+        private int CountMobsNear(Fighter f, float range)
+        {
+            int n = 0;
+            foreach (Mob m in _mobs)
+                if (!m.Dead && m.PlayerSide != f.PlayerSide &&
+                    Math.Abs(m.Pos.x - f.Pos.x) <= range) n++;
+            return n;
+        }
+
         private void UpdateDuel(float dt)
         {
             Fighter p = _playerFighter;
             Fighter e = _enemyFighter;
             if (p == null || e == null) return;
 
+            _duelElapsed += dt;
             // 플레이어 입력 (키보드) 또는 오토 AI
             int move = 0;
+            bool playerActed = false;
             if (_duelAuto)
             {
                 move = AiMove(p, e, dt);
+                playerActed = true;
             }
             else
             {
@@ -1275,14 +1900,23 @@ namespace ThreeDragons.UI
                     move = _touchMoveDir;
                 }
                 _playerMoveDir = move;
+                bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
+                              Input.GetKey(KeyCode.W);
+                bool airborne = p.Pos.y > -115f;
                 if (Input.GetKeyDown(KeyCode.J) &&
                     Input.GetKey(KeyCode.K))
-                    FighterSpecial(p, e);
+                { FighterSpecial(p, e); playerActed = true; }
+                else if (upHeld && Input.GetKeyDown(KeyCode.J))
+                { PlayerUppercut(); playerActed = true; } // 위+손 어퍼컷
+                else if (airborne && Input.GetKeyDown(KeyCode.J))
+                { PlayerRising(); playerActed = true; } // 점프 중 손 승룡권
                 else if (Input.GetKeyDown(KeyCode.J))
-                    PlayerAttack(false);
+                { PlayerAttack(false); playerActed = true; }
                 else if (Input.GetKeyDown(KeyCode.K))
-                    PlayerAttack(true);
-                if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
+                { PlayerAttack(true); playerActed = true; }
+                if (Input.GetKeyDown(KeyCode.Space))
+                { PlayerJump(); playerActed = true; }
+                if (move != 0) playerActed = true;
             }
             int playerMoveForGrab = move;
             _playerMoveDir = _duelAuto ? 0 : move;
@@ -1303,11 +1937,17 @@ namespace ThreeDragons.UI
             UpdateThrownCollisions(p);
             UpdateThrownCollisions(e);
 
-            // 부하 등장: 병종 구성에 맞는 부하가 화살/연노/보병 공격
+            // 병졸 다수전 + 기력/방치 판정
+            UpdateMobs(dt, p, e);
+            UpdateFighterStamina(p, playerActed, dt);
+            UpdateFighterStamina(e, true, dt);
+
+            // 부하 등장: 병종 구성에 맞는 부하가 화살/연노/보병 공격.
+            // 가만히 있을수록 화살이 더 자주 날아와 고슴도치가 됩니다.
             _subordinateTimer -= dt;
             if (_subordinateTimer <= 0f)
             {
-                _subordinateTimer = 5f;
+                _subordinateTimer = p.IdleTimer > 2f ? 1.4f : 5f;
                 SpawnSubordinateArrow(false); // 수비 부하 → 플레이어
                 SpawnSubordinateArrow(true);  // 아군 부하 → 상대
             }
@@ -1320,6 +1960,16 @@ namespace ThreeDragons.UI
             _atkHp = p.Hp;
             _defHp = e.Hp;
 
+            // 기력 고갈 + 포위/화살 꽂힘 → 사로잡히거나 쓰러짐
+            if (p.Exhausted && (p.StuckArrows >= 4 ||
+                CountMobsNear(p, 130f) >= 3))
+                p.Hp = Math.Min(p.Hp, p.MaxHp * 0.2f);
+            if (e.Exhausted && (e.StuckArrows >= 4 ||
+                CountMobsNear(e, 130f) >= 3))
+            {
+                e.Hp = Math.Min(e.Hp, e.MaxHp * 0.2f);
+                _captureBonus = true;
+            }
             // 승부 결정: 체력 25% 이하 또는 0
             if (e.Hp <= e.MaxHp * 0.25f || p.Hp <= p.MaxHp * 0.25f)
             {
@@ -1378,6 +2028,16 @@ namespace ThreeDragons.UI
             {
                 self.KeepFacingWhileMoving = true;
                 return dist > 0 ? -1 : 1; // 정면 잡기 구간에서 물러남
+            }
+            // 병졸에 포위되면 커맨드 기술로 쓸어냄 (오토 1:100)
+            if (CountMobsNear(self, 150f) >= 3 &&
+                self.AttackCooldown <= 0f && _rng.NextDouble() < dt * 1.2)
+            {
+                if (_rng.NextDouble() < 0.5)
+                    FighterRising(self, foe);
+                else
+                    FighterUppercut(self, foe);
+                return 0;
             }
             if (Math.Abs(dist) > 110f) return dist > 0 ? 1 : -1;
             // 근접: 무력 기반 자동 공격/필살기.
@@ -1441,8 +2101,11 @@ namespace ThreeDragons.UI
                     f.DesiredFacing = 0;
                     f.FacingChangeTimer = 0f;
                 }
-                // 잡은 상태에서는 끌고 가느라 느려짐
-                float speed = f.Holding != null ? 110f : 260f;
+                // 잡은 상태에서는 끌고 가느라 느려짐.
+                // 무력이 높을수록 이동이 빨라 포위를 빠져나오기 쉬움
+                float speed = f.Holding != null
+                    ? 110f : 215f + MightOf(f.Officer) * 0.95f;
+                if (f.Exhausted) speed *= 0.45f;
                 f.Pos.x = Mathf.Clamp(f.Pos.x + move * speed * dt,
                     -540f, 540f);
             }
@@ -1454,6 +2117,8 @@ namespace ThreeDragons.UI
                 {
                     f.Pos.y = -120f;
                     f.Vy = 0f;
+                    if (f.Root != null && !f.Thrown)
+                        f.Root.localRotation = Quaternion.identity;
                     if (f.Thrown)
                     {
                         // 낙하 피해 + 경직
@@ -1529,7 +2194,40 @@ namespace ThreeDragons.UI
                 {
                     a.Dead = true;
                     a.Root.gameObject.SetActive(false);
-                    DealFighterDamage(target, 16f, null);
+                    if (target.InvulnTimer > 0f) continue;
+                    // 움직이며 조종 중이면 무력 비례로 튕겨낼 확률.
+                    // 가만히 있으면 그대로 꽂혀 고슴도치가 됩니다.
+                    bool aiTarget = !target.PlayerSide || _duelAuto;
+                    double deflect = aiTarget || target.IdleTimer < 0.4f
+                        ? 0.10 + MightOf(target.Officer) / 220.0 : 0.0;
+                    if (_rng.NextDouble() < deflect)
+                    {
+                        RegisterComboHit(target);
+                        if (target.PlayerSide)
+                            SetStatus(L.Get("bs_arrow_deflect"));
+                        continue;
+                    }
+                    float dmg = target.IdleTimer > 1.2f ? 22f : 16f;
+                    DealFighterDamage(target, dmg, null);
+                    target.StuckArrows++;
+                    target.Stamina = Math.Max(0f, target.Stamina - 6f);
+                    target.Combo = 0;
+                    FlashFighter(target);
+                    // 꽂힌 화살 연출
+                    if (target.Root != null && target.StuckArrows <= 8)
+                    {
+                        RectTransform stuck = UiFactory.CreatePanel(
+                            target.Root, "StuckArrow",
+                            new Color(0.95f, 0.85f, 0.5f));
+                        stuck.GetComponent<Image>().raycastTarget = false;
+                        Place(stuck,
+                            (a.Vx > 0f ? -34f : 34f),
+                            -10f + target.StuckArrows * 13f, 36, 4);
+                        stuck.localRotation = Quaternion.Euler(0f, 0f,
+                            a.Vx > 0f ? 18f : -18f);
+                    }
+                    if (target.StuckArrows >= 5 && target.PlayerSide)
+                        SetStatus(L.Get("bs_hedgehog"));
                 }
                 if (Math.Abs(a.Pos.x) > 600f)
                 {
@@ -1550,6 +2248,7 @@ namespace ThreeDragons.UI
             foreach (Arrow a in _arrows)
                 if (a.Root != null) Destroy(a.Root.gameObject);
             _arrows.Clear();
+            ClearMobs();
             _mode = Mode.Squad;
             _duelBar.gameObject.SetActive(false);
             _squadBar.gameObject.SetActive(true);
@@ -1579,6 +2278,7 @@ namespace ThreeDragons.UI
                 _defHp, _defMaxHp, playerSideRetreating ? 320f : 120f);
             _arrowTimer = 1.2f;
             _mantouTimer = 0f;
+            InitSoldierPools(true);
         }
 
         private void RetreatAttack()
@@ -1587,17 +2287,11 @@ namespace ThreeDragons.UI
             Fighter self = _retreatPlayerSide ? _playerFighter : _enemyFighter;
             if (self == null) return;
             self.Facing = 1; // 뒤(우측)를 향해 휘두름
-            foreach (Arrow a in _arrows)
-            {
-                if (a.Dead) continue;
-                if (Math.Abs(a.Pos.x - self.Pos.x) < 110f &&
-                    a.Pos.x > self.Pos.x)
-                {
-                    a.Dead = true;
-                    a.Root.gameObject.SetActive(false);
-                    SetStatus(L.Get("bs_arrow_deflect"));
-                }
-            }
+            self.IdleTimer = 0f;
+            TryDeflectArrows(self);
+            // 쫓아오는 병졸도 함께 벰
+            HitMobsInArc(self, 125f + MightOf(self.Officer) * 0.55f,
+                14f + MightOf(self.Officer) * 0.4f, 200f, 0f);
             // 추격 중이면 상대 장수 타격도 가능
             if (!_retreatPlayerSide && _playerFighter != null &&
                 _enemyFighter != null &&
@@ -1632,8 +2326,10 @@ namespace ThreeDragons.UI
                     retreating.EatingMantou = false;
             }
 
+            _duelElapsed += dt;
             // 후퇴 이동 (플레이어면 직접 조작, 상대면 AI)
             int move = -1;
+            bool retreatActed = !_retreatPlayerSide || _duelAuto;
             if (_retreatPlayerSide && !_duelAuto)
             {
                 move = 0;
@@ -1646,7 +2342,20 @@ namespace ThreeDragons.UI
                     _touchMoveTimer -= dt;
                     move = _touchMoveDir;
                 }
-                if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+                bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
+                              Input.GetKey(KeyCode.W);
+                if (upHeld && Input.GetKeyDown(KeyCode.J))
+                    PlayerUppercut();
+                else if (retreating.Pos.y > -115f &&
+                         Input.GetKeyDown(KeyCode.J))
+                    PlayerRising();
+                else if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+                else if (Input.GetKeyDown(KeyCode.K)) RetreatAttack();
+                if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
+                retreatActed = move != 0 ||
+                    Input.GetKeyDown(KeyCode.J) ||
+                    Input.GetKeyDown(KeyCode.K) ||
+                    Input.GetKeyDown(KeyCode.Space);
             }
             if (!retreating.EatingMantou)
                 MoveFighter(retreating, move, dt);
@@ -1666,15 +2375,28 @@ namespace ThreeDragons.UI
                     _touchMoveTimer -= dt;
                     pursueMove = _touchMoveDir;
                 }
-                if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+                bool upHeld2 = Input.GetKey(KeyCode.UpArrow) ||
+                               Input.GetKey(KeyCode.W);
+                if (upHeld2 && Input.GetKeyDown(KeyCode.J))
+                    PlayerUppercut();
+                else if (pursuer.Pos.y > -115f &&
+                         Input.GetKeyDown(KeyCode.J))
+                    PlayerRising();
+                else if (Input.GetKeyDown(KeyCode.J)) RetreatAttack();
+                if (Input.GetKeyDown(KeyCode.Space)) PlayerJump();
             }
             MoveFighter(pursuer, pursueMove, dt);
+            // 추격 병졸 다수 + 기력/방치 판정
+            UpdateMobs(dt, _playerFighter, _enemyFighter);
+            UpdateFighterStamina(retreating, retreatActed, dt);
+            UpdateFighterStamina(pursuer, true, dt);
 
             // 뒤에서 화살: 추격측 부하가 쏨
             _arrowTimer -= dt;
             if (_arrowTimer <= 0f)
             {
-                _arrowTimer = 1.6f;
+                // 가만히 있으면 화살이 더 자주 날아옴
+                _arrowTimer = retreating.IdleTimer > 1.5f ? 0.8f : 1.6f;
                 RectTransform rt = UiFactory.CreatePanel(_field, "Arrow",
                     new Color(0.95f, 0.85f, 0.5f));
                 float x = Math.Min(570f, retreating.Pos.x + 420f);
@@ -1703,7 +2425,19 @@ namespace ThreeDragons.UI
                         retreatOfficer != null &&
                         OfficerLife.HasHorse(_setup.State,
                             retreatOfficer.id);
-                    if (!hasHorse) retreating.Hp -= 20f;
+                    if (!hasHorse)
+                    {
+                        retreating.Hp -=
+                            retreating.IdleTimer > 1.2f ? 26f : 20f;
+                        retreating.StuckArrows++;
+                        retreating.Stamina = Math.Max(0f,
+                            retreating.Stamina - 7f);
+                        retreating.Combo = 0;
+                        FlashFighter(retreating);
+                        if (retreating.StuckArrows >= 5 &&
+                            _retreatPlayerSide)
+                            SetStatus(L.Get("bs_hedgehog"));
+                    }
                     else SetStatus(L.Get("bs_horse_escape"));
                 }
                 if (a.Pos.x < -600f)
@@ -1716,9 +2450,14 @@ namespace ThreeDragons.UI
             if (_retreatPlayerSide) _atkHp = retreating.Hp;
             else _defHp = retreating.Hp;
 
+            if (retreating.Exhausted &&
+                (retreating.StuckArrows >= 4 ||
+                 CountMobsNear(retreating, 140f) >= 3))
+                retreating.Hp = 0f; // 기력 고갈+포위 → 사로잡힘
             if (retreating.Hp <= 0f)
             {
                 _generalDown = true;
+                if (!_retreatPlayerSide) _captureBonus = true;
                 _retreatEscaped = false;
                 SetStatus(L.Get("bs_retreat_caught"));
                 Finish(!_retreatPlayerSide, true);
@@ -1744,6 +2483,27 @@ namespace ThreeDragons.UI
                 BattleResolver.OfficerFactor(_setup.Defender) *
                 BattleResolver.DefenderBonus *
                 (_defHp / Math.Max(1f, _defMaxHp));
+            // 오토 1:100: 무력 차이가 크면 소수 병력으로도
+            // 병졸 다수를 베어 전세를 뒤집을 확률 반영
+            int mightGap = MightOf(_setup.Attacker) -
+                           MightOf(_setup.Defender);
+            if (_mode == Mode.Duel || _mode == Mode.Retreat)
+            {
+                double heroChance = Math.Max(0.0, Math.Min(0.45,
+                    mightGap * 0.008));
+                if (_rng.NextDouble() < heroChance)
+                {
+                    atkPower *= 1.35f;
+                    _captureBonus = true;
+                    if (_playerFighter != null)
+                        _playerFighter.SoldiersDefeated +=
+                            20 + Math.Max(0, mightGap);
+                }
+                double enemyHeroChance = Math.Max(0.0, Math.Min(0.45,
+                    -mightGap * 0.008));
+                if (_rng.NextDouble() < enemyHeroChance)
+                    defPower *= 1.35f;
+            }
             Finish(atkPower > defPower, false);
         }
 
@@ -1779,6 +2539,11 @@ namespace ThreeDragons.UI
                 RetreatBattle = viaRetreat,
                 RetreatEscaped = _retreatEscaped,
                 GeneralCapturedOrKilled = _generalDown,
+                ManualSoldiersDefeated = _playerFighter != null
+                    ? _playerFighter.SoldiersDefeated : 0,
+                ManualMaxCombo = _playerFighter != null
+                    ? _playerFighter.MaxCombo : 0,
+                ManualCaptureBonus = _captureBonus,
                 AttackerFormationSpeed = BattleResolver.FormationSpeedFactor(_setup.Attacker),
                 DefenderFormationSpeed = BattleResolver.FormationSpeedFactor(_setup.Defender),
                 AttackerFormationRounds = Math.Max(1, (int)Math.Ceiling(3f / BattleResolver.FormationSpeedFactor(_setup.Attacker))),
