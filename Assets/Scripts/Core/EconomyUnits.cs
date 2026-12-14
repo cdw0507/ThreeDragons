@@ -144,6 +144,13 @@ namespace ThreeDragons.Core
         public const float WaterBase = 2f;
         public const float WaterImportanceFactor = 0.7f;
         public const float TrainingPer1000 = 0.3f;
+        // 자동개간 구독: 켜면 미니게임 없이 개간수치가 자동 상한까지
+        // 매월 유지/상승합니다. 비용은 기존 구독 표준 수준(도시당 월
+        // 약 12) 안에서 도시당 월 1 안팎으로 잡았습니다.
+        public const float CultivationBase = 0.5f;
+        public const float CultivationImportanceFactor = 0.1f;
+        public const int CultivationAutoCap = 65;    // 자동 상한 (수동 미니게임 95)
+        public const int CultivationManualCap = 95;
         public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
         public const float TrainingAutoCap = 70f;     // 자동 훈련 상한 (수동 90)
         public const int BanditThreshold = 30;
@@ -151,6 +158,35 @@ namespace ThreeDragons.Core
         public const int CommandStaminaCost = 25;
         public const int BattleStaminaCost = 15;
         public const int StaminaRegen = 10;
+
+        /// <summary>도시 초기 개간수치(비옥도): 중요도와 지형으로 결정.
+        /// 평야·강·호수가 비옥하고 산지·사막·변경은 척박합니다.
+        /// 비옥한 도시는 미니게임 땅 고르기 작업이 적고, 척박하거나
+        /// 방치해 수치가 낮아진 도시는 잡초가 무성합니다.</summary>
+        public static int InitialCultivation(City c)
+        {
+            if (c == null) return 55;
+            int v = 34 + c.importance * 6;
+            if (c.terrain != null)
+                foreach (string t in c.terrain)
+                {
+                    switch (t)
+                    {
+                        case "plain": v += 8; break;
+                        case "river": v += 6; break;
+                        case "lake": v += 5; break;
+                        case "basin": v += 4; break;
+                        case "coast": v += 3; break;
+                        case "oasis": v += 2; break;
+                        case "steppe": v -= 2; break;
+                        case "plateau": v -= 3; break;
+                        case "frontier": v -= 4; break;
+                        case "mountain": v -= 8; break;
+                        case "desert": v -= 10; break;
+                    }
+                }
+            return Math.Max(20, Math.Min(78, v));
+        }
 
         public static float[] PresetRatios(string presetId)
         {
@@ -318,7 +354,7 @@ namespace ThreeDragons.Core
             return false;
         }
 
-        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련].</summary>
+        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간].</summary>
         public static float[] CityAutoCosts(GameState state, CityState cs)
         {
             return new[]
@@ -327,6 +363,8 @@ namespace ThreeDragons.Core
                 SecurityBase + cs.Development * SecurityDevFactor,
                 WaterBase + cs.Def.importance * WaterImportanceFactor,
                 cs.Troops / 1000f * TrainingPer1000,
+                CultivationBase +
+                    cs.Def.importance * CultivationImportanceFactor,
             };
         }
 
@@ -336,12 +374,13 @@ namespace ThreeDragons.Core
         {
             if (state == null || faction == null) return 0f;
             bool[] on = { faction.AutoScout, faction.AutoSecurity,
-                          faction.AutoWater, faction.AutoTraining };
+                          faction.AutoWater, faction.AutoTraining,
+                          faction.AutoCultivation };
             float total = 0f;
             foreach (CityState cs in state.CitiesOf(faction.Id))
             {
                 float[] costs = CityAutoCosts(state, cs);
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 5; i++)
                     if (on[i]) total += costs[i];
             }
             return total;
@@ -480,7 +519,8 @@ namespace ThreeDragons.Core
             {
                 if (faction.Id == "Neutral" || !faction.Alive) continue;
                 bool[] on = { faction.AutoScout, faction.AutoSecurity,
-                              faction.AutoWater, faction.AutoTraining };
+                              faction.AutoWater, faction.AutoTraining,
+                              faction.AutoCultivation };
                 // AI는 예비금 1,500을 남기고, 플레이어는 자금 범위에서
                 // 중요도 높은 도시부터 부분 구독합니다.
                 float budget = faction.IsPlayer
@@ -491,7 +531,7 @@ namespace ThreeDragons.Core
                 {
                     float[] costs = CityAutoCosts(state, cs);
                     float cityCost = 0f;
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 5; i++)
                         if (on[i]) cityCost += costs[i];
                     bool active = cityCost <= 0f || budget >= cityCost;
                     if (active && cityCost > 0f)
@@ -503,6 +543,7 @@ namespace ThreeDragons.Core
                     cs.AutoSecurityPaid = active && on[1];
                     cs.AutoWaterPaid = active && on[2];
                     cs.AutoTrainingPaid = active && on[3];
+                    cs.AutoCultivationPaid = active && on[4];
                 }
                 faction.Gold = Math.Max(0, faction.Gold - (int)paid);
             }
@@ -530,6 +571,24 @@ namespace ThreeDragons.Core
                 cs.WaterDamage = Math.Max(0, cs.WaterDamage -
                     (cs.AutoWaterPaid ? 25 : 6));
 
+                // 자동개간 구독: 켜져 있으면 미니게임 없이 자동 상한까지
+                // 매월 +4 유지/상승. 수동 미니게임으로 올린 상한 초과분은
+                // 월 -1씩 서서히 내려갑니다. 구독을 꺼두면 방치로 두 달에
+                // -1 하락해 쌀수입이 줄고 미니게임 잡초가 무성해집니다.
+                // 구독이 켜져 있는데 자금 부족으로 미납이면 상승만 없고
+                // 수치는 유지됩니다(악순환 방지).
+                if (cs.AutoCultivationPaid)
+                {
+                    if (cs.Cultivation < CultivationAutoCap)
+                        cs.Cultivation = Math.Min(CultivationAutoCap,
+                            cs.Cultivation + 4);
+                    else if (cs.Cultivation > CultivationAutoCap)
+                        cs.Cultivation--;
+                }
+                else if (!owner.AutoCultivation &&
+                         state.TurnCount % 2 == 0)
+                    cs.Cultivation = Math.Max(10, cs.Cultivation - 1);
+
                 if (cs.AutoTrainingPaid && cs.Training < TrainingAutoCap)
                     cs.Training = Math.Min(TrainingAutoCap, cs.Training + 4f);
                 // 훈련 자연로그 감쇠 (하한 35)
@@ -554,6 +613,7 @@ namespace ThreeDragons.Core
                         cs.Troops -= troopLoss;
                         cs.Morale = Math.Max(5, cs.Morale - 3);
                         cs.Development = Math.Max(10, cs.Development - 2);
+                        cs.Cultivation = Math.Max(10, cs.Cultivation - 3);
                         if (isPlayer)
                         {
                             string msg = L.F("log_bandits",
@@ -571,6 +631,7 @@ namespace ThreeDragons.Core
                         cs.WaterDamage + 25 + rng.Next(26));
                     cs.Development = Math.Max(10, cs.Development - 2);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
+                    cs.Cultivation = Math.Max(10, cs.Cultivation - 6);
                     if (isPlayer)
                     {
                         string msg = L.F("log_disaster", L.Name(cs.Def),

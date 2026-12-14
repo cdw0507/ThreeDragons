@@ -16,6 +16,8 @@ namespace ThreeDragons.Core
         // v3: 유지보수 구독 / 병종 구성 (구버전 저장은 기본값 보정)
         public bool auto_scout; public bool auto_security;
         public bool auto_water; public bool auto_training;
+        // v5: 자동개간 구독 (구버전 저장은 켬 기본값)
+        public bool auto_cultivation;
         public string unit_preset;
         public List<float> unit_ratios = new List<float>();
         public List<float> effective_unit_ratios = new List<float>();
@@ -31,6 +33,8 @@ namespace ThreeDragons.Core
         public int morale; public int last_command_turn;
         // v3: 치안/훈련/재해 피해
         public int security; public float training; public int water_damage;
+        // v5: 개간수치 (구버전 저장은 초기 비옥도 기본값)
+        public int cultivation;
     }
 
     [Serializable]
@@ -55,7 +59,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 4;
+        public int version = 5;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -116,6 +120,7 @@ namespace ThreeDragons.Core
                     auto_security = f.AutoSecurity,
                     auto_water = f.AutoWater,
                     auto_training = f.AutoTraining,
+                    auto_cultivation = f.AutoCultivation,
                     unit_preset = f.UnitPreset ?? "balanced",
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
@@ -134,6 +139,7 @@ namespace ThreeDragons.Core
                     morale = cs.Morale, last_command_turn = cs.LastCommandTurn,
                     security = cs.Security, training = cs.Training,
                     water_damage = cs.WaterDamage,
+                    cultivation = cs.Cultivation,
                 });
             foreach (KeyValuePair<string, string> kv in state.OfficerFaction)
             {
@@ -283,6 +289,8 @@ namespace ThreeDragons.Core
                         f.EffectiveWarshipRatio = Math.Max(0f,
                             Math.Min(1f, sf.effective_warship_ratio));
                     }
+                    if (d.version >= 5)
+                        f.AutoCultivation = sf.auto_cultivation;
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
@@ -310,6 +318,10 @@ namespace ThreeDragons.Core
                         cs.WaterDamage =
                             Math.Max(0, Math.Min(100, sc.water_damage));
                     }
+                    if (d.version >= 5)
+                        cs.Cultivation = Math.Max(0,
+                            Math.Min(100, sc.cultivation));
+                    // 구버전: Create 시점 초기 비옥도 유지
                 }
             }
             state.OfficerFaction.Clear();

@@ -566,7 +566,8 @@ namespace ThreeDragons.UI
                     L.Get("morale") + " " + cs.Morale + " · " +
                     L.Get("monthly_income") + " " + cs.EffectiveIncome +
                     "\n" + L.Get("security") + " " + cs.Security + " · " +
-                    L.Get("training") + " " + (int)cs.Training +
+                    L.Get("training") + " " + (int)cs.Training + " · " +
+                    L.Get("cultivation") + " " + cs.Cultivation +
                     (cs.WaterDamage > 0
                         ? " · " + L.Get("water_damage") + " " + cs.WaterDamage
                         : ""),
@@ -629,7 +630,9 @@ namespace ThreeDragons.UI
                     y -= 38f;
                 }
 
-                // 자기 도시 명령 버튼 (개발/징병/수색/민심, 2열)
+                // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간 자동, 2열)
+                // 자동개간 구독이 켜져 있으면 미니게임 없이 자동 유지되고,
+                // 직접 개간을 고를 때만 팜 미니게임이 열립니다.
                 if (cs.OwnerFactionId == _state.PlayerFactionId)
                 {
                     Text cmdTitle = UiFactory.CreateText(_detailPanel, "CmdTitle",
@@ -647,9 +650,11 @@ namespace ThreeDragons.UI
                         GameState.CityCommand.Conscript,
                         GameState.CityCommand.Search,
                         GameState.CityCommand.Pacify,
+                        GameState.CityCommand.Cultivate,
                     };
                     string[] cmdKeys =
-                        { "cmd_develop", "cmd_conscript", "cmd_search", "cmd_pacify" };
+                        { "cmd_develop", "cmd_conscript", "cmd_search",
+                          "cmd_pacify", "cmd_cultivate_auto" };
                     for (int i = 0; i < commands.Length; i++)
                     {
                         GameState.CityCommand capturedCmd = commands[i];
@@ -677,6 +682,53 @@ namespace ThreeDragons.UI
                         crt.offsetMin = new Vector2(i % 2 == 0 ? 16f : 4f, y - 34f);
                         crt.offsetMax = new Vector2(i % 2 == 0 ? -4f : -16f, y);
                         if (i % 2 == 1) y -= 40f;
+                    }
+                    if (commands.Length % 2 == 1) y -= 40f;
+                    // 직접 개간: 팜 미니게임 (자동 상한 65를 넘어 95까지)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Cultivate);
+                        string label = L.Get("cmd_cultivate_manual") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Cultivate) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button fb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Farm", label, 16,
+                            new Color(0.35f, 0.55f, 0.28f),
+                            () =>
+                            {
+                                CityState farmState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out farmState) ||
+                                    farmState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Cultivate))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                FarmMinigameView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(fb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
                     }
                 }
             }

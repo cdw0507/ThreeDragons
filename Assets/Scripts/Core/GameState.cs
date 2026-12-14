@@ -17,6 +17,7 @@ namespace ThreeDragons.Core
         public bool AutoSecurity = true;
         public bool AutoWater = true;
         public bool AutoTraining = true;
+        public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
         public float[] UnitRatios;
@@ -40,21 +41,26 @@ namespace ThreeDragons.Core
         public int Security = 50; // 치안 0~100 (자동 상한 50, 수동 90)
         public float Training = 50f; // 훈련 35~90 (자동 상한 70, 수동 90)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
+        public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 65/수동 95)
         // 이번 달 구독 결제 여부 (월말 정산에서 결정)
         public bool AutoScoutPaid;
         public bool AutoSecurityPaid;
         public bool AutoWaterPaid;
         public bool AutoTrainingPaid;
+        public bool AutoCultivationPaid;
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
         // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
+        // 개간수치(쌀수입): 50에서 1.0배, 자동 상한 65에서 1.03배,
+        // 수동 미니게임 상한 95에서 1.09배, 방치해 20까지 떨어지면 0.94배
         // 재해 피해도만큼 수입 감소 (피해 100이면 절반)
         public int EffectiveIncome
         {
             get
             {
                 int income = MonthlyIncome * (40 + Morale) / 110;
+                income = income * (900 + Math.Max(0, Math.Min(100, Cultivation)) * 2) / 1000;
                 return income - income * WaterDamage / 200;
             }
         }
@@ -178,6 +184,7 @@ namespace ThreeDragons.Core
                     OwnerFactionId = owner,
                     Development = 30 + c.importance * 8,
                     Morale = 55 + c.importance * 4,
+                    Cultivation = EconomyUnits.InitialCultivation(c),
                 };
                 cs.Troops = cs.TroopCap * 6 / 10;
                 s.Cities[c.id] = cs;
@@ -700,6 +707,7 @@ namespace ThreeDragons.Core
                 to.Troops = r.AttackerRemaining;
                 to.Development = Math.Max(10, to.Development - 10);
                 to.Morale = Math.Max(10, to.Morale - 20); // 점령으로 민심 하락
+                to.Cultivation = Math.Max(10, to.Cultivation - 8); // 전란으로 논밭 황폐
                 if (attacker != null)
                 {
                     OfficerCity[attacker.id] = toCityId;
@@ -1413,7 +1421,7 @@ namespace ThreeDragons.Core
 
         // ---------- 도시 명령 ----------
 
-        public enum CityCommand { Develop, Conscript, Search, Pacify }
+        public enum CityCommand { Develop, Conscript, Search, Pacify, Cultivate }
 
         public static int CommandCost(CityCommand command)
         {
@@ -1423,6 +1431,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Conscript: return 300;
                 case CityCommand.Search: return 300;
                 case CityCommand.Pacify: return 200;
+                case CityCommand.Cultivate: return 150;
                 default: return 300;
             }
         }
@@ -1435,6 +1444,7 @@ namespace ThreeDragons.Core
                 case CityCommand.Conscript: return L.Get("cmd_conscript");
                 case CityCommand.Search: return L.Get("cmd_search");
                 case CityCommand.Pacify: return L.Get("cmd_pacify");
+                case CityCommand.Cultivate: return L.Get("cmd_cultivate_auto");
                 default: return L.Get("cmd_generic");
             }
         }
@@ -1460,7 +1470,8 @@ namespace ThreeDragons.Core
                 int stat;
                 switch (command)
                 {
-                    case CityCommand.Develop: stat = o.stats.politics; break;
+                    case CityCommand.Develop:
+                    case CityCommand.Cultivate: stat = o.stats.politics; break;
                     case CityCommand.Conscript: stat = o.stats.leadership; break;
                     case CityCommand.Search: stat = o.stats.intelligence; break;
                     default: stat = o.stats.charm; break;
@@ -1476,7 +1487,8 @@ namespace ThreeDragons.Core
             if (executor == null || executor.stats == null) return 40;
             switch (command)
             {
-                case CityCommand.Develop: return executor.stats.politics;
+                case CityCommand.Develop:
+                case CityCommand.Cultivate: return executor.stats.politics;
                 case CityCommand.Conscript: return executor.stats.leadership;
                 case CityCommand.Search: return executor.stats.intelligence;
                 default: return executor.stats.charm;
@@ -1550,6 +1562,21 @@ namespace ThreeDragons.Core
                         cs.Troops);
                     break;
                 }
+                case CityCommand.Cultivate:
+                {
+                    // 자동 개간 명령: 미니게임 없이 처리되지만 자동 상한 65까지만.
+                    // 구독 자동개간이 켜져 있으면 굳이 명령을 쓰지 않아도
+                    // 매월 유지/상승합니다. 직접 미니게임은 상한 95+수확 보너스.
+                    int gain = 4 + stat / 15 +
+                        (execEff != null ? execEff.develop_bonus / 2 : 0);
+                    cs.Cultivation = Math.Min(
+                        EconomyUnits.CultivationAutoCap,
+                        cs.Cultivation + gain);
+                    cs.Morale = Math.Min(100, cs.Morale + 1);
+                    msg = L.F("log_cmd_cultivate", L.Name(cs.Def), who,
+                        cs.Cultivation);
+                    break;
+                }
                 case CityCommand.Pacify:
                 {
                     int gain = 8 + stat / 10 +
@@ -1590,6 +1617,58 @@ namespace ThreeDragons.Core
                     break;
                 }
             }
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 개간 미니게임(팜류) 결과 적용. score01은 작업 완료율+시간 보너스
+        /// 0~1. 자동개간 구독/자동 명령과 달리 상한 95까지 오르고
+        /// 수확 보너스 자금이 들어옵니다. 비용·도시 명령 턴·장수 기력은
+        /// 자동 명령과 같은 규칙으로 소모합니다. 실패하면 null.
+        /// </summary>
+        public string ApplyFarmResult(string factionId, string cityId,
+            float score01, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(CityCommand.Cultivate);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Cultivate);
+            f.Gold -= cost;
+            cs.LastCommandTurn = TurnCount;
+            int stat = CommandStat(executor, CityCommand.Cultivate) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0);
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            int before = cs.Cultivation;
+            int gain = (int)Math.Round(3f + score * 15f + stat / 20f);
+            cs.Cultivation = Math.Min(EconomyUnits.CultivationManualCap,
+                cs.Cultivation + gain);
+            int harvest = (int)Math.Round(score *
+                (cs.Def.importance * 35f + score * 260f + stat));
+            f.Gold += harvest;
+            cs.Morale = Math.Min(100, cs.Morale + (score >= 0.8f ? 3 : 1));
+            string msg = L.F("log_farm_result", L.Name(cs.Def), who,
+                before, cs.Cultivation, harvest);
             AddLog(msg);
             return msg;
         }

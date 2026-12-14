@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using ThreeDragons.Core;
+using ThreeDragons.Data;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ThreeDragons.UI
+{
+    /// <summary>
+    /// 개간 미니게임 (팜류). 자동개간 구독이 켜져 있으면 이 화면을
+    /// 열지 않아도 개간수치가 자동 상한(65)까지 유지/상승합니다.
+    /// 플레이어가 직접 개간을 선택할 때만 이 미니게임이 열리며,
+    /// 수동 결과는 자동보다 좋아서 상한 95까지 오르고 수확 보너스가
+    /// 붙습니다.
+    ///
+    /// 진행: 격자 밭 6x4에서 단계별 작업
+    ///   1) 땅 고르기 — 비옥한 땅(개간수치 높음)일수록 고를 칸이 적음
+    ///   2) 씨앗 뿌리기 — 고른 칸에 씨앗
+    ///   3) 잡초 뽑기 — 방치해 개간수치가 낮아진 만큼 잡초가 무성함
+    ///   4) 물 주기 — 씨앗 칸에 물
+    ///   5) 벼 성장 연출 후 수확
+    /// 제한 시간 안에 마칠수록 성과(score)가 높습니다. 비용·도시 명령
+    /// 턴·장수 기력은 자동 개간 명령과 같은 규칙으로 소모합니다
+    /// (GameState.ApplyFarmResult). 이미지 없이 코드 생성 도형/색상만
+    /// 사용합니다.
+    /// </summary>
+    public class FarmMinigameView : MonoBehaviour
+    {
+        private enum Stage { Intro, Till, Seed, Weed, Water, Grow, Done }
+
+        private const int Cols = 6;
+        private const int Rows = 4;
+        private const int CellCount = Cols * Rows;
+        private const float TimeLimit = 50f;
+
+        private GameState _state;
+        private City _city;
+        private CityState _cs;
+        private Action<string> _onComplete;
+        private Stage _stage = Stage.Intro;
+        private readonly System.Random _rng = new System.Random();
+
+        private readonly bool[] _tilled = new bool[CellCount];
+        private readonly bool[] _seeded = new bool[CellCount];
+        private readonly bool[] _weed = new bool[CellCount];
+        private readonly bool[] _watered = new bool[CellCount];
+        private readonly Image[] _cellImages = new Image[CellCount];
+        private readonly Text[] _cellLabels = new Text[CellCount];
+
+        private int _tillRequired;
+        private int _tillDone;
+        private int _seedDone;
+        private int _weedTotal;
+        private int _weedDone;
+        private int _waterRequired;
+        private int _waterDone;
+        private int _actions;
+        private float _timeLeft = TimeLimit;
+        private float _growTimer;
+        private bool _applied;
+        private string _resultMsg;
+
+        private Text _stageText;
+        private Text _timeText;
+        private RectTransform _introPanel;
+        private Button _quitButton;
+        private Button _closeButton;
+
+        public static FarmMinigameView Show(RectTransform parent,
+            GameState state, City city, Action<string> onComplete)
+        {
+            GameObject go = new GameObject("FarmMinigame",
+                typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            FarmMinigameView view = go.AddComponent<FarmMinigameView>();
+            view.Build(state, city, onComplete);
+            return view;
+        }
+
+        private void Build(GameState state, City city,
+            Action<string> onComplete)
+        {
+            _state = state;
+            _city = city;
+            _onComplete = onComplete;
+            if (_state != null && _city != null)
+                _state.Cities.TryGetValue(_city.id, out _cs);
+            int cultivation = _cs != null ? _cs.Cultivation : 55;
+
+            // 비옥한 땅이면 땅 고르기는 덜 해도 됩니다.
+            _tillRequired = Mathf.Clamp(
+                Mathf.RoundToInt(19f - cultivation * 0.13f), 6, 18);
+            // 관리를 안 해 수치가 낮아진 만큼 잡초가 무성합니다.
+            _weedTotal = Mathf.Clamp(
+                Mathf.RoundToInt((72f - cultivation) * 0.38f), 1, 18);
+
+            RectTransform root = GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = gameObject.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.11f, 0.07f, 0.98f);
+
+            Text title = UiFactory.CreateText(root, "Title",
+                L.F("farm_title", _city != null ? L.Name(_city) : "",
+                    cultivation),
+                28, UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(title.rectTransform, 0, 322, 1000, 38);
+
+            _stageText = UiFactory.CreateText(root, "Stage", "", 20,
+                UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(_stageText.rectTransform, 0, 278, 1120, 32);
+
+            _timeText = UiFactory.CreateText(root, "Time", "", 17,
+                UiFactory.TextSub, TextAnchor.MiddleCenter);
+            Place(_timeText.rectTransform, 0, 244, 800, 26);
+
+            // 격자 밭 6x4
+            const float cellW = 176f, cellH = 92f, gap = 10f;
+            float totalW = Cols * cellW + (Cols - 1) * gap;
+            for (int i = 0; i < CellCount; i++)
+            {
+                int captured = i;
+                int col = i % Cols;
+                int row = i / Cols;
+                float x = -totalW / 2f + cellW / 2f + col * (cellW + gap);
+                float y = 150f - row * (cellH + gap);
+                Button cell = UiFactory.CreateButton(root, "Cell_" + i,
+                    L.Get("farm_cell_rough"), 17,
+                    new Color(0.30f, 0.22f, 0.14f),
+                    () => OnCell(captured));
+                Place(cell.GetComponent<RectTransform>(), x, y, cellW, cellH);
+                _cellImages[i] = cell.GetComponent<Image>();
+                _cellLabels[i] =
+                    cell.GetComponentInChildren<Text>();
+                if (_cellLabels[i] != null)
+                    _cellLabels[i].raycastTarget = false;
+            }
+
+            _quitButton = UiFactory.CreateButton(root, "Quit",
+                L.Get("farm_quit"), 17, UiFactory.PanelLight, OnQuit);
+            Place(_quitButton.GetComponent<RectTransform>(),
+                0, -292, 420, 46);
+            _quitButton.gameObject.SetActive(false);
+
+            _closeButton = UiFactory.CreateButton(root, "Close",
+                L.Get("confirm"), 18, UiFactory.Accent, Close);
+            Place(_closeButton.GetComponent<RectTransform>(),
+                0, -292, 300, 46);
+            _closeButton.gameObject.SetActive(false);
+
+            BuildIntro(root);
+            RefreshStageText();
+        }
+
+        private void BuildIntro(RectTransform root)
+        {
+            _introPanel = UiFactory.CreatePanel(root, "Intro",
+                new Color(0.13f, 0.15f, 0.11f, 0.97f));
+            Place(_introPanel, 0, 0, 760, 380);
+            Text body = UiFactory.CreateText(_introPanel, "IntroBody",
+                L.F("farm_intro",
+                    GameState.CommandCost(GameState.CityCommand.Cultivate)),
+                19, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(body.rectTransform, 0, 70, 680, 190);
+            Button start = UiFactory.CreateButton(_introPanel, "Start",
+                L.Get("farm_start"), 20, UiFactory.Accent, () =>
+                {
+                    _introPanel.gameObject.SetActive(false);
+                    _stage = Stage.Till;
+                    _quitButton.gameObject.SetActive(true);
+                    RefreshStageText();
+                });
+            Place(start.GetComponent<RectTransform>(), -150, -110, 280, 54);
+            Button back = UiFactory.CreateButton(_introPanel, "Back",
+                L.Get("back"), 18, UiFactory.PanelLight, Close);
+            Place(back.GetComponent<RectTransform>(), 150, -110, 280, 54);
+        }
+
+        private void Update()
+        {
+            if (_stage == Stage.Till || _stage == Stage.Seed ||
+                _stage == Stage.Weed || _stage == Stage.Water)
+            {
+                _timeLeft -= Time.deltaTime;
+                if (_timeLeft <= 0f)
+                {
+                    _timeLeft = 0f;
+                    BeginGrow();
+                }
+                RefreshTimeText();
+            }
+            else if (_stage == Stage.Grow)
+            {
+                _growTimer += Time.deltaTime;
+                // 모 -> 벼 성장 연출 (색과 라벨 변화)
+                bool ripe = _growTimer >= 1.4f;
+                for (int i = 0; i < CellCount; i++)
+                {
+                    if (!_seeded[i]) continue;
+                    _cellImages[i].color = ripe
+                        ? new Color(0.85f, 0.68f, 0.22f)
+                        : new Color(0.35f, 0.62f, 0.28f);
+                    if (_cellLabels[i] != null)
+                        _cellLabels[i].text = L.Get(ripe
+                            ? "farm_cell_rice" : "farm_cell_sprout");
+                }
+                if (_growTimer >= 2.4f) Finish();
+            }
+        }
+
+        private void OnCell(int i)
+        {
+            switch (_stage)
+            {
+                case Stage.Till:
+                    if (_tilled[i]) return;
+                    _tilled[i] = true;
+                    _tillDone++;
+                    _actions++;
+                    SetCell(i, new Color(0.48f, 0.35f, 0.20f),
+                        "farm_cell_tilled");
+                    if (_tillDone >= _tillRequired)
+                        _stage = Stage.Seed;
+                    break;
+                case Stage.Seed:
+                    if (!_tilled[i] || _seeded[i]) return;
+                    _seeded[i] = true;
+                    _seedDone++;
+                    _actions++;
+                    SetCell(i, new Color(0.40f, 0.42f, 0.22f),
+                        "farm_cell_seeded");
+                    if (_seedDone >= _tillDone)
+                    {
+                        SpawnWeeds();
+                        _stage = Stage.Weed;
+                    }
+                    break;
+                case Stage.Weed:
+                    if (!_weed[i]) return;
+                    _weed[i] = false;
+                    _weedDone++;
+                    _actions++;
+                    SetCell(i, _seeded[i]
+                        ? new Color(0.40f, 0.42f, 0.22f)
+                        : new Color(0.48f, 0.35f, 0.20f),
+                        _seeded[i] ? "farm_cell_seeded"
+                            : "farm_cell_tilled");
+                    if (_weedDone >= _weedTotal)
+                    {
+                        _waterRequired = Math.Max(1,
+                            (int)Math.Ceiling(_seedDone * 0.75f));
+                        _stage = Stage.Water;
+                    }
+                    break;
+                case Stage.Water:
+                    if (!_seeded[i] || _watered[i]) return;
+                    _watered[i] = true;
+                    _waterDone++;
+                    _actions++;
+                    SetCell(i, new Color(0.22f, 0.42f, 0.45f),
+                        "farm_cell_watered");
+                    if (_waterDone >= _waterRequired)
+                        BeginGrow();
+                    break;
+                default:
+                    return;
+            }
+            RefreshStageText();
+            RefreshTimeText();
+        }
+
+        private void SpawnWeeds()
+        {
+            // 잡초는 씨앗 뿌린 칸을 중심으로 무성하게 깔립니다.
+            List<int> seededCells = new List<int>();
+            List<int> otherCells = new List<int>();
+            for (int i = 0; i < CellCount; i++)
+                (_seeded[i] ? seededCells : otherCells).Add(i);
+            Shuffle(seededCells);
+            Shuffle(otherCells);
+            seededCells.AddRange(otherCells);
+            int count = Math.Min(_weedTotal, seededCells.Count);
+            _weedTotal = count;
+            for (int k = 0; k < count; k++)
+            {
+                int i = seededCells[k];
+                _weed[i] = true;
+                SetCell(i, new Color(0.16f, 0.38f, 0.14f),
+                    "farm_cell_weed");
+            }
+        }
+
+        private void Shuffle(List<int> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = _rng.Next(i + 1);
+                int tmp = list[i];
+                list[i] = list[j];
+                list[j] = tmp;
+            }
+        }
+
+        private float Score()
+        {
+            float till = _tillRequired > 0
+                ? (float)_tillDone / _tillRequired : 1f;
+            float seed = _tillDone > 0
+                ? (float)_seedDone / _tillDone : 0f;
+            float weed = _weedTotal > 0
+                ? (float)_weedDone / _weedTotal
+                : (_stage >= Stage.Water ? 1f : 0f);
+            float water = _waterRequired > 0
+                ? (float)_waterDone / _waterRequired : 0f;
+            float baseScore = (till + seed + weed + water) / 4f;
+            bool complete = _waterRequired > 0 &&
+                            _waterDone >= _waterRequired;
+            float score = complete
+                ? baseScore * 0.92f + (_timeLeft / TimeLimit) * 0.08f
+                : baseScore * 0.9f;
+            return Mathf.Clamp01(score);
+        }
+
+        private void BeginGrow()
+        {
+            if (_stage == Stage.Grow || _stage == Stage.Done) return;
+            _stage = Stage.Grow;
+            _growTimer = 0f;
+            _quitButton.gameObject.SetActive(false);
+            RefreshStageText();
+        }
+
+        private void OnQuit()
+        {
+            // 아무 작업도 안 했으면 비용 없이 닫습니다.
+            if (_actions == 0)
+            {
+                Close();
+                return;
+            }
+            BeginGrow();
+        }
+
+        private void Finish()
+        {
+            if (_applied) return;
+            _applied = true;
+            _stage = Stage.Done;
+            int before = _cs != null ? _cs.Cultivation : 0;
+            _resultMsg = _state != null && _city != null
+                ? _state.ApplyFarmResult(_state.PlayerFactionId,
+                    _city.id, Score(), _rng)
+                : null;
+            int after = _cs != null ? _cs.Cultivation : before;
+            // 수확 보너스는 로그 문장에서 다시 읽지 않고 자금 변화로 표시
+            _stageText.text = _resultMsg ?? L.F("farm_stage_harvest",
+                before, after, 0);
+            _closeButton.gameObject.SetActive(true);
+        }
+
+        private void Close()
+        {
+            string msg = _resultMsg;
+            Destroy(gameObject);
+            if (_onComplete != null) _onComplete(msg);
+        }
+
+        private void SetCell(int i, Color color, string labelKey)
+        {
+            if (_cellImages[i] != null) _cellImages[i].color = color;
+            if (_cellLabels[i] != null)
+                _cellLabels[i].text = L.Get(labelKey);
+        }
+
+        private void RefreshStageText()
+        {
+            if (_stageText == null) return;
+            switch (_stage)
+            {
+                case Stage.Till:
+                    _stageText.text = L.F("farm_stage_till",
+                        _tillRequired, _tillDone);
+                    break;
+                case Stage.Seed:
+                    _stageText.text = L.F("farm_stage_seed",
+                        _tillDone, _seedDone);
+                    break;
+                case Stage.Weed:
+                    _stageText.text = L.F("farm_stage_weed",
+                        _weedTotal, _weedDone);
+                    break;
+                case Stage.Water:
+                    _stageText.text = L.F("farm_stage_water",
+                        _waterRequired, _waterDone);
+                    break;
+                case Stage.Grow:
+                    _stageText.text = L.Get("farm_stage_grow");
+                    break;
+                default:
+                    _stageText.text = "";
+                    break;
+            }
+        }
+
+        private void RefreshTimeText()
+        {
+            if (_timeText == null) return;
+            _timeText.text = L.F("farm_time",
+                Mathf.CeilToInt(_timeLeft), _actions);
+        }
+
+        private static void Place(RectTransform rt, float x, float y,
+            float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+    }
+}

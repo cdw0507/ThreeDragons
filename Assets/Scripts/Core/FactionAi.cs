@@ -22,7 +22,8 @@ namespace ThreeDragons.Core
             List<CityState> mine = state.CitiesOf(faction.Id);
             if (mine.Count == 0) return;
 
-            // 내정: 도시 명령 (민심/징병/개발/수색). 명령 수는 세력 규모에 비례해 제한
+            // 내정: 도시 명령 (민심/징병/개간/개발/수색). 명령 수는 세력 규모에 비례해 제한
+            // AI는 미니게임 없이 자동개간 구독+자동 개간 명령으로 수치만 관리합니다.
             int maxCommands = Math.Max(2, mine.Count / 4);
             int officerCount = state.OfficerCountOf(faction.Id);
             mine.Sort((a, b) => a.Development.CompareTo(b.Development));
@@ -37,6 +38,8 @@ namespace ThreeDragons.Core
                 else if (IsBorderCity(state, cs, faction.Id) &&
                          cs.Troops < cs.TroopCap * 55 / 100)
                     command = GameState.CityCommand.Conscript;
+                else if (cs.Cultivation < 30)
+                    command = GameState.CityCommand.Cultivate;
                 else if (cs.Development < 85)
                     command = GameState.CityCommand.Develop;
                 else if (officerCount < mine.Count * 3 && rng.Next(100) < 25)

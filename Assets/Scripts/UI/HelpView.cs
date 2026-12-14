@@ -69,7 +69,7 @@ namespace ThreeDragons.UI
             "장수의 통솔·무력·지력이 높을수록, 병력이 많을수록 유리하며 " +
             "수비측은 성벽 보정을 받습니다. 이기면 도시를 점령합니다.\n\n" +
             "■ 내정\n" +
-            "내 도시를 선택하면 턴당 1회 도시 명령(개발/징병/수색/민심 안정)을 " +
+            "내 도시를 선택하면 턴당 1회 도시 명령(개발/징병/수색/민심 안정/개간)을 " +
             "내릴 수 있습니다. 개발도가 높을수록 수입과 병력 상한이 늘고, " +
             "민심이 높을수록 수입이 늘어납니다. 점령과 징병은 민심을 떨어뜨립니다. " +
             "자금은 명령, 등용, 외교 선물에 쓰입니다. 병력이 많으면 유지비도 커지니 " +
@@ -81,9 +81,15 @@ namespace ThreeDragons.UI
             "도시를 점령하면 수비 장수가 포로가 되기도 하며, 등용을 시도하거나 " +
             "석방할 수 있습니다.\n\n" +
             "■ 유지보수 구독과 병종\n" +
-            "상단 [내정·병종]에서 정탐/치안/치수/훈련 자동화 구독을 켜고 끌 수 있습니다. " +
+            "상단 [내정·병종]에서 정탐/치안/치수/훈련/자동개간 구독을 켜고 끌 수 있습니다. " +
+            "자동개간을 켜두면 미니게임을 하지 않아도 개간수치가 자동 상한 65까지 " +
+            "매월 유지/상승해 쌀수입이 지켜집니다. 직접 개간을 고르면 팜 미니게임" +
+            "(땅 고르기·씨앗 뿌리기·잡초 뽑기·물 주기)이 열리고, 잘하면 상한 95까지 " +
+            "올라 수확 보너스도 받습니다. 비옥한 땅은 땅 고르기가 적고, 방치해 " +
+            "개간수치가 낮아진 땅은 잡초가 무성합니다. 구독을 끄면 개간수치가 " +
+            "매월 하락해 수입이 줄어듭니다. " +
             "구독료는 매월 도시 수와 개발도·병력에 비례해 나가고, 자동 처리는 수동 명령보다 " +
-            "상한이 낮습니다(치안 50, 훈련 70). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
+            "상한이 낮습니다(치안 50, 훈련 70, 개간 65). 치안이 30 미만이면 도적이 침입하고, 재해가 " +
             "나면 수입이 줄어 치수 복구가 필요합니다. 병종 비율(보병/궁병/연노병/기마병/" +
             "중장기마병/투석거/충차)은 투자 비율이 그대로 구성 비율이 되며, 고급 병종은 " +
             "유지비 프리미엄이 들고 돈이 부족하면 보병으로 다운그레이드됩니다. " +
@@ -146,7 +152,7 @@ namespace ThreeDragons.UI
             "battle, and defenders get a wall bonus. Win to capture the city.\n\n" +
             "■ Domestic Affairs\n" +
             "Select one of your cities to issue one city command per turn " +
-            "(Develop/Conscript/Search/Pacify). Higher development means more " +
+            "(Develop/Conscript/Search/Pacify/Cultivate). Higher development means more " +
             "income and a higher troop cap; higher morale means more income. " +
             "Capturing and conscription lower morale. Gold is spent on commands, " +
             "recruiting and diplomatic gifts. Large armies cost more upkeep, so " +
@@ -158,10 +164,17 @@ namespace ThreeDragons.UI
             "takes over when a ruler dies. Capturing a city may take defending " +
             "officers prisoner; try to recruit them or release them.\n\n" +
             "■ Maintenance and Units\n" +
-            "In [Upkeep & Units] you can toggle scouting/security/waterworks/training " +
-            "subscriptions. They cost gold monthly in proportion to cities, development " +
+            "In [Upkeep & Units] you can toggle scouting/security/waterworks/training/" +
+            "auto-cultivation subscriptions. With auto-cultivation on, cultivation is " +
+            "maintained up to the auto cap of 65 every month with no mini-game, " +
+            "protecting rice income. Choosing manual cultivation opens a farm " +
+            "mini-game (till, sow, weed, water); doing well raises cultivation up " +
+            "to 95 with a harvest bonus. Fertile land needs less tilling, while " +
+            "neglected land with low cultivation is overgrown with weeds. Turning " +
+            "the subscription off lets cultivation fall monthly and cuts income. " +
+            "Subscriptions cost gold monthly in proportion to cities, development " +
             "and troops, and auto caps are lower than manual commands (security 50, " +
-            "training 70). Security below 30 invites bandits, and disasters cut income " +
+            "training 70, cultivation 65). Security below 30 invites bandits, and disasters cut income " +
             "until waterworks repair them. Your unit investment ratios (infantry/archers/" +
             "repeaters/cavalry/heavy cavalry/catapults/rams) become the army composition; " +
             "advanced units cost an upkeep premium and downgrade to infantry if unpaid. " +

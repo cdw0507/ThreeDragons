@@ -54,6 +54,12 @@ PARAMS = {
     "bandit_threshold": 30,      # 치안 이 값 미만이면 도적 침입 확률 발생
     "disaster_chance": 0.8,      # 도시당 월 재해 발생 확률(%)
     "command_stamina_cost": 25,  # 수동 명령 1회 장수 기력 소모
+    # 자동개간 구독 (본체 EconomyUnits와 동일): 켜면 미니게임 없이
+    # 개간수치가 자동 상한 65까지 매월 유지/상승, 수동 미니게임 상한 95
+    "auto_cultivation_base": 0.5,       # 도시당 월 기본 비용
+    "auto_cultivation_importance": 0.1,
+    "cultivation_auto_cap": 65,
+    "cultivation_manual_cap": 95,
     "stamina_regen": 10,         # 월 기력 회복
     # --- 병종 비율/유지비 설계 (기본 꺼짐, --units 로 켬) ---
     "units_enabled": 0,          # 1이면 병종 구성/유지비/성문·장수체력 전투 적용
@@ -187,6 +193,16 @@ def alive_in(o, year):
     return True
 
 
+
+def initial_cultivation(city):
+    """도시 초기 개간수치(비옥도). 본체 EconomyUnits.InitialCultivation와 동일."""
+    v = 34 + city["importance"] * 6
+    bonus = {"plain": 8, "river": 6, "lake": 5, "basin": 4, "coast": 3,
+             "oasis": 2, "steppe": -2, "plateau": -3, "frontier": -4,
+             "mountain": -8, "desert": -10}
+    v += sum(bonus.get(t, 0) for t in city.get("terrain") or [])
+    return max(20, min(78, v))
+
 class Sim:
     def __init__(self, data, scenario, params, seed):
         self.p = params
@@ -246,6 +262,7 @@ class Sim:
             cs["security"] = 50
             cs["training"] = 50.0
             cs["water_damage"] = 0
+            cs["cultivation"] = initial_cultivation(cs["def"])
             cs["auto"] = False     # 이번 달 자동화 구독 활성 여부
             cs["scout"] = False
         # 병종 설계 상태
@@ -378,6 +395,11 @@ class Sim:
                 continue
             best = max(best, skill_effects(self.data, self.officers[oid]).get("income_pct", 0))
         income = income * (100 + best) // 100
+        if self.economy:
+            # 개간수치(쌀수입): 50에서 1.0배, 자동 상한 65에서 1.03배,
+            # 수동 상한 95에서 1.09배, 방치해 20이면 0.94배
+            cult = max(0, min(100, cs.get("cultivation", 55)))
+            income = income * (900 + cult * 2) // 1000
         if self.economy and cs.get("water_damage"):
             loss = income * cs["water_damage"] // 200  # 피해 100이면 수입 절반
             self.eco["disaster_income_loss"] += loss
@@ -1003,6 +1025,7 @@ class Sim:
             to["troops"] = atk_remaining
             to["development"] = max(10, to["development"] - 10)
             to["morale"] = max(10, to["morale"] - 20)
+            to["cultivation"] = max(10, to.get("cultivation", 55) - 8)
             if attacker:
                 self.officer_city[attacker["id"]] = to_id
                 self.last_active[attacker["id"]] = self.turn
@@ -1164,9 +1187,11 @@ class Sim:
             self.add_relation(a, b, -5)
 
     # ---------- 도시 명령/충성도/사망 (GameState 재현) ----------
-    COMMAND_COST = {"develop": 300, "conscript": 300, "search": 300, "pacify": 200}
+    COMMAND_COST = {"develop": 300, "conscript": 300, "search": 300,
+                    "pacify": 200, "cultivate": 150}
     COMMAND_STAT = {"develop": "politics", "conscript": "leadership",
-                    "search": "intelligence", "pacify": "charm"}
+                    "search": "intelligence", "pacify": "charm",
+                    "cultivate": "politics"}
 
     def best_officer_for_command(self, city_id, fid, command):
         stat = self.COMMAND_STAT[command]
@@ -1220,6 +1245,13 @@ class Sim:
             cs["morale"] = max(5, cs["morale"] - 3)
             if self.economy:
                 cs["training"] = min(90.0, cs["training"] + 6)  # 수동 훈련 상한 90 > 자동 70
+        elif command == "cultivate":
+            # 자동 개간 명령 (AI/오토): 자동 상한 65까지만.
+            # 수동 미니게임은 플레이어 전용이라 시뮬레이터에 없음.
+            gain = 4 + stat // 15 + exec_eff.get("develop_bonus", 0) // 2
+            cs["cultivation"] = min(self.p["cultivation_auto_cap"],
+                                    cs.get("cultivation", 55) + gain)
+            cs["morale"] = min(100, cs["morale"] + 1)
         elif command == "pacify":
             cs["morale"] = min(100, cs["morale"] + 8 + stat // 10
                                + exec_eff.get("pacify_bonus", 0))
@@ -1327,6 +1359,8 @@ class Sim:
                 command = "pacify"
             elif border and cs["troops"] < self.troop_cap(cs) * 55 // 100:
                 command = "conscript"
+            elif self.economy and cs.get("cultivation", 55) < 30:
+                command = "cultivate"
             elif cs["development"] < 85:
                 command = "develop"
             elif officer_count < len(mine) * 3 and self.rng.randrange(100) < 25:
@@ -1512,7 +1546,9 @@ class Sim:
         cost = (p["auto_security_base"] + cs["development"] * p["auto_security_dev"]
                 + p["auto_water_base"]
                 + cs["def"]["importance"] * p["auto_water_importance"]
-                + cs["troops"] / 1000.0 * p["auto_training_per_1000"])
+                + cs["troops"] / 1000.0 * p["auto_training_per_1000"]
+                + p["auto_cultivation_base"]
+                + cs["def"]["importance"] * p["auto_cultivation_importance"])
         if border:
             cost += p["auto_scout_cost"]
         return cost * p["auto_cost_scale"]
@@ -1563,11 +1599,21 @@ class Sim:
                 elif cs["security"] > 50:
                     cs["security"] -= 1
                 cs["water_damage"] = max(0, cs["water_damage"] - 25)
+                # 자동개간: 미니게임 없이 자동 상한까지 매월 +3 유지/상승
+                if cs.get("cultivation", 55) < self.p["cultivation_auto_cap"]:
+                    cs["cultivation"] = min(
+                        self.p["cultivation_auto_cap"],
+                        cs.get("cultivation", 55) + 4)
+                elif cs.get("cultivation", 55) > self.p["cultivation_auto_cap"]:
+                    cs["cultivation"] -= 1
                 if cs["training"] < 70:
                     cs["training"] = min(70.0, cs["training"] + 4)
             else:
                 cs["security"] = max(25, cs["security"] - 1)
                 cs["water_damage"] = max(0, cs["water_damage"] - 6)
+                # AI는 자동개간 구독이 항상 켜져 있어 미납이어도 수치는
+                # 유지됩니다(상승만 없음). 플레이어가 구독을 끄면 본체에서
+                # 두 달에 -1씩 하락합니다.
             # 훈련치 자연로그 감쇠 (구독 중에도 감쇠와 상승이 상쇄)
             cs["training"] = max(35.0, cs["training"]
                                  - 1.2 * math.log10(cs["training"] / 10.0 + 1))
@@ -1586,6 +1632,7 @@ class Sim:
                         cs["troops"] -= troop_loss
                         cs["morale"] = max(5, cs["morale"] - 3)
                         cs["development"] = max(10, cs["development"] - 2)
+                        cs["cultivation"] = max(10, cs.get("cultivation", 55) - 3)
                         self.eco["bandit_success"] += 1
                         self.eco["bandit_gold_loss"] += gold_loss
                         self.eco["bandit_troop_loss"] += troop_loss
@@ -1596,6 +1643,7 @@ class Sim:
                                          + 25 + self.rng.randrange(26))
                 cs["development"] = max(10, cs["development"] - 2)
                 cs["morale"] = max(5, cs["morale"] - 3)
+                cs["cultivation"] = max(10, cs.get("cultivation", 55) - 6)
         # 3) 장수 기력 회복/병 회복
         for oid in list(self.officer_faction.keys()):
             ill = self.illness.get(oid, 0)
@@ -1852,6 +1900,9 @@ def run_scenario(data, scenario, params, seeds, turns):
             "security_avg": (statistics.mean(
                 cs["security"] for cs in sim.cities.values()
                 if cs["owner"] != "Neutral") if sim.economy else None),
+            "cultivation_avg": (statistics.mean(
+                cs.get("cultivation", 55) for cs in sim.cities.values()
+                if cs["owner"] != "Neutral") if sim.economy else None),
         })
     return runs
 
@@ -1923,7 +1974,8 @@ def report(scenario, runs, turns):
               f"병사망 {avg['illness_deaths']:.1f}명, "
               f"영구 능력치 하락 합계 {avg['stat_loss_points']:.0f}점, "
               f"훈련치 평균 {statistics.mean(r['training_avg'] for r in runs):.1f}, "
-              f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}")
+              f"치안 평균 {statistics.mean(r['security_avg'] for r in runs):.1f}, "
+              f"개간수치 평균 {statistics.mean(r['cultivation_avg'] for r in runs):.1f}")
     if runs and runs[0].get("unit"):
         ukeys = ["battles", "rounds", "sieges", "gate_rounds", "gate_broken",
                  "atk_hp_loss_ratio", "def_hp_loss_ratio", "ladder_installed",
