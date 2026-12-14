@@ -140,6 +140,55 @@ namespace ThreeDragons.Data
         public List<City> cities;
     }
 
+    // events.json: 연/월 조건으로 발생하는 역사 이벤트.
+    // faction_id는 시나리오별 세력 id로 별칭 해소됩니다
+    // (Wei=CaoCao, Shu=LiuBei, Wu=SunJian/SunCe/SunQuan, player=선택 주체).
+    [Serializable]
+    public class EventEffect
+    {
+        public string type; // gold/troops/morale/development/loyalty/relation/alliance/join_officer
+        public string faction_id;
+        public string target_faction_id;
+        public string officer_id;
+        public string city_id; // 비어 있으면 세력 수도(병력) 또는 전 도시(민심/개발도)
+        public int amount;
+    }
+
+    [Serializable]
+    public class EventChoice
+    {
+        public string label_ko;
+        public string label_en;
+        public string result_ko;
+        public string result_en;
+        public List<EventEffect> effects;
+    }
+
+    [Serializable]
+    public class HistoricalEvent
+    {
+        public string id;
+        public int year;
+        public int month;
+        public string title_ko;
+        public string title_en;
+        public string description_ko;
+        public string description_en;
+        public List<string> related_faction_ids;
+        public List<string> required_faction_ids; // 전부 생존해야 발생
+        public List<string> required_officer_ids; // 전부 생존해야 발생
+        public List<EventEffect> effects;
+        public List<EventChoice> choices; // 있으면 2개 선택지
+    }
+
+    [Serializable]
+    public class EventFile
+    {
+        public int version;
+        public string note;
+        public List<HistoricalEvent> events;
+    }
+
     /// <summary>로드가 끝난 게임 데이터 묶음.</summary>
     public class GameData
     {
@@ -148,6 +197,7 @@ namespace ThreeDragons.Data
         public List<Province> Provinces = new List<Province>();
         public List<Scenario> Scenarios = new List<Scenario>();
         public List<OfficerSkill> Skills = new List<OfficerSkill>();
+        public List<HistoricalEvent> Events = new List<HistoricalEvent>();
         public SkillGenericRule SkillGenericRule;
         public Dictionary<string, OfficerSkill> SkillById =
             new Dictionary<string, OfficerSkill>();

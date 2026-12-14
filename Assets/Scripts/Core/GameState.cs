@@ -75,6 +75,9 @@ namespace ThreeDragons.Core
         public List<string> PendingPrisoners = new List<string>();
         // 사망/후계/이반 등 플레이어에게 알릴 사건 (UI가 소비)
         public List<string> Alerts = new List<string>();
+        // 역사 이벤트: 이미 발생한 이벤트 id, 팝업 선택 대기 중인 이벤트 id
+        public HashSet<string> FiredEvents = new HashSet<string>();
+        public List<string> PendingEventIds = new List<string>();
 
         public FactionState PlayerFaction
         {
@@ -131,6 +134,7 @@ namespace ThreeDragons.Core
 
             s.AssignOfficers();
             s.AddLog(L.F("log_scenario_start", scenario.year, L.Name(scenario)));
+            EventEngine.Check(s, new Random()); // 시작 연월 이벤트
             return s;
         }
 

@@ -59,6 +59,8 @@ namespace ThreeDragons.Core
         public List<string> dead_officers = new List<string>();
         public List<SavePrisoner> prisoners = new List<SavePrisoner>();
         public List<string> pending_prisoners = new List<string>();
+        public List<string> fired_events = new List<string>();
+        public List<string> pending_event_ids = new List<string>();
     }
 
     /// <summary>
@@ -126,6 +128,8 @@ namespace ThreeDragons.Core
                 });
             }
             d.pending_prisoners.AddRange(state.PendingPrisoners);
+            d.fired_events.AddRange(state.FiredEvents);
+            d.pending_event_ids.AddRange(state.PendingEventIds);
             foreach (KeyValuePair<string, int> kv in state.Relations)
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
@@ -242,6 +246,24 @@ namespace ThreeDragons.Core
                 foreach (string id in d.pending_prisoners)
                     if (state.PrisonerOf.ContainsKey(id))
                         state.PendingPrisoners.Add(id);
+            // 역사 이벤트 발생 기록 복원. 구버전 저장은 기록이 없으므로
+            // 현재 날짜까지의 이벤트를 발생 처리해 한꺼번에 터지지 않게 합니다.
+            state.FiredEvents.Clear();
+            state.PendingEventIds.Clear();
+            if (d.fired_events != null && d.fired_events.Count > 0)
+            {
+                foreach (string id in d.fired_events) state.FiredEvents.Add(id);
+                if (d.pending_event_ids != null)
+                    foreach (string id in d.pending_event_ids)
+                        if (EventEngine.Find(state, id) != null)
+                            state.PendingEventIds.Add(id);
+            }
+            else
+            {
+                foreach (HistoricalEvent e in data.Events)
+                    if (e.year * 12 + e.month <= state.Year * 12 + state.Month)
+                        state.FiredEvents.Add(e.id);
+            }
             state.Relations.Clear();
             foreach (SaveRelation sr in d.relations)
                 state.Relations[sr.pair] = sr.value;

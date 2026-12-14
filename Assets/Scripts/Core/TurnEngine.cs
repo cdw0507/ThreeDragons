@@ -31,6 +31,7 @@ namespace ThreeDragons.Core
                 state.ProcessDeaths(rng); // 연초 사망/후계 처리
             }
             state.TurnCount++;
+            EventEngine.Check(state, rng); // 새 연월의 역사 이벤트
             state.UpdateFactionAlive();
             state.AddLog(L.F("log_turn_end",
                 L.YearMonthText(state.Year, state.Month)));

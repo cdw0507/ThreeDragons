@@ -137,7 +137,10 @@ class Sim:
         self.last_capture_turn = 0
         self.extinct_turn = {}
         self.victory = None  # (faction_id, turn)
+        self.fired_events = set()
+        self.events_fired = 0
         self._assign_officers()
+        self.check_events()
 
     # ---------- 초기화 (GameState.AssignOfficers 재현) ----------
     def _assign_officers(self):
@@ -739,6 +742,7 @@ class Sim:
             self.year += 1
             self.process_deaths()
         self.turn += 1
+        self.check_events()
         self._update_alive()
         total = len(self.cities)
         for fid in self.factions:
@@ -747,6 +751,115 @@ class Sim:
             if len(self.cities_of(fid)) >= total * self.p["victory_ratio"]:
                 self.victory = (fid, self.turn)
                 break
+
+
+    # ---------- 역사 이벤트 (EventEngine 재현) ----------
+    EVENT_ALIASES = {
+        "Wei": ["Wei", "CaoCao"], "CaoCao": ["CaoCao", "Wei"],
+        "Shu": ["Shu", "LiuBei"], "LiuBei": ["LiuBei", "Shu"],
+        "Wu": ["Wu", "SunQuan", "SunCe", "SunJian"],
+        "SunQuan": ["SunQuan", "Wu", "SunCe", "SunJian"],
+        "SunCe": ["SunCe", "SunQuan", "Wu", "SunJian"],
+        "SunJian": ["SunJian", "SunCe", "SunQuan", "Wu"],
+    }
+
+    def _resolve_faction(self, fid):
+        if not fid:
+            return None
+        if fid in self.factions:
+            return fid
+        for cand in self.EVENT_ALIASES.get(fid, []):
+            if cand in self.factions:
+                return cand
+        return None
+
+    def check_events(self):
+        start = self.scenario["year"] * 12 + (self.scenario.get("start_month") or 1)
+        now = self.year * 12 + self.month
+        for e in self.data.get("events", []):
+            if e["id"] in self.fired_events:
+                continue
+            when = e["year"] * 12 + (e.get("month") or 1)
+            if when < start or when > now:
+                continue
+            self.fired_events.add(e["id"])
+            ok = True
+            for fid in e.get("required_faction_ids", []):
+                r = self._resolve_faction(fid)
+                if r is None or not self.factions[r]["alive"]:
+                    ok = False
+            for oid in e.get("required_officer_ids", []):
+                if oid in self.dead:
+                    ok = False
+            if ok:
+                self.events_fired += 1
+                self._apply_event(e)
+
+    def _apply_event(self, e):
+        actor = None
+        for fid in e.get("related_faction_ids", []):
+            r = self._resolve_faction(fid)
+            if r and self.factions[r]["alive"]:
+                actor = r
+                break
+        self._apply_effects(e.get("effects", []), actor)
+        choices = e.get("choices") or []
+        if choices:  # AI끼리라 무작위 선택 (C# 자동 적용과 동일)
+            self._apply_effects(self.rng.choice(choices).get("effects", []), actor)
+
+    def _apply_effects(self, effects, actor):
+        for ef in effects:
+            fid = actor if ef.get("faction_id") == "player" else \
+                self._resolve_faction(ef.get("faction_id"))
+            amount = ef.get("amount", 0)
+            kind = ef["type"]
+            if kind == "gold" and fid and self.factions[fid]["alive"]:
+                self.factions[fid]["gold"] = max(
+                    0, self.factions[fid]["gold"] + amount)
+            elif kind == "troops":
+                cs = self.cities.get(ef.get("city_id") or "")
+                if cs is None and fid:
+                    mine = self.cities_of(fid)
+                    cs = mine[0] if mine else None
+                if cs is not None:
+                    cs["troops"] = max(0, cs["troops"] + amount)
+            elif kind in ("morale", "development"):
+                if ef.get("city_id") in self.cities:
+                    targets = [self.cities[ef["city_id"]]]
+                elif fid:
+                    targets = self.cities_of(fid)
+                else:
+                    targets = []
+                for cs in targets:
+                    cs[kind] = max(0, min(100, cs[kind] + amount))
+            elif kind == "loyalty":
+                if ef.get("officer_id"):
+                    self.add_loyalty(ef["officer_id"], amount)
+                elif fid:
+                    for oid, ofid in list(self.officer_faction.items()):
+                        if ofid == fid:
+                            self.add_loyalty(oid, amount)
+            elif kind == "relation":
+                target = actor if ef.get("target_faction_id") == "player" else \
+                    self._resolve_faction(ef.get("target_faction_id"))
+                if fid and target:
+                    self.add_relation(fid, target, amount)
+            elif kind == "alliance":
+                target = actor if ef.get("target_faction_id") == "player" else \
+                    self._resolve_faction(ef.get("target_faction_id"))
+                if fid and target and self.factions[fid]["alive"] \
+                        and self.factions[target]["alive"]:
+                    self.alliances.add(self.pair_key(fid, target))
+            elif kind == "join_officer":
+                oid = ef.get("officer_id")
+                if fid and self.factions[fid]["alive"] and oid \
+                        and oid not in self.dead \
+                        and oid not in self.prisoner_of:
+                    current = self.officer_faction.get(oid)
+                    if current == fid:
+                        self.add_loyalty(oid, 10)
+                    elif current is None:
+                        self._join_faction(oid, fid, 80)
 
     def snapshot(self):
         return {fid: len(self.cities_of(fid)) for fid in self.factions}
@@ -852,6 +965,7 @@ def main():
         "skill_assignments": {a["officer_id"]: a["skill_id"]
                               for a in skill_file["assignments"]},
         "skill_generic": skill_file.get("generic_rule") or {},
+        "events": load("events.json")["events"],
     }
     scenarios = load("scenarios.json")["scenarios"]
     if args.scenario:

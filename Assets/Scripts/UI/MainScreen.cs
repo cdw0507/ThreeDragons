@@ -434,7 +434,11 @@ namespace ThreeDragons.UI
         private void CheckEventPanels()
         {
             if (_state == null || _state.GameOver || _eventPanelOpen) return;
-            if (_state.Alerts.Count > 0)
+            if (_state.PendingEventIds.Count > 0)
+            {
+                ShowHistoricalEvent();
+            }
+            else if (_state.Alerts.Count > 0)
             {
                 List<string> alerts = new List<string>(_state.Alerts);
                 _state.Alerts.Clear();
@@ -451,6 +455,52 @@ namespace ThreeDragons.UI
             else if (_state.PendingPrisoners.Count > 0)
             {
                 ShowPrisoners();
+            }
+        }
+
+        /// <summary>역사 이벤트 팝업: 제목/설명과 선택지(없으면 확인) 버튼.</summary>
+        private void ShowHistoricalEvent()
+        {
+            if (_state == null || _state.PendingEventIds.Count == 0) return;
+            HistoricalEvent ev = EventEngine.Find(_state,
+                _state.PendingEventIds[0]);
+            if (ev == null)
+            {
+                _state.PendingEventIds.RemoveAt(0);
+                CheckEventPanels();
+                return;
+            }
+            RectTransform content = OpenPanel(
+                L.Get("event_title") + " · " + EventEngine.Title(ev));
+            _eventPanelOpen = true;
+            AddInfoRow(content, L.YearMonthText(ev.year, ev.month) +
+                " — " + EventEngine.Title(ev));
+            AddInfoRow(content, EventEngine.Description(ev));
+            if (ev.choices != null && ev.choices.Count > 0)
+            {
+                for (int i = 0; i < ev.choices.Count; i++)
+                {
+                    int captured = i;
+                    AddRow(content, EventEngine.ChoiceLabel(ev.choices[i]),
+                        UiFactory.Accent, () =>
+                        {
+                            EventEngine.Apply(_state, ev, captured,
+                                new System.Random());
+                            _mapView.RefreshColors();
+                            ClosePanel();
+                            RefreshStatus();
+                        }, 56f);
+                }
+            }
+            else
+            {
+                AddRow(content, L.Get("close"), UiFactory.Accent, () =>
+                {
+                    EventEngine.Apply(_state, ev, -1, new System.Random());
+                    _mapView.RefreshColors();
+                    ClosePanel();
+                    RefreshStatus();
+                }, 56f);
             }
         }
 

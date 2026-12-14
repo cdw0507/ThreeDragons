@@ -1,0 +1,1286 @@
+{
+ "version": 1,
+ "note": "연도·사건명은 역사적 사실을 참고했고, 설명 문장과 효과 수치는 자체 작성·자체 책정입니다. faction_id는 시나리오별 세력 id로 별칭 해소됩니다(Wei=CaoCao, Shu=LiuBei, Wu=SunJian/SunCe/SunQuan). player는 선택한 플레이어(자동 적용 시 관련 세력)입니다.",
+ "events": [
+  {
+   "id": "anti_dong_zhuo_coalition",
+   "year": 190,
+   "month": 1,
+   "title_ko": "반동탁 연합 결성",
+   "title_en": "Anti-Dong Zhuo Coalition",
+   "description_ko": "동탁의 전횡에 맞서 각지의 제후들이 연합을 맺고 낙양을 향해 군을 모으기 시작했습니다.",
+   "description_en": "Warlords across the land form a coalition against Dong Zhuo and begin gathering forces toward Luoyang.",
+   "related_faction_ids": [
+    "DongZhuo",
+    "YuanShao",
+    "CaoCao",
+    "LiuBei",
+    "SunJian",
+    "GongsunZan"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -40,
+     "faction_id": "YuanShao",
+     "target_faction_id": "DongZhuo"
+    },
+    {
+     "type": "relation",
+     "amount": -40,
+     "faction_id": "CaoCao",
+     "target_faction_id": "DongZhuo"
+    }
+   ],
+   "choices": [
+    {
+     "label_ko": "연합에 적극 가담한다",
+     "label_en": "Join the coalition in earnest",
+     "result_ko": "연합의 일원으로 군량을 내놓아 제후들의 신임을 얻었습니다.",
+     "result_en": "You contributed supplies to the coalition and earned the warlords' trust.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": -300,
+       "faction_id": "player"
+      },
+      {
+       "type": "relation",
+       "amount": 25,
+       "faction_id": "player",
+       "target_faction_id": "YuanShao"
+      },
+      {
+       "type": "loyalty",
+       "amount": 3,
+       "faction_id": "player"
+      }
+     ]
+    },
+    {
+     "label_ko": "관망하며 실력을 기른다",
+     "label_en": "Watch and build strength",
+     "result_ko": "연합의 소란을 뒤로하고 내정에 힘써 자금을 비축했습니다.",
+     "result_en": "You stayed out of the turmoil and saved up funds.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 300,
+       "faction_id": "player"
+      },
+      {
+       "type": "relation",
+       "amount": -10,
+       "faction_id": "player",
+       "target_faction_id": "YuanShao"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "DongZhuo"
+   ]
+  },
+  {
+   "id": "luoyang_fire",
+   "year": 190,
+   "month": 4,
+   "title_ko": "낙양 대화재",
+   "title_en": "The Burning of Luoyang",
+   "description_ko": "동탁군이 장안으로 옮겨 가며 낙양에 불을 질러, 옛 도읍이 잿더미가 되었습니다.",
+   "description_en": "Dong Zhuo's forces set Luoyang ablaze as they withdrew to Chang'an, leaving the old capital in ashes.",
+   "related_faction_ids": [
+    "DongZhuo"
+   ],
+   "effects": [
+    {
+     "type": "morale",
+     "amount": -25,
+     "city_id": "luoyang"
+    },
+    {
+     "type": "development",
+     "amount": -20,
+     "city_id": "luoyang"
+    },
+    {
+     "type": "gold",
+     "amount": 800,
+     "faction_id": "DongZhuo"
+    }
+   ],
+   "required_faction_ids": [
+    "DongZhuo"
+   ]
+  },
+  {
+   "id": "yuan_shao_takes_jizhou",
+   "year": 191,
+   "month": 7,
+   "title_ko": "원소, 기주를 차지하다",
+   "title_en": "Yuan Shao Takes Ji Province",
+   "description_ko": "한복이 기주를 원소에게 넘기면서, 원소는 하북의 거점을 손에 넣었습니다.",
+   "description_en": "Han Fu handed Ji Province over to Yuan Shao, giving him a base in the north.",
+   "related_faction_ids": [
+    "YuanShao",
+    "HanFu"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": 20,
+     "faction_id": "YuanShao",
+     "target_faction_id": "HanFu"
+    },
+    {
+     "type": "gold",
+     "amount": 500,
+     "faction_id": "YuanShao"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "YuanShao"
+    }
+   ],
+   "required_faction_ids": [
+    "YuanShao"
+   ]
+  },
+  {
+   "id": "dong_zhuo_assassination",
+   "year": 192,
+   "month": 4,
+   "title_ko": "동탁 암살",
+   "title_en": "Assassination of Dong Zhuo",
+   "description_ko": "장안에서 동탁이 측근의 손에 암살되어, 조정을 쥐고 흔들던 거물이 쓰러졌습니다.",
+   "description_en": "Dong Zhuo was assassinated by a close aide in Chang'an, toppling the man who held the court in his grip.",
+   "related_faction_ids": [
+    "DongZhuo"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -8,
+     "faction_id": "DongZhuo"
+    },
+    {
+     "type": "morale",
+     "amount": -10,
+     "city_id": "changan"
+    }
+   ],
+   "choices": [
+    {
+     "label_ko": "잔당을 숙청한다",
+     "label_en": "Purge the remnants",
+     "result_ko": "강경한 숙청으로 군심을 다잡았지만 도읍의 민심이 흔들립니다.",
+     "result_en": "A harsh purge steadied the army but unsettled the capital.",
+     "effects": [
+      {
+       "type": "troops",
+       "amount": 2000,
+       "faction_id": "player",
+       "city_id": "changan"
+      },
+      {
+       "type": "morale",
+       "amount": -8,
+       "city_id": "changan"
+      },
+      {
+       "type": "loyalty",
+       "amount": 4,
+       "faction_id": "player"
+      }
+     ]
+    },
+    {
+     "label_ko": "재산을 몰수해 나눈다",
+     "label_en": "Seize and share the spoils",
+     "result_ko": "동탁의 재산을 거두어 장수들에게 나누어 주었습니다.",
+     "result_en": "You seized Dong Zhuo's wealth and shared it with your officers.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 1000,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": 2,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "DongZhuo"
+   ],
+   "required_officer_ids": [
+    "dong_zhuo"
+   ]
+  },
+  {
+   "id": "cao_cao_invades_xuzhou",
+   "year": 193,
+   "month": 6,
+   "title_ko": "조조의 서주 침공",
+   "title_en": "Cao Cao Invades Xu Province",
+   "description_ko": "조조가 아버지의 원수를 갚겠다며 서주로 군을 일으켜, 도겸과의 사이가 크게 틀어졌습니다.",
+   "description_en": "Cao Cao marched into Xu Province claiming vengeance for his father, straining relations with Tao Qian.",
+   "related_faction_ids": [
+    "CaoCao",
+    "TaoQian"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -40,
+     "faction_id": "CaoCao",
+     "target_faction_id": "TaoQian"
+    },
+    {
+     "type": "troops",
+     "amount": 1500,
+     "faction_id": "CaoCao"
+    },
+    {
+     "type": "morale",
+     "amount": -10,
+     "city_id": "xiapi"
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao"
+   ]
+  },
+  {
+   "id": "liu_bei_inherits_xuzhou",
+   "year": 194,
+   "month": 12,
+   "title_ko": "유비, 서주를 맡다",
+   "title_en": "Liu Bei Entrusted with Xu Province",
+   "description_ko": "도겸이 세상을 떠나며 서주를 유비에게 맡기려 한다는 소식이 퍼져, 유비의 명성이 올랐습니다.",
+   "description_en": "Word spread that the dying Tao Qian wished to entrust Xu Province to Liu Bei, raising Liu Bei's reputation.",
+   "related_faction_ids": [
+    "LiuBei",
+    "TaoQian"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 5,
+     "faction_id": "LiuBei"
+    },
+    {
+     "type": "gold",
+     "amount": 400,
+     "faction_id": "LiuBei"
+    },
+    {
+     "type": "relation",
+     "amount": 20,
+     "faction_id": "LiuBei",
+     "target_faction_id": "TaoQian"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei"
+   ]
+  },
+  {
+   "id": "emperor_at_xuchang",
+   "year": 196,
+   "month": 8,
+   "title_ko": "헌제, 허창으로",
+   "title_en": "The Emperor Comes to Xuchang",
+   "description_ko": "떠돌던 헌제가 낙양으로 돌아왔으나 조정의 형편은 말이 아닙니다. 황제를 모시는 쪽이 대의를 쥘 수 있습니다.",
+   "description_en": "Emperor Xian returned to Luoyang, but the court is in ruins. Whoever hosts the emperor may claim the mantle of legitimacy.",
+   "related_faction_ids": [
+    "CaoCao"
+   ],
+   "effects": [],
+   "choices": [
+    {
+     "label_ko": "황제를 맞아들인다",
+     "label_en": "Welcome the emperor",
+     "result_ko": "황제를 허창으로 모셔 대의를 얻었지만 맞이하는 데 비용이 들었습니다.",
+     "result_en": "You welcomed the emperor to Xuchang, gaining legitimacy at a cost.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": -500,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": 6,
+       "faction_id": "player"
+      },
+      {
+       "type": "morale",
+       "amount": 10,
+       "city_id": "xuchang"
+      }
+     ]
+    },
+    {
+     "label_ko": "형편을 보아 미룬다",
+     "label_en": "Wait and see",
+     "result_ko": "황제를 모시는 일을 미루고 자금을 아꼈습니다.",
+     "result_en": "You postponed hosting the emperor and saved your funds.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 300,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": -2,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao"
+   ]
+  },
+  {
+   "id": "yuan_shu_declares_emperor",
+   "year": 197,
+   "month": 1,
+   "title_ko": "원술, 황제를 칭하다",
+   "title_en": "Yuan Shu Declares Himself Emperor",
+   "description_ko": "원술이 옥새를 손에 넣었다며 스스로 황제라 칭하려 합니다. 제후들의 반발이 예상됩니다.",
+   "description_en": "Yuan Shu, claiming possession of the imperial seal, considers declaring himself emperor. The other warlords will not take it well.",
+   "related_faction_ids": [
+    "YuanShu"
+   ],
+   "effects": [],
+   "choices": [
+    {
+     "label_ko": "황제를 칭한다",
+     "label_en": "Declare yourself emperor",
+     "result_ko": "황제를 칭해 위세를 떨쳤지만 제후들과의 사이가 나빠졌습니다.",
+     "result_en": "You claimed the throne, gaining prestige but alienating the warlords.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 800,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": 3,
+       "faction_id": "player"
+      },
+      {
+       "type": "relation",
+       "amount": -30,
+       "faction_id": "player",
+       "target_faction_id": "CaoCao"
+      },
+      {
+       "type": "relation",
+       "amount": -30,
+       "faction_id": "player",
+       "target_faction_id": "YuanShao"
+      }
+     ]
+    },
+    {
+     "label_ko": "때를 기다린다",
+     "label_en": "Wait for the right time",
+     "result_ko": "칭제를 미루고 실력을 기르기로 했습니다.",
+     "result_en": "You postponed the declaration and focused on building strength.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 200,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": -2,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "YuanShu"
+   ]
+  },
+  {
+   "id": "lu_bu_fall",
+   "year": 198,
+   "month": 12,
+   "title_ko": "여포의 최후",
+   "title_en": "The Fall of Lu Bu",
+   "description_ko": "하비성에서 여포가 사로잡혀 처형되면서, 서주의 소란이 일단락되었습니다.",
+   "description_en": "Lu Bu was captured and executed at Xiapi, bringing the turmoil in Xu Province to a close.",
+   "related_faction_ids": [
+    "CaoCao",
+    "LiuBei"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": 15,
+     "faction_id": "CaoCao",
+     "target_faction_id": "LiuBei"
+    },
+    {
+     "type": "gold",
+     "amount": 500,
+     "faction_id": "CaoCao"
+    },
+    {
+     "type": "morale",
+     "amount": 8,
+     "city_id": "xiapi"
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao"
+   ],
+   "required_officer_ids": [
+    "lu_bu"
+   ]
+  },
+  {
+   "id": "guandu_battle",
+   "year": 200,
+   "month": 2,
+   "title_ko": "관도대전 발발",
+   "title_en": "The Battle of Guandu Begins",
+   "description_ko": "조조와 원소의 대군이 황하를 사이에 두고 대치했습니다. 북방의 패권이 걸린 싸움이 시작됩니다.",
+   "description_en": "The armies of Cao Cao and Yuan Shao face off across the Yellow River. The struggle for the north begins.",
+   "related_faction_ids": [
+    "CaoCao",
+    "YuanShao"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -30,
+     "faction_id": "CaoCao",
+     "target_faction_id": "YuanShao"
+    }
+   ],
+   "choices": [
+    {
+     "label_ko": "총동원령을 내린다",
+     "label_en": "Order a full mobilization",
+     "result_ko": "군량을 풀어 병력을 끌어모으고 장수들의 사기를 높였습니다.",
+     "result_en": "You spent supplies to raise troops and lift your officers' spirits.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": -800,
+       "faction_id": "player"
+      },
+      {
+       "type": "troops",
+       "amount": 3000,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": 4,
+       "faction_id": "player"
+      }
+     ]
+    },
+    {
+     "label_ko": "방비를 굳히며 아낀다",
+     "label_en": "Fortify and conserve",
+     "result_ko": "무리를 피하고 자금을 아끼며 방어에 집중했습니다.",
+     "result_en": "You avoided overreach, conserved funds, and focused on defense.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 400,
+       "faction_id": "player"
+      },
+      {
+       "type": "morale",
+       "amount": 5,
+       "city_id": "xuchang"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao",
+    "YuanShao"
+   ]
+  },
+  {
+   "id": "sun_ce_assassination",
+   "year": 200,
+   "month": 5,
+   "title_ko": "손책 피습",
+   "title_en": "Sun Ce Ambushed",
+   "description_ko": "손책이 사냥길에 자객의 습격을 받아 중상을 입었다는 소식이 강동에 퍼졌습니다.",
+   "description_en": "News spread through Jiangdong that Sun Ce was gravely wounded by assassins while hunting.",
+   "related_faction_ids": [
+    "SunCe",
+    "Wu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -5,
+     "faction_id": "Wu"
+    },
+    {
+     "type": "morale",
+     "amount": -8,
+     "city_id": "jianye"
+    }
+   ],
+   "required_faction_ids": [
+    "Wu"
+   ],
+   "required_officer_ids": [
+    "sun_ce"
+   ]
+  },
+  {
+   "id": "yuan_shao_death",
+   "year": 202,
+   "month": 5,
+   "title_ko": "원소의 죽음",
+   "title_en": "Death of Yuan Shao",
+   "description_ko": "관도에서 패한 원소가 병으로 세상을 떠나, 하북의 세력이 흔들리기 시작했습니다.",
+   "description_en": "Yuan Shao, defeated at Guandu, died of illness, and his northern domain began to waver.",
+   "related_faction_ids": [
+    "YuanShao"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -8,
+     "faction_id": "YuanShao"
+    },
+    {
+     "type": "gold",
+     "amount": -500,
+     "faction_id": "YuanShao"
+    }
+   ],
+   "required_faction_ids": [
+    "YuanShao"
+   ],
+   "required_officer_ids": [
+    "yuan_shao"
+   ]
+  },
+  {
+   "id": "zhuge_liang_joins",
+   "year": 207,
+   "month": 11,
+   "title_ko": "제갈량, 유비에게 오다",
+   "title_en": "Zhuge Liang Joins Liu Bei",
+   "description_ko": "융중의 젊은 책사 제갈량이 유비의 삼고초려 끝에 출사를 결심했습니다.",
+   "description_en": "The young strategist Zhuge Liang of Longzhong agreed to serve Liu Bei after three visits to his cottage.",
+   "related_faction_ids": [
+    "LiuBei"
+   ],
+   "effects": [
+    {
+     "type": "join_officer",
+     "amount": 0,
+     "faction_id": "LiuBei",
+     "officer_id": "zhuge_liang"
+    },
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "LiuBei"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei"
+   ],
+   "required_officer_ids": [
+    "zhuge_liang"
+   ]
+  },
+  {
+   "id": "liu_biao_death",
+   "year": 208,
+   "month": 8,
+   "title_ko": "유표의 죽음",
+   "title_en": "Death of Liu Biao",
+   "description_ko": "형주를 오래 다스린 유표가 세상을 떠나, 형주의 앞날이 불투명해졌습니다.",
+   "description_en": "Liu Biao, long-time ruler of Jing Province, passed away, leaving its future uncertain.",
+   "related_faction_ids": [
+    "LiuBiao"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -8,
+     "faction_id": "LiuBiao"
+    },
+    {
+     "type": "morale",
+     "amount": -10,
+     "city_id": "xiangyang"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBiao"
+   ],
+   "required_officer_ids": [
+    "liu_biao"
+   ]
+  },
+  {
+   "id": "red_cliffs",
+   "year": 208,
+   "month": 12,
+   "title_ko": "적벽대전",
+   "title_en": "The Battle of Red Cliffs",
+   "description_ko": "조조의 대군이 장강에 이르렀습니다. 손권과 유비가 손을 잡고 맞서는, 천하의 향방을 가를 싸움입니다.",
+   "description_en": "Cao Cao's great army has reached the Yangtze. Sun Quan and Liu Bei join hands to face him in a battle that will shape the realm.",
+   "related_faction_ids": [
+    "CaoCao",
+    "Wu",
+    "LiuBei"
+   ],
+   "effects": [
+    {
+     "type": "alliance",
+     "amount": 0,
+     "faction_id": "Wu",
+     "target_faction_id": "LiuBei"
+    },
+    {
+     "type": "relation",
+     "amount": 40,
+     "faction_id": "Wu",
+     "target_faction_id": "LiuBei"
+    },
+    {
+     "type": "relation",
+     "amount": -30,
+     "faction_id": "CaoCao",
+     "target_faction_id": "Wu"
+    }
+   ],
+   "choices": [
+    {
+     "label_ko": "수군에 아낌없이 투자한다",
+     "label_en": "Invest heavily in the fleet",
+     "result_ko": "군량을 풀어 수군을 정비하고 병력을 보탰습니다.",
+     "result_en": "You poured supplies into refitting the fleet and raising troops.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": -800,
+       "faction_id": "player"
+      },
+      {
+       "type": "troops",
+       "amount": 2500,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": 3,
+       "faction_id": "player"
+      }
+     ]
+    },
+    {
+     "label_ko": "육지 방비를 우선한다",
+     "label_en": "Prioritize land defenses",
+     "result_ko": "수군 투자를 줄이고 자금을 아꼈습니다.",
+     "result_en": "You held back on naval spending and conserved funds.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 300,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": -2,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao",
+    "Wu"
+   ]
+  },
+  {
+   "id": "ma_chao_rebellion",
+   "year": 211,
+   "month": 3,
+   "title_ko": "마초의 거병",
+   "title_en": "Ma Chao Raises Arms",
+   "description_ko": "관중의 마초가 조조에 맞서 군을 일으켜, 서쪽 국경이 소란해졌습니다.",
+   "description_en": "Ma Chao raised arms against Cao Cao in Guanzhong, unsettling the western frontier.",
+   "related_faction_ids": [
+    "CaoCao",
+    "MaTeng"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -35,
+     "faction_id": "CaoCao",
+     "target_faction_id": "MaTeng"
+    },
+    {
+     "type": "troops",
+     "amount": 2000,
+     "faction_id": "MaTeng",
+     "city_id": "wuwei"
+    }
+   ],
+   "required_faction_ids": [
+    "CaoCao"
+   ],
+   "required_officer_ids": [
+    "ma_chao"
+   ]
+  },
+  {
+   "id": "liu_bei_takes_yizhou",
+   "year": 214,
+   "month": 5,
+   "title_ko": "유비, 익주를 얻다",
+   "title_en": "Liu Bei Gains Yi Province",
+   "description_ko": "유장이 성도를 내주면서 유비가 익주의 주인이 되어, 근거지를 크게 넓혔습니다.",
+   "description_en": "Liu Zhang yielded Chengdu, and Liu Bei became master of Yi Province, greatly expanding his base.",
+   "related_faction_ids": [
+    "LiuBei",
+    "LiuZhang"
+   ],
+   "effects": [
+    {
+     "type": "gold",
+     "amount": 800,
+     "faction_id": "LiuBei"
+    },
+    {
+     "type": "morale",
+     "amount": 8,
+     "city_id": "chengdu"
+    },
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "LiuBei"
+    }
+   ],
+   "required_faction_ids": [
+    "LiuBei"
+   ]
+  },
+  {
+   "id": "zhang_lu_surrenders",
+   "year": 215,
+   "month": 7,
+   "title_ko": "장로, 조조에게 항복",
+   "title_en": "Zhang Lu Surrenders to Cao Cao",
+   "description_ko": "한중의 장로가 조조에게 항복해, 한중의 요지가 조조의 손에 들어갔습니다.",
+   "description_en": "Zhang Lu of Hanzhong surrendered to Cao Cao, handing him the strategic gateway of Hanzhong.",
+   "related_faction_ids": [
+    "ZhangLu",
+    "CaoCao"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": 30,
+     "faction_id": "ZhangLu",
+     "target_faction_id": "CaoCao"
+    },
+    {
+     "type": "gold",
+     "amount": 500,
+     "faction_id": "CaoCao"
+    }
+   ],
+   "required_faction_ids": [
+    "ZhangLu",
+    "CaoCao"
+   ]
+  },
+  {
+   "id": "cao_cao_king_of_wei",
+   "year": 217,
+   "month": 1,
+   "title_ko": "조조, 위왕에 오르다",
+   "title_en": "Cao Cao Becomes King of Wei",
+   "description_ko": "조조가 위왕에 올라, 한 황실의 권위가 더욱 기울었다는 말이 돕니다.",
+   "description_en": "Cao Cao was elevated to King of Wei, and talk spread that the Han court's authority had waned further.",
+   "related_faction_ids": [
+    "CaoCao",
+    "Wei"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 4,
+     "faction_id": "Wei"
+    },
+    {
+     "type": "relation",
+     "amount": -15,
+     "faction_id": "Wei",
+     "target_faction_id": "LiuBei"
+    },
+    {
+     "type": "relation",
+     "amount": -15,
+     "faction_id": "Wei",
+     "target_faction_id": "Wu"
+    }
+   ],
+   "required_faction_ids": [
+    "Wei"
+   ],
+   "required_officer_ids": [
+    "cao_cao"
+   ]
+  },
+  {
+   "id": "liu_bei_king_of_hanzhong",
+   "year": 219,
+   "month": 7,
+   "title_ko": "유비, 한중왕에 오르다",
+   "title_en": "Liu Bei Becomes King of Hanzhong",
+   "description_ko": "한중을 차지한 유비가 한중왕에 올라, 조조와 대등한 위세를 갖추었습니다.",
+   "description_en": "Having taken Hanzhong, Liu Bei proclaimed himself King of Hanzhong, matching Cao Cao's stature.",
+   "related_faction_ids": [
+    "LiuBei",
+    "Shu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 5,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "gold",
+     "amount": -300,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "relation",
+     "amount": -15,
+     "faction_id": "Shu",
+     "target_faction_id": "Wei"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "liu_bei"
+   ]
+  },
+  {
+   "id": "guan_yu_fall",
+   "year": 219,
+   "month": 12,
+   "title_ko": "관우의 최후",
+   "title_en": "The Fall of Guan Yu",
+   "description_ko": "형주를 지키던 관우가 오군의 기습에 사로잡혀 목숨을 잃었다는 비보가 전해졌습니다.",
+   "description_en": "Grim news arrived: Guan Yu, defender of Jing Province, was captured and killed in a surprise attack by Wu.",
+   "related_faction_ids": [
+    "Shu",
+    "Wu"
+   ],
+   "effects": [
+    {
+     "type": "relation",
+     "amount": -45,
+     "faction_id": "Shu",
+     "target_faction_id": "Wu"
+    },
+    {
+     "type": "loyalty",
+     "amount": -5,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "morale",
+     "amount": -10,
+     "city_id": "changsha"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "guan_yu"
+   ]
+  },
+  {
+   "id": "wei_founding",
+   "year": 220,
+   "month": 10,
+   "title_ko": "위나라 건국",
+   "title_en": "Founding of Wei",
+   "description_ko": "헌제가 조비에게 황위를 물려주어, 한나라의 시대가 막을 내리고 위나라가 세워졌습니다.",
+   "description_en": "Emperor Xian abdicated to Cao Pi, ending the Han dynasty and founding the state of Wei.",
+   "related_faction_ids": [
+    "Wei",
+    "CaoCao"
+   ],
+   "effects": [],
+   "choices": [
+    {
+     "label_ko": "선양을 받아들인다",
+     "label_en": "Accept the abdication",
+     "result_ko": "새 왕조의 위엄을 세워 장수들의 충성을 다졌습니다.",
+     "result_en": "You founded the new dynasty and cemented your officers' loyalty.",
+     "effects": [
+      {
+       "type": "loyalty",
+       "amount": 6,
+       "faction_id": "player"
+      },
+      {
+       "type": "morale",
+       "amount": 8,
+       "city_id": "luoyang"
+      },
+      {
+       "type": "relation",
+       "amount": -20,
+       "faction_id": "player",
+       "target_faction_id": "Shu"
+      },
+      {
+       "type": "relation",
+       "amount": -20,
+       "faction_id": "player",
+       "target_faction_id": "Wu"
+      }
+     ]
+    },
+    {
+     "label_ko": "겸양하며 때를 본다",
+     "label_en": "Decline and wait",
+     "result_ko": "선양을 사양하는 모습을 보여 민심을 얻었습니다.",
+     "result_en": "You made a show of declining, winning goodwill among the people.",
+     "effects": [
+      {
+       "type": "gold",
+       "amount": 400,
+       "faction_id": "player"
+      },
+      {
+       "type": "loyalty",
+       "amount": -2,
+       "faction_id": "player"
+      }
+     ]
+    }
+   ],
+   "required_faction_ids": [
+    "Wei"
+   ]
+  },
+  {
+   "id": "shu_founding",
+   "year": 221,
+   "month": 4,
+   "title_ko": "촉한 건국",
+   "title_en": "Founding of Shu-Han",
+   "description_ko": "유비가 성도에서 황제에 올라 한나라의 대통을 잇겠다 선언했습니다.",
+   "description_en": "Liu Bei ascended the throne in Chengdu, declaring that he would continue the Han imperial line.",
+   "related_faction_ids": [
+    "Shu",
+    "LiuBei"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 6,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "morale",
+     "amount": 10,
+     "city_id": "chengdu"
+    },
+    {
+     "type": "relation",
+     "amount": -20,
+     "faction_id": "Shu",
+     "target_faction_id": "Wei"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "liu_bei"
+   ]
+  },
+  {
+   "id": "yiling_battle",
+   "year": 222,
+   "month": 6,
+   "title_ko": "이릉대전",
+   "title_en": "The Battle of Yiling",
+   "description_ko": "관우의 원수를 갚으려는 유비의 대군과 오군이 이릉에서 맞붙어, 양쪽 모두 큰 손실을 입었습니다.",
+   "description_en": "Liu Bei's army, seeking vengeance for Guan Yu, clashed with Wu at Yiling, and both sides suffered heavily.",
+   "related_faction_ids": [
+    "Shu",
+    "Wu"
+   ],
+   "effects": [
+    {
+     "type": "troops",
+     "amount": -2000,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "troops",
+     "amount": -1500,
+     "faction_id": "Wu"
+    },
+    {
+     "type": "relation",
+     "amount": -25,
+     "faction_id": "Shu",
+     "target_faction_id": "Wu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu",
+    "Wu"
+   ]
+  },
+  {
+   "id": "liu_bei_death",
+   "year": 223,
+   "month": 4,
+   "title_ko": "유비의 죽음",
+   "title_en": "Death of Liu Bei",
+   "description_ko": "유비가 백제성에서 세상을 떠나, 제갈량에게 뒷일을 맡겼습니다.",
+   "description_en": "Liu Bei passed away at Baidicheng, entrusting the future to Zhuge Liang.",
+   "related_faction_ids": [
+    "Shu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -6,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "morale",
+     "amount": -8,
+     "city_id": "chengdu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "liu_bei"
+   ]
+  },
+  {
+   "id": "zhuge_liang_nanman",
+   "year": 225,
+   "month": 3,
+   "title_ko": "제갈량의 남정",
+   "title_en": "Zhuge Liang's Southern Campaign",
+   "description_ko": "제갈량이 남중으로 출정해 맹획을 거듭 사로잡고 놓아주며, 남쪽 국경을 안정시켰습니다.",
+   "description_en": "Zhuge Liang campaigned in the south, repeatedly capturing and releasing Meng Huo, and stabilized the southern frontier.",
+   "related_faction_ids": [
+    "Shu"
+   ],
+   "effects": [
+    {
+     "type": "gold",
+     "amount": 600,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "troops",
+     "amount": 1500,
+     "faction_id": "Shu",
+     "city_id": "chengdu"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "Shu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "zhuge_liang"
+   ]
+  },
+  {
+   "id": "first_northern_expedition",
+   "year": 228,
+   "month": 3,
+   "title_ko": "제갈량의 북벌",
+   "title_en": "Zhuge Liang's Northern Expedition",
+   "description_ko": "제갈량이 출사표를 올리고 기산으로 출정해, 위나라 서쪽 국경이 긴장했습니다.",
+   "description_en": "Zhuge Liang presented his memorial and marched to Mount Qi, putting Wei's western frontier on edge.",
+   "related_faction_ids": [
+    "Shu",
+    "Wei"
+   ],
+   "effects": [
+    {
+     "type": "troops",
+     "amount": -1000,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "relation",
+     "amount": -20,
+     "faction_id": "Shu",
+     "target_faction_id": "Wei"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "Shu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu",
+    "Wei"
+   ],
+   "required_officer_ids": [
+    "zhuge_liang"
+   ]
+  },
+  {
+   "id": "wu_emperor",
+   "year": 229,
+   "month": 4,
+   "title_ko": "손권, 황제에 오르다",
+   "title_en": "Sun Quan Becomes Emperor",
+   "description_ko": "손권이 무창에서 황제에 올라, 오나라도 황제국을 칭하게 되었습니다.",
+   "description_en": "Sun Quan ascended the throne at Wuchang, and Wu too became an empire.",
+   "related_faction_ids": [
+    "Wu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": 6,
+     "faction_id": "Wu"
+    },
+    {
+     "type": "morale",
+     "amount": 8,
+     "city_id": "jianye"
+    },
+    {
+     "type": "relation",
+     "amount": 15,
+     "faction_id": "Wu",
+     "target_faction_id": "Shu"
+    },
+    {
+     "type": "relation",
+     "amount": -15,
+     "faction_id": "Wu",
+     "target_faction_id": "Wei"
+    }
+   ],
+   "required_faction_ids": [
+    "Wu"
+   ],
+   "required_officer_ids": [
+    "sun_quan"
+   ]
+  },
+  {
+   "id": "zhuge_liang_death",
+   "year": 234,
+   "month": 8,
+   "title_ko": "제갈량의 죽음",
+   "title_en": "Death of Zhuge Liang",
+   "description_ko": "오장원에서 제갈량이 병으로 세상을 떠나, 촉한의 북벌이 멈추었습니다.",
+   "description_en": "Zhuge Liang died of illness at Wuzhangyuan, and Shu-Han's northern expeditions came to a halt.",
+   "related_faction_ids": [
+    "Shu"
+   ],
+   "effects": [
+    {
+     "type": "loyalty",
+     "amount": -6,
+     "faction_id": "Shu"
+    },
+    {
+     "type": "morale",
+     "amount": -8,
+     "city_id": "chengdu"
+    }
+   ],
+   "required_faction_ids": [
+    "Shu"
+   ],
+   "required_officer_ids": [
+    "zhuge_liang"
+   ]
+  },
+  {
+   "id": "sima_yi_liaodong",
+   "year": 238,
+   "month": 6,
+   "title_ko": "사마의의 요동 정벌",
+   "title_en": "Sima Yi's Liaodong Campaign",
+   "description_ko": "사마의가 요동으로 출정해 공손씨 세력을 무너뜨렸다는 소식이 전해졌습니다.",
+   "description_en": "Word arrived that Sima Yi campaigned into Liaodong and crushed the Gongsun clan's power there.",
+   "related_faction_ids": [
+    "Wei",
+    "GongsunKang"
+   ],
+   "effects": [
+    {
+     "type": "gold",
+     "amount": 600,
+     "faction_id": "Wei"
+    },
+    {
+     "type": "troops",
+     "amount": -2000,
+     "faction_id": "GongsunKang",
+     "city_id": "liaodong"
+    },
+    {
+     "type": "loyalty",
+     "amount": 3,
+     "faction_id": "Wei"
+    }
+   ],
+   "required_faction_ids": [
+    "Wei"
+   ],
+   "required_officer_ids": [
+    "sima_yi"
+   ]
+  }
+ ]
+}
