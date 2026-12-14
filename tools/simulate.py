@@ -59,10 +59,17 @@ PARAMS = {
     "units_enabled": 0,          # 1이면 병종 구성/유지비/성문·장수체력 전투 적용
     "unit_cost_scale": 0.5,      # 병종 유지비 프리미엄 배율 (저렴 0.25 / 표준 0.5 / 비쌈 1.0)
     "unit_cavalry_discount": 0.7,  # 서량/북방 세력 기병 유지비 할인 배율
-    "gate_scale": 1.45,           # 성문 내구도 배율 (파괴 성공률 80% 안팎 목표, UNIT_SIM 권장)
-    "wall_fire_scale": 1.0,      # 성벽 사격(화살/연노/돌) 피해 배율
+    "gate_scale": 1.0,           # 성문 내구도 배율 (파괴 성공률 80% 안팎 목표, UNIT_SIM 권장)
+    "wall_fire_scale": 1.7,      # 성벽 사격(화살/연노/돌) 피해 배율
     "ladder_threshold": 115.0,   # 사다리 설치에 필요한 누적 진척도
     "ladder_strength": 0.9,      # 사다리 설치 후 성벽 위 공격 강도 배율
+    "wall_shelter_general_factor": 0.08,  # 성벽 아래 사각지대 장수 피해 배율 (성문 파괴 전·사다리 전)
+    "guard_cavalry_max_ratio": 0.10,      # 사각지대에서 보호되는 근위 기마병 최대 비율
+    "wall_hp_scale": 0.8,                # 성벽 내구도 = 성문 내구도 × 이 값 (투석거만 허뭄)
+    "catapult_wall_dps": 80.0,            # 투석거 비율 100% 기준 성벽 DPS
+    "catapult_crew_exposure": 1.3,        # 투석거 운용 병력 성벽 사격 노출 배율
+    "ram_fire_intel_threshold": 55,       # 화염화살이 의미 있어지는 수비 장수 지력
+    "ram_fire_chance_per_intel": 0.0008,  # 지력 1당 라운드당 충차 발화 확률
 }
 
 # 병종: 월 유지비(병력 1000당, 기본 유지비 25와의 차액이 프리미엄/환급),
@@ -393,9 +400,13 @@ class Sim:
         return 0.6 if o is None else 0.6 + battle_power(o) / 250.0
 
     # ----- 병종 헬퍼 -----
-    def comp_dps(self, comp, idx):
-        """병종 구성의 가중 DPS (idx: 1=장수, 2=병력, 3=성문)."""
-        return sum(comp.get(u, 0) * UNIT_TYPES[u][idx] for u in UNIT_ORDER)
+    def comp_dps(self, comp, idx, siege_engaged=False):
+        """병종 구성의 가중 DPS (idx: 1=장수, 2=병력, 3=성문).
+        siege_engaged면 공성 성문 단계에서 후방 대기하는
+        기마병/중장기마병 기여를 제외한다."""
+        return sum(comp.get(u, 0) * UNIT_TYPES[u][idx] for u in UNIT_ORDER
+                   if not (siege_engaged
+                           and u in ("cavalry", "heavy_cav")))
 
     def comp_matchup(self, atk_comp, def_comp):
         total = 0.0
@@ -524,41 +535,96 @@ class Sim:
         # 수비 장수/병력을 직접 공격할 수 있다. 대신 오르는 병력은
         # 성벽 사격에 더 크게 노출된다.
         atk_infantry = atk_comp.get("infantry", 0)
+        # 근위 기마병: 기마병+중장기마병 비율 중 최대 10%까지
+        # 장수와 함께 성벽 아래 사각지대에서 보호받는다.
+        atk_cavalry = (atk_comp.get("cavalry", 0)
+                       + atk_comp.get("heavy_cav", 0))
+        guard_ratio = min(self.p["guard_cavalry_max_ratio"], atk_cavalry)
+        atk_catapult = atk_comp.get("catapult", 0)
+        atk_ram = atk_comp.get("ram", 0)
+        # 성벽 내구도는 성문과 별도. 투석거만 허물 수 있고,
+        # 허물어지면 그 구간으로 돌입한다(성문 파괴와 같은 효과).
+        wall = gate0 * self.p["wall_hp_scale"] if gate0 > 0 else 0.0
+        breach_round = 0
+        ram_burned = False
+        ram_burn_round = 0
+        catapult_crew_losses = 0.0
         ladder_progress = 0.0
         ladder_round = 0
         wall_losses = 0.0
         for rounds in range(1, 46):
             jitter = 0.9 + self.rng.random() * 0.2
-            if gate > 0:
+            if gate > 0 and wall > 0:
                 gate_rounds += 1
                 if not ladder_round:
                     ladder_progress += 3.5 + atk_infantry * 9.0
                     if ladder_progress >= self.p["ladder_threshold"]:
                         ladder_round = rounds
                 ladder = bool(ladder_round)
+                # 사각지대: 사다리 설치 전에는 장수와 근위 기마병이
+                # 성벽 아래 빈공간에 들어가 보호받는다.
+                shelter = not ladder
                 # 성문 앞 밀집 1.15배, 사다리 오르는 구간 1.6배 노출
                 exposure = 1.6 if ladder else 1.15
-                gate -= a_troops / 1000.0 * self.comp_dps(atk_comp, 3) \
+                # 화염화살: 지력 높은 수비 장수가 충차에 불을 붙임
+                if atk_ram > 0 and not ram_burned and def_officer:
+                    fire_chance = max(
+                        0, def_officer["stats"]["intelligence"]
+                        - self.p["ram_fire_intel_threshold"]) \
+                        * self.p["ram_fire_chance_per_intel"]
+                    if self.rng.random() < fire_chance:
+                        ram_burned = True
+                        ram_burn_round = rounds
+                # 성문은 충차 중심(투석거는 성문을 치지 않음),
+                # 근위 외 기마병은 후방 대기라 기여 없음.
+                # 충차가 불타면 그 몫만큼 성문 파괴 속도가 떨어짐.
+                gate_dps = (self.comp_dps(atk_comp, 3, siege_engaged=True)
+                            - atk_catapult * UNIT_TYPES["catapult"][3]
+                            - (atk_ram * UNIT_TYPES["ram"][3]
+                               if ram_burned else 0.0))
+                gate -= a_troops / 1000.0 * max(0.0, gate_dps) \
                     * atk_fac * jitter
+                # 투석거는 성벽만 허뭄
+                wall -= a_troops / 1000.0 * atk_catapult \
+                    * self.p["catapult_wall_dps"] * atk_fac * jitter
+                if wall <= 0 and not breach_round:
+                    breach_round = rounds
                 # 성벽 위 화살/연노/돌이 공격 장수를 깎음
+                # (사각지대에서는 거의 닿지 않음)
                 atk_hp -= d_troops / 1000.0 * wall_general_dps \
-                    * (1.3 if ladder else 1.0) * def_fac * jitter
+                    * (1.3 if ladder
+                       else self.p["wall_shelter_general_factor"]) \
+                    * def_fac * jitter
                 wall_loss = d_troops / 1000.0 * wall_troop_dps \
                     * exposure * def_fac * jitter
+                # 기마병 전체가 성벽 사격 희생에서 제외: 근위는
+                # 사각지대 보호, 나머지는 후방 대기(피해 없음).
+                # 투석거 운용 병력은 사정거리 때문에 성벽 근처까지
+                # 들어와 있어 노출이 더 큼.
+                wall_loss_base = wall_loss
+                wall_loss = wall_loss_base * (
+                    (1.0 - atk_cavalry)
+                    + atk_catapult
+                    * (self.p["catapult_crew_exposure"] - 1.0))
+                catapult_crew_losses += (wall_loss_base * atk_catapult
+                                         * self.p["catapult_crew_exposure"])
                 wall_losses += wall_loss
-                a_troops -= d_troops / 1000.0 * self.comp_dps(def_comp, 2) \
-                    * match_d * 0.9 * def_fac * jitter + wall_loss
+                a_troops -= (d_troops / 1000.0
+                             * self.comp_dps(def_comp, 2)
+                             * match_d * 0.9 * def_fac * jitter) \
+                    * (1.0 - atk_cavalry) + wall_loss
                 d_troops -= a_troops / 1000.0 * atk_ranged_troop_dps \
                     * 0.5 * atk_fac * jitter
                 if ladder:
                     ladder_factor = (0.18 + atk_infantry * 0.35) \
                         * self.p["ladder_strength"]
+                    # 사다리를 오르는 것도 기마병은 못 한다(대기 유지)
                     def_hp -= a_troops / 1000.0 \
-                        * self.comp_dps(atk_comp, 1) * match_a \
-                        * ladder_factor * atk_fac * jitter
+                        * self.comp_dps(atk_comp, 1, siege_engaged=True) \
+                        * match_a * ladder_factor * atk_fac * jitter
                     d_troops -= a_troops / 1000.0 \
-                        * self.comp_dps(atk_comp, 2) * match_a \
-                        * ladder_factor * 1.2 * atk_fac * jitter
+                        * self.comp_dps(atk_comp, 2, siege_engaged=True) \
+                        * match_a * ladder_factor * 1.2 * atk_fac * jitter
             else:
                 def_hp -= a_troops / 1000.0 * self.comp_dps(atk_comp, 1) \
                     * match_a * atk_fac * jitter
@@ -586,6 +652,13 @@ class Sim:
         if ladder_round:
             self.unit["ladder_installed"] += 1
             self.unit["ladder_rounds"] += ladder_round
+        if gate0 > 0 and wall <= 0:
+            self.unit["wall_breached"] += 1
+            self.unit["breach_rounds"] += breach_round
+        if ram_burned:
+            self.unit["ram_burned"] += 1
+            self.unit["ram_burn_rounds"] += ram_burn_round
+        self.unit["catapult_crew_losses"] += catapult_crew_losses
         self.unit["wall_troop_losses"] += wall_losses
         self.unit["atk_loss_ratio"] += max(0.0, 1 - max(0.0, a_troops) / a0)
         self.unit["def_loss_ratio"] += max(0.0, 1 - max(0.0, d_troops) / d0)
@@ -1541,7 +1614,9 @@ def report(scenario, runs, turns):
     if runs and runs[0].get("unit"):
         ukeys = ["battles", "rounds", "sieges", "gate_rounds", "gate_broken",
                  "atk_hp_loss_ratio", "def_hp_loss_ratio", "ladder_installed",
-                 "ladder_rounds", "wall_troop_losses", "atk_loss_ratio",
+                 "ladder_rounds", "wall_troop_losses", "wall_breached",
+                 "breach_rounds", "ram_burned", "ram_burn_rounds",
+                 "catapult_crew_losses", "atk_loss_ratio",
                  "def_loss_ratio", "unit_cost_due",
                  "unit_cost_paid", "unit_cost_unpaid", "unit_cost_rebate",
                  "downgrade_faction_months", "bankrupt_faction_months"]
@@ -1565,6 +1640,14 @@ def report(scenario, runs, turns):
               f"{uavg['wall_troop_losses']/max(1,uavg['battles']):.0f}명, "
               f"병력 손실률 공격측 {uavg['atk_loss_ratio']/max(1,uavg['battles'])*100:.0f}% "
               f"수비측 {uavg['def_loss_ratio']/max(1,uavg['battles'])*100:.0f}%")
+        print(f"  [병종] 성벽 붕괴 돌입 {uavg['wall_breached']:.0f}/{uavg['sieges']:.0f}회 "
+              f"({uavg['wall_breached']/max(1,uavg['sieges'])*100:.0f}%, "
+              f"평균 {uavg['breach_rounds']/max(1,uavg['wall_breached']):.1f}라운드), "
+              f"충차 발화 {uavg['ram_burned']:.0f}/{uavg['sieges']:.0f}회 "
+              f"({uavg['ram_burned']/max(1,uavg['sieges'])*100:.0f}%, "
+              f"평균 {uavg['ram_burn_rounds']/max(1,uavg['ram_burned']):.1f}라운드), "
+              f"투석거 운용 병력 희생 전투당 평균 "
+              f"{uavg['catapult_crew_losses']/max(1,uavg['battles']):.0f}명")
         print(f"  [병종] 다운그레이드 세력-월 {uavg['downgrade_faction_months']:.0f}, "
               f"자금0 세력-월(병종 결제 후) {uavg['bankrupt_faction_months']:.0f}")
     print(f"  장수 사망 평균 {statistics.mean(r['deaths'] for r in runs):.0f}명, "

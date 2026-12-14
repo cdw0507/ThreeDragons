@@ -191,6 +191,11 @@ namespace ThreeDragons.Core
             { "siege_ladder", new[] { "{0}라운드에 성벽 사다리 설치!", "Wall ladders raised in round {0}!" } },
             { "siege_wall_fire", new[] { "성벽 위 화살·돌로 공격 병력 {0} 희생", "{0} attackers lost to arrows and stones from the wall" } },
             { "log_siege_detail", new[] { "{0} 공성: {1}", "Siege of {0}: {1}" } },
+            { "siege_wall_shelter", new[] { "장수와 근위 기마병 {0}은(는) 성벽 아래 사각지대에서 보호받음", "The general and {0} guard cavalry sheltered in the dead ground below the wall" } },
+            { "siege_cavalry_waiting", new[] { "근위 외 기마병 {0}은(는) 후방에서 대기", "{0} cavalry waited in the rear" } },
+            { "siege_wall_breach", new[] { "{0}라운드에 투석거가 성벽을 허물어 돌입!", "Catapults breached the wall in round {0}!" } },
+            { "siege_ram_burned", new[] { "{0}라운드에 화염화살로 충차에 불이 붙어 무력화!", "Fire arrows set the ram ablaze in round {0}!" } },
+            { "siege_catapult_crew", new[] { "투석거 운용 병력 {0} 희생", "{0} catapult crew lost" } },
             { "log_duel_refused", new[] { "{0}의 일기토 요청을 {1}이(가) 거절했습니다. (사기 하락)", "{1} refused {0}'s duel challenge. (morale down)" } },
 
             // ----- 이벤트 로그 / 결과 문장 -----

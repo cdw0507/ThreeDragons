@@ -555,13 +555,28 @@ namespace ThreeDragons.Core
                 to.Training, gateHp, to.Def.importance, to.Development, rng);
             if (!string.IsNullOrEmpty(r.DuelLog)) AddLog(r.DuelLog);
             LastSiegeDetail = null;
-            if (r.LadderInstalled || r.WallLosses > 0)
+            if (r.LadderInstalled || r.WallLosses > 0 || r.WallShelterUsed)
             {
                 string ladderText = r.LadderInstalled
                     ? L.F("siege_ladder", r.LadderRound) : "";
                 string wallText = r.WallLosses > 0
                     ? L.F("siege_wall_fire", r.WallLosses) : "";
-                LastSiegeDetail = (ladderText + " " + wallText).Trim();
+                string shelterText = r.WallShelterUsed
+                    ? L.F("siege_wall_shelter", r.GuardCavalryProtected)
+                    : "";
+                string waitingText = r.CavalryWaiting > 0
+                    ? L.F("siege_cavalry_waiting", r.CavalryWaiting) : "";
+                string breachText = r.WallBreached
+                    ? L.F("siege_wall_breach", r.BreachRound) : "";
+                string ramText = r.RamBurned
+                    ? L.F("siege_ram_burned", r.RamBurnRound) : "";
+                string crewText = r.CatapultCrewLosses > 0
+                    ? L.F("siege_catapult_crew", r.CatapultCrewLosses)
+                    : "";
+                LastSiegeDetail = (ladderText + " " + wallText + " " +
+                                   shelterText + " " + waitingText + " " +
+                                   breachText + " " + ramText + " " +
+                                   crewText).Trim();
                 AddLog(L.F("log_siege_detail", L.Name(to.Def),
                     LastSiegeDetail));
             }

@@ -59,10 +59,25 @@ namespace ThreeDragons.Core
 
         public const float UnitCostScale = 0.5f;      // 표준 배율
         public const float CavalryDiscount = 0.7f;    // 서량/북방 기병 할인
-        public const float GateScale = 1.45f;         // 성문 내구도 배율 (사다리/성벽 사격 반영 후 파괴율 약 80%)
-        public const float WallFireScale = 1f;        // 성벽 사격(화살/연노/돌) 피해 배율
+        public const float GateScale = 1f;            // 성문 내구도 배율 (충차 중심+성벽 붕괴 분리 후 돌입률 약 80%)
+        public const float WallFireScale = 1.7f;      // 성벽 사격 배율 (장수 사각지대 보호 상쇄, 병력 희생 큼)
         public const float LadderThreshold = 115f;    // 사다리 설치 누적 진척도
         public const float LadderStrength = 0.9f;     // 사다리 설치 후 성벽 위 공격 강도
+        // 성벽 아래 사각지대: 성문 파괴 전·사다리 설치 전에는 공격 장수가
+        // 성벽 바로 아래 빈공간에 들어가 화살·돌 피해를 거의 받지 않고,
+        // 장수 주변 근위 기마병(기마병+중장기마병 비율 중 최대 10%)도
+        // 함께 보호되어 성벽 사격 희생 계산에서 제외됩니다.
+        public const float WallShelterGeneralFactor = 0.08f; // 사각지대 장수 피해 배율
+        public const float GuardCavalryMaxRatio = 0.10f;     // 근위 기마병 최대 비율
+        // 투석거/충차 역할 분리: 투석거는 성벽 내구도를 허물고(허물어진
+        // 구간으로 돌입), 충차는 성문을 부숩니다. 투석거는 사정거리가
+        // 성벽 근처까지라 운용 병력이 성벽 사격에 노출되고, 지력 높은
+        // 수비 장수는 화염화살로 충차에 불을 붙여 무력화할 수 있습니다.
+        public const float WallHpScale = 0.8f;       // 성벽 내구도 = 성문 내구도 × 이 값
+        public const float CatapultWallDps = 80f;     // 투석거 비율 100% 기준 성벽 DPS
+        public const float CatapultCrewExposure = 1.3f; // 투석거 운용 병력 사격 노출 배율
+        public const int RamFireIntelThreshold = 55;  // 화염화살이 의미 있어지는 지력
+        public const float RamFireChancePerIntel = 0.0008f; // 지력 1당 라운드당 발화 확률
 
         // ---------- 유지보수 자동화 ----------
         public const float ScoutCost = 2f;            // 국경 도시 정탐
@@ -115,6 +130,25 @@ namespace ThreeDragons.Core
             float total = 0f;
             for (int i = 0; i < UnitCount && i < comp.Length; i++)
                 total += comp[i] * table[i];
+            return total;
+        }
+
+        /// <summary>
+        /// 공성 성문 단계 DPS: 근위 외 기마병·중장기마병은 성벽에
+        /// 닥돌하지 않고 후방에서 대기하므로 기여하지 않습니다.
+        /// 성문이 깨진 뒤 돌입/야전에서는 CompDps 전체를 씁니다.
+        /// </summary>
+        public static float CompDpsSiegeEngaged(float[] comp, int kind)
+        {
+            if (comp == null) comp = PresetRatios("infantry");
+            float[] table = kind == 0 ? UnitGeneralDps
+                : kind == 1 ? UnitTroopDps : UnitGateDps;
+            float total = 0f;
+            for (int i = 0; i < UnitCount && i < comp.Length; i++)
+            {
+                if (i == 3 || i == 4) continue; // 기마병/중장기마병 대기
+                total += comp[i] * table[i];
+            }
             return total;
         }
 
