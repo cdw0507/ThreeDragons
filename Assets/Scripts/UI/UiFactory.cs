@@ -188,6 +188,16 @@ namespace ThreeDragons.UI
 
             Text text = CreateText(rt, "Label", label, fontSize, TextMain, TextAnchor.MiddleCenter);
             Stretch(text.rectTransform);
+            // 버튼 테두리 안쪽 여백 + 자동 축소: 긴 라벨이 줄바꿈되어
+            // 버튼 밖으로 흘러넘치지 않게 합니다. 두 줄 라벨은 높이가
+            // 충분하면 그대로, 좁으면 글자만 줄어듭니다.
+            text.rectTransform.offsetMin = new Vector2(6f, 2f);
+            text.rectTransform.offsetMax = new Vector2(-6f, -2f);
+            text.lineSpacing = 0.95f;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = Mathf.Max(11, text.fontSize - 5);
+            text.resizeTextMaxSize = text.fontSize;
             text.raycastTarget = false;
             UiTheme.StyleButton(button, bgColor);
             return button;

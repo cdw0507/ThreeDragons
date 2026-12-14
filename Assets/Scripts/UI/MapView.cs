@@ -654,6 +654,16 @@ namespace ThreeDragons.UI
                 _pinchStartDistance = 0f;
         }
 
+        /// <summary>명령 버튼 라벨: 첫 줄 명령·비용, 둘째 줄 담당 장수(작게).
+        /// 한 줄에 다 넣으면 좁은 패널에서 줄바꿈이 버튼 밖으로 넘칩니다.</summary>
+        private static string CommandLabel(string name, int cost, Officer executor)
+        {
+            string label = name + " \u00b7 " + cost;
+            if (executor != null)
+                label += "\n<size=12>" + L.Name(executor) + "</size>";
+            return label;
+        }
+
         private void ShowCity(City c)
         {
             _selected = c;
@@ -880,8 +890,8 @@ namespace ThreeDragons.UI
                     UiFactory.SetRect(
                         assignButton.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 32f), true);
-                    y -= 38f;
+                        new Vector2(16f, y), new Vector2(-16f, 36f), true);
+                    y -= 42f;
                 }
 
                 // 첩자 미션: 적 도시에서 핀볼 미니게임으로 정보 획득
@@ -890,9 +900,9 @@ namespace ThreeDragons.UI
                     City capturedCity = c;
                     Officer spy = _state.BestSpyOfficer(
                         _state.PlayerFactionId);
-                    string label = L.Get("spy_mission_button") +
-                        " (" + GameState.SpyMissionCost + ")" +
-                        (spy != null ? " " + L.Name(spy) : "");
+                    string label = CommandLabel(
+                        L.Get("spy_mission_button"),
+                        GameState.SpyMissionCost, spy);
                     Button spyButton = UiFactory.CreateButton(panel,
                         "Cmd_Spy", label, 16,
                         new Color(0.25f, 0.35f, 0.55f),
@@ -919,8 +929,8 @@ namespace ThreeDragons.UI
                         });
                     UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 34f), true);
-                    y -= 40f;
+                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
+                    y -= 50f;
                 }
 
                 // 도시 내 장수 버튼: 아군은 항상, 적 장수 위치는
@@ -936,20 +946,21 @@ namespace ThreeDragons.UI
                     Officer capturedOfficer = o;
                     City capturedCity = c;
                     int age = _state.AgeOf(o);
-                    string label = L.Name(o) + " · " + L.Get("loyalty") + " " +
+                    string label = L.Name(o) +
+                        (age >= 0 ? "(" + L.AgeText(age) + ")" : "") +
+                        " · " + L.Get("loyalty") + " " +
                         _state.LoyaltyOf(o.id) + " · " + L.Get("stamina") +
                         " " + EconomyUnits.StaminaOf(_state, o.id) +
                         (EconomyUnits.IllnessOf(_state, o.id) > 0
                             ? " · " + EconomyUnits.IllnessLabel(_state, o.id)
-                            : "") +
-                        (age >= 0 ? " · " + L.AgeText(age) : "");
+                            : "");
                     Button ob = UiFactory.CreateButton(panel,
-                        "Officer_" + o.id, label, 16, UiFactory.PanelLight,
+                        "Officer_" + o.id, label, 14, UiFactory.PanelLight,
                         () => ShowOfficerActions(capturedOfficer, capturedCity));
                     UiFactory.SetRect(ob.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 32f), true);
-                    y -= 38f;
+                        new Vector2(16f, y), new Vector2(-16f, 34f), true);
+                    y -= 40f;
                 }
 
                 // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간/상업 자동, 2열)
@@ -986,11 +997,10 @@ namespace ThreeDragons.UI
                         City capturedCity = c;
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId, capturedCmd);
-                        string label = L.Get(cmdKeys[i]) + " (" +
-                            GameState.CommandCost(capturedCmd) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get(cmdKeys[i]),
+                            GameState.CommandCost(capturedCmd), executor);
                         Button cb = UiFactory.CreateButton(panel,
-                            "Cmd_" + capturedCmd, label, 16, UiFactory.Accent,
+                            "Cmd_" + capturedCmd, label, 15, UiFactory.Accent,
                             () =>
                             {
                                 _state.ExecuteCityCommand(
@@ -1004,21 +1014,20 @@ namespace ThreeDragons.UI
                         crt.anchorMin = new Vector2(i % 2 == 0 ? 0f : 0.5f, 1f);
                         crt.anchorMax = new Vector2(i % 2 == 0 ? 0.5f : 1f, 1f);
                         crt.pivot = new Vector2(0f, 1f);
-                        crt.offsetMin = new Vector2(i % 2 == 0 ? 16f : 4f, y - 34f);
+                        crt.offsetMin = new Vector2(i % 2 == 0 ? 16f : 4f, y - 46f);
                         crt.offsetMax = new Vector2(i % 2 == 0 ? -4f : -16f, y);
-                        if (i % 2 == 1) y -= 40f;
+                        if (i % 2 == 1) y -= 52f;
                     }
-                    if (commands.Length % 2 == 1) y -= 40f;
+                    if (commands.Length % 2 == 1) y -= 52f;
                     // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
                     {
                         City capturedCity = c;
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Cultivate);
-                        string label = L.Get("cmd_cultivate_manual") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Cultivate) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_cultivate_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Cultivate), executor);
                         Button fb = UiFactory.CreateButton(panel,
                             "Cmd_Farm", label, 16,
                             new Color(0.35f, 0.55f, 0.28f),
@@ -1051,9 +1060,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(fb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                     // 직접 치안: 타워디펜스 (담당 능력 비례 자동 상한을 넘어 상승)
                     {
@@ -1061,10 +1070,9 @@ namespace ThreeDragons.UI
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Pacify);
-                        string label = L.Get("cmd_security_manual") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Pacify) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_security_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Pacify), executor);
                         Button tb = UiFactory.CreateButton(panel,
                             "Cmd_Defense", label, 16,
                             new Color(0.40f, 0.36f, 0.55f),
@@ -1097,9 +1105,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(tb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                     // 시장(명품 구입) / 주점(장수 만남): 장수 생활
                     {
@@ -1122,7 +1130,7 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(mb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(0.5f, 1f),
-                            new Vector2(16f, y), new Vector2(-4f, 34f),
+                            new Vector2(16f, y), new Vector2(-4f, 40f),
                             true);
                         Button vb = UiFactory.CreateButton(panel,
                             "Cmd_Tavern", L.Get("life_tavern"), 16,
@@ -1143,9 +1151,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(vb.GetComponent<RectTransform>(),
                             new Vector2(0.5f, 1f), new Vector2(1f, 1f),
-                            new Vector2(4f, y), new Vector2(-16f, 34f),
+                            new Vector2(4f, y), new Vector2(-16f, 40f),
                             true);
-                        y -= 40f;
+                        y -= 46f;
                     }
                     // 직접 탐색: 슬롯머신 (자동탐색 구독은 수치만)
                     {
@@ -1153,10 +1161,9 @@ namespace ThreeDragons.UI
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Search);
-                        string label = L.Get("cmd_search_manual") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Search) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_search_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Search), executor);
                         Button sb = UiFactory.CreateButton(panel,
                             "Cmd_Slot", label, 16,
                             new Color(0.42f, 0.32f, 0.55f),
@@ -1189,9 +1196,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(sb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                     // 직접 상업: 룰렛 (자동상업 구독은 성과 제한,
                     // 지력 계열 도박이라 지력 높은 장수가 유리)
@@ -1200,10 +1207,9 @@ namespace ThreeDragons.UI
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Commerce);
-                        string label = L.Get("cmd_commerce_manual") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Commerce) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_commerce_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Commerce), executor);
                         Button rb = UiFactory.CreateButton(panel,
                             "Cmd_Roulette", label, 16,
                             new Color(0.55f, 0.30f, 0.20f),
@@ -1236,9 +1242,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(rb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                     // 직접 훈련: 부대 지휘 타이밍 미니게임
                     // (자동훈련은 담당 통솔 비례 상한만 유지)
@@ -1247,10 +1253,9 @@ namespace ThreeDragons.UI
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Train);
-                        string label = L.Get("cmd_train_manual") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Train) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_train_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Train), executor);
                         Button trb = UiFactory.CreateButton(panel,
                             "Cmd_Training", label, 16,
                             new Color(0.28f, 0.42f, 0.50f),
@@ -1283,9 +1288,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(trb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                     // 직접 훈련 대안: 야바위 (통솔 성장용, 잔 속 주사위
                     // 맞히기. 성과는 훈련 결과와 같은 규칙으로 적용)
@@ -1294,10 +1299,9 @@ namespace ThreeDragons.UI
                         Officer executor = _state.BestOfficerForCommand(
                             c.id, _state.PlayerFactionId,
                             GameState.CityCommand.Train);
-                        string label = L.Get("cmd_train_yabawi") +
-                            " (" + GameState.CommandCost(
-                                GameState.CityCommand.Train) + ")" +
-                            (executor != null ? " " + L.Name(executor) : "");
+                        string label = CommandLabel(L.Get("cmd_train_yabawi"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Train), executor);
                         Button yb = UiFactory.CreateButton(panel,
                             "Cmd_Yabawi", label, 16,
                             new Color(0.50f, 0.38f, 0.22f),
@@ -1330,9 +1334,9 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(yb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
-                        y -= 40f;
+                        y -= 52f;
                     }
                 }
             }
