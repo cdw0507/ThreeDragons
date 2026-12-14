@@ -306,9 +306,45 @@ namespace ThreeDragons.UI
         /// 들어가도록 모달 전체를 살짝 축소합니다. 제목이 상단 메뉴와
         /// 겹치고 아래 버튼이 잘리던 문제 방지.
         /// </summary>
+        // 모달 스택: 새 모달이 열리면 아래 모달을 숨겨(알파 0+입력 차단)
+        // 두 화면이 겹쳐 보이지 않게 하고, 닫히면 아래 화면을 복원합니다.
+        // 주점(CityLife) 위에 도박, 도박 위에 혼인 이벤트가 뜨는 경우 등.
+        private static readonly List<ModalStackEntry> _modalStack =
+            new List<ModalStackEntry>();
+
+        public static bool HasOpenModal
+        {
+            get { return _modalStack.Count > 0; }
+        }
+
+        internal static void RegisterModal(RectTransform root)
+        {
+            if (root == null) return;
+            if (root.GetComponent<ModalStackEntry>() != null) return;
+            ModalStackEntry entry =
+                root.gameObject.AddComponent<ModalStackEntry>();
+            // 파괴된 잔재 정리
+            _modalStack.RemoveAll(e => e == null);
+            if (_modalStack.Count > 0)
+            {
+                ModalStackEntry prev =
+                    _modalStack[_modalStack.Count - 1];
+                entry.HidePrevious(prev);
+            }
+            _modalStack.Add(entry);
+        }
+
+        internal static void UnregisterModal(ModalStackEntry entry)
+        {
+            _modalStack.Remove(entry);
+            _modalStack.RemoveAll(e => e == null);
+            entry.RestorePrevious();
+        }
+
         public static void FitModal(RectTransform root, float scale = 0.9f)
         {
             if (root == null) return;
+            RegisterModal(root);
             root.localScale = Vector3.one * scale;
             // 모든 미니게임/모달이 팝인으로 열립니다(기준 크기는 위 축소값).
             UiTransitions.PopIn(root);
@@ -558,6 +594,49 @@ namespace ThreeDragons.UI
     }
 
     /// <summary>모달 뒤로 버튼의 ESC 처리. 가장 위에 열린 모달만 반응합니다.</summary>
+    /// <summary>
+    /// 모달 스택 항목. 아래 모달을 숨기고, 자신이 파괴되면 복원합니다.
+    /// </summary>
+    public class ModalStackEntry : MonoBehaviour
+    {
+        private ModalStackEntry _previous;
+        private CanvasGroup _prevGroup;
+        private float _prevAlpha = 1f;
+        private bool _prevInteractable = true;
+        private bool _prevBlocks = true;
+        private bool _restored;
+
+        internal void HidePrevious(ModalStackEntry prev)
+        {
+            _previous = prev;
+            if (prev == null) return;
+            _prevGroup = prev.GetComponent<CanvasGroup>();
+            if (_prevGroup == null)
+                _prevGroup = prev.gameObject.AddComponent<CanvasGroup>();
+            _prevAlpha = _prevGroup.alpha;
+            _prevInteractable = _prevGroup.interactable;
+            _prevBlocks = _prevGroup.blocksRaycasts;
+            _prevGroup.alpha = 0f;
+            _prevGroup.interactable = false;
+            _prevGroup.blocksRaycasts = false;
+        }
+
+        internal void RestorePrevious()
+        {
+            if (_restored) return;
+            _restored = true;
+            if (_prevGroup == null) return;
+            _prevGroup.alpha = _prevAlpha > 0.01f ? _prevAlpha : 1f;
+            _prevGroup.interactable = _prevInteractable;
+            _prevGroup.blocksRaycasts = _prevBlocks;
+        }
+
+        private void OnDestroy()
+        {
+            UiFactory.UnregisterModal(this);
+        }
+    }
+
     public class ModalBackHandler : MonoBehaviour
     {
         public Action OnBack;

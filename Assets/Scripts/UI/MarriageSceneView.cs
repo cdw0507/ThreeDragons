@@ -46,7 +46,7 @@ namespace ThreeDragons.UI
             UiFactory.Stretch(root);
             UiFactory.FitModal(root, 0.95f);
             Image bg = gameObject.AddComponent<Image>();
-            bg.color = new Color(0.04f, 0.04f, 0.07f, 0.94f);
+            bg.color = new Color(0.04f, 0.04f, 0.07f, 0.99f);
 
             Officer spouse = null;
             if (state != null && state.Data != null &&
@@ -77,26 +77,28 @@ namespace ThreeDragons.UI
             Text title = UiFactory.CreateText(root, "Title",
                 L.Get("marriage_scene_title"), 30, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
-            Place(title.rectTransform, 0f, 300f, 900f, 42f);
+            Place(title.rectTransform, 70f, 302f, 860f, 42f);
 
-            // 초상화 (기존 그림 재사용, 없으면 절차적 초상화)
-            _portraitSize = 340f;
+            // 초상화 왼쪽, 이름/대사/설명 오른쪽 카드 배치
+            _portraitSize = 300f;
             OfficerPortraitView portrait = OfficerPortraits.Create(
                 root, spouse, _portraitSize);
-            Place(portrait.Rect, 0f, 95f, _portraitSize,
+            Place(portrait.Rect, -320f, 45f, _portraitSize,
                 _portraitSize);
             AddTearOverlay(portrait.Rect);
 
             Text name = UiFactory.CreateText(root, "Name",
                 spouseName, 28, UiFactory.TextMain,
                 TextAnchor.MiddleCenter);
-            Place(name.rectTransform, 0f, -105f, 700f, 38f);
+            name.alignment = TextAnchor.MiddleLeft;
+            Place(name.rectTransform, 185f, 150f, 640f, 38f);
 
             // 대사: "왜...어째서?!" (유명 여성은 고유 대사)
             Text line = UiFactory.CreateText(root, "Line",
                 "\"" + L.Get(scene.LineKey) + "\"", 30,
                 new Color(0.75f, 0.85f, 1f), TextAnchor.MiddleCenter);
-            Place(line.rectTransform, 0f, -150f, 1000f, 42f);
+            line.alignment = TextAnchor.MiddleLeft;
+            Place(line.rectTransform, 185f, 90f, 640f, 72f);
 
             Officer holder = null;
             if (state != null && state.Data != null)
@@ -107,13 +109,11 @@ namespace ThreeDragons.UI
                     holder != null ? L.Name(holder) : "",
                     MarriageSystem.RankName(scene.Rank)), 18,
                 UiFactory.TextSub, TextAnchor.MiddleCenter);
-            Place(desc.rectTransform, 0f, -195f, 1000f, 34f);
+            desc.alignment = TextAnchor.MiddleLeft;
+            Place(desc.rectTransform, 185f, 5f, 640f, 80f);
 
-            Button close = UiFactory.CreateButton(root, "Close",
-                L.Get("close"), 20, UiFactory.Accent, Close);
+            // 닫기는 뒤로 버튼 하나로 통일 (하단 닫기 중복 제거)
             UiFactory.CreateBackButton(root, Close);
-            Place(close.GetComponent<RectTransform>(), 0f, -265f,
-                240f, 52f);
         }
 
         /// <summary>

@@ -54,6 +54,12 @@ namespace ThreeDragons.UI
         private Button _borrowButton;
         private Button _playButton;
         private Button[] _decisionButtons;
+        // 처우 선택 전용 카드: 도박 컨트롤/심볼을 숨기고 카드만 표시
+        private GameObject _decisionCard;
+        private Text _decisionDesc;
+        private readonly System.Collections.Generic.List<GameObject>
+            _gamblingControls =
+                new System.Collections.Generic.List<GameObject>();
 
         // 상대 일반 손님 상태
         private string _guestNameKo = "";
@@ -108,11 +114,11 @@ namespace ThreeDragons.UI
                 L.F("gambling_title",
                     _city != null ? L.Name(_city) : ""),
                 28, UiFactory.Accent, TextAnchor.MiddleCenter);
-            Place(title.rectTransform, 0, 322, 1000, 38);
+            Place(title.rectTransform, 70, 308, 860, 38);
 
             _infoText = UiFactory.CreateText(root, "Info", "", 18,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_infoText.rectTransform, 0, 282, 1140, 46);
+            Place(_infoText.rectTransform, 0, 262, 1140, 46);
 
             _displayText = UiFactory.CreateText(root, "Display",
                 "?  ?  ?", 64, UiFactory.Accent,
@@ -126,6 +132,7 @@ namespace ThreeDragons.UI
                     new Color(0.20f, 0.14f, 0.22f));
                 Place(frame, (i - 1) * 190f, 175, 160, 140);
                 _symbolFrames[i] = frame;
+                _gamblingControls.Add(frame.gameObject);
                 frame.GetComponent<Image>().raycastTarget = false;
                 RectTransform iconRt = UiFactory.CreatePanel(frame,
                     "SymbolIcon", Color.white);
@@ -145,6 +152,8 @@ namespace ThreeDragons.UI
                 L.Get("gambling_hint"), 18, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
             Place(_resultText.rectTransform, 0, 95, 1120, 56);
+            _gamblingControls.Add(_resultText.gameObject);
+            _gamblingControls.Add(_infoText.gameObject);
 
             Button slotTab = UiFactory.CreateButton(root, "SlotTab",
                 L.Get("gambling_slot"), 18, UiFactory.PanelLight, () =>
@@ -156,6 +165,7 @@ namespace ThreeDragons.UI
                 });
             Place(slotTab.GetComponent<RectTransform>(),
                 -170, 35, 300, 46);
+            _gamblingControls.Add(slotTab.gameObject);
             Button rouletteTab = UiFactory.CreateButton(root,
                 "RouletteTab", L.Get("gambling_roulette"), 18,
                 UiFactory.PanelLight, () =>
@@ -167,6 +177,7 @@ namespace ThreeDragons.UI
                 });
             Place(rouletteTab.GetComponent<RectTransform>(),
                 170, 35, 300, 46);
+            _gamblingControls.Add(rouletteTab.gameObject);
 
             int[] bets = { 10, 30, 50, 100 };
             for (int i = 0; i < bets.Length; i++)
@@ -181,41 +192,65 @@ namespace ThreeDragons.UI
                     });
                 Place(betButton.GetComponent<RectTransform>(),
                     (i - 1.5f) * 190f, -35, 170, 44);
+                _gamblingControls.Add(betButton.gameObject);
             }
 
             _playButton = UiFactory.CreateButton(root, "Play",
                 L.Get("gambling_play"), 21, UiFactory.Accent, Play);
             Place(_playButton.GetComponent<RectTransform>(), -220, -115,
                 400, 56);
+            _gamblingControls.Add(_playButton.gameObject);
             _borrowButton = UiFactory.CreateButton(root, "Borrow",
                 L.Get("gambling_borrow"), 17,
                 new Color(0.50f, 0.28f, 0.20f), Borrow);
             Place(_borrowButton.GetComponent<RectTransform>(),
                 220, -115, 400, 56);
+            _gamblingControls.Add(_borrowButton.gameObject);
 
             Button quit = UiFactory.CreateButton(root, "Quit",
                 L.Get("gambling_quit"), 19, UiFactory.PanelLight, Quit);
             Place(quit.GetComponent<RectTransform>(), 0, -205,
                 520, 52);
+            _gamblingControls.Add(quit.gameObject);
 
-            // 담보 처우/가족 담보 선택 버튼(필요할 때만 표시)
+            // 담보 처우 전용 카드: 딤 배경 + 카드(초상화 왼쪽,
+            // 능력치/설명 오른쪽, 선택지 2x2 아래). 도박 심볼/버튼과
+            // 겹치지 않도록 카드가 뜨면 컨트롤을 숨깁니다.
+            RectTransform dim = UiFactory.CreatePanel(root,
+                "DecisionDim", new Color(0f, 0f, 0f, 0.78f));
+            UiFactory.Stretch(dim);
+            _decisionCard = dim.gameObject;
+            RectTransform card = UiFactory.CreatePanel(dim,
+                "DecisionCard", new Color(0.16f, 0.11f, 0.18f, 1f));
+            Place(card, 0, -15, 1060, 600);
+            Text cardTitle = UiFactory.CreateText(card, "CardTitle",
+                L.F("gambling_title",
+                    _city != null ? L.Name(_city) : ""),
+                26, UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(cardTitle.rectTransform, 0, 258, 960, 38);
+            _decisionDesc = UiFactory.CreateText(card, "CardDesc",
+                "", 19, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(_decisionDesc.rectTransform, 0, 195, 980, 76);
+
+            // 일반 여성 얼굴/능력치 표시(처우 선택 때만 표시)
+            _womanStatsText = UiFactory.CreateText(card, "WomanStats",
+                "", 21, UiFactory.TextMain, TextAnchor.MiddleLeft);
+            Place(_womanStatsText.rectTransform, 145, 35, 620, 230);
+            _womanStatsText.gameObject.SetActive(false);
+
             _decisionButtons = new Button[4];
             for (int i = 0; i < 4; i++)
             {
                 int captured = i;
-                _decisionButtons[i] = UiFactory.CreateButton(root,
-                    "Decision_" + i, "", 16, UiFactory.Accent,
+                _decisionButtons[i] = UiFactory.CreateButton(card,
+                    "Decision_" + i, "", 17, UiFactory.Accent,
                     () => OnDecision(captured));
                 Place(_decisionButtons[i].GetComponent<RectTransform>(),
-                    (i - 1.5f) * 295f, -282, 280, 48);
+                    (i % 2 == 0 ? -255f : 255f),
+                    i < 2 ? -140f : -218f, 480, 58);
                 _decisionButtons[i].gameObject.SetActive(false);
             }
-
-            // 일반 여성 얼굴/능력치 표시(처우 선택 때만 표시)
-            _womanStatsText = UiFactory.CreateText(root, "WomanStats",
-                "", 19, UiFactory.TextMain, TextAnchor.MiddleLeft);
-            Place(_womanStatsText.rectTransform, 210, 150, 560, 150);
-            _womanStatsText.gameObject.SetActive(false);
+            _decisionCard.SetActive(false);
 
             UiFactory.CreateBackButton(root, Quit);
             RefreshInfo();
@@ -312,6 +347,9 @@ namespace ThreeDragons.UI
                 }
                 else SoundManager.Ensure().PlaySfx("chime");
             });
+            if (_decisionCard != null && _decisionCard.activeSelf &&
+                _decisionDesc != null)
+                _decisionDesc.text = _resultText.text;
             RefreshInfo();
         }
 
@@ -542,13 +580,16 @@ namespace ThreeDragons.UI
         {
             HideWomanProfile();
             if (_guestWomanProfile == null) return;
-            RectTransform root = GetComponent<RectTransform>();
+            RectTransform card = _decisionCard != null
+                ? _decisionCard.transform.GetChild(0)
+                    as RectTransform
+                : GetComponent<RectTransform>();
             CommonWomanPortraitView view =
-                CommonWomanPortraitView.Create(root, 200,
+                CommonWomanPortraitView.Create(card, 220,
                     _guestWomanProfile);
             _womanPortrait = view.gameObject;
-            Place(view.GetComponent<RectTransform>(), -330, 150,
-                200, 200);
+            Place(view.GetComponent<RectTransform>(), -365, 35,
+                220, 220);
             RectTransform portraitRt =
                 view.GetComponent<RectTransform>();
             RealFx.SlideFrom(portraitRt, new Vector2(-90f, 0f),
@@ -739,6 +780,12 @@ namespace ThreeDragons.UI
             string c, string d)
         {
             if (_decisionButtons == null) return;
+            if (_decisionCard != null)
+                _decisionCard.SetActive(true);
+            foreach (GameObject go in _gamblingControls)
+                if (go != null) go.SetActive(false);
+            if (_decisionDesc != null && _resultText != null)
+                _decisionDesc.text = _resultText.text;
             string[] labels = { a, b, c, d };
             for (int i = 0; i < _decisionButtons.Length; i++)
             {
@@ -764,6 +811,10 @@ namespace ThreeDragons.UI
             if (_decisionButtons != null)
                 foreach (Button button in _decisionButtons)
                     button.gameObject.SetActive(false);
+            if (_decisionCard != null)
+                _decisionCard.SetActive(false);
+            foreach (GameObject go in _gamblingControls)
+                if (go != null) go.SetActive(true);
             if (_playButton != null) _playButton.interactable = true;
         }
 

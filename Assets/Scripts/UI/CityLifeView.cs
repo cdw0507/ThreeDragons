@@ -114,9 +114,7 @@ namespace ThreeDragons.UI
                 new Color(0f, 0f, 0f, 0f));
             Place(_listRoot, 0, -20, 1140, 450);
 
-            Button close = UiFactory.CreateIconButton(root, "Close",
-                MenuIcon.Back, L.Get("back"), 18, UiFactory.Accent, Close);
-            Place(close.GetComponent<RectTransform>(), 0, -312, 300, 46);
+            // 뒤로는 왼쪽 위 버튼 하나로 통일 (하단 중복 버튼 제거)
             UiFactory.CreateBackButton(root, Close);
 
             Refresh();
