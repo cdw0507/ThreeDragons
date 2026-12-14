@@ -158,7 +158,7 @@ namespace ThreeDragons.UI
         }
 
         // ---------- 트윈 러너 ----------
-        private sealed class Tween
+        private sealed class TweenItem
         {
             public float T, Dur, Delay;
             public Func<float, bool> Step; // k 0..1, false면 중단
@@ -167,13 +167,13 @@ namespace ThreeDragons.UI
 
         private sealed class Runner : MonoBehaviour
         {
-            public readonly List<Tween> Items = new List<Tween>();
+            public readonly List<TweenItem> Items = new List<TweenItem>();
             private void Update()
             {
                 float dt = Time.unscaledDeltaTime;
                 for (int i = Items.Count - 1; i >= 0; i--)
                 {
-                    Tween t = Items[i];
+                    TweenItem t = Items[i];
                     if (t.Delay > 0f) { t.Delay -= dt; continue; }
                     t.T += dt;
                     float k = t.Dur <= 0f ? 1f : Mathf.Clamp01(t.T / t.Dur);
@@ -203,7 +203,7 @@ namespace ThreeDragons.UI
         private static void Add(Transform near, float dur, float delay,
             Func<float, bool> step, Action done = null)
         {
-            Host(near).Items.Add(new Tween
+            Host(near).Items.Add(new TweenItem
             { Dur = dur, Delay = delay, Step = step, Done = done });
         }
 
