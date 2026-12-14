@@ -171,6 +171,12 @@ namespace ThreeDragons.UI
             "첩자 핀볼/상업 룰렛/훈련/일기토/후퇴전)에 패스(자동 처리) 선택지가 항상 있습니다. 시작 전에는 " +
             "자동 명령으로, 도중에는 자동 성과 수준으로 넘길 수 있어 불이익이 과하지 않습니다. 퍼펙트급 " +
             "경험치와 수동 상한은 직접 플레이의 보상으로만 남습니다.\n\n" +
+            "■ 이동 중 이벤트\n" +
+            "장수가 도시 사이를 이동할 때(재배치·방문·재야 장수 방랑) 경로와 인접 지역의 치안에 비례해 " +
+            "이동 이벤트가 발생할 수 있습니다. 치안이 나쁜 곳일수록 도적이 상인행렬을 급습할 확률이 오릅니다. " +
+            "도와주면 보물·개인돈·공적·상인 호의를 얻을 수 있지만 부상할 수 있고, 그냥 지나칠 수도 있습니다. " +
+            "그 밖에 화타를 만나 치료·기력 회복·드물게 수명 보너스를 받거나, 보물을 발견하거나, 재야 인물을 " +
+            "만나 친해지거나, 상인행렬에 투자해 이익을 볼 수 있습니다. AI·재야 장수는 수치로 자동 처리됩니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -320,6 +326,8 @@ namespace ThreeDragons.UI
             "Auto training in the city panel only raises training to a leadership-based cap (max 90) with almost no EXP. " +
             "Manual training opens a squad-command timing game: on the formation signal, place 8 scattered squads and 2 reinforcement squads into their matching slots and gaps. Faster and more accurate is better; Perfect grants large Leadership EXP and training can reach 95. Training scales combat power and decays logarithmically each month.\n" +
             "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, spy pinball, commerce roulette, training, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
+            "■ Travel Events\n" +
+            "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

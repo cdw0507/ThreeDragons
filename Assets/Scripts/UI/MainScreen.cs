@@ -466,6 +466,10 @@ namespace ThreeDragons.UI
             {
                 ShowHistoricalEvent();
             }
+            else if (_state.PendingTravelEvents.Count > 0)
+            {
+                ShowTravelEvent();
+            }
             else if (_state.Alerts.Count > 0)
             {
                 List<string> alerts = new List<string>(_state.Alerts);
@@ -529,6 +533,33 @@ namespace ThreeDragons.UI
                     ClosePanel();
                     RefreshStatus();
                 }, 56f);
+            }
+        }
+
+        /// <summary>이동 중 이벤트 팝업: 설명과 선택지 버튼.</summary>
+        private void ShowTravelEvent()
+        {
+            if (_state == null ||
+                _state.PendingTravelEvents.Count == 0) return;
+            PendingTravelEvent ev = _state.PendingTravelEvents[0];
+            RectTransform content = OpenPanel(
+                L.Get(TravelEvents.TitleKey(ev)));
+            _eventPanelOpen = true;
+            AddInfoRow(content, TravelEvents.Description(_state, ev));
+            string[] choices = TravelEvents.ChoiceKeys(ev);
+            for (int i = 0; i < choices.Length; i++)
+            {
+                int captured = i;
+                AddRow(content, L.Get(choices[i]),
+                    i == 0 ? UiFactory.Accent : UiFactory.PanelLight,
+                    () =>
+                    {
+                        TravelEvents.Resolve(_state, ev, captured,
+                            new System.Random());
+                        _mapView.RefreshColors();
+                        ClosePanel();
+                        RefreshStatus();
+                    }, 56f);
             }
         }
 

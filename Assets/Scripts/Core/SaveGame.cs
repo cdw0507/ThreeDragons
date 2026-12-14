@@ -95,9 +95,18 @@ namespace ThreeDragons.Core
     public class SaveRelation { public string pair; public int value; }
 
     [Serializable]
+    public class SaveTravelEvent
+    {
+        public string officer; public string faction;
+        public string from_city; public string to_city;
+        public string kind; public string target_officer;
+        public int route_security;
+    }
+
+    [Serializable]
     public class SaveData
     {
-        public int version = 13;
+        public int version = 14;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -136,6 +145,13 @@ namespace ThreeDragons.Core
         public List<SaveRelation> grudges = new List<SaveRelation>();
         // v13: FA 시장 (pair=장수id, value=방출 턴)
         public List<SaveRelation> free_agents = new List<SaveRelation>();
+        // v14: 이동 이벤트 대기열 / 상인 호의 / 화타 수명 보너스
+        public List<SaveTravelEvent> pending_travel_events =
+            new List<SaveTravelEvent>();
+        public List<SaveRelation> merchant_goodwill =
+            new List<SaveRelation>();
+        public List<SaveRelation> life_bonus_years =
+            new List<SaveRelation>();
     }
 
     /// <summary>
@@ -280,6 +296,23 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerFreeAgentSinceTurn)
                 d.free_agents.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (PendingTravelEvent e in state.PendingTravelEvents)
+                d.pending_travel_events.Add(new SaveTravelEvent
+                {
+                    officer = e.OfficerId, faction = e.FactionId ?? "",
+                    from_city = e.FromCityId ?? "",
+                    to_city = e.ToCityId, kind = e.Kind,
+                    target_officer = e.TargetOfficerId ?? "",
+                    route_security = e.RouteSecurity,
+                });
+            foreach (KeyValuePair<string, int> kv in
+                     state.MerchantGoodwill)
+                d.merchant_goodwill.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerLifeBonusYears)
+                d.life_bonus_years.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
@@ -622,6 +655,39 @@ namespace ThreeDragons.Core
                             AllianceIds = si.alliance_ids ?? "",
                             Gold = si.gold, Rice = si.rice,
                         });
+            state.PendingTravelEvents.Clear();
+            state.MerchantGoodwill.Clear();
+            state.OfficerLifeBonusYears.Clear();
+            if (d.version >= 14)
+            {
+                if (d.pending_travel_events != null)
+                    foreach (SaveTravelEvent se in
+                             d.pending_travel_events)
+                        if (se != null &&
+                            data.OfficerById.ContainsKey(se.officer ?? "") &&
+                            state.Cities.ContainsKey(se.to_city ?? ""))
+                            state.PendingTravelEvents.Add(
+                                new PendingTravelEvent
+                                {
+                                    OfficerId = se.officer,
+                                    FactionId = se.faction ?? "",
+                                    FromCityId = se.from_city ?? "",
+                                    ToCityId = se.to_city,
+                                    Kind = se.kind ?? "merchant",
+                                    TargetOfficerId =
+                                        se.target_officer ?? "",
+                                    RouteSecurity = se.route_security,
+                                });
+                if (d.merchant_goodwill != null)
+                    foreach (SaveRelation sr in d.merchant_goodwill)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.MerchantGoodwill[sr.pair] = sr.value;
+                if (d.life_bonus_years != null)
+                    foreach (SaveRelation sr in d.life_bonus_years)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerLifeBonusYears[sr.pair] =
+                                Math.Max(0, Math.Min(3, sr.value));
+            }
             state.Relations.Clear();
             if (d.relations != null)
                 foreach (SaveRelation sr in d.relations)

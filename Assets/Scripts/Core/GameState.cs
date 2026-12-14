@@ -210,6 +210,13 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
+        // 이동 중 이벤트 선택 대기열 / 상인 호의 / 화타 수명 보너스
+        public List<PendingTravelEvent> PendingTravelEvents =
+            new List<PendingTravelEvent>();
+        public Dictionary<string, int> MerchantGoodwill =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLifeBonusYears =
+            new Dictionary<string, int>();
 
         public FactionState PlayerFaction
         {
@@ -1712,7 +1719,11 @@ namespace ThreeDragons.Core
                 owner != factionId) return null;
             if (!Cities.TryGetValue(toCityId, out to) ||
                 to.OwnerFactionId != factionId) return null;
+            string fromCityId;
+            OfficerCity.TryGetValue(officerId, out fromCityId);
             OfficerCity[officerId] = toCityId;
+            TravelEvents.MaybeTrigger(this, officerId, factionId,
+                fromCityId, toCityId, new System.Random());
             OfficerLastActiveTurn[officerId] = TurnCount;
             string msg = L.F("log_officer_moved", L.Name(o), L.Name(to.Def));
             AddLog(msg);
@@ -1793,10 +1804,13 @@ namespace ThreeDragons.Core
                 if (o == null || string.IsNullOrEmpty(o.id)) continue;
                 if (DeadOfficers.Contains(o.id)) continue;
                 bool died = false;
-                if (o.death > 0 && o.death < Year) died = true;
-                else if (o.death == 0 && o.birth > 0 && Year - o.birth >= 80)
+                int lifeBonus = TravelEvents.LifeBonusOf(this, o.id);
+                if (o.death > 0 && o.death + lifeBonus < Year) died = true;
+                else if (o.death == 0 && o.birth > 0 &&
+                         Year - o.birth >= 80 + lifeBonus)
                 {
-                    int chance = Math.Min(60, (Year - o.birth - 75) * 3);
+                    int chance = Math.Min(60,
+                        (Year - o.birth - 75 - lifeBonus) * 3);
                     died = rng.Next(100) < chance;
                 }
                 if (!died) continue;

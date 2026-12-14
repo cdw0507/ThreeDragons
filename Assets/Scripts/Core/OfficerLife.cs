@@ -288,6 +288,35 @@ namespace ThreeDragons.Core
                     Reason = reason,
                     ExpireTurn = s.TurnCount + 1,
                 });
+                // 방문 이동 중에도 경로 치안에 따라 이동 이벤트 발생
+                TravelEvents.MaybeTrigger(s, o.id, f.Id, homeCity,
+                    target.Id, rng);
+            }
+            // 재야 장수 방랑: 연고지 근처 도시로 이동하며 이벤트 가능
+            var free = s.FreeOfficers();
+            int wanderers = Math.Min(3, free.Count);
+            for (int i = 0; i < wanderers; i++)
+            {
+                if (rng.NextDouble() > 0.45) continue;
+                Officer o = free[rng.Next(Math.Min(80, free.Count))];
+                string home = HomeCityOf(s, o);
+                CityState homeState;
+                if (home == null ||
+                    !s.Cities.TryGetValue(home, out homeState) ||
+                    homeState.Def.connections == null ||
+                    homeState.Def.connections.Count == 0) continue;
+                CityConnection conn = homeState.Def.connections[
+                    rng.Next(homeState.Def.connections.Count)];
+                s.OfficerVisits.RemoveAll(v => v.OfficerId == o.id);
+                s.OfficerVisits.Add(new OfficerVisit
+                {
+                    OfficerId = o.id,
+                    CityId = conn.to,
+                    Reason = "wander",
+                    ExpireTurn = s.TurnCount + 1,
+                });
+                TravelEvents.MaybeTrigger(s, o.id, "", home, conn.to,
+                    rng);
             }
         }
 
