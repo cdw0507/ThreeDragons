@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 총 1,018명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 총 1,019명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -18323,6 +18323,24 @@
     "intelligence": 62,
     "politics": 55,
     "charm": 66
+   }
+  },
+  {
+   "id": "xu_sheng",
+   "name_ko": "서성",
+   "name_en": "Xu Sheng",
+   "name_hanja": "徐盛",
+   "courtesy_ko": "문향",
+   "courtesy_en": "Wenxiang",
+   "faction": "Wu",
+   "birth": null,
+   "death": 228,
+   "stats": {
+    "leadership": 82,
+    "might": 78,
+    "intelligence": 66,
+    "politics": 58,
+    "charm": 64
    }
   }
  ],
