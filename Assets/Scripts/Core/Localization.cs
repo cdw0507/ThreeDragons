@@ -124,6 +124,10 @@ namespace ThreeDragons.Core
             { "allied", new[] { "[동맹]", "[Allied]" } },
             { "select_city_hint", new[] {
                 "지도에서 도시를 선택하세요.", "Select a city on the map." } },
+            { "territory_on", new[] {
+                "영토 표시 켜짐", "Territory: On" } },
+            { "territory_off", new[] {
+                "영토 표시 꺼짐", "Territory: Off" } },
             { "map_hint", new[] {
                 "드래그: 이동 · 휠/핀치: 줌 · 도시 클릭: 정보",
                 "Drag: pan · Wheel/pinch: zoom · Click a city" } },

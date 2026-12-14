@@ -133,13 +133,6 @@ namespace ThreeDragons.UI
     /// </summary>
     public class ProceduralMapBackgroundProvider : IMapBackgroundProvider
     {
-        private static readonly Color SeaDeep = new Color(0.07f, 0.17f, 0.32f);
-        private static readonly Color SeaShallow = new Color(0.16f, 0.34f, 0.50f);
-        private static readonly Color LandSouth = new Color(0.38f, 0.52f, 0.30f);
-        private static readonly Color LandNorth = new Color(0.68f, 0.60f, 0.40f);
-        private static readonly Color Coast = new Color(0.78f, 0.70f, 0.48f);
-        private static readonly Color River = new Color(0.25f, 0.48f, 0.82f);
-        private static readonly Color Mountain = new Color(0.48f, 0.38f, 0.27f);
 
         // 육지 윤곽 (경도, 위도). 본토 / 한반도 / 해남 / 대만.
         private static readonly float[][][] LandPolygons =
@@ -233,6 +226,24 @@ namespace ThreeDragons.UI
             new[] { new[] { 114.0f, 28.5f }, new[] { 117.0f, 28.0f } },
         };
 
+        // ---- 위성사진풍 지형 + 세력 영토 ----
+        // 실제 구글어스 이미지는 라이선스 때문에 쓸 수 없어, 고도 음영·
+        // 바이옴 색·노이즈로 위성사진 같은 질감을 절차적으로 만듭니다.
+
+        public struct TerritoryCity
+        {
+            public float Lon;
+            public float Lat;
+            public string FactionId;
+            public Color Color;
+            public bool IsPlayer;
+            public bool Neutral;
+        }
+
+        private static bool[] _maskCache;
+        private static int _maskW, _maskH;
+        private static string _maskKey;
+
         public void Build(RectTransform mapRoot, Func<float, float, Vector2> project)
         {
             if (mapRoot == null || project == null) return;
@@ -247,78 +258,391 @@ namespace ThreeDragons.UI
             img.raycastTarget = false;
         }
 
-        private static Texture2D RenderTexture(RectTransform mapRoot,
-            Func<float, float, Vector2> project)
+        // project(선형 변환)의 역변환 계수: 픽셀 → 경도/위도
+        private static void InverseProject(Func<float, float, Vector2> project,
+            Vector2 mapSize, int w, int h,
+            out float lon0, out float dLon, out float lat0, out float dLat)
         {
-            const int W = 1024;
-            const int H = 672;
-            // project는 선형 변환이므로 역변환 계수를 구합니다.
             Vector2 p0 = project(0f, 0f);
             float perLon = project(1f, 0f).x - p0.x;
             float perLat = project(0f, 1f).y - p0.y;
-            float mapW = mapRoot.sizeDelta.x > 0f ? mapRoot.sizeDelta.x : 1600f;
-            float mapH = mapRoot.sizeDelta.y > 0f ? mapRoot.sizeDelta.y : 1050f;
+            float mapW = mapSize.x > 0f ? mapSize.x : 1600f;
+            float mapH = mapSize.y > 0f ? mapSize.y : 1050f;
+            lon0 = ((0.5f / w * mapW - mapW * 0.5f) - p0.x) / perLon;
+            dLon = (mapW / w) / perLon;
+            lat0 = ((0.5f / h * mapH - mapH * 0.5f) - p0.y) / perLat;
+            dLat = (mapH / h) / perLat;
+        }
+
+        private static Texture2D RenderTexture(RectTransform mapRoot,
+            Func<float, float, Vector2> project)
+        {
+            const int W = 1536;
+            const int H = 1008;
+            float lon0, dLon, lat0, dLat;
+            InverseProject(project, mapRoot.sizeDelta, W, H,
+                out lon0, out dLon, out lat0, out dLat);
+
+            bool[] land = RasterizeLand(W, H, lon0, dLon, lat0, dLat);
+            float[] seaDist = DistanceField(land, W, H, true);
+            bool[] sea = new bool[W * H];
+            for (int i = 0; i < sea.Length; i++) sea[i] = !land[i];
+            float[] landDist = DistanceField(sea, W, H, true);
+            float[] riverDist = DistanceField(
+                RasterizeLines(W, H, lon0, dLon, lat0, dLat,
+                    new[] { YellowRiver, YangtzeRiver, HuaiRiver }),
+                W, H, true);
+            float[] mountDist = DistanceField(
+                RasterizeLines(W, H, lon0, dLon, lat0, dLat,
+                    MountainRanges),
+                W, H, true);
+
+            // 고도장: 산맥 근접 + 구릉 노이즈 + 서쪽 고원
+            float[] elev = new float[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                float lat = lat0 + y * dLat;
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (!land[i]) continue;
+                    float lon = lon0 + x * dLon;
+                    float ridge = Mathf.Exp(-mountDist[i] / 26f);
+                    float hills = Fbm(lon * 0.55f, lat * 0.55f, 4);
+                    float plateau = Mathf.Clamp01((104f - lon) / 10f) * 0.35f;
+                    float inland = Mathf.Clamp01(landDist[i] / 40f);
+                    elev[i] = ridge * 1.05f + hills * 0.38f * inland +
+                              plateau;
+                }
+            }
 
             Color[] pixels = new Color[W * H];
             for (int y = 0; y < H; y++)
             {
-                float localY = (y + 0.5f) / H * mapH - mapH * 0.5f;
-                float lat = (localY - p0.y) / perLat;
+                float lat = lat0 + y * dLat;
                 for (int x = 0; x < W; x++)
                 {
-                    float localX = (x + 0.5f) / W * mapW - mapW * 0.5f;
-                    float lon = (localX - p0.x) / perLon;
-                    pixels[y * W + x] = Shade(lon, lat, x, y);
+                    int i = y * W + x;
+                    float lon = lon0 + x * dLon;
+                    pixels[i] = land[i]
+                        ? ShadeLand(lon, lat, x, y, elev, W, H,
+                            landDist[i], riverDist[i])
+                        : ShadeSea(lon, lat, x, y, seaDist[i]);
+                    // 비네트
+                    float vx = (x / (float)W - 0.5f) * 2f;
+                    float vy = (y / (float)H - 0.5f) * 2f;
+                    float vig = 1f - 0.16f *
+                        Mathf.Clamp01(vx * vx + vy * vy - 0.55f);
+                    pixels[i] *= vig;
+                    pixels[i].a = 1f;
                 }
             }
-            Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            tex.filterMode = FilterMode.Bilinear;
             tex.SetPixels(pixels);
             tex.Apply();
             return tex;
         }
 
-        private static Color Shade(float lon, float lat, int px, int py)
+        private static Color ShadeSea(float lon, float lat, int x, int y,
+            float seaDist)
         {
-            float noise = Hash(px / 6, py / 6) * 0.06f +
-                          Hash(px / 23, py / 23) * 0.08f;
-            if (!IsLand(lon, lat))
+            float depth = Mathf.Clamp01(seaDist / 70f);
+            Color c = Color.Lerp(new Color(0.23f, 0.47f, 0.53f),
+                new Color(0.035f, 0.12f, 0.27f),
+                Mathf.Pow(depth, 0.6f));
+            float sparkle = Fbm(lon * 2.6f, lat * 2.6f, 3);
+            c *= 0.94f + sparkle * 0.12f;
+            // 해안 포말
+            if (seaDist < 2.2f && Hash(x / 2, y / 2) > 0.35f)
+                c = Color.Lerp(c, new Color(0.85f, 0.92f, 0.92f),
+                    0.55f * (1f - seaDist / 2.2f));
+            return c;
+        }
+
+        private static Color ShadeLand(float lon, float lat, int x, int y,
+            float[] elev, int w, int h, float landDist, float riverDist)
+        {
+            int i = y * w + x;
+            float e = elev[i];
+            float moisture = Fbm(lon * 0.33f + 50f, lat * 0.33f, 3);
+            // 위도 바이옴: 남쪽 짙은 녹 → 중부 녹황 → 북쪽 황토
+            Color c = Color.Lerp(new Color(0.15f, 0.33f, 0.15f),
+                new Color(0.34f, 0.47f, 0.23f),
+                Mathf.Clamp01((lat - 20f) / 11f));
+            c = Color.Lerp(c, new Color(0.60f, 0.53f, 0.33f),
+                Mathf.Clamp01((lat - 33f) / 9f));
+            // 습윤 얼룩 / 건조 얼룩
+            c = Color.Lerp(c, new Color(0.20f, 0.40f, 0.20f),
+                Mathf.Clamp01((moisture - 0.55f) * 1.6f) * 0.5f);
+            c = Color.Lerp(c, new Color(0.66f, 0.56f, 0.34f),
+                Mathf.Clamp01((0.42f - moisture) * 1.8f) * 0.45f);
+            // 서북 사막, 황토고원, 동남 숲
+            float desert = Mathf.Clamp01((103f - lon) / 12f) *
+                           Mathf.Clamp01((lat - 35f) / 7f);
+            c = Color.Lerp(c, new Color(0.76f, 0.63f, 0.40f),
+                desert * 0.75f);
+            float loess = Mathf.Clamp01(1f - Mathf.Abs(lon - 108.5f) / 4.5f) *
+                          Mathf.Clamp01(1f - Mathf.Abs(lat - 37f) / 3.5f);
+            c = Color.Lerp(c, new Color(0.70f, 0.58f, 0.36f), loess * 0.55f);
+            float forest = Mathf.Clamp01((lon - 107f) / 11f) *
+                           Mathf.Clamp01((31f - lat) / 9f);
+            c = Color.Lerp(c, new Color(0.13f, 0.32f, 0.17f),
+                forest * 0.6f);
+            // 고도: 암석 → 고봉
+            c = Color.Lerp(c, new Color(0.46f, 0.40f, 0.33f),
+                Mathf.Clamp01((e - 0.55f) * 1.8f));
+            c = Color.Lerp(c, new Color(0.74f, 0.70f, 0.62f),
+                Mathf.Clamp01((e - 0.95f) * 2.2f));
+            if (e > 1.12f && lat > 35f)
+                c = Color.Lerp(c, new Color(0.92f, 0.93f, 0.94f),
+                    Mathf.Clamp01((e - 1.12f) * 3f) * 0.8f);
+            // 힐셰이드 (북서 광원)
+            float gx = elev[y * w + Mathf.Min(x + 2, w - 1)] -
+                       elev[y * w + Mathf.Max(x - 2, 0)];
+            float gy = elev[Mathf.Min(y + 2, h - 1) * w + x] -
+                       elev[Mathf.Max(y - 2, 0) * w + x];
+            float shade = Mathf.Clamp(0.86f + (-gx + gy) * 1.15f,
+                0.55f, 1.22f);
+            c *= shade;
+            // 미세 질감 (위성사진 입자)
+            float grain = Hash(x, y) * 0.07f + Hash(x / 4, y / 4) * 0.09f;
+            c *= 0.93f + grain;
+            // 해안 모래
+            if (landDist < 3f)
+                c = Color.Lerp(new Color(0.78f, 0.70f, 0.50f), c,
+                    Mathf.Clamp01(landDist / 3f));
+            // 강: 둑 녹지 + 물줄기
+            if (riverDist < 4.5f)
+                c = Color.Lerp(c, new Color(0.22f, 0.42f, 0.26f),
+                    0.45f * (1f - riverDist / 4.5f));
+            if (riverDist < 1.7f)
+                c = Color.Lerp(new Color(0.12f, 0.31f, 0.54f), c,
+                    Mathf.Clamp01((riverDist - 0.9f) / 0.8f));
+            return c;
+        }
+
+        /// <summary>세력 영토 오버레이 텍스처. 도시 보로노이 영역을
+        /// 소유 세력 색으로 반투명하게 칠하고 국경선을 그립니다.
+        /// 육지 위에만, 도시에서 너무 먼 곳은 페이드아웃합니다.</summary>
+        public static Texture2D RenderTerritory(
+            List<TerritoryCity> cities,
+            Func<float, float, Vector2> project, Vector2 mapSize)
+        {
+            const int W = 768;
+            const int H = 504;
+            float lon0, dLon, lat0, dLat;
+            InverseProject(project, mapSize, W, H,
+                out lon0, out dLon, out lat0, out dLat);
+            bool[] land = LandMask(W, H, lon0, dLon, lat0, dLat);
+            Color[] pixels = new Color[W * H];
+            const float lonScale = 0.82f; // cos(35°) 근사
+            for (int y = 0; y < H; y++)
             {
-                float t = Mathf.Clamp01((lat - 15f) / 30f);
-                Color sea = Color.Lerp(SeaDeep, SeaShallow, t);
-                // 파도 결: 사인 줄무늬 + 노이즈
-                float wave = 0.96f + 0.05f *
-                    Mathf.Sin((lon * 3.1f + lat * 5.7f) +
-                              Hash(px / 31, py / 31) * 4f);
-                return sea * (0.92f + noise) * wave;
+                float lat = lat0 + y * dLat;
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (!land[i] || cities == null || cities.Count == 0)
+                    {
+                        pixels[i] = new Color(0f, 0f, 0f, 0f);
+                        continue;
+                    }
+                    float lon = lon0 + x * dLon;
+                    int best = -1;
+                    float bestD = float.MaxValue, secondD = float.MaxValue;
+                    for (int k = 0; k < cities.Count; k++)
+                    {
+                        float dx = (lon - cities[k].Lon) * lonScale;
+                        float dy = lat - cities[k].Lat;
+                        float d = dx * dx + dy * dy;
+                        if (d < bestD)
+                        {
+                            if (best >= 0 &&
+                                cities[best].FactionId != cities[k].FactionId)
+                                secondD = Mathf.Min(secondD, bestD);
+                            bestD = d;
+                            best = k;
+                        }
+                        else if (cities[k].FactionId !=
+                                 cities[best].FactionId && d < secondD)
+                        {
+                            secondD = d;
+                        }
+                    }
+                    TerritoryCity tc = cities[best];
+                    float dist = Mathf.Sqrt(bestD);
+                    float fade = Mathf.Clamp01((7.5f - dist) / 2.5f);
+                    if (fade <= 0f)
+                    {
+                        pixels[i] = new Color(0f, 0f, 0f, 0f);
+                        continue;
+                    }
+                    Color fill = tc.Neutral
+                        ? new Color(0.45f, 0.40f, 0.34f)
+                        : tc.Color;
+                    if (tc.IsPlayer)
+                        fill = Color.Lerp(fill, Color.white, 0.18f);
+                    float alpha = (tc.Neutral ? 0.30f
+                        : tc.IsPlayer ? 0.46f : 0.40f) * fade;
+                    // 국경: 다른 세력과의 거리 차가 작으면 경계선
+                    float gap = Mathf.Sqrt(secondD) - dist;
+                    if (gap < 0.16f)
+                    {
+                        Color border = tc.IsPlayer
+                            ? new Color(1f, 0.82f, 0.30f)
+                            : Color.Lerp(fill, Color.black, 0.45f);
+                        float t = 1f - gap / 0.16f;
+                        fill = Color.Lerp(fill, border, t);
+                        alpha = Mathf.Max(alpha,
+                            (tc.IsPlayer ? 0.95f : 0.85f) * fade * t);
+                    }
+                    pixels[i] = new Color(fill.r, fill.g, fill.b, alpha);
+                }
             }
-            // 해안선: 조금 옆이 바다면 어둡게
-            if (!IsLand(lon + 0.14f, lat) || !IsLand(lon - 0.14f, lat) ||
-                !IsLand(lon, lat + 0.14f) || !IsLand(lon, lat - 0.14f))
-                return Coast;
-            Color land = Color.Lerp(LandSouth, LandNorth,
-                Mathf.Clamp01((lat - 24f) / 16f));
-            // 서북 사막/황토, 동남 숲의 지역 색
-            float desert = Mathf.Clamp01((104f - lon) / 14f) *
-                           Mathf.Clamp01((lat - 34f) / 8f);
-            land = Color.Lerp(land, new Color(0.78f, 0.66f, 0.42f),
-                desert * 0.65f);
-            float forest = Mathf.Clamp01((lon - 108f) / 12f) *
-                           Mathf.Clamp01((32f - lat) / 9f);
-            land = Color.Lerp(land, new Color(0.24f, 0.44f, 0.26f),
-                forest * 0.55f);
-            // 숲/풀 얼룩
-            float speckle = Hash(px / 3, py / 3);
-            if (speckle > 0.86f) land *= 0.88f;
-            else if (speckle < 0.10f) land *= 1.07f;
-            land *= 0.90f + noise;
-            float mountain = MountainAmount(lon, lat);
-            if (mountain > 0f)
-                land = Color.Lerp(land, Mountain, mountain);
-            float riverD = RiverDistance(lon, lat);
-            if (riverD < 0.16f) return River;
-            if (riverD < 0.30f)
-                land = Color.Lerp(land, River, 0.35f);
-            return land;
+            Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return tex;
+        }
+
+        private static bool[] LandMask(int w, int h,
+            float lon0, float dLon, float lat0, float dLat)
+        {
+            string key = w + "x" + h + ":" + lon0.ToString("F3") + "," +
+                         lat0.ToString("F3");
+            if (_maskCache != null && _maskKey == key &&
+                _maskW == w && _maskH == h)
+                return _maskCache;
+            _maskCache = RasterizeLand(w, h, lon0, dLon, lat0, dLat);
+            _maskW = w; _maskH = h; _maskKey = key;
+            return _maskCache;
+        }
+
+        // 스캔라인 다각형 채우기
+        private static bool[] RasterizeLand(int w, int h,
+            float lon0, float dLon, float lat0, float dLat)
+        {
+            bool[] mask = new bool[w * h];
+            List<float> nodes = new List<float>();
+            foreach (float[][] poly in LandPolygons)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    float lat = lat0 + y * dLat;
+                    nodes.Clear();
+                    for (int i = 0, j = poly.Length - 1;
+                         i < poly.Length; j = i++)
+                    {
+                        float yi = poly[i][1], yj = poly[j][1];
+                        if ((yi > lat) == (yj > lat)) continue;
+                        float xi = poly[i][0], xj = poly[j][0];
+                        nodes.Add(xi + (lat - yi) / (yj - yi) * (xj - xi));
+                    }
+                    nodes.Sort();
+                    for (int n = 0; n + 1 < nodes.Count; n += 2)
+                    {
+                        int x0 = Mathf.Max(0, Mathf.CeilToInt(
+                            (nodes[n] - lon0) / dLon));
+                        int x1 = Mathf.Min(w - 1, Mathf.FloorToInt(
+                            (nodes[n + 1] - lon0) / dLon));
+                        for (int x = x0; x <= x1; x++)
+                            mask[y * w + x] = true;
+                    }
+                }
+            }
+            return mask;
+        }
+
+        private static bool[] RasterizeLines(int w, int h,
+            float lon0, float dLon, float lat0, float dLat,
+            float[][][] lines)
+        {
+            bool[] mask = new bool[w * h];
+            foreach (float[][] line in lines)
+            {
+                for (int s = 0; s + 1 < line.Length; s++)
+                {
+                    float ax = (line[s][0] - lon0) / dLon;
+                    float ay = (line[s][1] - lat0) / dLat;
+                    float bx = (line[s + 1][0] - lon0) / dLon;
+                    float by = (line[s + 1][1] - lat0) / dLat;
+                    int steps = Mathf.Max(1, Mathf.CeilToInt(
+                        Mathf.Sqrt((bx - ax) * (bx - ax) +
+                                   (by - ay) * (by - ay)) * 2f));
+                    for (int t = 0; t <= steps; t++)
+                    {
+                        int x = Mathf.RoundToInt(
+                            ax + (bx - ax) * t / steps);
+                        int y = Mathf.RoundToInt(
+                            ay + (by - ay) * t / steps);
+                        if (x >= 0 && x < w && y >= 0 && y < h)
+                            mask[y * w + x] = true;
+                    }
+                }
+            }
+            return mask;
+        }
+
+        // 챔퍼 거리 변환 (픽셀 단위 근사 거리)
+        private static float[] DistanceField(bool[] source, int w, int h,
+            bool sourceIsZero)
+        {
+            const float INF = 1e6f;
+            float[] d = new float[w * h];
+            for (int i = 0; i < d.Length; i++)
+                d[i] = (source[i] == sourceIsZero) ? 0f : INF;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (x > 0) d[i] = Mathf.Min(d[i], d[i - 1] + 1f);
+                    if (y > 0) d[i] = Mathf.Min(d[i], d[i - w] + 1f);
+                    if (x > 0 && y > 0)
+                        d[i] = Mathf.Min(d[i], d[i - w - 1] + 1.414f);
+                    if (x + 1 < w && y > 0)
+                        d[i] = Mathf.Min(d[i], d[i - w + 1] + 1.414f);
+                }
+            for (int y = h - 1; y >= 0; y--)
+                for (int x = w - 1; x >= 0; x--)
+                {
+                    int i = y * w + x;
+                    if (x + 1 < w) d[i] = Mathf.Min(d[i], d[i + 1] + 1f);
+                    if (y + 1 < h) d[i] = Mathf.Min(d[i], d[i + w] + 1f);
+                    if (x + 1 < w && y + 1 < h)
+                        d[i] = Mathf.Min(d[i], d[i + w + 1] + 1.414f);
+                    if (x > 0 && y + 1 < h)
+                        d[i] = Mathf.Min(d[i], d[i + w - 1] + 1.414f);
+                }
+            return d;
+        }
+
+        // 값 노이즈 fbm (결정적)
+        private static float Fbm(float x, float y, int octaves)
+        {
+            float sum = 0f, amp = 0.5f, freq = 1f, norm = 0f;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += ValueNoise(x * freq, y * freq) * amp;
+                norm += amp;
+                amp *= 0.5f;
+                freq *= 2.03f;
+            }
+            return sum / norm;
+        }
+
+        private static float ValueNoise(float x, float y)
+        {
+            int ix = Mathf.FloorToInt(x);
+            int iy = Mathf.FloorToInt(y);
+            float fx = x - ix, fy = y - iy;
+            float sx = fx * fx * (3f - 2f * fx);
+            float sy = fy * fy * (3f - 2f * fy);
+            float a = Hash(ix, iy), b = Hash(ix + 1, iy);
+            float c = Hash(ix, iy + 1), d = Hash(ix + 1, iy + 1);
+            return Mathf.Lerp(Mathf.Lerp(a, b, sx),
+                Mathf.Lerp(c, d, sx), sy);
         }
 
         private static float Hash(int x, int y)
@@ -344,46 +668,6 @@ namespace ThreeDragons.UI
                 if (inside) return true;
             }
             return false;
-        }
-
-        private static float RiverDistance(float lon, float lat)
-        {
-            float d = PolylineDistance(lon, lat, YellowRiver);
-            d = Mathf.Min(d, PolylineDistance(lon, lat, YangtzeRiver));
-            d = Mathf.Min(d, PolylineDistance(lon, lat, HuaiRiver));
-            return d;
-        }
-
-        private static float PolylineDistance(float lon, float lat,
-            float[][] line)
-        {
-            float best = float.MaxValue;
-            for (int i = 0; i + 1 < line.Length; i++)
-                best = Mathf.Min(best, SegmentDistance(lon, lat,
-                    line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]));
-            return best;
-        }
-
-        private static float MountainAmount(float lon, float lat)
-        {
-            float best = float.MaxValue;
-            foreach (float[][] range in MountainRanges)
-                best = Mathf.Min(best, SegmentDistance(lon, lat,
-                    range[0][0], range[0][1], range[1][0], range[1][1]));
-            // 산맥 중심에서 0.9도 이내면 갈색으로 물들입니다.
-            return Mathf.Clamp01(1f - best / 0.9f) * 0.65f;
-        }
-
-        private static float SegmentDistance(float px, float py,
-            float ax, float ay, float bx, float by)
-        {
-            float dx = bx - ax, dy = by - ay;
-            float lenSq = dx * dx + dy * dy;
-            float t = lenSq <= 0f ? 0f
-                : Mathf.Clamp01(((px - ax) * dx + (py - ay) * dy) / lenSq);
-            float cx = ax + dx * t, cy = ay + dy * t;
-            float ex = px - cx, ey = py - cy;
-            return Mathf.Sqrt(ex * ex + ey * ey);
         }
     }
 

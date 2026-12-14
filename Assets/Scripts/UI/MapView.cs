@@ -70,6 +70,10 @@ namespace ThreeDragons.UI
             new List<RectTransform>();
         private float _dotScale = 1f;
         private bool _spyEncounterShowing;
+        private Image _territoryImg;
+        private bool _territoryOn = true;
+        private string _territorySig;
+        private Text _territoryBtnText;
 
         /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
         public Action<BattleReport> OnBattleReport;
@@ -125,6 +129,60 @@ namespace ThreeDragons.UI
                     _officerMark.GetComponent<RectTransform>()
                         .anchoredPosition = pos;
             }
+            RefreshTerritory();
+        }
+
+        /// <summary>영토 오버레이: 소유권이 바뀐 경우에만 다시 그립니다.</summary>
+        private void RefreshTerritory()
+        {
+            if (_territoryImg == null || _state == null ||
+                _data == null || _data.Cities == null) return;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            List<ProceduralMapBackgroundProvider.TerritoryCity> list =
+                new List<ProceduralMapBackgroundProvider.TerritoryCity>();
+            foreach (City c in _data.Cities)
+            {
+                if (c == null) continue;
+                CityState cs;
+                string owner = _state.Cities.TryGetValue(c.id, out cs)
+                    ? cs.OwnerFactionId : "Neutral";
+                sb.Append(owner).Append(';');
+                list.Add(new ProceduralMapBackgroundProvider.TerritoryCity
+                {
+                    Lon = c.longitude,
+                    Lat = c.latitude,
+                    FactionId = owner,
+                    Color = _state.FactionColor(owner),
+                    IsPlayer = owner == _state.PlayerFactionId,
+                    Neutral = owner == "Neutral",
+                });
+            }
+            string sig = sb.ToString();
+            if (sig == _territorySig) return;
+            _territorySig = sig;
+            Texture2D tex = ProceduralMapBackgroundProvider
+                .RenderTerritory(list, Project,
+                    new Vector2(MapWidth, MapHeight));
+            _territoryImg.color = Color.white;
+            Sprite old = _territoryImg.sprite;
+            _territoryImg.sprite = Sprite.Create(tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f));
+            if (old != null)
+            {
+                if (old.texture != null) Destroy(old.texture);
+                Destroy(old);
+            }
+        }
+
+        private void ToggleTerritory()
+        {
+            _territoryOn = !_territoryOn;
+            if (_territoryImg != null)
+                _territoryImg.gameObject.SetActive(_territoryOn);
+            if (_territoryBtnText != null)
+                _territoryBtnText.text = L.Get(_territoryOn
+                    ? "territory_on" : "territory_off");
         }
 
         /// <summary>범례 상자는 지도 위에서 제거했습니다.
@@ -168,6 +226,14 @@ namespace ThreeDragons.UI
                 handler._cityPos[kv.Key] = kv.Value;
 
             MapBackgrounds.Build(_mapRoot, Project);
+            // 세력 영토 오버레이 (지형 위, 연결선/도시 아래)
+            RectTransform terrRt = UiFactory.CreatePanel(_mapRoot,
+                "Territory", Color.white);
+            UiFactory.Stretch(terrRt);
+            Image terrImg = terrRt.GetComponent<Image>();
+            terrImg.color = new Color(1f, 1f, 1f, 0f); // 텍스처 전 투명
+            terrImg.raycastTarget = false;
+            handler._territoryImg = terrImg;
             DrawConnections();
             DrawCities(handler);
 
@@ -175,6 +241,19 @@ namespace ThreeDragons.UI
                 L.Get("map_hint"), 15, UiFactory.TextSub);
             UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(20f, -16f), new Vector2(400f, 22f));
+
+            Button terrBtn = UiFactory.CreateButton(root,
+                "TerritoryToggle", L.Get("territory_on"), 15,
+                UiFactory.Panel, handler.ToggleTerritory);
+            RectTransform terrBtnRt =
+                terrBtn.GetComponent<RectTransform>();
+            terrBtnRt.anchorMin = terrBtnRt.anchorMax =
+                new Vector2(0.74f, 1f);
+            terrBtnRt.pivot = new Vector2(1f, 1f);
+            terrBtnRt.anchoredPosition = new Vector2(-18f, -24f);
+            terrBtnRt.sizeDelta = new Vector2(150f, 36f);
+            handler._territoryBtnText =
+                terrBtn.GetComponentInChildren<Text>();
 
             _detailPanel = UiFactory.CreatePanel(root, "CityDetail", UiFactory.Panel);
             _detailPanel.anchorMin = new Vector2(0.74f, 0f);
