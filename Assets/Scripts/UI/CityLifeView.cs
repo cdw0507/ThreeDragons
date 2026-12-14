@@ -132,6 +132,14 @@ namespace ThreeDragons.UI
             ClearRows();
             _title.text = L.F(_tavern ? "life_tavern_title"
                 : "life_market_title", L.Name(_city));
+            // 주점 헤더에도 개인돈 표시 (시장은 구매자 줄에 표시됨)
+            if (_tavern)
+            {
+                var ownHere = OwnOfficersHere();
+                if (ownHere.Count > 0)
+                    _title.text += " · " + L.F("status_personal_chip",
+                        _state.PersonalGoldOf(ownHere[0].id));
+            }
             if (_tavern) RefreshTavern();
             else RefreshMarket();
             if (_animateRows)

@@ -21,6 +21,10 @@ namespace ThreeDragons.UI
         private Button _mapTab;
         private Text _statusText;
         private int[] _statusNums;
+        private Button _personalChip;
+        private Text _personalText;
+        private int[] _personalNums;
+        private string _fundsTooltip = "";
         private MapView _mapView;
         private OfficerListView _officerView;
         private bool _eventPanelOpen;
@@ -81,31 +85,46 @@ namespace ThreeDragons.UI
             header.sizeDelta = new Vector2(0f, 106f);
             header.GetComponent<Image>().raycastTarget = false;
 
-            Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 26,
+            Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 22,
                 UiFactory.Accent);
             UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(16f, -8f), new Vector2(220f, 40f));
+                new Vector2(14f, -10f), new Vector2(168f, 38f));
 
             _officerTab = UiFactory.CreateIconButton(bg, "TabOfficers",
-                MenuIcon.Officers, L.Get("tab_officers"), 19,
-                UiFactory.PanelLight, () => ShowTab(true), 38f);
+                MenuIcon.Officers, L.Get("tab_officers"), 18,
+                UiFactory.PanelLight, () => ShowTab(true), 36f);
             UiFactory.SetRect(_officerTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(244f, -6f),
-                new Vector2(118f, 46f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(186f, -6f),
+                new Vector2(106f, 46f));
 
             _mapTab = UiFactory.CreateIconButton(bg, "TabMap",
-                MenuIcon.Map, L.Get("tab_map"), 19,
-                UiFactory.PanelLight, () => ShowTab(false), 38f);
+                MenuIcon.Map, L.Get("tab_map"), 18,
+                UiFactory.PanelLight, () => ShowTab(false), 36f);
             UiFactory.SetRect(_mapTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(368f, -6f),
-                new Vector2(118f, 46f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(298f, -6f),
+                new Vector2(106f, 46f));
 
             _statusText = UiFactory.CreateText(bg, "Status",
                 L.Get("officer") + " " + data.Officers.Count +
                 " · " + L.Get("city") + " " + data.Cities.Count,
-                16, UiFactory.TextSub, TextAnchor.MiddleRight);
+                15, UiFactory.TextSub, TextAnchor.MiddleRight);
             UiFactory.SetRect(_statusText.rectTransform, new Vector2(1f, 1f),
-                new Vector2(1f, 1f), new Vector2(-170f, -14f), new Vector2(560f, 32f));
+                new Vector2(1f, 1f), new Vector2(-330f, -14f), new Vector2(542f, 32f));
+
+            // 개인돈 칩: 국가 자금(상태줄 끝) 바로 옆에 엽전 아이콘과
+            // 함께 상시 표시. 호버 툴팁/클릭 토스트로 국가 자금과의
+            // 차이를 설명합니다. 게임 시작 전에는 숨깁니다.
+            _personalChip = UiFactory.CreateIconButton(bg, "PersonalGoldChip",
+                MenuIcon.Commerce, L.F("status_personal_chip", "-"), 15,
+                UiFactory.PanelLight,
+                () => UiPolish.Toast(_bg, _fundsTooltip), 32f);
+            UiFactory.SetRect(_personalChip.GetComponent<RectTransform>(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-170f, -8f), new Vector2(152f, 42f));
+            _personalText = _personalChip.GetComponentInChildren<Text>();
+            _fundsTooltip = L.F("status_funds_tooltip", "-");
+            UiPolish.SetTooltip(_personalChip, _fundsTooltip);
+            _personalChip.gameObject.SetActive(false);
 
             Button endTurn = UiFactory.CreateIconButton(bg, "EndTurn",
                 MenuIcon.EndTurn, L.Get("end_turn"), 19,
@@ -216,6 +235,8 @@ namespace ThreeDragons.UI
 
         private void ShowTitleNow(RectTransform bg)
         {
+            if (_personalChip != null)
+                _personalChip.gameObject.SetActive(false);
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
             SoundManager.Ensure().PlayBgm("title");
@@ -659,13 +680,14 @@ namespace ThreeDragons.UI
             FactionState me = _state.PlayerFaction;
             if (me == null || me.Def == null) return;
             Officer playerOfficer = _state.PlayerOfficer;
+            // 장수제에서는 ★장수가 본인이라 세력명 중복을 빼고,
+            // 군주 모드에서는 세력명을 보여줍니다(상단바 폭 확보).
             string statusPrefix =
-                L.YearMonthText(_state.Year, _state.Month) + " · " +
-                L.Name(me.Def) +
+                L.YearMonthText(_state.Year, _state.Month) +
                 (playerOfficer != null
                     ? " · " + L.F("status_player_officer",
                         L.Name(playerOfficer))
-                    : "");
+                    : " · " + L.Name(me.Def));
             int[] nums =
             {
                 _state.CitiesOf(me.Id).Count,
@@ -673,15 +695,42 @@ namespace ThreeDragons.UI
                 _state.TotalTroopsOf(me.Id),
                 me.Gold,
             };
-            // 숫자 변화는 카운트업으로 굴러가며 표시
+            // 숫자 변화는 카운트업으로 굴러가며 표시.
+            // 자금은 개인돈 칩과 구분되게 "국가"로 짧게 표기합니다.
             UiPolish.CountUp(_statusText, _statusNums ?? nums, nums,
                 values => statusPrefix +
-                    " · " + L.Get("city") + " " + values[0] +
-                    " · " + L.Get("officer") + " " + values[1] +
-                    " · " + L.Get("troops") + " " + values[2] +
-                    " · " + L.Get("gold") + " " + values[3]);
+                    " · " + L.Get("status_city_short") + " " + values[0] +
+                    " · " + L.Get("status_officer_short") + " " + values[1] +
+                    " · " + L.Get("status_troops_short") + " " + values[2] +
+                    " · " + L.Get("status_treasury") + " " + values[3]);
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
+
+            // 개인돈: 장수제면 플레이어 장수, 군주 모드면 군주 본인.
+            string personalOwnerId = playerOfficer != null
+                ? playerOfficer.id : me.RulerOfficerId;
+            Officer personalOwner = null;
+            if (!string.IsNullOrEmpty(personalOwnerId) &&
+                _state.Data != null)
+                _state.Data.OfficerById.TryGetValue(
+                    personalOwnerId, out personalOwner);
+            int[] personalNums =
+            {
+                string.IsNullOrEmpty(personalOwnerId)
+                    ? 0 : _state.PersonalGoldOf(personalOwnerId),
+            };
+            if (_personalChip != null && _personalText != null)
+            {
+                _personalChip.gameObject.SetActive(true);
+                UiPolish.CountUp(_personalText,
+                    _personalNums ?? personalNums, personalNums,
+                    values => L.F("status_personal_chip", values[0]));
+                _fundsTooltip = L.F("status_funds_tooltip",
+                    personalOwner != null
+                        ? L.Name(personalOwner) : "-");
+                UiPolish.SetTooltip(_personalChip, _fundsTooltip);
+            }
+            _personalNums = personalNums;
             // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
             RefreshMenuVisibility();
             if (_state.GameOver && !_resultShown) ShowResult();
