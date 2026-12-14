@@ -2341,6 +2341,78 @@ namespace ThreeDragons.Core
             return true;
         }
 
+        // ---------- 공무 자금 출처 (국가 자금 / 개인돈) ----------
+        // 내정·외교·등용·탐색·첩보·치안·훈련 같은 공무 명령의
+        // 진입 비용은 원래부터 국가 자금(세력 Gold)에서 나갑니다.
+        // 공무 미니게임 안의 베팅·강화 비용도, 플레이어가 군주
+        // 본인이면 국가 자금으로 낼 수 있게 출처를 고를 수
+        // 있습니다(기본값 국가 자금). 부하 장수제에서는 개인돈만
+        // 쓸 수 있고, 주점 도박·사치품·선물·연회 같은 사적
+        // 지출은 군주라도 항상 개인돈입니다. 당첨금은 건 출처로
+        // 돌아갑니다.
+
+        /// <summary>플레이어가 군주 본인인지 (군주 모드이거나
+        /// 플레이어 장수가 곧 군주인 경우).</summary>
+        public bool PlayerIsRuler
+        {
+            get
+            {
+                FactionState f = PlayerFaction;
+                return f != null && (!IsOfficerMode ||
+                    PlayerOfficerId == f.RulerOfficerId);
+            }
+        }
+
+        /// <summary>공무 비용을 국가 자금으로 낼 수 있는지.</summary>
+        public bool CanUseTreasuryForOfficial
+        {
+            get { return PlayerIsRuler; }
+        }
+
+        public int TreasuryGold
+        {
+            get
+            {
+                FactionState f = PlayerFaction;
+                return f != null ? Math.Max(0, f.Gold) : 0;
+            }
+        }
+
+        public int OfficialBalance(string officerId, bool useTreasury)
+        {
+            return useTreasury ? TreasuryGold
+                : PersonalGoldOf(officerId);
+        }
+
+        /// <summary>공무 비용 지출. useTreasury인데 군주가 아니면
+        /// 거부하고, 잔액 부족이면 차감하지 않고 false.</summary>
+        public bool SpendOfficialGold(string officerId, int amount,
+            bool useTreasury)
+        {
+            if (amount < 0) return false;
+            if (!useTreasury)
+                return SpendPersonalGold(officerId, amount);
+            FactionState f = PlayerFaction;
+            if (!CanUseTreasuryForOfficial || f == null ||
+                f.Gold < amount) return false;
+            f.Gold -= amount;
+            return true;
+        }
+
+        /// <summary>공무 당첨금/환불을 건 출처로 돌려줍니다.</summary>
+        public void AddOfficialGold(string officerId, int amount,
+            bool useTreasury)
+        {
+            if (amount == 0) return;
+            if (!useTreasury)
+            {
+                AddPersonalGold(officerId, amount);
+                return;
+            }
+            FactionState f = PlayerFaction;
+            if (f != null) f.Gold = Math.Max(0, f.Gold + amount);
+        }
+
         // ---------- 주점 도박 ----------
         public int GamblingDebtOf(string officerId)
         {

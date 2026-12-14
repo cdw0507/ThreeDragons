@@ -71,7 +71,9 @@ namespace ThreeDragons.UI
 
         private TowerKind _selectedKind = TowerKind.Soldier;
         private int _points;
-        private int _personalSpent;
+        private int _personalSpent; // 출처 무관 사용 총액
+        private bool _useTreasury; // 군주면 국가 자금 기본
+        private Button _fundButton;
         private float _upgradeFactor = 1f;
         private float _mightFactor = 1f; // 담당 장수 무력 화력 보정
         private int _waveTotal;
@@ -117,6 +119,7 @@ namespace ThreeDragons.UI
                 _state.Cities.TryGetValue(_city.id, out _cs);
                 _executor = _state.BestOfficerForCommand(_city.id,
                     _state.PlayerFactionId, GameState.CityCommand.Pacify);
+                _useTreasury = _state.CanUseTreasuryForOfficial;
             }
             int importance = _city != null ? _city.importance : 3;
             // 성 크기(인구/중요도)에 맞는 맵 크기
@@ -322,7 +325,8 @@ namespace ThreeDragons.UI
                 new Color(0.45f, 0.36f, 0.16f), () =>
                 {
                     if (_phase != Phase.Place || _executor == null) return;
-                    if (_state.SpendPersonalGold(_executor.id, 30))
+                    if (_state.SpendOfficialGold(_executor.id, 30,
+                        _useTreasury))
                     {
                         _personalSpent += 30;
                         _points++;
@@ -337,7 +341,8 @@ namespace ThreeDragons.UI
                 new Color(0.45f, 0.36f, 0.16f), () =>
                 {
                     if (_phase != Phase.Place || _executor == null) return;
-                    if (_state.SpendPersonalGold(_executor.id, 50))
+                    if (_state.SpendOfficialGold(_executor.id, 50,
+                        _useTreasury))
                     {
                         _personalSpent += 50;
                         _upgradeFactor *= 1.25f;
@@ -348,6 +353,16 @@ namespace ThreeDragons.UI
                 510f, -262f, 250f, 44f);
             _placeButtons.Add(buyUpgrade);
 
+            _fundButton = UiFactory.CreateButton(root, "FundSource",
+                "", 14, UiFactory.PanelLight, () =>
+                {
+                    if (!_state.CanUseTreasuryForOfficial ||
+                        _phase != Phase.Place) return;
+                    _useTreasury = !_useTreasury;
+                    RefreshPoints();
+                });
+            Place(_fundButton.GetComponent<RectTransform>(),
+                -510f, -318f, 220f, 46f);
             _startButton = UiFactory.CreateButton(root, "StartWave",
                 L.Get("td_start_wave"), 18, UiFactory.Accent, () =>
                 {
@@ -356,6 +371,8 @@ namespace ThreeDragons.UI
                     _startButton.gameObject.SetActive(false);
                     foreach (Button b in _placeButtons)
                         b.gameObject.SetActive(false);
+                    if (_fundButton != null)
+                        _fundButton.gameObject.SetActive(false);
                     _quitButton.gameObject.SetActive(true);
                 });
             Place(_startButton.GetComponent<RectTransform>(),
@@ -709,8 +726,23 @@ namespace ThreeDragons.UI
             if (_pointsText == null) return;
             int personal = _executor != null && _state != null
                 ? _state.PersonalGoldOf(_executor.id) : 0;
-            _pointsText.text = L.F("td_points", _points, personal,
-                _personalSpent);
+            _pointsText.text = L.F("td_points", _points,
+                _state != null ? _state.TreasuryGold : 0, personal,
+                _personalSpent,
+                L.Get(_useTreasury ? "fund_source_treasury"
+                    : "fund_source_personal"));
+            if (_fundButton != null)
+            {
+                _fundButton.GetComponentInChildren<Text>().text =
+                    L.F("fund_toggle", L.Get(_useTreasury
+                        ? "fund_source_treasury"
+                        : "fund_source_personal"));
+                _fundButton.interactable = _state != null &&
+                    _state.CanUseTreasuryForOfficial &&
+                    _phase == Phase.Place;
+                _fundButton.GetComponent<Image>().color = _useTreasury
+                    ? UiFactory.Accent : UiFactory.PanelLight;
+            }
         }
 
         private void RefreshStatus()

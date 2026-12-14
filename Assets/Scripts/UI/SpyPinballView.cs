@@ -38,6 +38,8 @@ namespace ThreeDragons.UI
         private int _ballsLeft;
         private int _multiplier = 1;
         private int _betTier; // 0 안전 / 1 베팅 / 2 올인
+        private bool _useTreasury; // 군주면 국가 자금 기본
+        private Button _fundButton;
         private int _points;
         private bool _applied;
         private bool _started;
@@ -91,6 +93,7 @@ namespace ThreeDragons.UI
             _targetFactionId = _state.Cities.TryGetValue(city.id, out cs)
                 ? cs.OwnerFactionId : "Neutral";
             _executor = _state.BestSpyOfficer(_state.PlayerFactionId);
+            _useTreasury = _state.CanUseTreasuryForOfficial;
             _intel = _executor != null
                 ? _state.EffectiveIntelligence(_executor) : 40;
             // 지력이 높을수록 공이 많고 배수가 큽니다.
@@ -166,10 +169,20 @@ namespace ThreeDragons.UI
                     panelX, -70 - i * 56, 400, 48);
             }
 
+            _fundButton = UiFactory.CreateButton(root, "FundSource",
+                "", 15, UiFactory.PanelLight, () =>
+                {
+                    if (!_state.CanUseTreasuryForOfficial ||
+                        _betTier != 0 || _started) return;
+                    _useTreasury = !_useTreasury;
+                    RefreshInfo();
+                });
+            Place(_fundButton.GetComponent<RectTransform>(),
+                panelX, -212, 400, 36);
             _launchButton = UiFactory.CreateButton(root, "Launch",
                 L.Get("spy_launch"), 20, UiFactory.Accent, Launch);
             Place(_launchButton.GetComponent<RectTransform>(),
-                panelX, -250, 400, 54);
+                panelX, -262, 400, 48);
             _collectButton = UiFactory.CreateButton(root, "Collect",
                 L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight, Collect);
             Place(_collectButton.GetComponent<RectTransform>(),
@@ -225,20 +238,23 @@ namespace ThreeDragons.UI
             if (_applied || _points > 0 || _ballActive) return;
             _betTier = tier;
             if (tier == 1 && _executor != null &&
-                !_state.SpendPersonalGold(_executor.id, 30))
+                !_state.SpendOfficialGold(_executor.id, 30,
+                    _useTreasury))
             {
                 _betTier = 0;
-                _status.text = L.Get("life_no_personal_gold");
+                _status.text = L.Get("fund_no_money");
             }
             else if (tier == 2 && _executor != null)
             {
                 int all = Math.Min(150,
-                    _state.PersonalGoldOf(_executor.id));
+                    _state.OfficialBalance(_executor.id,
+                        _useTreasury));
                 if (all <= 0 ||
-                    !_state.SpendPersonalGold(_executor.id, all))
+                    !_state.SpendOfficialGold(_executor.id, all,
+                        _useTreasury))
                 {
                     _betTier = 0;
-                    _status.text = L.Get("life_no_personal_gold");
+                    _status.text = L.Get("fund_no_money");
                 }
                 else
                 {
@@ -414,16 +430,30 @@ namespace ThreeDragons.UI
 
         private void RefreshInfo()
         {
-            int gold = _executor != null
+            int personal = _executor != null
                 ? _state.PersonalGoldOf(_executor.id) : 0;
             int level = CurrentLevel();
             _info.text = L.F("spy_info",
                 _executor != null ? L.Name(_executor) : "-",
-                _intel, gold, _ballsLeft, _ballsTotal, _multiplier,
-                _points,
-                level > 0
+                _intel, _state.TreasuryGold, personal, _ballsLeft,
+                _ballsTotal, _multiplier, _points,
+                L.Get(_useTreasury ? "fund_source_treasury"
+                    : "fund_source_personal")) +
+                "\n" + (level > 0
                     ? L.Get(GameState.IntelLevelKey(level))
                     : L.Get("spy_level_none"));
+            if (_fundButton != null)
+            {
+                _fundButton.GetComponentInChildren<Text>().text =
+                    L.F("fund_toggle", L.Get(_useTreasury
+                        ? "fund_source_treasury"
+                        : "fund_source_personal"));
+                _fundButton.interactable = !_applied &&
+                    _state.CanUseTreasuryForOfficial &&
+                    _betTier == 0 && !_started;
+                _fundButton.GetComponent<Image>().color = _useTreasury
+                    ? UiFactory.Accent : UiFactory.PanelLight;
+            }
         }
 
         /// <summary>뒤로: 공을 쏘기 전(베팅 전)이면 취소하고,

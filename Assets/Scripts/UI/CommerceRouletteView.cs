@@ -56,6 +56,8 @@ namespace ThreeDragons.UI
         private readonly Image[] _pocketImages = new Image[PocketCount];
         private readonly Color[] _pocketColors = new Color[PocketCount];
         private Button _spinButton;
+        private Button _factionPoolButton;
+        private Button _personalPoolButton;
         private Image _ball;
         private float _ballAngle;
         private Button _finishButton;
@@ -153,13 +155,15 @@ namespace ThreeDragons.UI
             Place(_status.rectTransform, 0, -138, 1140, 32);
 
             // 베팅 자금 선택: 세력 자금 / 장수 개인돈
-            Button factionPool = UiFactory.CreateButton(root,
+            Button factionPool = _factionPoolButton =
+                UiFactory.CreateButton(root,
                 "PoolFaction", L.Get("roulette_pool_faction"), 16,
                 UiFactory.PanelLight,
                 () => { _usePersonal = false; RefreshInfo(); });
             Place(factionPool.GetComponent<RectTransform>(),
                 -300, -188, 280, 42);
-            Button personalPool = UiFactory.CreateButton(root,
+            Button personalPool = _personalPoolButton =
+                UiFactory.CreateButton(root,
                 "PoolPersonal", L.Get("roulette_pool_personal"), 16,
                 UiFactory.PanelLight,
                 () => { _usePersonal = true; RefreshInfo(); });
@@ -260,7 +264,22 @@ namespace ThreeDragons.UI
             _info.text = L.F("roulette_info",
                 _executor != null ? L.Name(_executor) : "-",
                 _intel, _favorable, _payoutScale.ToString("0.00"),
-                _spinsLeft, _factionNet, _personalNet);
+                _spinsLeft,
+                _state.TreasuryGold + _factionNet, _factionNet,
+                (_executor != null
+                    ? _state.PersonalGoldOf(_executor.id) : 0) +
+                    _personalNet,
+                _personalNet,
+                L.Get(_usePersonal ? "fund_source_personal"
+                    : "fund_source_treasury"));
+            if (_factionPoolButton != null)
+                _factionPoolButton.GetComponent<Image>().color =
+                    _usePersonal ? UiFactory.PanelLight
+                        : UiFactory.Accent;
+            if (_personalPoolButton != null)
+                _personalPoolButton.GetComponent<Image>().color =
+                    _usePersonal ? UiFactory.Accent
+                        : UiFactory.PanelLight;
             // 지력 70 이상: 다음 칸 미리보기
             _preview.text = _intel >= 70 && _spinsLeft > 0
                 ? L.Get(_pockets[_nextPocket] >= 1f

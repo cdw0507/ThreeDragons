@@ -78,6 +78,10 @@ namespace ThreeDragons.UI
         private int _bet = 10;
         private int _crowd = 5;
         private int _totalWon;
+        // 공무(탐색) 자금 출처: 군주면 국가 자금 기본, 아니면 개인돈
+        private bool _useTreasury;
+        private bool _pendingUseTreasury;
+        private Button _fundButton;
         private int _bestMatch;
         private bool _applied;
         private bool _started;
@@ -150,6 +154,7 @@ namespace ThreeDragons.UI
             _onComplete = onComplete;
             _executor = _state.BestOfficerForCommand(_city.id,
                 _state.PlayerFactionId, GameState.CityCommand.Search);
+            _useTreasury = _state.CanUseTreasuryForOfficial;
             _symbolSprites = SlotSymbolArt.BuildAll();
 
             RectTransform root = GetComponent<RectTransform>();
@@ -286,7 +291,17 @@ namespace ThreeDragons.UI
                 L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
                 Finish);
             Place(_finishButton.GetComponent<RectTransform>(),
-                0, -288, 460, 42);
+                215, -288, 410, 42);
+            // 자금 출처 전환 (군주만 국가 자금 선택 가능)
+            _fundButton = UiFactory.CreateButton(cabinet, "FundSource",
+                "", 16, UiFactory.PanelLight, () =>
+                {
+                    if (!_state.CanUseTreasuryForOfficial) return;
+                    _useTreasury = !_useTreasury;
+                    RefreshInfo();
+                });
+            Place(_fundButton.GetComponent<RectTransform>(),
+                -215, -288, 410, 42);
 
             BuildLever(root);
             UiFactory.CreateBackButton(root, OnBack);
@@ -643,14 +658,16 @@ namespace ThreeDragons.UI
         {
             if (_applied || _spinning || _spinsLeft <= 0) return;
             if (_executor == null ||
-                !_state.SpendPersonalGold(_executor.id, _bet))
+                !_state.SpendOfficialGold(_executor.id, _bet,
+                    _useTreasury))
             {
-                _status.text = L.Get("life_no_personal_gold");
+                _status.text = L.Get("fund_no_money");
                 return;
             }
             _spinsLeft--;
             _started = true;
             _pendingBet = _bet;
+            _pendingUseTreasury = _useTreasury;
             _pendingResult = new int[9];
             for (int i = 0; i < 9; i++)
                 _pendingResult[i] = WeightedSymbol();
@@ -835,7 +852,8 @@ namespace ThreeDragons.UI
             if (winLines > 0) _bestMatch = 3;
             if (payout > 0)
             {
-                _state.AddPersonalGold(_executor.id, payout);
+                _state.AddOfficialGold(_executor.id, payout,
+                    _pendingUseTreasury);
                 _totalWon += payout - bet;
             }
             else _totalWon -= bet;
@@ -888,6 +906,9 @@ namespace ThreeDragons.UI
                 _extraButton.interactable = enabled && !_applied;
             foreach (Button b in _betButtons)
                 if (b != null) b.interactable = enabled && !_applied;
+            if (_fundButton != null)
+                _fundButton.interactable = enabled && !_applied &&
+                    _state.CanUseTreasuryForOfficial;
             // 패스/마치기는 회전 중에도 항상 가능
             if (_finishButton != null)
                 _finishButton.interactable = true;
@@ -896,9 +917,10 @@ namespace ThreeDragons.UI
         private void ExtraSpin()
         {
             if (_applied || _spinning || _executor == null) return;
-            if (!_state.SpendPersonalGold(_executor.id, 20))
+            if (!_state.SpendOfficialGold(_executor.id, 20,
+                    _useTreasury))
             {
-                _status.text = L.Get("life_no_personal_gold");
+                _status.text = L.Get("fund_no_money");
                 return;
             }
             _spinsLeft++;
@@ -908,11 +930,25 @@ namespace ThreeDragons.UI
 
         private void RefreshInfo()
         {
-            int gold = _executor != null
+            int personal = _executor != null
                 ? _state.PersonalGoldOf(_executor.id) : 0;
             _info.text = L.F("slot_info",
                 _executor != null ? L.Name(_executor) : "-",
-                gold, _bet, _spinsLeft, _crowd, _totalWon);
+                _state.TreasuryGold, personal, _bet, _spinsLeft,
+                _crowd, _totalWon,
+                L.Get(_useTreasury ? "fund_source_treasury"
+                    : "fund_source_personal"));
+            if (_fundButton != null)
+            {
+                _fundButton.GetComponentInChildren<Text>().text =
+                    L.F("fund_toggle", L.Get(_useTreasury
+                        ? "fund_source_treasury"
+                        : "fund_source_personal"));
+                _fundButton.interactable = !_spinning && !_applied &&
+                    _state.CanUseTreasuryForOfficial;
+                _fundButton.GetComponent<Image>().color = _useTreasury
+                    ? UiFactory.Accent : UiFactory.PanelLight;
+            }
             for (int i = 0; i < _betButtons.Length; i++)
             {
                 if (_betButtons[i] == null) continue;

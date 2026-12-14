@@ -59,6 +59,9 @@ namespace ThreeDragons.UI
         private float _peekTimer;
         private int _bet;
         private bool _betSpent;
+        private bool _useTreasury; // 군주면 국가 자금 기본
+        private bool _betUseTreasury;
+        private Button _fundButton;
         private bool _applied;
         private string _resultMsg;
 
@@ -102,6 +105,7 @@ namespace ThreeDragons.UI
                 _state.Cities.TryGetValue(_city.id, out _cs);
                 _executor = _state.BestOfficerForCommand(_city.id,
                     _state.PlayerFactionId, GameState.CityCommand.Train);
+                _useTreasury = _state.CanUseTreasuryForOfficial;
             }
             _leadership = _executor != null
                 ? _state.EffectiveStat(_executor, "leadership") : 50;
@@ -224,23 +228,44 @@ namespace ThreeDragons.UI
                 _betButtons[i] = b;
             }
             RefreshBets();
+            _fundButton = UiFactory.CreateButton(_introPanel,
+                "FundSource", "", 15, UiFactory.PanelLight, () =>
+                {
+                    if (!_state.CanUseTreasuryForOfficial) return;
+                    _useTreasury = !_useTreasury;
+                    RefreshBets();
+                    RefreshInfo();
+                });
+            Place(_fundButton.GetComponent<RectTransform>(),
+                0, -112, 420, 36);
 
             Button start = UiFactory.CreateButton(_introPanel, "Start",
                 L.Get("yabawi_start"), 20, UiFactory.Accent, StartGame);
-            Place(start.GetComponent<RectTransform>(), -255, -150,
+            Place(start.GetComponent<RectTransform>(), -255, -168,
                 240, 54);
             Button pass = UiFactory.CreateButton(_introPanel, "PassIntro",
                 L.Get("minigame_pass_auto"), 18, UiFactory.PanelLight,
                 OnPass);
-            Place(pass.GetComponent<RectTransform>(), 0, -150, 240, 54);
+            Place(pass.GetComponent<RectTransform>(), 0, -168, 240, 50);
             Button back = UiFactory.CreateButton(_introPanel, "Back",
                 L.Get("back"), 18, UiFactory.PanelLight, Close);
-            Place(back.GetComponent<RectTransform>(), 255, -150,
+            Place(back.GetComponent<RectTransform>(), 255, -168,
                 240, 54);
         }
 
         private void RefreshBets()
         {
+            if (_fundButton != null)
+            {
+                _fundButton.GetComponentInChildren<Text>().text =
+                    L.F("fund_toggle", L.Get(_useTreasury
+                        ? "fund_source_treasury"
+                        : "fund_source_personal"));
+                _fundButton.interactable =
+                    _state.CanUseTreasuryForOfficial;
+                _fundButton.GetComponent<Image>().color = _useTreasury
+                    ? UiFactory.Accent : UiFactory.PanelLight;
+            }
             int[] bets = { 0, 10, 30, 50 };
             for (int i = 0; i < bets.Length; i++)
             {
@@ -258,13 +283,14 @@ namespace ThreeDragons.UI
             if (_bet > 0)
             {
                 if (_executor == null ||
-                    !_state.SpendPersonalGold(_executor.id, _bet))
+                    !_state.SpendOfficialGold(_executor.id, _bet,
+                        _useTreasury))
                 {
-                    _introStatus.text =
-                        L.Get("life_no_personal_gold");
+                    _introStatus.text = L.Get("fund_no_money");
                     return;
                 }
                 _betSpent = true;
+                _betUseTreasury = _useTreasury;
             }
             _introPanel.gameObject.SetActive(false);
             _round = 0;
@@ -486,7 +512,8 @@ namespace ThreeDragons.UI
         private void RefundBet()
         {
             if (_betSpent && _executor != null)
-                _state.AddPersonalGold(_executor.id, _bet);
+                _state.AddOfficialGold(_executor.id, _bet,
+                    _betUseTreasury);
             _betSpent = false;
         }
 
@@ -521,7 +548,8 @@ namespace ThreeDragons.UI
                     int payout = grade >= 2 ? _bet * 4
                         : grade == 1 ? _bet * 2 : 0;
                     if (payout > 0)
-                        _state.AddPersonalGold(_executor.id, payout);
+                        _state.AddOfficialGold(_executor.id, payout,
+                            _betUseTreasury);
                     betNet = payout - _bet;
                     _betSpent = false;
                 }
@@ -557,11 +585,13 @@ namespace ThreeDragons.UI
         private void RefreshInfo()
         {
             if (_infoText == null) return;
-            int gold = _executor != null
+            int personal = _executor != null
                 ? _state.PersonalGoldOf(_executor.id) : 0;
             _infoText.text = L.F("yabawi_info",
                 Math.Min(_round + 1, RoundCount), RoundCount,
-                _correct, _peeksLeft, gold, _bet);
+                _correct, _peeksLeft, _state.TreasuryGold, personal,
+                _bet, L.Get(_useTreasury ? "fund_source_treasury"
+                    : "fund_source_personal"));
         }
 
         private void SetCupPosition(int cup, float x, float y)
