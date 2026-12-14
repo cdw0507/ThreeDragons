@@ -132,7 +132,13 @@ namespace ThreeDragons.UI
             "나타납니다. 대화·술 대접으로 친밀도를 올리고 등용을 시도하세요. " +
             "수동 미니게임 성과는 보통/우수/퍼펙트 등급이 매겨지고, 퍼펙트급에서만 " +
             "경험치가 크게 쌓여 관련 능력치(개간=정치, 치안=통솔)가 실제로 오릅니다. " +
-            "자동 처리는 경험치가 거의 오르지 않습니다.\n\n" +
+            "자동 처리는 경험치가 거의 오르지 않습니다. 탐색도 자동탐색 구독을 " +
+            "켜면 수치로만 재야 장수 목격 확률이 유지되고, 직접 탐색을 고르면 " +
+            "슬롯머신이 열립니다. 같은 무늬가 겹칠수록 개인돈을 많이 따고 " +
+            "구경꾼이 모이며, 구경꾼이 많을수록 그중에서 재야 인물을 만날 " +
+            "확률이 오릅니다. 개인돈으로 베팅을 키우거나 추가 플레이를 살 수 " +
+            "있습니다. 재야 장수는 연고 지역 근처 건물에서 목격될 확률이 높고, " +
+            "탐색 명령에서는 그 확률이 더 오릅니다.\n\n" +
             "■ 장수 기력과 병\n" +
             "명령과 전투는 장수 기력을 소모합니다. 기력이 바닥난 상태에서 무리하면 " +
             "가벼운 병, 심한 병, 영구 능력치 하락으로 이어질 수 있고, 심한 병 상태에서 " +
@@ -239,7 +245,14 @@ namespace ThreeDragons.UI
             "affinity and attempt recruitment. Manual mini-game results are " +
             "graded Normal/Great/Perfect; only Perfect gives large experience " +
             "that raises the related stat (cultivation=politics, " +
-            "security=leadership). Auto handling gives almost no experience.\n\n" +
+            "security=leadership). Auto handling gives almost no experience. " +
+            "Search also has an auto-search subscription that keeps free-officer " +
+            "sighting odds numeric only; manual search opens a slot machine. " +
+            "Matching symbols win personal gold and draw a crowd, and a bigger " +
+            "crowd raises the chance of meeting a free officer among them. " +
+            "Spend personal gold on bigger bets or extra plays. Free officers " +
+            "are likelier to be sighted near their home region, and search " +
+            "raises that chance further.\n\n" +
             "■ Officer Stamina and Illness\n" +
             "Commands and battles drain officer stamina. Overworking at zero stamina can " +
             "cause light illness, severe illness and permanent stat loss, and losing a " +

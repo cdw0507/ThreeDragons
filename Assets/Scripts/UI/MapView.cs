@@ -822,6 +822,52 @@ namespace ThreeDragons.UI
                             true);
                         y -= 40f;
                     }
+                    // 직접 탐색: 슬롯머신 (자동탐색 구독은 수치만)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Search);
+                        string label = L.Get("cmd_search_manual") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Search) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button sb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Slot", label, 16,
+                            new Color(0.42f, 0.32f, 0.55f),
+                            () =>
+                            {
+                                CityState slotState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out slotState) ||
+                                    slotState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Search))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                SearchSlotView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(sb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
                 }
             }
 

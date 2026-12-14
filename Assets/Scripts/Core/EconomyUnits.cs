@@ -149,6 +149,10 @@ namespace ThreeDragons.Core
         // 약 12) 안에서 도시당 월 1 안팎으로 잡았습니다.
         public const float CultivationBase = 0.5f;
         public const float CultivationImportanceFactor = 0.1f;
+        // 자동탐색 구독: 수치로만 재야 장수 목격/발견 확률을 유지합니다.
+        // 수동 탐색(슬롯머신 미니게임)보다 만남 확률이 낮습니다.
+        public const float SearchBase = 0.6f;
+        public const float SearchImportanceFactor = 0.1f;
         public const int CultivationAutoCap = 65;    // 자동 상한 (수동 미니게임 95)
         public const int CultivationManualCap = 95;
         public const int SecurityAutoCap = 50;        // 자동 치안 상한 (수동 90)
@@ -354,7 +358,7 @@ namespace ThreeDragons.Core
             return false;
         }
 
-        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간].</summary>
+        /// <summary>도시 1개의 항목별 월 구독료 [정탐, 치안, 치수, 훈련, 자동개간, 자동탐색].</summary>
         public static float[] CityAutoCosts(GameState state, CityState cs)
         {
             return new[]
@@ -365,6 +369,7 @@ namespace ThreeDragons.Core
                 cs.Troops / 1000f * TrainingPer1000,
                 CultivationBase +
                     cs.Def.importance * CultivationImportanceFactor,
+                SearchBase + cs.Def.importance * SearchImportanceFactor,
             };
         }
 
@@ -375,12 +380,12 @@ namespace ThreeDragons.Core
             if (state == null || faction == null) return 0f;
             bool[] on = { faction.AutoScout, faction.AutoSecurity,
                           faction.AutoWater, faction.AutoTraining,
-                          faction.AutoCultivation };
+                          faction.AutoCultivation, faction.AutoSearch };
             float total = 0f;
             foreach (CityState cs in state.CitiesOf(faction.Id))
             {
                 float[] costs = CityAutoCosts(state, cs);
-                for (int i = 0; i < 5; i++)
+                for (int i = 0; i < 6; i++)
                     if (on[i]) total += costs[i];
             }
             return total;
@@ -512,6 +517,7 @@ namespace ThreeDragons.Core
             ProcessStaminaRecovery(state, rng);
             ProcessOfficerPay(state);
             OfficerLife.ProcessVisits(state, rng);
+            OfficerLife.ProcessAutoSearch(state, rng);
             ProcessUnitUpkeep(state);
         }
 
@@ -522,7 +528,7 @@ namespace ThreeDragons.Core
                 if (faction.Id == "Neutral" || !faction.Alive) continue;
                 bool[] on = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
-                              faction.AutoCultivation };
+                              faction.AutoCultivation, faction.AutoSearch };
                 // AI는 예비금 1,500을 남기고, 플레이어는 자금 범위에서
                 // 중요도 높은 도시부터 부분 구독합니다.
                 float budget = faction.IsPlayer
@@ -533,7 +539,7 @@ namespace ThreeDragons.Core
                 {
                     float[] costs = CityAutoCosts(state, cs);
                     float cityCost = 0f;
-                    for (int i = 0; i < 5; i++)
+                    for (int i = 0; i < 6; i++)
                         if (on[i]) cityCost += costs[i];
                     bool active = cityCost <= 0f || budget >= cityCost;
                     if (active && cityCost > 0f)
@@ -546,6 +552,7 @@ namespace ThreeDragons.Core
                     cs.AutoWaterPaid = active && on[2];
                     cs.AutoTrainingPaid = active && on[3];
                     cs.AutoCultivationPaid = active && on[4];
+                    cs.AutoSearchPaid = active && on[5];
                 }
                 faction.Gold = Math.Max(0, faction.Gold - (int)paid);
             }

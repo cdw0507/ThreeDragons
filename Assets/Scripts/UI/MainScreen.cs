@@ -672,10 +672,10 @@ namespace ThreeDragons.UI
             // 구독 토글 5종 (자동개간 포함: 켜면 미니게임 없이 자동 유지)
             string[] autoKeys = { "auto_scout", "auto_security",
                                   "auto_water", "auto_training",
-                                  "auto_cultivation" };
+                                  "auto_cultivation", "auto_search" };
             bool[] autoOn = { faction.AutoScout, faction.AutoSecurity,
                               faction.AutoWater, faction.AutoTraining,
-                              faction.AutoCultivation };
+                              faction.AutoCultivation, faction.AutoSearch };
             for (int i = 0; i < autoKeys.Length; i++)
             {
                 int captured = i;
@@ -685,7 +685,8 @@ namespace ThreeDragons.UI
                     else if (captured == 1) faction.AutoSecurity = on;
                     else if (captured == 2) faction.AutoWater = on;
                     else if (captured == 3) faction.AutoTraining = on;
-                    else faction.AutoCultivation = on;
+                    else if (captured == 4) faction.AutoCultivation = on;
+                    else faction.AutoSearch = on;
                     ShowManagement();
                 });
             }

@@ -343,5 +343,67 @@ namespace ThreeDragons.Core
             return fail;
         }
 
+        /// <summary>
+        /// 자동탐색 구독(수치만): 매월 세력당 30% 확률로, 연고지가
+        /// 그 세력 도시이거나 인접한 재야 장수를 목격/발견합니다.
+        /// 발견된 장수는 그 도시 주점에 나타나 만남/등용 기회가 됩니다.
+        /// 수동 탐색(슬롯머신)보다 확률이 낮습니다.
+        /// </summary>
+        public static void ProcessAutoSearch(GameState s, Random rng)
+        {
+            foreach (FactionState f in s.Factions.Values)
+            {
+                if (!f.Alive || f.Id == "Neutral" || !f.AutoSearch)
+                    continue;
+                bool paid = false;
+                foreach (CityState cs in s.CitiesOf(f.Id))
+                    if (cs.AutoSearchPaid) { paid = true; break; }
+                if (!paid || rng.NextDouble() > 0.30) continue;
+                var candidates = new List<Officer>();
+                var candidateCity = new List<string>();
+                foreach (Officer o in s.FreeOfficers())
+                {
+                    string home = HomeCityOf(s, o);
+                    if (home == null) continue;
+                    CityState homeState;
+                    if (!s.Cities.TryGetValue(home, out homeState))
+                        continue;
+                    if (homeState.OwnerFactionId == f.Id)
+                    {
+                        candidates.Add(o); candidateCity.Add(home);
+                        continue;
+                    }
+                    foreach (CityConnection conn in homeState.Def.connections)
+                    {
+                        CityState adj;
+                        if (s.Cities.TryGetValue(conn.to, out adj) &&
+                            adj.OwnerFactionId == f.Id)
+                        {
+                            candidates.Add(o);
+                            candidateCity.Add(adj.Id);
+                            break;
+                        }
+                    }
+                }
+                if (candidates.Count == 0) continue;
+                int pick = rng.Next(candidates.Count);
+                Officer found = candidates[pick];
+                string cityId = candidateCity[pick];
+                s.OfficerVisits.RemoveAll(v => v.OfficerId == found.id);
+                s.OfficerVisits.Add(new OfficerVisit
+                {
+                    OfficerId = found.id,
+                    CityId = cityId,
+                    Reason = "wander",
+                    ExpireTurn = s.TurnCount + 1,
+                });
+                string msg = L.F("log_auto_search_found",
+                    s.FactionName(f.Id), L.Name(found),
+                    L.Name(s.Cities[cityId].Def));
+                s.AddLog(msg);
+                if (f.Id == s.PlayerFactionId) s.Alerts.Add(msg);
+            }
+        }
+
     }
 }

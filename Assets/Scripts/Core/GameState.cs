@@ -18,6 +18,7 @@ namespace ThreeDragons.Core
         public bool AutoWater = true;
         public bool AutoTraining = true;
         public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
+        public bool AutoSearch = true; // 자동탐색: 켜면 수치로 재야 장수 목격/발견 확률 유지
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
         public float[] UnitRatios;
@@ -48,6 +49,7 @@ namespace ThreeDragons.Core
         public bool AutoWaterPaid;
         public bool AutoTrainingPaid;
         public bool AutoCultivationPaid;
+        public bool AutoSearchPaid;
         public string Id { get { return Def.id; } }
         public int TroopCap { get { return Def.importance * 3000 + Development * 30; } }
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
@@ -1927,6 +1929,114 @@ namespace ThreeDragons.Core
             }
             string msg = L.F("log_td_result", L.Name(cs.Def), who,
                 before, cs.Security, meritGain, personalSpent);
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// 탐색 슬롯머신 결과 적용. 구경꾼이 많을수록, 연고지가 이
+        /// 도시/지역에 가까운 재야 장수일수록 만남 확률이 높습니다.
+        /// 자동탐색 구독은 수치로만 낮은 확률을 유지하고, 수동 슬롯은
+        /// 개인돈 베팅으로 구경꾼을 모아 만남 확률을 더 높입니다.
+        /// 성과 등급에 따라 공적과 지력 경험치가 쌓입니다.
+        /// </summary>
+        public string ApplySearchSlotResult(string factionId, string cityId,
+            int crowd, float score01, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (cs.LastCommandTurn == TurnCount) return null;
+            int cost = CommandCost(CityCommand.Search);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Search);
+            f.Gold -= cost;
+            cs.LastCommandTurn = TurnCount;
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+                AddMerit(executor.id,
+                    (int)Math.Round(Math.Max(0f, Math.Min(1f, score01)) *
+                        30f));
+                AddGradeExp(executor.id, "intelligence", score01);
+            }
+            // 만남 후보: 연고지 이 도시 > 같은 주 > 그 외
+            var near = new List<Officer>();
+            var region = new List<Officer>();
+            var far = new List<Officer>();
+            foreach (Officer o in FreeOfficers())
+            {
+                string home = OfficerLife.HomeCityOf(this, o);
+                CityState homeState;
+                if (home == cityId) near.Add(o);
+                else if (home != null &&
+                         Cities.TryGetValue(home, out homeState) &&
+                         homeState.Def.province == cs.Def.province)
+                    region.Add(o);
+                else far.Add(o);
+            }
+            Officer found = null;
+            int encounterChance = 15 + Math.Min(60, crowd / 2);
+            if (rng.Next(100) < encounterChance)
+            {
+                if (near.Count > 0 && rng.Next(100) < 70)
+                    found = near[rng.Next(near.Count)];
+                else if (region.Count > 0 && rng.Next(100) < 70)
+                    found = region[rng.Next(region.Count)];
+                else if (far.Count > 0)
+                    found = far[rng.Next(Math.Min(50, far.Count))];
+                else if (near.Count > 0)
+                    found = near[rng.Next(near.Count)];
+                else if (region.Count > 0)
+                    found = region[rng.Next(region.Count)];
+            }
+            string msg;
+            if (found == null)
+            {
+                msg = L.F("log_slot_none", L.Name(cs.Def), who, crowd);
+            }
+            else
+            {
+                if (executor != null)
+                    OfficerLife.AddAffinity(this, executor.id, found.id, 10);
+                int chance = RecruitChance(factionId, found, 0) + 10 +
+                    Math.Min(20, crowd / 5);
+                if (rng.Next(100) < chance)
+                {
+                    JoinFaction(found.id, factionId, 55);
+                    OfficerCity[found.id] = cityId;
+                    msg = L.F("log_slot_recruited", L.Name(cs.Def), who,
+                        L.Name(found), crowd);
+                    if (factionId == PlayerFactionId) Alerts.Add(msg);
+                }
+                else
+                {
+                    // 만남은 했으니 주점에서 다시 볼 수 있게 방문 처리
+                    OfficerVisits.RemoveAll(v => v.OfficerId == found.id);
+                    OfficerVisits.Add(new OfficerVisit
+                    {
+                        OfficerId = found.id,
+                        CityId = cityId,
+                        Reason = "wander",
+                        ExpireTurn = TurnCount + 1,
+                    });
+                    msg = L.F("log_slot_met", L.Name(cs.Def), who,
+                        L.Name(found), crowd);
+                    if (factionId == PlayerFactionId) Alerts.Add(msg);
+                }
+            }
             AddLog(msg);
             return msg;
         }

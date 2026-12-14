@@ -592,8 +592,10 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, _city.id, score, damage01,
                     _personalSpent, _rng)
                 : null;
-            _statusText.text = _resultMsg ?? L.F("td_result", before,
-                _cs != null ? _cs.Security : before, 0, _personalSpent);
+            _statusText.text = (_resultMsg ?? L.F("td_result", before,
+                _cs != null ? _cs.Security : before, 0, _personalSpent)) +
+                " · " + L.F("grade_label", L.Get(GameState.GradeKey(
+                    GameState.GradeOf(score))));
             _quitButton.gameObject.SetActive(false);
             _startButton.gameObject.SetActive(false);
             foreach (Button b in _placeButtons)

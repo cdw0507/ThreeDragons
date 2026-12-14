@@ -353,8 +353,10 @@ namespace ThreeDragons.UI
                 : null;
             int after = _cs != null ? _cs.Cultivation : before;
             // 수확 보너스는 로그 문장에서 다시 읽지 않고 자금 변화로 표시
-            _stageText.text = _resultMsg ?? L.F("farm_stage_harvest",
-                before, after, 0);
+            _stageText.text = (_resultMsg ?? L.F("farm_stage_harvest",
+                before, after, 0)) + " · " + L.F("grade_label",
+                L.Get(GameState.GradeKey(
+                    GameState.GradeOf(Score()))));
             _closeButton.gameObject.SetActive(true);
         }
 

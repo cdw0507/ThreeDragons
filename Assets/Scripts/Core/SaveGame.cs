@@ -18,6 +18,8 @@ namespace ThreeDragons.Core
         public bool auto_water; public bool auto_training;
         // v5: 자동개간 구독 (구버전 저장은 켬 기본값)
         public bool auto_cultivation;
+        // v8: 자동탐색 구독 (구버전 저장은 켬 기본값)
+        public bool auto_search;
         public string unit_preset;
         public List<float> unit_ratios = new List<float>();
         public List<float> effective_unit_ratios = new List<float>();
@@ -70,7 +72,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 7;
+        public int version = 8;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -137,6 +139,7 @@ namespace ThreeDragons.Core
                     auto_water = f.AutoWater,
                     auto_training = f.AutoTraining,
                     auto_cultivation = f.AutoCultivation,
+                    auto_search = f.AutoSearch,
                     unit_preset = f.UnitPreset ?? "balanced",
                     warship_ratio = f.WarshipRatio,
                     effective_warship_ratio = f.EffectiveWarshipRatio,
@@ -323,6 +326,8 @@ namespace ThreeDragons.Core
                     }
                     if (d.version >= 5)
                         f.AutoCultivation = sf.auto_cultivation;
+                    if (d.version >= 8)
+                        f.AutoSearch = sf.auto_search;
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
             }
