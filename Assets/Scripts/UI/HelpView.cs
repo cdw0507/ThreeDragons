@@ -177,9 +177,11 @@ namespace ThreeDragons.UI
             "훈련 직접을 고르면 부대 지휘 타이밍 미니게임이 열립니다. 흩어진 부대 8개와 충원 부대 2개를 " +
             "진형 신호에 맞춰 같은 표식의 자리와 빈틈에 배치하세요. 빨리 정확히 갖출수록 성과가 좋고 " +
             "퍼펙트급에서 통솔 경험치가 크게 쌓이며 훈련치는 상한 95까지 오릅니다. 훈련치는 전투력 배율에 " +
-            "반영되고 매월 자연로그적으로 감쇠합니다.\n" +
+            "반영되고 매월 자연로그적으로 감쇠합니다. 훈련 직접 (야바위)는 대안으로, 엎어진 잔 세 개 중 " +
+            "주사위가 든 잔을 섞인 뒤 맞히는 통솔 훈련입니다. 통솔이 높을수록 잔 이동을 쫓기 쉽고 " +
+            "통솔 70/90 이상이면 잔 속을 한 번/두 번 엿볼 수 있으며, 개인돈 베팅으로 돈을 벌 수도 있습니다.\n" +
             "미니게임은 처음엔 재미있어도 반복하면 질릴 수 있으므로 모든 미니게임(개간/치안/탐색 슬롯/" +
-            "첩자 핀볼/상업 룰렛/훈련/일기토/후퇴전)에 패스(자동 처리) 선택지가 항상 있습니다. 시작 전에는 " +
+            "첩자 핀볼/상업 룰렛/훈련/야바위/일기토/후퇴전)에 패스(자동 처리) 선택지가 항상 있습니다. 시작 전에는 " +
             "자동 명령으로, 도중에는 자동 성과 수준으로 넘길 수 있어 불이익이 과하지 않습니다. 퍼펙트급 " +
             "경험치와 수동 상한은 직접 플레이의 보상으로만 남습니다.\n\n" +
             "■ 이동 중 이벤트\n" +
@@ -341,8 +343,8 @@ namespace ThreeDragons.UI
             "control and timing (duels, retreat battles, security defense).\n\n" +
             "■ Training and the Mini-game Pass Principle\n" +
             "Auto training in the city panel only raises training to a leadership-based cap (max 90) with almost no EXP. " +
-            "Manual training opens a squad-command timing game: on the formation signal, place 8 scattered squads and 2 reinforcement squads into their matching slots and gaps. Faster and more accurate is better; Perfect grants large Leadership EXP and training can reach 95. Training scales combat power and decays logarithmically each month.\n" +
-            "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, spy pinball, commerce roulette, training, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
+            "Manual training opens a squad-command timing game: on the formation signal, place 8 scattered squads and 2 reinforcement squads into their matching slots and gaps. Faster and more accurate is better; Perfect grants large Leadership EXP and training can reach 95. Training scales combat power and decays logarithmically each month. Train (shell game) is an alternative: track which of three overturned cups hides the die after shuffling. Higher Leadership makes cups easier to track, Leadership 70/90+ grants one/two peeks, and an optional personal-gold bet can pay out.\n" +
+            "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, spy pinball, commerce roulette, training, shell game, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
             "■ Travel Events\n" +
             "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
             "■ Tavern Gambling\n" +

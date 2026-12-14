@@ -1092,6 +1092,53 @@ namespace ThreeDragons.UI
                             true);
                         y -= 40f;
                     }
+                    // 직접 훈련 대안: 야바위 (통솔 성장용, 잔 속 주사위
+                    // 맞히기. 성과는 훈련 결과와 같은 규칙으로 적용)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            c.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Train);
+                        string label = L.Get("cmd_train_yabawi") +
+                            " (" + GameState.CommandCost(
+                                GameState.CityCommand.Train) + ")" +
+                            (executor != null ? " " + L.Name(executor) : "");
+                        Button yb = UiFactory.CreateButton(_detailPanel,
+                            "Cmd_Yabawi", label, 16,
+                            new Color(0.50f, 0.38f, 0.22f),
+                            () =>
+                            {
+                                CityState yabawiState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out yabawiState) ||
+                                    yabawiState.LastCommandTurn ==
+                                        _state.TurnCount ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Train))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                ShellGameView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(yb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 34f),
+                            true);
+                        y -= 40f;
+                    }
                 }
             }
 
