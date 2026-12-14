@@ -127,6 +127,10 @@ namespace ThreeDragons.Core
         public int Year;
         public int Month;
         public string PlayerFactionId;
+        // 플레이어 장수 id (장수제 시작). 비어 있으면 군주 모드입니다.
+        // 장수제에서도 세력 운영은 기존과 같고, 플레이어 장수가 있는
+        // 도시에서는 그 장수가 명령·미니게임 실행자로 우선됩니다.
+        public string PlayerOfficerId = "";
 
         public Dictionary<string, FactionState> Factions =
             new Dictionary<string, FactionState>();
@@ -301,7 +305,66 @@ namespace ThreeDragons.Core
             }
         }
 
-        public static GameState Create(GameData data, Scenario scenario, string playerFactionId)
+        /// <summary>장수제 시작 여부 (플레이어 장수가 지정됐으면 true).</summary>
+        public bool IsOfficerMode
+        {
+            get { return !string.IsNullOrEmpty(PlayerOfficerId); }
+        }
+
+        /// <summary>플레이어 장수 (군주 모드이거나 없으면 null).</summary>
+        public Officer PlayerOfficer
+        {
+            get
+            {
+                Officer o;
+                return Data != null && IsOfficerMode &&
+                       Data.OfficerById.TryGetValue(PlayerOfficerId, out o)
+                    ? o : null;
+            }
+        }
+
+        public bool IsPlayerOfficer(string officerId)
+        {
+            return IsOfficerMode && officerId == PlayerOfficerId;
+        }
+
+        /// <summary>
+        /// 플레이어 장수를 지정합니다. 플레이어 세력 소속이고 살아
+        /// 있으며 포로가 아닌 장수만 가능합니다. 충성도는 군주처럼
+        /// 100으로 고정되어 이반하지 않습니다.
+        /// </summary>
+        public bool SetPlayerOfficer(string officerId)
+        {
+            string factionId;
+            Officer officer;
+            if (string.IsNullOrEmpty(officerId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out officer) ||
+                !OfficerFaction.TryGetValue(officerId, out factionId) ||
+                factionId != PlayerFactionId ||
+                DeadOfficers.Contains(officerId) ||
+                PrisonerOf.ContainsKey(officerId))
+                return false;
+            PlayerOfficerId = officerId;
+            OfficerLoyalty[officerId] = 100;
+            OfficerLastActiveTurn[officerId] = TurnCount;
+            AddLog(L.F("log_player_officer_start", L.Name(officer),
+                FactionName(PlayerFactionId)));
+            return true;
+        }
+
+        public static GameState Create(GameData data, Scenario scenario,
+            string playerFactionId)
+        {
+            return Create(data, scenario, playerFactionId, "");
+        }
+
+        /// <summary>
+        /// 새 게임 상태 생성. playerOfficerId를 주면 장수제 시작으로,
+        /// 그 장수가 플레이어 세력 소속일 때만 적용됩니다(아니면
+        /// 군주 모드로 시작). 비어 있으면 기존 군주 모드입니다.
+        /// </summary>
+        public static GameState Create(GameData data, Scenario scenario,
+            string playerFactionId, string playerOfficerId)
         {
             if (data == null) data = new GameData();
             if (scenario == null) scenario = new Scenario();
@@ -406,6 +469,8 @@ namespace ThreeDragons.Core
             foreach (FactionState f in s.Factions.Values)
                 DiplomacyAdvisor.EnsureAiAppointments(s, f);
             s.AddLog(L.F("log_scenario_start", scenario.year, L.Name(scenario)));
+            if (!string.IsNullOrEmpty(playerOfficerId))
+                s.SetPlayerOfficer(playerOfficerId);
             EventEngine.Check(s, new System.Random()); // 시작 연월 이벤트
             return s;
         }
@@ -565,6 +630,24 @@ namespace ThreeDragons.Core
                 if (Data.OfficerById.TryGetValue(kv.Key, out o)) result.Add(o);
             }
             result.Sort((a, b) => BattlePower(b).CompareTo(BattlePower(a)));
+            return result;
+        }
+
+        /// <summary>세력 소속 장수 목록 (전투력 높은 순).</summary>
+        public List<Officer> OfficersOf(string factionId)
+        {
+            List<Officer> result = new List<Officer>();
+            if (Data == null || string.IsNullOrEmpty(factionId))
+                return result;
+            foreach (KeyValuePair<string, string> kv in OfficerFaction)
+            {
+                if (kv.Value != factionId) continue;
+                Officer o;
+                if (Data.OfficerById.TryGetValue(kv.Key, out o))
+                    result.Add(o);
+            }
+            result.Sort((a, b) =>
+                BattlePower(b).CompareTo(BattlePower(a)));
             return result;
         }
 
@@ -2119,8 +2202,9 @@ namespace ThreeDragons.Core
                 !OfficerFaction.ContainsKey(officerId)) return;
             string factionId = OfficerFaction[officerId];
             FactionState f;
-            if (Factions.TryGetValue(factionId, out f) &&
-                f.RulerOfficerId == officerId)
+            if (IsPlayerOfficer(officerId) ||
+                (Factions.TryGetValue(factionId, out f) &&
+                 f.RulerOfficerId == officerId))
             {
                 OfficerLoyalty[officerId] = 100;
                 return;
@@ -2527,7 +2611,7 @@ namespace ThreeDragons.Core
                 string factionId = OfficerFaction[id];
                 FactionState f;
                 if (!Factions.TryGetValue(factionId, out f)) continue;
-                if (f.RulerOfficerId == id)
+                if (f.RulerOfficerId == id || IsPlayerOfficer(id))
                 {
                     OfficerLoyalty[id] = 100;
                     continue;
@@ -2606,6 +2690,15 @@ namespace ThreeDragons.Core
                 }
                 if (!died) continue;
                 DeadOfficers.Add(o.id);
+                if (IsPlayerOfficer(o.id))
+                {
+                    // 플레이어 장수가 죽으면 군주 모드로 이어갑니다.
+                    PlayerOfficerId = "";
+                    string deadMsg = L.F("log_player_officer_died",
+                        L.Name(o));
+                    AddLog(deadMsg);
+                    Alerts.Add(deadMsg);
+                }
 
                 string factionId;
                 bool assigned = OfficerFaction.TryGetValue(o.id, out factionId);
@@ -2749,6 +2842,24 @@ namespace ThreeDragons.Core
             FactionState faction;
             bool isPlayer = Factions.TryGetValue(factionId, out faction) &&
                             faction.IsPlayer;
+            // 장수제: 플레이어 장수가 이 도시에 있으면 명령·미니게임
+            // 실행자로 우선합니다 (능력치 최고 장수 자동 선정보다 앞).
+            if (isPlayer && factionId == PlayerFactionId &&
+                IsOfficerMode)
+            {
+                Officer mine = PlayerOfficer;
+                string mineCity;
+                string mineFaction;
+                if (mine != null && mine.stats != null &&
+                    OfficerCity.TryGetValue(mine.id, out mineCity) &&
+                    mineCity == cityId &&
+                    OfficerFaction.TryGetValue(mine.id,
+                        out mineFaction) &&
+                    mineFaction == factionId &&
+                    !DeadOfficers.Contains(mine.id) &&
+                    !PrisonerOf.ContainsKey(mine.id))
+                    return mine;
+            }
             foreach (Officer o in OfficersIn(cityId))
             {
                 string f;

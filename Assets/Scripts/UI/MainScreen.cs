@@ -36,6 +36,12 @@ namespace ThreeDragons.UI
         private readonly int[] _customStats =
             { 70, 60, 60, 60, 60 };
         private RectTransform _overlayRoot; // 설정/도움말 패널 (ESC 처리용)
+        // 시작 방식 선택(군주/장수/신무장)용 미리 만든 게임 상태.
+        // 장수 목록이 실제 배정과 같도록 이 상태를 그대로 시작합니다.
+        private GameState _pendingState;
+        private Scenario _pendingScenario;
+        private string _pendingFactionId = "";
+        private bool _customForStart; // 신무장 폼을 시작 화면에서 연 경우
 
         public void Build(GameData data)
         {
@@ -385,18 +391,144 @@ namespace ThreeDragons.UI
                 Button b = UiFactory.CreateButton(content, "Faction_" + def.id,
                     L.Name(def) + " (" + rulerName + ") · " + L.Get("city") +
                     " " + cityCount,
-                    20, color, () => StartGame(scenario, captured.id));
+                    20, color,
+                    () => ShowStartModeSelect(scenario, captured.id));
                 b.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 52f);
                 LayoutElement layout = b.gameObject.AddComponent<LayoutElement>();
                 layout.preferredHeight = 52f;
             }
         }
 
-        private void StartGame(Scenario scenario, string factionId)
+        /// <summary>
+        /// 세력 선택 후 시작 방식 선택: (a) 군주로 시작 (b) 소속
+        /// 장수를 골라 장수제 시작 (c) 신무장을 만들어 그 장수로 시작.
+        /// 장수 목록은 미리 만든 게임 상태의 실제 배정 그대로입니다.
+        /// </summary>
+        private void ShowStartModeSelect(Scenario scenario, string factionId)
         {
-            _state = GameState.Create(_data, scenario, factionId);
+            _pendingScenario = scenario;
+            _pendingFactionId = factionId;
+            _customForStart = false;
+            _pendingState = GameState.Create(_data, scenario, factionId);
+            foreach (Transform child in _selectRoot)
+                Destroy(child.gameObject);
+            AddBackButton(() => ShowFactionSelect(scenario));
+
+            Text title = UiFactory.CreateText(_selectRoot, "SelectTitle",
+                L.YearText(scenario.year) + " " + L.Name(scenario) +
+                " — " + _pendingState.FactionName(factionId) + " — " +
+                L.Get("select_start_mode"),
+                28, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -44f),
+                new Vector2(1000f, 44f));
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+
+            Text desc = UiFactory.CreateText(_selectRoot, "StartModeDesc",
+                L.Get("start_mode_desc"), 17, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(desc.rectTransform, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -90f),
+                new Vector2(1000f, 30f));
+            desc.rectTransform.pivot = new Vector2(0.5f, 1f);
+
+            Officer ruler = _pendingState.RulerOf(factionId);
+            Button rulerButton = UiFactory.CreateButton(_selectRoot,
+                "StartAsRuler",
+                L.F("start_as_ruler",
+                    ruler != null ? L.Name(ruler)
+                        : L.Get("ruler_unknown")),
+                21, UiFactory.Accent, () => BeginGame(_pendingState));
+            RectTransform rulerRt =
+                rulerButton.GetComponent<RectTransform>();
+            rulerRt.anchorMin = rulerRt.anchorMax = new Vector2(0.5f, 1f);
+            rulerRt.pivot = new Vector2(0.5f, 1f);
+            rulerRt.anchoredPosition = new Vector2(-200f, -128f);
+            rulerRt.sizeDelta = new Vector2(384f, 54f);
+
+            Button customButton = UiFactory.CreateButton(_selectRoot,
+                "StartAsCustomOfficer",
+                L.Get("start_as_custom_officer"), 21,
+                UiFactory.PanelLight, ShowCustomOfficerForStart);
+            RectTransform customRt =
+                customButton.GetComponent<RectTransform>();
+            customRt.anchorMin = customRt.anchorMax =
+                new Vector2(0.5f, 1f);
+            customRt.pivot = new Vector2(0.5f, 1f);
+            customRt.anchoredPosition = new Vector2(200f, -128f);
+            customRt.sizeDelta = new Vector2(384f, 54f);
+
+            Text listTitle = UiFactory.CreateText(_selectRoot,
+                "StartOfficerListTitle", L.Get("start_as_officer"), 19,
+                UiFactory.TextMain, TextAnchor.MiddleCenter);
+            UiFactory.SetRect(listTitle.rectTransform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -190f), new Vector2(800f, 32f));
+            listTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+
+            RectTransform content = UiFactory.CreateScrollList(
+                _selectRoot, "StartOfficerList");
+            RectTransform listRoot =
+                content.parent.parent.GetComponent<RectTransform>();
+            listRoot.anchorMin = new Vector2(0.5f, 0f);
+            listRoot.anchorMax = new Vector2(0.5f, 1f);
+            listRoot.pivot = new Vector2(0.5f, 0.5f);
+            listRoot.offsetMin = new Vector2(-400f, 24f);
+            listRoot.offsetMax = new Vector2(400f, -226f);
+
+            List<Officer> officers = _pendingState.OfficersOf(factionId);
+            if (officers.Count == 0)
+            {
+                Text empty = UiFactory.CreateText(content, "NoOfficers",
+                    L.Get("start_officer_empty"), 18,
+                    UiFactory.TextSub, TextAnchor.MiddleCenter);
+                empty.GetComponent<RectTransform>().sizeDelta =
+                    new Vector2(0f, 48f);
+                LayoutElement emptyLayout =
+                    empty.gameObject.AddComponent<LayoutElement>();
+                emptyLayout.preferredHeight = 48f;
+            }
+            foreach (Officer officer in officers)
+            {
+                Officer captured = officer;
+                string cityId;
+                City city;
+                string cityName =
+                    _pendingState.OfficerCity.TryGetValue(officer.id,
+                        out cityId) &&
+                    _data.CityById.TryGetValue(cityId, out city)
+                        ? L.Name(city) : "";
+                string label = L.Name(officer) +
+                    (ruler != null && officer.id == ruler.id
+                        ? " (" + L.Get("ruler_badge") + ")" : "") +
+                    (string.IsNullOrEmpty(cityName)
+                        ? "" : " · " + cityName) +
+                    "   " + L.StatLine(officer);
+                Button b = UiFactory.CreateButton(content,
+                    "StartOfficer_" + officer.id, label, 18,
+                    UiFactory.PanelLight, () =>
+                    {
+                        if (_pendingState.SetPlayerOfficer(captured.id))
+                            BeginGame(_pendingState);
+                    });
+                b.GetComponent<RectTransform>().sizeDelta =
+                    new Vector2(0f, 48f);
+                LayoutElement layout =
+                    b.gameObject.AddComponent<LayoutElement>();
+                layout.preferredHeight = 48f;
+            }
+        }
+
+        /// <summary>미리 만든 상태로 게임을 시작합니다(군주/장수 공통).</summary>
+        private void BeginGame(GameState state)
+        {
+            if (state == null) return;
+            _state = state;
+            _pendingState = null;
+            _customForStart = false;
             _resultShown = false;
             SoundManager.Ensure().PlayBgm("map");
+            ClosePanel();
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             _selectRoot = null;
             if (_mapView != null) _mapView.SetGameState(_state, RefreshStatus);
@@ -419,8 +551,13 @@ namespace ThreeDragons.UI
             if (_state == null || _statusText == null) return;
             FactionState me = _state.PlayerFaction;
             if (me == null || me.Def == null) return;
+            Officer playerOfficer = _state.PlayerOfficer;
             _statusText.text =
                 L.YearMonthText(_state.Year, _state.Month) + " · " + L.Name(me.Def) +
+                (playerOfficer != null
+                    ? " · " + L.F("status_player_officer",
+                        L.Name(playerOfficer))
+                    : "") +
                 " · " + L.Get("city") + " " + _state.CitiesOf(me.Id).Count +
                 " · " + L.Get("officer") + " " + _state.OfficerCountOf(me.Id) +
                 " · " + L.Get("troops") + " " + _state.TotalTroopsOf(me.Id) +
@@ -881,19 +1018,45 @@ namespace ThreeDragons.UI
 
         // ---------- 신무장 등록 ----------
 
-        /// <summary>
-        /// 이름·성별·탄생년도·능력치·배치 세력을 설정해 신무장을
-        /// 등록하는 메뉴. 남성/여성 모두 가능합니다.
-        /// </summary>
+        /// <summary>게임 중 상단 [신무장] 메뉴 진입점.</summary>
         private void ShowCustomOfficer()
         {
-            if (_state == null) return;
+            _customForStart = false;
+            ShowCustomOfficerForm();
+        }
+
+        /// <summary>
+        /// 시작 화면에서 신무장을 만들어 그 장수로 시작합니다.
+        /// 배치 세력은 선택한 세력으로 고정됩니다.
+        /// </summary>
+        private void ShowCustomOfficerForStart()
+        {
+            if (_pendingState == null) return;
+            _customForStart = true;
+            _customFactionId = _pendingFactionId;
+            _customBirth = (_pendingState.Year - 20).ToString();
+            ShowCustomOfficerForm();
+        }
+
+        /// <summary>
+        /// 이름·성별·탄생년도·능력치·배치 세력을 설정해 신무장을
+        /// 등록하는 폼. 남성/여성 모두 가능합니다. 게임 중 메뉴와
+        /// 시작 화면(신무장으로 시작)이 함께 씁니다.
+        /// </summary>
+        private void ShowCustomOfficerForm()
+        {
+            GameState state = _customForStart ? _pendingState : _state;
+            if (state == null) return;
             if (string.IsNullOrEmpty(_customBirth))
-                _customBirth = (_state.Year - 20).ToString();
+                _customBirth = (state.Year - 20).ToString();
             RectTransform content = OpenPanel(
-                L.Get("custom_officer_title"));
+                L.Get(_customForStart
+                    ? "custom_officer_start_title"
+                    : "custom_officer_title"));
             _eventPanelOpen = true;
-            AddInfoRow(content, L.Get("custom_officer_desc"));
+            AddInfoRow(content, L.Get(_customForStart
+                ? "custom_officer_start_desc"
+                : "custom_officer_desc"));
 
             InputField nameField = UiFactory.CreateInputField(
                 content, "CustomOfficerName",
@@ -915,7 +1078,7 @@ namespace ThreeDragons.UI
                 {
                     _customGender = _customGender == "female"
                         ? "male" : "female";
-                    ShowCustomOfficer();
+                    ShowCustomOfficerForm();
                 }, 52f);
 
             AddInfoRow(content, L.Get("custom_officer_birth"));
@@ -946,47 +1109,59 @@ namespace ThreeDragons.UI
                 {
                     _customStats[captured] = Math.Max(1,
                         _customStats[captured] - 10);
-                    ShowCustomOfficer();
+                    ShowCustomOfficerForm();
                 }, 40f);
                 AddRow(content, "-1", UiFactory.PanelLight, () =>
                 {
                     _customStats[captured] = Math.Max(1,
                         _customStats[captured] - 1);
-                    ShowCustomOfficer();
+                    ShowCustomOfficerForm();
                 }, 40f);
                 AddRow(content, "+1", UiFactory.PanelLight, () =>
                 {
                     _customStats[captured] = Math.Min(100,
                         _customStats[captured] + 1);
-                    ShowCustomOfficer();
+                    ShowCustomOfficerForm();
                 }, 40f);
                 AddRow(content, "+10", UiFactory.PanelLight, () =>
                 {
                     _customStats[captured] = Math.Min(100,
                         _customStats[captured] + 10);
-                    ShowCustomOfficer();
+                    ShowCustomOfficerForm();
                 }, 40f);
             }
 
-            var factionIds = new List<string> { "" };
-            foreach (FactionState f in _state.Factions.Values)
-                if (f != null && f.Alive && f.Id != "Neutral")
-                    factionIds.Add(f.Id);
-            if (!factionIds.Contains(_customFactionId))
-                _customFactionId = "";
-            AddRow(content, L.F("custom_officer_faction",
-                    string.IsNullOrEmpty(_customFactionId)
-                        ? L.Get("custom_officer_free")
-                        : _state.FactionName(_customFactionId)),
-                UiFactory.PanelLight, () =>
-                {
-                    int idx = factionIds.IndexOf(_customFactionId);
-                    _customFactionId =
-                        factionIds[(idx + 1) % factionIds.Count];
-                    ShowCustomOfficer();
-                }, 52f);
+            if (_customForStart)
+            {
+                // 시작 신무장은 선택한 세력에 배치 고정
+                _customFactionId = _pendingFactionId;
+                AddInfoRow(content, L.F("custom_officer_faction_fixed",
+                    state.FactionName(_pendingFactionId)));
+            }
+            else
+            {
+                var factionIds = new List<string> { "" };
+                foreach (FactionState f in state.Factions.Values)
+                    if (f != null && f.Alive && f.Id != "Neutral")
+                        factionIds.Add(f.Id);
+                if (!factionIds.Contains(_customFactionId))
+                    _customFactionId = "";
+                AddRow(content, L.F("custom_officer_faction",
+                        string.IsNullOrEmpty(_customFactionId)
+                            ? L.Get("custom_officer_free")
+                            : state.FactionName(_customFactionId)),
+                    UiFactory.PanelLight, () =>
+                    {
+                        int idx = factionIds.IndexOf(_customFactionId);
+                        _customFactionId =
+                            factionIds[(idx + 1) % factionIds.Count];
+                        ShowCustomOfficerForm();
+                    }, 52f);
+            }
 
-            AddRow(content, L.Get("custom_officer_register"),
+            AddRow(content, L.Get(_customForStart
+                    ? "custom_officer_start_register"
+                    : "custom_officer_register"),
                 UiFactory.Accent, () =>
                 {
                     if (string.IsNullOrEmpty(
@@ -999,8 +1174,17 @@ namespace ThreeDragons.UI
                     int birthYear;
                     if (!int.TryParse((_customBirth ?? "").Trim(),
                             out birthYear))
-                        birthYear = _state.Year - 20;
-                    Officer officer = _state.RegisterCustomOfficer(
+                        birthYear = state.Year - 20;
+                    if (_customForStart &&
+                        state.Year - birthYear < 15)
+                    {
+                        // 15세 미만은 재야로 등록되어 시작 장수가
+                        // 될 수 없으므로 막습니다.
+                        AddInfoRow(content,
+                            L.Get("custom_officer_start_age"));
+                        return;
+                    }
+                    Officer officer = state.RegisterCustomOfficer(
                         _customName, _customGender, birthYear,
                         new OfficerStats
                         {
@@ -1009,13 +1193,33 @@ namespace ThreeDragons.UI
                             intelligence = _customStats[2],
                             politics = _customStats[3],
                             charm = _customStats[4],
-                        }, _customFactionId);
+                        }, _customForStart
+                            ? _pendingFactionId : _customFactionId);
                     if (officer != null) _customName = "";
+                    if (_customForStart)
+                    {
+                        if (officer != null &&
+                            state.SetPlayerOfficer(officer.id))
+                            BeginGame(state);
+                        else
+                            AddInfoRow(content,
+                                L.Get("custom_officer_start_failed"));
+                        return;
+                    }
                     ClosePanel();
                     RefreshStatus();
                 }, 56f);
-            AddRow(content, L.Get("close"), UiFactory.PanelLight,
-                ClosePanel, 52f);
+            if (_customForStart)
+                AddRow(content, L.Get("back"), UiFactory.PanelLight,
+                    () =>
+                    {
+                        ClosePanel();
+                        ShowStartModeSelect(_pendingScenario,
+                            _pendingFactionId);
+                    }, 52f);
+            else
+                AddRow(content, L.Get("close"), UiFactory.PanelLight,
+                    ClosePanel, 52f);
         }
 
         // ---------- 등용 ----------

@@ -233,12 +233,15 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 30;
+        public int version = 31;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
         public string player_faction_id;
         public string player_faction_name;
+        // v31: 플레이어 장수(장수제 시작). 구버전/군주 모드는 빈 값
+        public string player_officer_id;
+        public string player_officer_name;
         public int year;
         public int month;
         public int turn_count;
@@ -359,6 +362,9 @@ namespace ThreeDragons.Core
                     L.Name(state.Scenario),
                 player_faction_id = state.PlayerFactionId,
                 player_faction_name = state.FactionName(state.PlayerFactionId),
+                player_officer_id = state.PlayerOfficerId ?? "",
+                player_officer_name = state.PlayerOfficer != null
+                    ? L.Name(state.PlayerOfficer) : "",
                 year = state.Year,
                 month = state.Month,
                 turn_count = state.TurnCount,
@@ -843,9 +849,14 @@ namespace ThreeDragons.Core
         {
             SaveData d = Peek(slot);
             if (d == null) return L.F("slot_empty", slot + 1);
-            return L.F("slot_label", slot + 1, d.scenario_name,
+            string label = L.F("slot_label", slot + 1, d.scenario_name,
                 d.player_faction_name, L.YearMonthText(d.year, d.month),
                 d.saved_at);
+            if (d.version >= 31 &&
+                !string.IsNullOrEmpty(d.player_officer_name))
+                label += " · " + L.F("status_player_officer",
+                    d.player_officer_name);
+            return label;
         }
 
         /// <summary>저장 데이터를 GameState로 복원합니다. 실패하면 null.</summary>
@@ -1751,6 +1762,19 @@ namespace ThreeDragons.Core
                             state.ShownMarriageScenes.Add(
                                 scene.SceneKey);
                     }
+            }
+            // v31: 플레이어 장수 복원 (구버전/빈 값이면 군주 모드).
+            // 신무장·자식 장수는 위에서 이미 데이터에 재등록됐습니다.
+            state.PlayerOfficerId = "";
+            if (d.version >= 31 &&
+                !string.IsNullOrEmpty(d.player_officer_id) &&
+                data.OfficerById.ContainsKey(d.player_officer_id) &&
+                !state.DeadOfficers.Contains(d.player_officer_id))
+            {
+                state.PlayerOfficerId = d.player_officer_id;
+                if (state.OfficerFaction.ContainsKey(
+                        d.player_officer_id))
+                    state.OfficerLoyalty[d.player_officer_id] = 100;
             }
             // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();

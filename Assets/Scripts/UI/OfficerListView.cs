@@ -309,6 +309,8 @@ namespace ThreeDragons.UI
                 int age = _state.AgeOf(o);
                 gameLine = "\n" + (age >= 0
                     ? L.AgeText(age) : L.Get("age_unknown"));
+                if (_state.IsPlayerOfficer(o.id))
+                    gameLine += " · " + L.Get("player_officer_badge");
                 string fid;
                 if (_state.DeadOfficers.Contains(o.id))
                     gameLine += " · " + L.Get("dead");

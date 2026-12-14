@@ -600,7 +600,7 @@ namespace ThreeDragons.Core
             {
                 State.GrantIntel(SpySide.FactionId, PlayerSide.FactionId,
                     Encounter.CityId, TotalPot >= 600 ? 2 : 1);
-                ResultText = L.F("stake_leave_locked",
+                ResultText = L.F("stake_leave_locked_result",
                     L.Name(PlayerSide.Officer), fee) + confiscated;
             }
             State.AddLog(ResultText);

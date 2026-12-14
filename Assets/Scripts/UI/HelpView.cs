@@ -56,7 +56,12 @@ namespace ThreeDragons.UI
             "도시 120개 중 80% 이상을 점령하면 승리합니다. 전부 점령하면 천하통일입니다. " +
             "내 세력이 멸망하거나 다른 세력이 80% 이상을 장악하면 패배합니다.\n\n" +
             "■ 시작하기\n" +
-            "새 게임에서 시나리오(190/200/208/220년)와 세력을 고릅니다. " +
+            "새 게임에서 시나리오(190/200/208/220년)와 세력을 고른 뒤 시작 방식을 정합니다. " +
+            "군주로 시작하거나, 그 세력 소속 장수 중 한 명을 골라 장수제로 시작하거나, " +
+            "신무장(이름·성별·탄생년도·능력치)을 만들어 그 신무장으로 시작할 수 있습니다. " +
+            "장수제에서는 상단에 내 장수가 ★로 표시되고, 내 장수가 있는 도시에서는 " +
+            "도시 명령과 미니게임을 그 장수가 실행합니다. 내 장수는 충성도가 100으로 고정되어 " +
+            "이반하지 않으며, 세상을 떠나면 군주 모드로 이어갑니다. " +
             "작은 세력은 어렵지만 중립 도시를 흡수하며 키울 수 있습니다.\n\n" +
             "■ 턴 진행\n" +
             "한 턴은 한 달입니다. 내 행동을 마치고 상단의 [턴 종료]를 누르면 " +
@@ -245,7 +250,12 @@ namespace ThreeDragons.UI
             "complete unification. You lose if your faction is destroyed or another " +
             "faction takes 80%.\n\n" +
             "■ Getting Started\n" +
-            "Start a new game, pick a scenario (190/200/208/220) and a faction. " +
+            "Start a new game, pick a scenario (190/200/208/220) and a faction, " +
+            "then choose how to start: as the ruler, as one of that faction's officers, " +
+            "or as a new officer you create (name, gender, birth year, stats) placed in that faction. " +
+            "In officer mode your officer is marked with ★ in the top bar, and runs city commands " +
+            "and mini-games in the city they are in. Their loyalty stays at 100 so they never defect; " +
+            "if they die, you continue in ruler mode. " +
             "Small factions are harder but can grow by absorbing neutral cities.\n\n" +
             "■ Turns\n" +
             "One turn is one month. Press [End Turn] when you are done: AI factions " +
