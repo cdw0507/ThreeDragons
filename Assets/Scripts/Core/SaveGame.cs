@@ -62,6 +62,8 @@ namespace ThreeDragons.Core
         public int personal_gold; public int merit;
         // v7: 보유 명품 id 목록(쉼표 구분)
         public string items;
+        // v13: 직무 불가(전투 출정 등) 마지막 턴과 사유 키
+        public int away_until_turn; public string away_reason;
     }
 
     [Serializable]
@@ -95,7 +97,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 12;
+        public int version = 13;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -130,6 +132,10 @@ namespace ThreeDragons.Core
             new List<SaveRelation>();
         public List<SaveRelation> last_diplomacy =
             new List<SaveRelation>();
+        // v13: 방출 원한 (pair="장수id|원한대상세력id", value=강도)
+        public List<SaveRelation> grudges = new List<SaveRelation>();
+        // v13: FA 시장 (pair=장수id, value=방출 턴)
+        public List<SaveRelation> free_agents = new List<SaveRelation>();
     }
 
     /// <summary>
@@ -209,6 +215,12 @@ namespace ThreeDragons.Core
                 int lastCommand;
                 state.OfficerLastCommandTurn.TryGetValue(kv.Key,
                     out lastCommand);
+                int awayUntil;
+                state.OfficerAwayUntilTurn.TryGetValue(kv.Key,
+                    out awayUntil);
+                string awayReason;
+                state.OfficerAwayReason.TryGetValue(kv.Key,
+                    out awayReason);
                 d.officers.Add(new SaveOfficer
                 {
                     id = kv.Key, faction = kv.Value, city = city ?? "",
@@ -223,6 +235,8 @@ namespace ThreeDragons.Core
                     merit = state.MeritOf(kv.Key),
                     items = string.Join(",", OfficerLife.ItemsOf(state,
                         kv.Key).ConvertAll(i => i.Id).ToArray()),
+                    away_until_turn = awayUntil,
+                    away_reason = awayReason ?? "",
                 });
             }
             d.dead_officers.AddRange(state.DeadOfficers);
@@ -255,6 +269,17 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in
                      state.LastDiplomacyTurn)
                 d.last_diplomacy.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerGrudgeFaction)
+                d.grudges.Add(new SaveRelation
+                {
+                    pair = kv.Key + "|" + kv.Value,
+                    value = state.GrudgeOf(kv.Key),
+                });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerFreeAgentSinceTurn)
+                d.free_agents.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             d.log.AddRange(state.Log);
             foreach (KeyValuePair<string, int> kv in state.OfficerAffinity)
@@ -462,6 +487,11 @@ namespace ThreeDragons.Core
             state.OfficerExp.Clear();
             state.OfficerStatGrowth.Clear();
             state.OfficerVisits.Clear();
+            state.OfficerAwayUntilTurn.Clear();
+            state.OfficerAwayReason.Clear();
+            state.OfficerGrudgeFaction.Clear();
+            state.OfficerGrudge.Clear();
+            state.OfficerFreeAgentSinceTurn.Clear();
             if (d.officers != null)
             foreach (SaveOfficer so in d.officers)
             {
@@ -498,6 +528,13 @@ namespace ThreeDragons.Core
                         if (OfficerLife.ItemById(itemId) != null)
                             set.Add(itemId);
                     if (set.Count > 0) state.OfficerItems[so.id] = set;
+                }
+                if (d.version >= 13 && so.away_until_turn > 0)
+                {
+                    state.OfficerAwayUntilTurn[so.id] =
+                        so.away_until_turn;
+                    state.OfficerAwayReason[so.id] =
+                        so.away_reason ?? "";
                 }
                 // 구버전: 기력 100/건강, 개인돈 100/공적 0 기본값
             }
@@ -617,6 +654,25 @@ namespace ThreeDragons.Core
                         if (sr != null && !string.IsNullOrEmpty(sr.pair))
                             state.LastDiplomacyTurn[sr.pair] = sr.value;
             }
+            if (d.version >= 13 && d.grudges != null)
+                foreach (SaveRelation sr in d.grudges)
+                {
+                    if (sr == null || string.IsNullOrEmpty(sr.pair))
+                        continue;
+                    string[] parts = sr.pair.Split('|');
+                    if (parts.Length != 2 ||
+                        !data.OfficerById.ContainsKey(parts[0]) ||
+                        !state.Factions.ContainsKey(parts[1])) continue;
+                    state.OfficerGrudgeFaction[parts[0]] = parts[1];
+                    state.OfficerGrudge[parts[0]] =
+                        Math.Max(0, sr.value);
+                }
+            if (d.version >= 13 && d.free_agents != null)
+                foreach (SaveRelation sr in d.free_agents)
+                    if (sr != null && !string.IsNullOrEmpty(sr.pair) &&
+                        data.OfficerById.ContainsKey(sr.pair))
+                        state.OfficerFreeAgentSinceTurn[sr.pair] =
+                            sr.value;
             // 구버전: 외교 상황 없음, AI 군사/모사는 다음 월말 자동 등록
             state.Log.Clear();
             if (d.log != null) state.Log.AddRange(d.log);

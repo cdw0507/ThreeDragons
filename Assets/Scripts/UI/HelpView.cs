@@ -174,7 +174,10 @@ namespace ThreeDragons.UI
             "적을 많이 만들지 말고 하나의 전쟁만 하세요. 동시 전쟁이 2개 이상이면 다면전 압박으로 민심이 흔들립니다. " +
             "외교 성공률은 사신 능력뿐 아니라 관계·선물 호의 누적·공통의 적·상대 다면전·불가침 신뢰 같은 상황 요인으로 결정되며, " +
             "상황 관리를 잘하면 제안 가능 관계 문턱도 낮아집니다. 동맹/불가침(12개월)/강화를 제안할 수 있고, " +
-            "불가침을 파기해 공격하면 신뢰를 크게 잃습니다. 군사의 제안을 따르면 전선을 줄이고 국경을 안정시킬 수 있습니다.\n\n" +
+            "불가침을 파기해 공격하면 신뢰를 크게 잃습니다. 군사의 제안을 따르면 전선을 줄이고 국경을 안정시킬 수 있습니다. " +
+            "군사가 전투 출정·병·포로 등으로 부재중이면 모사 중 공적이 가장 높은 사람이 능력치가 아니라 공적순으로 대행합니다. " +
+            "능력치 높은 사람을 쓰기 위해 공적만 있고 능력치 낮은 모사를 방출하면 FA 시장으로 풀리며, 방출된 장수는 원한 세력에는 " +
+            "가지 않거나 불리하고 적대 세력에는 유리하게 영입됩니다. FA 목록과 영입 가능 여부는 [등용] 화면에서 확인합니다.\n\n" +
             "■ 저장\n" +
             "상단 [저장]/[불러오기]에서 슬롯 3개에 저장할 수 있습니다.\n\n" +
             "■ 조작\n" +
@@ -316,7 +319,10 @@ namespace ThreeDragons.UI
             "strain morale. Diplomacy chances depend on situation factors (relations, gift goodwill, " +
             "common enemies, their multi-front wars, non-aggression trust) as well as the envoy, " +
             "and good situation management lowers the relations threshold. Propose alliances, " +
-            "non-aggression (12 months), or peace; breaking non-aggression costs trust.\n\n" +
+            "non-aggression (12 months), or peace; breaking non-aggression costs trust. " +
+            "If the strategist is away in battle, ill, or captured, the advisor with the highest merit acts in their place, by merit rather than ability. " +
+            "Expelling a high-merit but low-ability advisor releases them to the free-agent market; they refuse or disfavor their grudge faction " +
+            "and sign favorably with its enemies. See the FA list and availability in [Recruit].\n\n" +
             "■ Saving\n" +
             "Save and load in three slots from the top menu.\n\n" +
             "■ Controls\n" +

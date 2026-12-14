@@ -27,7 +27,7 @@ namespace ThreeDragons.Core
             // 유지보수 구독/도적/재해/기력/병종 유지비 월말 정산
             EconomyUnits.ProcessMonthly(state, rng);
             // 외교 상황: 호의 감쇠, AI 군사/모사 등록, 다면전 압박
-            DiplomacyAdvisor.ProcessMonthly(state);
+            DiplomacyAdvisor.ProcessMonthly(state, rng);
 
             state.Month++;
             if (state.Month > 12)

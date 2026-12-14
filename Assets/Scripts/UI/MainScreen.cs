@@ -630,13 +630,60 @@ namespace ThreeDragons.UI
             if (_state == null || _state.PlayerFaction == null) return null;
             RectTransform content = OpenPanel(L.Get("recruit_title") + " (" +
                 L.Get("gold") + " " + _state.PlayerFaction.Gold + ")");
+            // FA 시장: 방출된 장수 목록과 영입 가능 여부.
+            // 원한 세력에는 가지 않거나 불리하고, 적대 세력에는 유리합니다.
+            List<Officer> freeAgents = _state.FreeAgents();
+            if (freeAgents.Count > 0)
+            {
+                AddInfoRow(content, L.Get("fa_market_title"));
+                AddInfoRow(content, L.Get("fa_market_note"));
+                foreach (Officer o in freeAgents)
+                {
+                    Officer capturedFa = o;
+                    int faCost = _state.RecruitCostFor(
+                        _state.PlayerFactionId, o);
+                    int faChance = _state.RecruitChance(
+                        _state.PlayerFactionId, o, faCost);
+                    string grudgeTarget = _state.GrudgeFactionOf(o.id);
+                    string faLabel = L.F("fa_row", L.Name(o),
+                        L.StatLine(o), _state.MeritOf(o.id),
+                        string.IsNullOrEmpty(grudgeTarget)
+                            ? L.Get("strategist_none")
+                            : _state.FactionName(grudgeTarget),
+                        faCost,
+                        faChance <= 0
+                            ? L.Get("fa_unavailable_grudge")
+                            : L.F("fa_available", faChance));
+                    AddRow(content, faLabel,
+                        faChance <= 0 ? UiFactory.PanelLight
+                                      : UiFactory.Accent, () =>
+                        {
+                            string result = _state.TryRecruit(
+                                _state.PlayerFactionId, capturedFa.id,
+                                new System.Random());
+                            if (result != null &&
+                                _state.OfficerFaction.ContainsKey(
+                                    capturedFa.id))
+                                SoundManager.Ensure().PlaySfx("recruit");
+                            RefreshStatus();
+                            RectTransform newContent = ShowRecruitPanel();
+                            if (result == null && newContent != null)
+                                AddInfoRow(newContent,
+                                    L.Get("not_enough_gold"));
+                            else if (result != null && newContent != null)
+                                AddInfoRow(newContent, result);
+                        }, 56f, capturedFa);
+                }
+                AddInfoRow(content, L.Get("free_officers_title"));
+            }
             List<Officer> free = _state.FreeOfficers();
             int shown = 0;
             foreach (Officer o in free)
             {
+                if (_state.IsFreeAgent(o.id)) continue;
                 if (shown++ >= 100) break;
                 Officer captured = o;
-                int cost = _state.RecruitCost(o);
+                int cost = _state.RecruitCostFor(_state.PlayerFactionId, o);
                 int chance = _state.RecruitChance(_state.PlayerFactionId, o, cost);
                 string label = L.Name(o) + " (" + o.name_hanja + ") " +
                     L.StatLine(o) + L.F("recruit_row_suffix", cost, chance);
@@ -909,7 +956,8 @@ namespace ThreeDragons.UI
             // 군사/모사 등록: 지력 높은 장수를 등록하면 자동 운영과
             // 외교 상황 관리가 편해집니다.
             AddInfoRow(content, L.Get("strategist_title"));
-            Officer strategist = DiplomacyAdvisor.Strategist(_state, faction);
+            Officer strategist = DiplomacyAdvisor.OfficerById(_state,
+                faction.StrategistOfficerId);
             List<Officer> advisors = DiplomacyAdvisor.Advisors(_state, faction);
             string advisorNames = advisors.Count == 0
                 ? L.Get("strategist_none")
@@ -922,6 +970,51 @@ namespace ThreeDragons.UI
                 (int)DiplomacyAdvisor.AdvisorScore(_state, faction),
                 DiplomacyAdvisor.AdvisorAutoBonus(_state, faction.Id)
                     .ToString("0.0")));
+            // 군사 부재 시 공적순 대행 상태와 사유 표시
+            string absenceKey =
+                DiplomacyAdvisor.StrategistAbsenceReasonKey(_state, faction);
+            if (absenceKey != null && strategist != null)
+            {
+                Officer acting =
+                    DiplomacyAdvisor.ActingStrategist(_state, faction);
+                AddInfoRow(content, acting != null
+                    ? L.F("strategist_acting_row", L.Name(strategist),
+                        L.Get(absenceKey), L.Name(acting),
+                        _state.MeritOf(acting.id),
+                        _state.EffectiveIntelligence(acting))
+                    : L.F("strategist_absent_row", L.Name(strategist),
+                        L.Get(absenceKey)));
+            }
+            // 방출: 원한을 품고 다른 세력으로 의탁합니다.
+            if (strategist != null &&
+                DiplomacyAdvisor.Strategist(_state, faction) != null)
+            {
+                Officer capturedStrategist = strategist;
+                AddRow(content, L.F("expel_strategist_button",
+                    L.Name(capturedStrategist)),
+                    UiFactory.PanelLight, () =>
+                    {
+                        DiplomacyAdvisor.ExpelOfficer(_state, faction,
+                            capturedStrategist.id, new System.Random());
+                        RefreshStatus();
+                        ShowDiplomacy();
+                    }, 40f, capturedStrategist);
+            }
+            foreach (Officer advisor in advisors)
+            {
+                Officer capturedAdvisor = advisor;
+                AddRow(content, L.F("expel_advisor_button",
+                    L.Name(capturedAdvisor),
+                    _state.EffectiveIntelligence(capturedAdvisor),
+                    _state.MeritOf(capturedAdvisor.id)),
+                    UiFactory.PanelLight, () =>
+                    {
+                        DiplomacyAdvisor.ExpelOfficer(_state, faction,
+                            capturedAdvisor.id, new System.Random());
+                        RefreshStatus();
+                        ShowDiplomacy();
+                    }, 40f, capturedAdvisor);
+            }
             Officer recommended =
                 DiplomacyAdvisor.RecommendedStrategist(_state, faction);
             if (recommended != null)
@@ -955,7 +1048,8 @@ namespace ThreeDragons.UI
                     faction.AdvisorOfficerIds.Contains(candidate.id);
                 AddRow(content, L.F("advisor_button",
                     isAdvisor ? "●" : "○", L.Name(candidate),
-                    _state.EffectiveIntelligence(candidate)),
+                    _state.EffectiveIntelligence(candidate),
+                    _state.MeritOf(candidate.id)),
                     isAdvisor ? UiFactory.Accent : UiFactory.PanelLight, () =>
                     {
                         if (faction.AdvisorOfficerIds == null)

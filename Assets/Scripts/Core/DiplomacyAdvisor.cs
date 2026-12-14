@@ -56,6 +56,12 @@ namespace ThreeDragons.Core
     /// - 적을 많이 만들지 않고 하나의 전쟁만 하도록, 전쟁 상태와
     ///   다면전 위험을 추적해 경고하고 동맹/불가침/호감 관리 제안을
     ///   냅니다. AI도 다면전을 피하고 현재 전쟁에 집중합니다.
+    /// - 군사가 전투 출정/병/포로/사망 등으로 부재중이면 모사 중
+    ///   공적이 가장 높은 사람이 능력치가 아니라 공적순으로 대행합니다.
+    ///   공적만 높고 능력치가 낮은 모사가 대행하면 성과가 떨어지며,
+    ///   능력치 높은 사람을 쓰기 위해 그를 방출하면 FA 시장으로
+    ///   풀립니다. 방출된 장수는 원한 세력에는 가지 않거나 불리하고,
+    ///   적대 세력에는 유리하게 영입됩니다.
     /// - 외교 성공률은 사신 능력뿐 아니라 상황 요인으로 결정됩니다.
     ///   선물 호의 누적, 공통의 적, 상대의 다면전, 불가침 신뢰를
     ///   쌓으면 성공 가능성 자체와 제안 가능 관계 문턱이 좋아집니다.
@@ -102,6 +108,131 @@ namespace ThreeDragons.Core
             return OfficerById(state, faction.StrategistOfficerId);
         }
 
+        /// <summary>
+        /// 군사 부재 사유 로컬라이제이션 키. 부재가 아니면 null.
+        /// 전투 출정(이번 달), 병, 포로, 사망, 소속 이탈을 직무 불가로 봅니다.
+        /// </summary>
+        public static string StrategistAbsenceReasonKey(GameState state,
+            FactionState faction)
+        {
+            if (state == null || faction == null ||
+                string.IsNullOrEmpty(faction.StrategistOfficerId))
+                return null;
+            string id = faction.StrategistOfficerId;
+            if (state.DeadOfficers.Contains(id)) return "absence_dead";
+            if (state.PrisonerOf.ContainsKey(id)) return "absence_prisoner";
+            string owner;
+            if (!state.OfficerFaction.TryGetValue(id, out owner) ||
+                owner != faction.Id) return "absence_left";
+            if (EconomyUnits.IllnessOf(state, id) >= 2)
+                return "absence_illness_severe";
+            if (EconomyUnits.IllnessOf(state, id) >= 1)
+                return "absence_illness_light";
+            if (state.IsOfficerAway(id))
+            {
+                string reason;
+                return state.OfficerAwayReason.TryGetValue(id, out reason) &&
+                       !string.IsNullOrEmpty(reason)
+                    ? reason : "absence_away";
+            }
+            if (EconomyUnits.StaminaOf(state, id) <= 0)
+                return "absence_exhausted";
+            return null;
+        }
+
+        private static bool OfficerPresent(GameState state,
+            FactionState faction, Officer officer)
+        {
+            return officer != null &&
+                   IsValidOfficer(state, faction, officer.id) &&
+                   EconomyUnits.IllnessOf(state, officer.id) < 1 &&
+                   !state.IsOfficerAway(officer.id) &&
+                   EconomyUnits.StaminaOf(state, officer.id) > 0;
+        }
+
+        /// <summary>
+        /// 군사 대행자: 군사가 부재중일 때 모사 중 공적이 가장 높은
+        /// 사람(능력치가 아니라 공적순, 동률이면 지력순)이 대행합니다.
+        /// 군사가 직무 가능하면 null입니다.
+        /// </summary>
+        public static Officer ActingStrategist(GameState state,
+            FactionState faction)
+        {
+            if (StrategistAbsenceReasonKey(state, faction) == null)
+                return null;
+            Officer best = null;
+            foreach (Officer o in Advisors(state, faction))
+            {
+                if (!OfficerPresent(state, faction, o)) continue;
+                if (best == null ||
+                    state.MeritOf(o.id) > state.MeritOf(best.id) ||
+                    (state.MeritOf(o.id) == state.MeritOf(best.id) &&
+                     state.EffectiveIntelligence(o) >
+                         state.EffectiveIntelligence(best)))
+                    best = o;
+            }
+            return best;
+        }
+
+        /// <summary>실제로 군사 직무를 수행하는 장수 (본인 또는 대행자).</summary>
+        public static Officer EffectiveStrategist(GameState state,
+            FactionState faction)
+        {
+            if (StrategistAbsenceReasonKey(state, faction) == null)
+                return Strategist(state, faction);
+            return ActingStrategist(state, faction);
+        }
+
+        /// <summary>
+        /// 모사/군사 방출. 방출된 장수는 즉시 의탁하지 않고 FA
+        /// 시장으로 풀려 다른 세력이 영입할 수 있게 됩니다. 원한
+        /// 세력에는 가지 않거나 불리하고, 적대 세력에는 유리합니다.
+        /// 성공하면 빈 문자열(FA 상태), 방출 불가면 null입니다.
+        /// </summary>
+        public static string ExpelOfficer(GameState state,
+            FactionState faction, string officerId, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            if (state == null || faction == null ||
+                string.IsNullOrEmpty(officerId) ||
+                officerId == faction.RulerOfficerId) return null;
+            bool isStrategist = officerId == faction.StrategistOfficerId;
+            bool isAdvisor = faction.AdvisorOfficerIds != null &&
+                             faction.AdvisorOfficerIds.Contains(officerId);
+            string owner;
+            if (!isStrategist && !isAdvisor) return null;
+            if (!state.OfficerFaction.TryGetValue(officerId, out owner) ||
+                owner != faction.Id ||
+                state.DeadOfficers.Contains(officerId) ||
+                state.PrisonerOf.ContainsKey(officerId)) return null;
+            Officer officer = OfficerById(state, officerId);
+            if (officer == null) return null;
+
+            if (isStrategist) faction.StrategistOfficerId = "";
+            if (faction.AdvisorOfficerIds != null)
+                faction.AdvisorOfficerIds.Remove(officerId);
+            state.OfficerFaction.Remove(officerId);
+            state.OfficerCity.Remove(officerId);
+            state.OfficerLoyalty.Remove(officerId);
+            state.OfficerAwayUntilTurn.Remove(officerId);
+            state.OfficerAwayReason.Remove(officerId);
+
+            // 공적이 높을수록, 오래 섬겼을수록 원한이 큽니다.
+            int grudge = Math.Max(15, Math.Min(60,
+                20 + state.MeritOf(officerId) / 20 +
+                (isStrategist ? 10 : 0)));
+            state.OfficerGrudgeFaction[officerId] = faction.Id;
+            state.OfficerGrudge[officerId] = grudge;
+
+            // FA 시장으로 방출: 다른 세력이 등용 화면에서 영입합니다.
+            state.OfficerFreeAgentSinceTurn[officerId] = state.TurnCount;
+            string msg = L.F("log_advisor_expelled_fa", L.Name(officer),
+                state.FactionName(faction.Id));
+            state.AddLog(msg);
+            if (faction.IsPlayer) state.Alerts.Add(msg);
+            return "";
+        }
+
         public static List<Officer> Advisors(GameState state,
             FactionState faction)
         {
@@ -112,7 +243,11 @@ namespace ThreeDragons.Core
             {
                 if (result.Count >= MaxAdvisors) break;
                 if (id == faction.StrategistOfficerId) continue;
-                if (IsValidOfficer(state, faction, id))
+                // 포로/병 중이어도 등록은 유지됩니다 (복귀 시 다시 활동).
+                string owner;
+                if (state.OfficerFaction.TryGetValue(id, out owner) &&
+                    owner == faction.Id &&
+                    !state.DeadOfficers.Contains(id))
                     result.Add(OfficerById(state, id));
             }
             return result;
@@ -163,13 +298,25 @@ namespace ThreeDragons.Core
                 faction.Id == "Neutral" || !faction.Alive) return;
             List<Officer> candidates = Candidates(state, faction, 8);
             if (candidates.Count == 0) return;
-            if (!IsValidOfficer(state, faction, faction.StrategistOfficerId))
+            // 군사가 포로/병/출정으로 부재중이면 교체하지 않고 모사
+            // 공적 최고자가 대행합니다. 사망/이탈 등 영구 공석일 때만
+            // 새 군사를 임명합니다.
+            string strategistOwner;
+            bool strategistGone =
+                string.IsNullOrEmpty(faction.StrategistOfficerId) ||
+                state.DeadOfficers.Contains(faction.StrategistOfficerId) ||
+                !state.OfficerFaction.TryGetValue(
+                    faction.StrategistOfficerId, out strategistOwner) ||
+                strategistOwner != faction.Id;
+            if (strategistGone)
                 faction.StrategistOfficerId = candidates[0].id;
             if (faction.AdvisorOfficerIds == null)
                 faction.AdvisorOfficerIds = new List<string>();
             faction.AdvisorOfficerIds.RemoveAll(id =>
-                !IsValidOfficer(state, faction, id) ||
-                id == faction.StrategistOfficerId);
+                id == faction.StrategistOfficerId ||
+                state.DeadOfficers.Contains(id) ||
+                !state.OfficerFaction.ContainsKey(id) ||
+                state.OfficerFaction[id] != faction.Id);
             foreach (Officer o in candidates)
             {
                 if (faction.AdvisorOfficerIds.Count >= MaxAdvisors) break;
@@ -188,11 +335,17 @@ namespace ThreeDragons.Core
         public static float AdvisorScore(GameState state, FactionState faction)
         {
             if (state == null || faction == null) return 0f;
-            Officer strategist = Strategist(state, faction);
+            // 군사 부재 시에는 공적순 대행자의 능력치로 계산합니다.
+            // 공적만 높고 지력이 낮은 대행자면 점수가 그대로 떨어집니다.
+            Officer strategist = EffectiveStrategist(state, faction);
             float advisorBonus = 0f;
             foreach (Officer o in Advisors(state, faction))
+            {
+                if (strategist != null && o.id == strategist.id) continue;
+                if (!OfficerPresent(state, faction, o)) continue;
                 advisorBonus += Math.Max(0,
                     state.EffectiveIntelligence(o) - 60) * 0.15f;
+            }
             advisorBonus = Math.Min(8f, advisorBonus);
             if (strategist != null)
                 return Math.Min(110f,
@@ -711,8 +864,10 @@ namespace ThreeDragons.Core
         /// 월말 외교 상황 정리: 호의 누적 감쇠, AI 군사/모사 자동 등록,
         /// 플레이어 다면전 경고. 전쟁/불가침 만료는 턴 비교로 처리합니다.
         /// </summary>
-        public static void ProcessMonthly(GameState state)
+        public static void ProcessMonthly(GameState state,
+            Random rng = null)
         {
+            if (rng == null) rng = new Random();
             if (state == null) return;
             List<string> keys = new List<string>(
                 state.DiplomaticGoodwill.Keys);
@@ -724,6 +879,87 @@ namespace ThreeDragons.Core
             }
             foreach (FactionState faction in state.Factions.Values)
                 EnsureAiAppointments(state, faction);
+
+            // 방출 원한: 매월 조금씩 옅어집니다. 의탁한 세력이 원한
+            // 대상과 전쟁 중이면 충성이 오르고, 동맹이면 흔들립니다.
+            List<string> grudgeIds =
+                new List<string>(state.OfficerGrudge.Keys);
+            foreach (string officerId in grudgeIds)
+            {
+                string target = state.GrudgeFactionOf(officerId);
+                string current;
+                if (state.OfficerFaction.TryGetValue(officerId,
+                        out current) && !string.IsNullOrEmpty(target))
+                {
+                    if (AtWar(state, current, target))
+                        state.AddLoyalty(officerId, 1);
+                    else if (state.AreAllied(current, target))
+                        state.AddLoyalty(officerId, -2);
+                }
+                int left = state.GrudgeOf(officerId) - 1;
+                if (left <= 0)
+                {
+                    state.OfficerGrudge.Remove(officerId);
+                    state.OfficerGrudgeFaction.Remove(officerId);
+                }
+                else state.OfficerGrudge[officerId] = left;
+            }
+
+            // AI 방출 이벤트: 공적만 높고 능력치가 낮은 모사가 대행해
+            // 성과가 떨어지면, 더 나은 후보가 있을 때 가끔 배척합니다.
+            // 방출된 모사는 원한을 품고 다른 세력으로 의탁합니다.
+            foreach (FactionState faction in
+                     new List<FactionState>(state.Factions.Values))
+            {
+                if (faction.IsPlayer || faction.Id == "Neutral" ||
+                    !faction.Alive) continue;
+                Officer acting = ActingStrategist(state, faction);
+                Officer target = null;
+                if (acting != null &&
+                    state.EffectiveIntelligence(acting) < 55 &&
+                    state.MeritOf(acting.id) >= 120)
+                {
+                    foreach (Officer o in Advisors(state, faction))
+                        if (o.id != acting.id &&
+                            state.EffectiveIntelligence(o) >=
+                                state.EffectiveIntelligence(acting) + 20)
+                            target = acting;
+                }
+                if (target != null && rng.Next(100) < 8)
+                    ExpelOfficer(state, faction, target.id, rng);
+            }
+
+            // AI FA 영입: 방출된 장수를 시장에서 영입합니다. 원한
+            // 대상과 적대적인 세력이 유리하고, 원한 세력은 영입 불가/
+            // 불리합니다 (GameState.RecruitChance/CostFor 규칙).
+            foreach (FactionState faction in
+                     new List<FactionState>(state.Factions.Values))
+            {
+                if (faction.IsPlayer || faction.Id == "Neutral" ||
+                    !faction.Alive) continue;
+                Officer best = null;
+                int bestScore = 0;
+                foreach (Officer fa in state.FreeAgents())
+                {
+                    int cost = state.RecruitCostFor(faction.Id, fa);
+                    int chance = state.RecruitChance(faction.Id, fa, cost);
+                    if (chance <= 0 || faction.Gold < cost + 1500)
+                        continue;
+                    int score = GameState.TotalStats(fa) +
+                                state.MeritOf(fa.id) / 5 + chance;
+                    string grudgeTarget = state.GrudgeFactionOf(fa.id);
+                    if (!string.IsNullOrEmpty(grudgeTarget) &&
+                        AtWar(state, faction.Id, grudgeTarget))
+                        score += 60;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        best = fa;
+                    }
+                }
+                if (best != null && rng.Next(100) < 35)
+                    state.TryRecruit(faction.Id, best.id, rng);
+            }
 
             // 다면전 불이익: 동시 전쟁 2개 이상이면 민심 압박.
             // 군사 지력이 높으면 상황 관리로 압박을 막아줍니다.

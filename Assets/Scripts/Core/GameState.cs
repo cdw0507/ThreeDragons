@@ -192,6 +192,22 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>(); // "장수id|능력" -> 성장 보너스
         // 첩자 정보 보고서 (획득 시점 스냅샷, 일정 기간 유효)
         public List<IntelReport> IntelReports = new List<IntelReport>();
+        // 군사 부재 판정: 전투 출정 등으로 직무 불가한 마지막 턴과 사유 키.
+        // 병/포로/사망은 각 상태로 직접 판정합니다 (DiplomacyAdvisor).
+        public Dictionary<string, int> OfficerAwayUntilTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, string> OfficerAwayReason =
+            new Dictionary<string, string>();
+        // 방출 원한: 장수 id -> 원한 대상 세력 id / 원한 강도.
+        // 의탁한 세력에서의 충성도와 원래 세력 재등용 확률에 반영됩니다.
+        public Dictionary<string, string> OfficerGrudgeFaction =
+            new Dictionary<string, string>();
+        public Dictionary<string, int> OfficerGrudge =
+            new Dictionary<string, int>();
+        // FA 시장: 방출되어 영입 대기 중인 장수 id -> 방출 턴.
+        // 다른 세력이 등용 화면(FA 시장)에서 영입할 수 있습니다.
+        public Dictionary<string, int> OfficerFreeAgentSinceTurn =
+            new Dictionary<string, int>();
         public HashSet<string> FiredEvents = new HashSet<string>();
         public List<string> PendingEventIds = new List<string>();
 
@@ -693,6 +709,10 @@ namespace ThreeDragons.Core
                         DiplomacyAdvisor.WarCount(this, factionId)));
             }
             Officer defender = BestOfficerIn(toCityId, defenderFaction);
+            // 전투에 나선 장수는 이번 달 군사 직무를 볼 수 없습니다.
+            // 군사가 출정하면 모사 중 공적 최고자가 대행합니다.
+            MarkOfficerAway(attacker, "absence_battle");
+            MarkOfficerAway(defender, "absence_battle");
             FactionState atkFaction, defFaction;
             Factions.TryGetValue(factionId, out atkFaction);
             Factions.TryGetValue(defenderFaction, out defFaction);
@@ -955,6 +975,9 @@ namespace ThreeDragons.Core
                 Factions.TryGetValue(origin, out of) && !of.Alive)
                 bonus = 10; // 원래 세력이 멸망했으면 귀순하기 쉬움
             int chance = 15 + rulerCharm / 2 - MaxStat(o) / 3 + bonus;
+            // 방출 원한이 있는 세력에는 쉽게 다시 귀순하지 않습니다.
+            if (GrudgeFactionOf(o.id) == captorFaction)
+                chance -= Math.Min(25, GrudgeOf(o.id) / 2);
             SkillEffects rulerEff = SkillEffectsOf(ruler);
             if (rulerEff != null) chance += rulerEff.recruit_bonus;
             SkillEffects targetEff = SkillEffectsOf(o);
@@ -1255,6 +1278,26 @@ namespace ThreeDragons.Core
             return 200 + MaxStat(o) * 5;
         }
 
+        /// <summary>
+        /// 세력별 영입 비용. FA 장수는 원한 대상과 적대적인 세력에는
+        /// 싸게, 원한 대상 세력에는 비싸게 제시됩니다.
+        /// </summary>
+        public int RecruitCostFor(string factionId, Officer o)
+        {
+            int cost = RecruitCost(o);
+            if (o == null || !IsFreeAgent(o.id)) return cost;
+            string grudgeTarget = GrudgeFactionOf(o.id);
+            if (string.IsNullOrEmpty(grudgeTarget)) return cost;
+            if (grudgeTarget == factionId) return cost * 2;
+            if (DiplomacyAdvisor.AtWar(this, factionId, grudgeTarget))
+                return cost * 7 / 10;
+            if (GetRelation(factionId, grudgeTarget) <= -40)
+                return cost * 85 / 100;
+            if (AreAllied(factionId, grudgeTarget))
+                return cost * 13 / 10;
+            return cost;
+        }
+
         /// <summary>등용 성공 확률(%). 군주 매력이 높고 장수가 평범할수록, 자금을 쓸수록 상승.</summary>
         public int RecruitChance(string factionId, Officer o, int goldSpend)
         {
@@ -1263,6 +1306,31 @@ namespace ThreeDragons.Core
             if (ruler != null && ruler.stats != null)
                 rulerCharm = ruler.stats.charm;
             int chance = 25 + rulerCharm / 2 - MaxStat(o) / 3 + goldSpend / 50;
+            if (o != null && IsFreeAgent(o.id))
+            {
+                string grudgeTarget = GrudgeFactionOf(o.id);
+                if (!string.IsNullOrEmpty(grudgeTarget))
+                {
+                    if (grudgeTarget == factionId)
+                    {
+                        // 원한이 크면 아예 가지 않습니다.
+                        if (GrudgeOf(o.id) >= 30) return 0;
+                        chance -= Math.Min(30, GrudgeOf(o.id));
+                    }
+                    else if (DiplomacyAdvisor.AtWar(this, factionId,
+                                 grudgeTarget))
+                        chance += 20; // 적대 세력에는 유리하게 의탁
+                    else if (GetRelation(factionId, grudgeTarget) <= -40)
+                        chance += 10;
+                    else if (AreAllied(factionId, grudgeTarget))
+                        chance -= 15;
+                    else if (DiplomacyAdvisor.HasNonAggression(this,
+                                 factionId, grudgeTarget))
+                        chance -= 8;
+                }
+            }
+            else if (o != null && GrudgeFactionOf(o.id) == factionId)
+                chance -= Math.Min(25, GrudgeOf(o.id) / 2);
             SkillEffects rulerEff = SkillEffectsOf(ruler);
             if (rulerEff != null) chance += rulerEff.recruit_bonus;
             SkillEffects targetEff = SkillEffectsOf(o);
@@ -1282,18 +1350,42 @@ namespace ThreeDragons.Core
             if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
             if (OfficerFaction.ContainsKey(officerId)) return null;
             if (CitiesOf(factionId).Count == 0) return null;
-            int cost = RecruitCost(o);
+            int cost = RecruitCostFor(factionId, o);
             if (f.Gold < cost) return null;
-            f.Gold -= cost;
-            if (rng.Next(100) < RecruitChance(factionId, o, cost))
+            int chance = RecruitChance(factionId, o, cost);
+            if (chance <= 0)
             {
-                JoinFaction(officerId, factionId, 60);
+                string refused = L.F("log_fa_refused_grudge", L.Name(o),
+                    FactionName(factionId));
+                AddLog(refused);
+                return refused;
+            }
+            f.Gold -= cost;
+            if (rng.Next(100) < chance)
+            {
+                bool wasFreeAgent = IsFreeAgent(officerId);
+                int loyalty = 60;
+                string grudgeTarget = GrudgeFactionOf(officerId);
+                if (wasFreeAgent && !string.IsNullOrEmpty(grudgeTarget))
+                {
+                    if (DiplomacyAdvisor.AtWar(this, factionId,
+                            grudgeTarget)) loyalty += 15;
+                    else if (AreAllied(factionId, grudgeTarget))
+                        loyalty -= 15;
+                }
+                OfficerFreeAgentSinceTurn.Remove(officerId);
+                JoinFaction(officerId, factionId,
+                    Math.Max(30, Math.Min(85, loyalty)));
                 string cityId;
                 if (!OfficerCity.TryGetValue(officerId, out cityId) ||
                     !Cities.ContainsKey(cityId))
                     return null;
-                string msg = L.F("log_recruited", L.Name(o),
-                    FactionName(factionId), L.Name(Cities[cityId].Def));
+                string msg = wasFreeAgent
+                    ? L.F("log_fa_signed", L.Name(o),
+                        FactionName(factionId), cost)
+                    : L.F("log_recruited", L.Name(o),
+                        FactionName(factionId),
+                        L.Name(Cities[cityId].Def));
                 AddLog(msg);
                 return msg;
             }
@@ -1327,6 +1419,68 @@ namespace ThreeDragons.Core
                 Math.Max(0, Math.Min(100, LoyaltyOf(officerId) + delta));
         }
 
+
+        /// <summary>이번 달 직무 불가(전투 출정 등)로 표시합니다.</summary>
+        public void MarkOfficerAway(Officer officer, string reasonKey)
+        {
+            if (officer == null || string.IsNullOrEmpty(officer.id)) return;
+            OfficerAwayUntilTurn[officer.id] = TurnCount;
+            OfficerAwayReason[officer.id] = reasonKey ?? "absence_away";
+        }
+
+        public bool IsOfficerAway(string officerId)
+        {
+            int until;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerAwayUntilTurn.TryGetValue(officerId, out until) &&
+                   until >= TurnCount;
+        }
+
+        public string GrudgeFactionOf(string officerId)
+        {
+            string factionId;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerGrudgeFaction.TryGetValue(officerId,
+                       out factionId) ? factionId : "";
+        }
+
+        public int GrudgeOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerGrudge.TryGetValue(officerId, out v) ? v : 0;
+        }
+
+        public bool IsFreeAgent(string officerId)
+        {
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerFreeAgentSinceTurn.ContainsKey(officerId) &&
+                   !OfficerFaction.ContainsKey(officerId) &&
+                   !DeadOfficers.Contains(officerId) &&
+                   !PrisonerOf.ContainsKey(officerId);
+        }
+
+        /// <summary>FA 시장 목록 (방출된 장수, 공적 높은 순).</summary>
+        public List<Officer> FreeAgents()
+        {
+            List<Officer> result = new List<Officer>();
+            if (Data == null) return result;
+            foreach (string id in OfficerFreeAgentSinceTurn.Keys)
+            {
+                Officer o;
+                if (IsFreeAgent(id) &&
+                    Data.OfficerById.TryGetValue(id, out o) &&
+                    IsAliveIn(o, Year))
+                    result.Add(o);
+            }
+            result.Sort((a, b) =>
+            {
+                int d = MeritOf(b.id).CompareTo(MeritOf(a.id));
+                return d != 0 ? d
+                    : TotalStats(b).CompareTo(TotalStats(a));
+            });
+            return result;
+        }
 
         // ---------- 개인돈 / 공적 / 진급 ----------
 
