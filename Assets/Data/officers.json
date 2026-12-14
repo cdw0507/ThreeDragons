@@ -1,5 +1,5 @@
 {
- "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다. 왕위·유반·장윤·한숭·부손·등희·이적 7명을 보충해 총 1,075명입니다. 전해·추단·선경·왕문·유위·범방 6명을 보충해 총 1,081명입니다.",
+ "note": "이름·자·생몰년·세력은 역사적 사실 정보이며 Kongming's Archives 백과와 Wikidata를 참고해 대조했습니다. 능력치는 이 프로젝트에서 자체 책정한 값입니다. 장로·공손도 등 누락 인물 15명을 보충해 초선 1명을 보충해 맹획 1명을 보충해 장의 1명을 보충해 서성 1명을 보충해 왕릉 1명을 보충해 이유 1명을 보충해 진등·뇌박 2명을 보충해 주창·관색·축융부인 3명을 보충해 견희 1명을 보충해 왕이·변부인 2명을 보충해 제갈첨 1명을 보충해 양호 1명을 보충해 주지·마륭 2명을 보충해 왕윤 1명을 보충해 장보·파재 2명을 보충해 배원소 1명을 보충해 엄백호 1명을 보충해 형도영·포륭·진응·공지 4명을 보충해 장임·냉포·등현·유궤 4명을 보충해 고패·양회 2명을 보충해 종예·뇌공 2명을 보충해 등양·호준·석포 3명을 보충해 당자·누현·육윤 3명을 보충해 총 1,056명입니다. 조언·마일제·사손서·정원·포신·교모 6명을 보충했습니다. 순우경·방기·장의거·여광·한맹·조예 6명을 보충해 총 1,068명입니다. 왕위·유반·장윤·한숭·부손·등희·이적 7명을 보충해 총 1,075명입니다. 전해·추단·선경·왕문·유위·범방 6명을 보충해 총 1,081명입니다. 이감·장횡·마완·염충 4명을 보충해 총 1,085명입니다.",
  "officers": [
   {
    "birth": 161,
@@ -19457,6 +19457,78 @@
     "leadership": 64,
     "might": 72,
     "politics": 44
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "HanSui",
+   "id": "li_kan",
+   "name_en": "Li Kan",
+   "name_hanja": "李堪",
+   "name_ko": "이감",
+   "stats": {
+    "charm": 55,
+    "intelligence": 54,
+    "leadership": 66,
+    "might": 72,
+    "politics": 48
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "HanSui",
+   "id": "zhang_heng",
+   "name_en": "Zhang Heng",
+   "name_hanja": "張橫",
+   "name_ko": "장횡",
+   "stats": {
+    "charm": 52,
+    "intelligence": 50,
+    "leadership": 64,
+    "might": 70,
+    "politics": 45
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "HanSui",
+   "id": "ma_wan",
+   "name_en": "Ma Wan",
+   "name_hanja": "馬玩",
+   "name_ko": "마완",
+   "stats": {
+    "charm": 54,
+    "intelligence": 52,
+    "leadership": 65,
+    "might": 71,
+    "politics": 47
+   }
+  },
+  {
+   "birth": null,
+   "courtesy_en": null,
+   "courtesy_ko": null,
+   "death": null,
+   "faction": "HanSui",
+   "id": "yan_zhong",
+   "name_en": "Yan Zhong",
+   "name_hanja": "閻忠",
+   "name_ko": "염충",
+   "stats": {
+    "charm": 68,
+    "intelligence": 82,
+    "leadership": 58,
+    "might": 42,
+    "politics": 76
    }
   }
  ],

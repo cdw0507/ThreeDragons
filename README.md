@@ -8,7 +8,7 @@ Unity로 개발하는 삼국지 배경 게임 프로젝트입니다. 스팀과 �
 
 1. Unity Hub에서 이 폴더를 프로젝트로 추가합니다. (Unity 2022.3 LTS 권장, `ProjectSettings/ProjectVersion.txt` 참고)
 2. 프로젝트가 열리면 `Assets/Scenes/Main.unity` 씬을 엽니다. (Main Camera와 `GameBootstrap` 오브젝트가 들어 있습니다)
-3. Play를 누르면 장수 1,081명과 도시 120개 데이터가 로드되고, 타이틀 화면이 뜹니다. 씬에 UI를 따로 만들 필요는 없습니다(전부 코드로 생성).
+3. Play를 누르면 장수 1,085명과 도시 120개 데이터가 로드되고, 타이틀 화면이 뜹니다. 씬에 UI를 따로 만들 필요는 없습니다(전부 코드로 생성).
 
 씬이 열리지 않으면 대안으로, 새 씬을 만들고 빈 오브젝트(GameObject)에
 `GameBootstrap` 스크립트(`Assets/Scripts/Core/GameBootstrap.cs`)를 붙인 뒤
@@ -51,7 +51,7 @@ Play하면 타이틀 화면(새 게임/불러오기/장수 도감/지도 보기/
 
 ## 데이터 파일 위치와 로딩 방식
 
-- 원본 데이터는 `Assets/Data/officers.json`(장수 1,081명), `Assets/Data/skills.json`(장수 특기), `Assets/Data/cities.json`(13주·도시 120개)에 있습니다. 출처와 책정 규칙은 `docs/DATA_SOURCES.md` 참고.
+- 원본 데이터는 `Assets/Data/officers.json`(장수 1,085명), `Assets/Data/skills.json`(장수 특기), `Assets/Data/cities.json`(13주·도시 120개)에 있습니다. 출처와 책정 규칙은 `docs/DATA_SOURCES.md` 참고.
 - 에디터에서 Play하면 `Assets/Data`를 직접 읽습니다.
 - 빌드할 때는 `Assets/Editor/DataBuildPreprocessor.cs`가 빌드 직전에 두 파일을 `Assets/StreamingAssets/Data/`로 자동 복사하고, 빌드된 게임은 그쪽을 읽습니다(Android 포함). StreamingAssets 복사본은 `.gitignore`로 제외되어 저장소에는 원본만 남습니다.
 
