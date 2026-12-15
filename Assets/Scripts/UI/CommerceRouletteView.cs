@@ -715,7 +715,22 @@ namespace ThreeDragons.UI
             Finish();
         }
 
+        private bool _autoShown;
         private void Finish()
+        {
+            if (!_autoShown && !_applied)
+            {
+                _autoShown = true;
+                AutoProgressView.Show(
+                    GetComponent<RectTransform>(),
+                    L.Get("cmd_commerce_auto"), _executor, _intel,
+                    L.Get("auto_cap_pass"), "🎡", FinishAuto);
+                return;
+            }
+            FinishAuto();
+        }
+
+        private void FinishAuto()
         {
             if (_applied)
             {

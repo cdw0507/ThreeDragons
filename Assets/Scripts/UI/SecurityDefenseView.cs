@@ -780,7 +780,20 @@ namespace ThreeDragons.UI
             OnQuit();
         }
 
+        private bool _autoShown;
         private void OnQuit()
+        {
+            if (_autoShown || _applied) { OnQuitAuto(); return; }
+            _autoShown = true;
+            AutoProgressView.Show(
+                GetComponent<RectTransform>(),
+                L.Get("cmd_pacify"), _executor,
+                _executor != null
+                    ? _state.EffectiveMight(_executor) : 50,
+                L.Get("auto_cap_pass"), "🛡", OnQuitAuto);
+        }
+
+        private void OnQuitAuto()
         {
             // 패스 원칙: 배치 전이면 자동 민심/치안 명령으로,
             // 도중이면 자동 성과 수준 하한으로 즉시 판정합니다.

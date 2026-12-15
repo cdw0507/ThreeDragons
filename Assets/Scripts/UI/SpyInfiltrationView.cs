@@ -180,6 +180,16 @@ namespace ThreeDragons.UI
         private Text _status;
         private RectTransform _introPanel;
         private Button _passButton;
+        // 오토/패스: 완료율 스탑와치 + 클릭 엿보기(실제 잠입 AI)
+        private bool _auto;
+        private bool _autoPeek;
+        private bool _autoFlee;
+        private float _autoElapsed;
+        private int _autoCapBuildings = 1;
+        private RectTransform _autoPanel;
+        private Text _autoPercent;
+        private Text _autoWatch;
+        private RectTransform _autoBarFill;
 
         private Vector2 _playerPos;
         private Vector2 _playerFacing = Vector2.up;
@@ -741,8 +751,8 @@ namespace ThreeDragons.UI
         private void Update()
         {
             if (_phase != Phase.Playing) return;
-            // 두루마리 대사 중에는 잠시 멈춤
-            if (DialogueScroll.IsOpen) return;
+            // 두루마리 대사 중에는 잠시 멈춤 (오토는 대사 없이 진행)
+            if (!_auto && DialogueScroll.IsOpen) return;
             float dt = Math.Min(Time.deltaTime, 0.05f);
             _playTime += dt;
             if (_attackCooldown > 0f) _attackCooldown -= dt;
@@ -758,10 +768,20 @@ namespace ThreeDragons.UI
             UpdateAlarm(dt);
             CheckExit();
             RefreshHud();
+            if (_auto)
+            {
+                _autoElapsed += dt;
+                RefreshAutoPanel();
+            }
         }
 
         private void UpdatePlayer(float dt)
         {
+            if (_auto)
+            {
+                UpdateAutoPlayer(dt);
+                return;
+            }
             Vector2 move = Vector2.zero;
             if (Input.GetKey(KeyCode.LeftArrow) ||
                 Input.GetKey(KeyCode.A)) move.x -= 1;
@@ -943,7 +963,7 @@ namespace ThreeDragons.UI
                 b.Pos + new Vector2(0, b.Size.y / 2f + 44),
                 L.Get("spy_inf_info_got"),
                 new Color(0.55f, 1f, 0.65f), 26);
-            if (_executor != null)
+            if (!_auto && _executor != null)
                 DialogueScroll.Show(_root,
                     new List<DialogueLine>
                     {
@@ -1157,7 +1177,7 @@ namespace ThreeDragons.UI
                           ExcuseLimit)
                     : L.F("spy_inf_excuse_status",
                           DisguiseName());
-                if (_executor != null)
+                if (!_auto && _executor != null)
                     DialogueScroll.Show(_root,
                         new List<DialogueLine>
                         {
@@ -1182,7 +1202,7 @@ namespace ThreeDragons.UI
                 p.PauseTimer = Math.Max(p.PauseTimer, 1.6f);
                 _status.text = L.Get("spy_inf_suspicious");
                 SoundManager.Ensure().PlaySfx("tick");
-                if (_executor != null)
+                if (!_auto && _executor != null)
                     DialogueScroll.Show(_root,
                         new List<DialogueLine>
                         {
@@ -1346,7 +1366,7 @@ namespace ThreeDragons.UI
             SoundManager.Ensure().PlaySfx("tick");
             MinigameFx.Flash(_root,
                 new Color(1f, 0.30f, 0.22f, 0.28f), 0.30f);
-            if (first && _executor != null)
+            if (!_auto && first && _executor != null)
                 DialogueScroll.Show(_root,
                     new List<DialogueLine>
                     {
@@ -1421,7 +1441,7 @@ namespace ThreeDragons.UI
                 RealFx.Shake(_arena, 7f, 0.4f);
                 MinigameFx.Flash(_root,
                     new Color(1f, 0.25f, 0.2f, 0.35f), 0.35f);
-                if (_executor != null)
+                if (!_auto && _executor != null)
                     DialogueScroll.Show(_root,
                         new List<DialogueLine>
                         {
@@ -1509,6 +1529,14 @@ namespace ThreeDragons.UI
                 if (Vector2.Distance(net.Pos, _playerPos) <
                     (_might >= 95 ? 19f : 30f))
                 {
+                    // 오토 도망 중에는 잡히지 않고 빠져나갑니다
+                    if (_auto)
+                    {
+                        _slowTimer = Math.Max(_slowTimer, 0.4f);
+                        Destroy(net.Root.gameObject);
+                        _nets.RemoveAt(i);
+                        continue;
+                    }
                     Captured();
                     return;
                 }
@@ -1789,15 +1817,256 @@ namespace ThreeDragons.UI
             return n;
         }
 
+        /// <summary>패스/오토: 완료율 스탑와치가 기본 화면이고,
+        /// 클릭하면 실제 잠입을 능력치대로 수행하는 AI를 엿볼 수
+        /// 있습니다. 자동 상한만큼만 건물을 조사합니다(지력 90+
+        /// 2곳, 그 아래 1곳 — 패스 1단계 정보 규칙 유지).
+        /// 발각되어 순찰 강화(빨간 경계/경보)가 발생하면 잡히지
+        /// 않은 채 성 바깥으로 도망가며, 건물 조사 완료분만
+        /// 정보 단계에 반영되고 미완료 건물 정보는 없습니다.</summary>
         private void PassAuto()
         {
-            if (_applied || _phase == Phase.Done) return;
-            _applied = true;
-            _phase = Phase.Done;
-            string msg = _state.ApplySpyInfiltrationResult(
-                _state.PlayerFactionId, _targetFactionId, _city.id,
-                false, false, false, false, 0, true, _rng);
-            ShowResult(msg);
+            if (_applied || _phase == Phase.Done || _auto) return;
+            _auto = true;
+            _autoFlee = false;
+            _autoElapsed = 0f;
+            _autoCapBuildings = _intel >= 90 ? 2 : 1;
+            _phase = Phase.Playing;
+            if (_introPanel != null)
+                _introPanel.gameObject.SetActive(false);
+            if (_passButton != null)
+                _passButton.gameObject.SetActive(false);
+            BuildAutoPanel();
+            _status.text = L.Get("spy_inf_auto_peek_hint");
+        }
+
+        private Building AutoTarget()
+        {
+            if (_autoFlee || _alarm || _redAlert) return null;
+            if (DoneCount() >= _autoCapBuildings) return null;
+            // 관청/궁전 우선, 그다음 상가, 농지
+            BuildingKind[] order =
+            {
+                BuildingKind.Office, BuildingKind.Market,
+                BuildingKind.Farm,
+            };
+            foreach (BuildingKind kind in order)
+                foreach (Building b in _buildings)
+                    if (b.Kind == kind && !b.Done) return b;
+            return null;
+        }
+
+        private float AutoProgress01()
+        {
+            // 목표 건물 조사 비중 80% + 탈출 20%
+            int cap = Math.Max(1, _autoCapBuildings);
+            float done = Math.Min(DoneCount(), cap);
+            Building target = AutoTarget();
+            float partial = target != null
+                ? Mathf.Clamp01(target.Dwell / BuildingDwell)
+                : 0f;
+            float survey = Mathf.Clamp01(
+                (done + partial) / cap);
+            float exitDist = Vector2.Distance(_playerPos,
+                _exitPos);
+            float escape = _autoFlee || target == null
+                ? Mathf.Clamp01(1f - exitDist / 900f) : 0f;
+            return Mathf.Clamp01(survey * 0.8f + escape * 0.2f);
+        }
+
+        private void BuildAutoPanel()
+        {
+            _autoPanel = UiFactory.CreatePanel(_root, "AutoWatch",
+                new Color(0.08f, 0.09f, 0.14f, 0.97f));
+            Place(_autoPanel, 0, 0, 640, 440);
+            Button click =
+                _autoPanel.gameObject.AddComponent<Button>();
+            click.onClick.AddListener(() =>
+            {
+                _autoPeek = true;
+                _autoPanel.gameObject.SetActive(false);
+            });
+            Text title = UiFactory.CreateText(_autoPanel, "Title",
+                L.Get("spy_inf_auto_title"), 26,
+                UiFactory.Accent, TextAnchor.MiddleCenter);
+            Place(title.rectTransform, 0, 180, 600, 40);
+            if (_executor != null)
+            {
+                OfficerPortraitView portrait =
+                    OfficerPortraits.Create(_autoPanel, _executor,
+                        110f);
+                Place(portrait.GetComponent<RectTransform>(),
+                    -195, 75, 110, 110);
+            }
+            Text who = UiFactory.CreateText(_autoPanel, "Who",
+                (_executor != null ? L.Name(_executor) : "-") +
+                "\n" + L.F("auto_stat", _intel) +
+                "\n" + L.Get("auto_cap_pass"),
+                18, UiFactory.TextMain, TextAnchor.MiddleLeft);
+            Place(who.rectTransform, 75, 75, 370, 110);
+            _autoPercent = UiFactory.CreateText(_autoPanel,
+                "Percent", "0%", 62, UiFactory.Accent,
+                TextAnchor.MiddleCenter);
+            Place(_autoPercent.rectTransform, 0, -40, 500, 78);
+            RectTransform barBg = UiFactory.CreatePanel(
+                _autoPanel, "BarBg",
+                new Color(0.16f, 0.17f, 0.22f, 1f));
+            Place(barBg, 0, -100, 520, 22);
+            _autoBarFill = UiFactory.CreatePanel(barBg, "Fill",
+                UiFactory.Accent);
+            _autoBarFill.anchorMin = new Vector2(0f, 0.5f);
+            _autoBarFill.anchorMax = new Vector2(0f, 0.5f);
+            _autoBarFill.pivot = new Vector2(0f, 0.5f);
+            _autoBarFill.anchoredPosition = Vector2.zero;
+            _autoBarFill.sizeDelta = new Vector2(0, 22);
+            _autoWatch = UiFactory.CreateText(_autoPanel,
+                "Stopwatch", "⏱ 00:00.0", 30,
+                UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(_autoWatch.rectTransform, 0, -145, 500, 42);
+            Text hint = UiFactory.CreateText(_autoPanel, "Hint",
+                L.Get("spy_inf_auto_peek_hint"), 16,
+                UiFactory.TextSub, TextAnchor.MiddleCenter);
+            Place(hint.rectTransform, 0, -188, 610, 30);
+            // 엿보기 중 스탑와치로 복귀 버튼 (아레나 위)
+            Button back = UiFactory.CreateButton(_root,
+                "AutoPeekClose", L.Get("auto_peek_close"), 17,
+                UiFactory.PanelLight, () =>
+                {
+                    _autoPeek = false;
+                    if (_autoPanel != null &&
+                        _phase == Phase.Playing)
+                        _autoPanel.gameObject.SetActive(true);
+                });
+            Place(back.GetComponent<RectTransform>(),
+                -430, 338, 300, 42);
+            RefreshAutoPanel();
+        }
+
+        private void RefreshAutoPanel()
+        {
+            if (_autoPanel == null) return;
+            float p = AutoProgress01();
+            if (_autoPercent != null)
+                _autoPercent.text = L.F("auto_progress",
+                    Mathf.RoundToInt(p * 100f));
+            if (_autoBarFill != null)
+                _autoBarFill.sizeDelta =
+                    new Vector2(520f * p, 22f);
+            if (_autoWatch != null)
+                _autoWatch.text = string.Format(
+                    "⏱ {0:00}:{1:00.0}",
+                    (int)(_autoElapsed / 60f),
+                    _autoElapsed % 60f);
+        }
+
+        /// <summary>잠입 자동 AI: 능력치대로 동작합니다.
+        /// 지력 높으면 순찰 부채꼴을 피해 건물 중심 조사,
+        /// 지력 100 무의심, 무력 높으면 뒤 급습 후 질주.
+        /// 발각/순찰 강화 시 완료 정보만 들고 성 밖으로 도망.</summary>
+        private void UpdateAutoPlayer(float dt)
+        {
+            if ((_alarm || _redAlert) && !_autoFlee)
+            {
+                _autoFlee = true;
+                _status.text = L.Get("spy_inf_auto_flee");
+            }
+            Building target = AutoTarget();
+            Vector2 goal = target != null ? target.Pos : _exitPos;
+            Vector2 toGoal = goal - _playerPos;
+            Vector2 move = toGoal.magnitude > 8f
+                ? toGoal.normalized : Vector2.zero;
+
+            // 무력형: 뒤에서 급습 가능한 순찰은 처리
+            if (_might >= 70 && _attackCooldown <= 0f &&
+                !_autoFlee)
+            {
+                foreach (Patrol p in _patrols)
+                {
+                    if (p.Dead) continue;
+                    Vector2 to = p.Pos - _playerPos;
+                    if (to.magnitude <= AttackRange())
+                    {
+                        _playerFacing = to.normalized;
+                        if (IsAmbushAngle(p)) Attack();
+                        break;
+                    }
+                }
+            }
+
+            // 지력형 회피: 다음 위치가 감시 부채꼴이면 우회/대기
+            if (!PerfectIntel && !_autoFlee &&
+                move != Vector2.zero)
+            {
+                Vector2 probe = _playerPos + move * 90f;
+                foreach (Patrol p in _patrols)
+                {
+                    if (p.Dead || p.Alerted) continue;
+                    if (!InCone(p, probe)) continue;
+                    // 지력이 높을수록 일찍, 정확히 피합니다
+                    float skill = _intel / 100f;
+                    Vector2 side = new Vector2(-move.y, move.x);
+                    if (Vector2.Dot(side, p.Pos - _playerPos) > 0)
+                        side = -side;
+                    move = (move * (1f - skill * 0.8f) +
+                            side * (0.4f + skill)).normalized;
+                    if (_intel >= 70 &&
+                        Vector2.Distance(_playerPos, goal) > 120f &&
+                        InCone(p, _playerPos + move * 60f))
+                        move = Vector2.zero; // 순찰 지나갈 때까지 대기
+                    break;
+                }
+            }
+
+            bool running = _autoFlee || _might >= 95;
+            if (move != Vector2.zero)
+            {
+                _playerFacing = move;
+                float might95 = _might >= 95
+                    ? (running ? 1.14f : 1.22f) : 1f;
+                float speed = (running ? RunSpeed : PlayerSpeed) *
+                    (0.92f + _might / 500f) * might95 *
+                    (_slowTimer > 0f
+                        ? (_might >= 95 ? 0.70f : 0.45f) : 1f);
+                Vector2 step = move * speed * dt;
+                Vector2 tryX = _playerPos + new Vector2(step.x, 0);
+                if (!CityQuarterView.PointInSolid(_layout, tryX,
+                        14f))
+                    _playerPos = tryX;
+                else
+                {
+                    Vector2 slide = _playerPos +
+                        new Vector2(0, step.y >= 0 ? speed * dt
+                                                   : -speed * dt);
+                    if (!CityQuarterView.PointInSolid(_layout,
+                            slide, 14f))
+                        _playerPos = slide;
+                }
+                Vector2 tryY = _playerPos + new Vector2(0, step.y);
+                if (!CityQuarterView.PointInSolid(_layout, tryY,
+                        14f))
+                    _playerPos = tryY;
+                else
+                {
+                    Vector2 slide = _playerPos +
+                        new Vector2(step.x >= 0 ? speed * dt
+                                                : -speed * dt, 0);
+                    if (!CityQuarterView.PointInSolid(_layout,
+                            slide, 14f))
+                        _playerPos = slide;
+                }
+                _playerPos.x = Mathf.Clamp(_playerPos.x,
+                    -ArenaW / 2f + 30, ArenaW / 2f - 30);
+                _playerPos.y = Mathf.Clamp(_playerPos.y,
+                    -ArenaH / 2f + 30, ArenaH / 2f - 30);
+            }
+            Place(_playerRoot, _playerPos.x, _playerPos.y, 42, 42);
+            _playerRoot.localRotation = Quaternion.Euler(0, 0,
+                Mathf.Atan2(_playerFacing.y, _playerFacing.x) *
+                Mathf.Rad2Deg - 90f);
+            if (_playerLabel != null)
+                _playerLabel.rectTransform.localRotation =
+                    Quaternion.Inverse(_playerRoot.localRotation);
+            RefreshAmbushPrompt();
         }
 
         private void Finish(bool caught)
@@ -1805,6 +2074,12 @@ namespace ThreeDragons.UI
             if (_applied) return;
             _applied = true;
             _phase = Phase.Done;
+            if (_autoPanel != null)
+                _autoPanel.gameObject.SetActive(false);
+            // 오토 도망/탈출: 건물 조사 완료분만 정보 반영,
+            // 미완료 건물 정보는 없음 (DoneOf가 완료분만 전달).
+            // 오토는 발각 시 도망치므로 포로로 잡히지 않습니다.
+            if (_auto) caught = false;
             string msg = _state.ApplySpyInfiltrationResult(
                 _state.PlayerFactionId, _targetFactionId, _city.id,
                 DoneOf(BuildingKind.Farm),

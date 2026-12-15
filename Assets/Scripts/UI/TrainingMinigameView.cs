@@ -399,7 +399,20 @@ namespace ThreeDragons.UI
             OnPass();
         }
 
+        private bool _autoShown;
         private void OnPass()
+        {
+            if (_autoShown || _applied) { OnPassAuto(); return; }
+            _autoShown = true;
+            AutoProgressView.Show(
+                GetComponent<RectTransform>(),
+                L.Get("cmd_train_auto"), _executor,
+                _executor != null ? _state.EffectiveStat(
+                    _executor, "leadership") : 50,
+                L.Get("auto_cap_pass"), "🚩", OnPassAuto);
+        }
+
+        private void OnPassAuto()
         {
             if (_applied) return;
             if (_placedCount == 0 && _mistakes == 0)

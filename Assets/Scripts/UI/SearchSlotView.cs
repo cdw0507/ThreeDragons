@@ -1372,7 +1372,24 @@ namespace ThreeDragons.UI
             Finish();
         }
 
+        private bool _autoShown;
         private void Finish()
+        {
+            if (!_autoShown && !_applied)
+            {
+                _autoShown = true;
+                AutoProgressView.Show(
+                    GetComponent<RectTransform>(),
+                    L.Get("cmd_search"), _executor,
+                    _executor != null ? _state.EffectiveStat(
+                        _executor, "charm") : 50,
+                    L.Get("auto_cap_pass"), "🎰", FinishAuto);
+                return;
+            }
+            FinishAuto();
+        }
+
+        private void FinishAuto()
         {
             if (_applied)
             {

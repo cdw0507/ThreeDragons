@@ -602,7 +602,22 @@ namespace ThreeDragons.UI
             Collect();
         }
 
+        private bool _autoShown;
         private void Collect()
+        {
+            if (!_autoShown && !_applied)
+            {
+                _autoShown = true;
+                AutoProgressView.Show(
+                    GetComponent<RectTransform>(),
+                    L.Get("spy_inf_auto_title"), _executor, _intel,
+                    L.Get("auto_cap_pass"), "🕵", CollectAuto);
+                return;
+            }
+            CollectAuto();
+        }
+
+        private void CollectAuto()
         {
             if (_applied)
             {

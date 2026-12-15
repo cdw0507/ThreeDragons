@@ -509,7 +509,23 @@ namespace ThreeDragons.UI
             OnQuit();
         }
 
+        private bool _autoShown;
         private void OnQuit()
+        {
+            if (_autoShown || _applied) { OnQuitAuto(); return; }
+            _autoShown = true;
+            Officer ex = _state != null && _city != null
+                ? DialogueLines.Executor(_state, _city, "politics")
+                : null;
+            AutoProgressView.Show(
+                GetComponent<RectTransform>(),
+                L.Get("cmd_cultivate_auto"), ex,
+                ex != null ? _state.EffectiveStat(ex, "politics")
+                           : 50,
+                L.Get("auto_cap_pass"), "🌾", OnQuitAuto);
+        }
+
+        private void OnQuitAuto()
         {
             // 패스 원칙: 시작 전이면 자동 개간 명령으로, 도중이면
             // 자동 성과 수준 하한으로 즉시 넘깁니다.
