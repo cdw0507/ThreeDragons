@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop offset="0" stop-color="#293b4b"/>
+      <stop offset="1" stop-color="#77806a"/>
+    </linearGradient>
+    <linearGradient id="ground" x2="0" y2="1">
+      <stop offset="0" stop-color="#59654a"/>
+      <stop offset="1" stop-color="#283827"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="1" y2="1">
+      <stop offset="0" stop-color="#d4e0df"/>
+      <stop offset=".55" stop-color="#899a9c"/>
+      <stop offset="1" stop-color="#536266"/>
+    </linearGradient>
+    <marker id="arrowHead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6 Z" fill="#f3d37d"/>
+    </marker>
+    <clipPath id="fieldClip">
+      <rect x="70" y="146" width="1140" height="456" rx="8"/>
+    </clipPath>
+    <g id="soldier" stroke="#17202a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="0" cy="0" rx="19" ry="5" fill="#111" opacity=".42" stroke="none"/>
+      <path d="M-9-5 L-12-19 L-4-20 L-1-6 Z" fill="#303941"/>
+      <path d="M2-6 L4-20 L12-19 L9-5 Z" fill="#414b50"/>
+      <path d="M-13-2 L-13-7 L-3-8 L-2-2 Z M3-2 L4-8 L14-7 L13-2 Z" fill="#252c32"/>
+      <path d="M-13-18 L-11-34 L10-34 L13-18 L8-8 L-8-8 Z" fill="currentColor"/>
+      <path d="M-10-30 L0-33 L10-30 L8-12 L0-10 L-8-13 Z" fill="#263440" opacity=".78"/>
+      <path d="M-8-27 L8-27 M-9-22 L9-22 M-8-17 L8-17" fill="none" stroke="#d8bd77" stroke-width="2"/>
+      <path d="M-11-31 L-19-26 L-16-13 L-9-16 Z" fill="currentColor"/>
+      <path d="M10-31 L17-25 L15-15 L10-17 Z" fill="#344047"/>
+      <path d="M-18-29 L-20-45 L-11-48 L-8-33 Z" fill="url(#steel)"/>
+      <path d="M-19-39 L-10-42" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M-7-35 L-7-42 L7-42 L8-34 Z" fill="#d39a6c"/>
+      <path d="M-12-43 Q-11-59 0-61 Q12-59 12-43 L8-39 L-8-39 Z" fill="url(#steel)"/>
+      <path d="M-15-43 L15-43 L12-39 L-12-39 Z" fill="#e0c371"/>
+      <path d="M-8-53 L8-53 M0-59 L0-63" fill="none" stroke="#e9d8a6" stroke-width="2"/>
+      <path d="M17-15 L22-53" fill="none" stroke="#b9955d" stroke-width="3"/>
+      <path d="M19-50 L22-58 L25-50 Z" fill="url(#steel)"/>
+    </g>
+    <g id="archer" stroke="#17202a" stroke-width="2.5" stroke-linecap="round">
+      <use href="#soldier"/>
+      <path d="M21-17 Q39-35 22-53 M22-17 L22-53 M13-34 L35-34" fill="none" stroke="#e3c765" stroke-width="2"/>
+      <path d="M21-51 L38-34" fill="none" stroke="#e8e4d4" stroke-width="1.5"/>
+    </g>
+    <g id="horse" stroke="#20252a" stroke-width="2.2" stroke-linejoin="round">
+      <ellipse cx="0" cy="0" rx="42" ry="7" fill="#111" opacity=".4" stroke="none"/>
+      <path d="M-38-22 L-27-39 L8-40 L28-27 L43-32 L49-22 L39-16 L-27-15 Z" fill="#796246"/>
+      <path d="M-27-37 L-4-42 L10-34 L1-22 L-29-20 Z" fill="url(#steel)"/>
+      <path d="M-20-34 L-15-22 M-8-38 L-5-21 M4-37 L7-22 M17-32 L18-20" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M-29-17 L-31-2 L-24 0 L-18-17 M-12-17 L-9-1 L-3 0 L-2-17 M18-18 L21-2 L27 0 L27-20 M33-22 L37-4 L43-2 L41-26" fill="#5f4b39"/>
+      <path d="M42-31 L51-39 L56-35 L50-22 L40-18 Z" fill="#8b7050"/>
+      <path d="M51-39 L57-42 L58-37 L54-34 Z" fill="#d2c2a0"/>
+      <path d="M-40-23 Q-51-27-48-38" fill="none" stroke="#5f4b39" stroke-width="4"/>
+      <path d="M-16-40 L-17-48 L-10-45 Z M0-42 L3-50 L8-41 Z" fill="#6a523b"/>
+      <path d="M-24-36 L0-41 L17-31 L20-22 L-23-20 Z" fill="currentColor"/>
+      <path d="M-18-33 L-13-21 M-6-37 L-3-21 M7-35 L10-21" fill="none" stroke="#d9bd70" stroke-width="2"/>
+    </g>
+    <g id="fallenHorse" stroke="#20252a" stroke-width="2.2" stroke-linejoin="round">
+      <ellipse cx="0" cy="-2" rx="39" ry="6" fill="#111" opacity=".42" stroke="none"/>
+      <path d="M-39-22 L-27-37 L7-35 L26-26 L39-29 L46-20 L34-12 L-29-12 Z" fill="#796246"/>
+      <path d="M-26-34 L-5-39 L10-31 L4-18 L-29-17 Z" fill="url(#steel)"/>
+      <path d="M-19-31 L-15-18 M-7-35 L-5-17 M5-33 L9-17 M17-29 L19-17" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M-27-14 L-39-7 L-33-2 L-17-12 M-9-13 L-17-2 L-10 1 L1-11 M14-14 L7-4 L14 0 L23-12 M29-17 L35-7 L42-8 L37-22" fill="#5f4b39"/>
+      <path d="M-39-22 L-47-17 L-42-12" fill="none" stroke="#5f4b39" stroke-width="4"/>
+      <path d="M38-28 L46-34 L51-31 L45-19 L36-16 Z" fill="#8b7050"/>
+      <path d="M46-34 L53-37 L54-32 L49-29 Z" fill="#d2c2a0"/>
+    </g>
+  </defs>
+
+  <rect width="1280" height="720" fill="#11161b"/>
+  <text x="64" y="52" fill="#e4ca82" font-family="sans-serif" font-size="29" font-weight="700">전투 — 허창</text>
+  <text x="1215" y="50" text-anchor="end" fill="#aeb8bf" font-family="sans-serif" font-size="16">3D 전투 기능 개념도</text>
+  <rect x="70" y="72" width="1140" height="15" rx="7" fill="#343a3e"/>
+  <rect x="70" y="72" width="610" height="15" rx="7" fill="#547eb5"/>
+  <rect x="600" y="72" width="610" height="15" rx="7" fill="#b84c45"/>
+  <text x="76" y="120" fill="#e4e6e2" font-family="sans-serif" font-size="17">조조군 · 보병 / 궁병 / 기병</text>
+  <text x="1204" y="120" text-anchor="end" fill="#e4e6e2" font-family="sans-serif" font-size="17">유표군 · 보병 / 궁병 / 기병</text>
+
+  <g clip-path="url(#fieldClip)">
+    <rect x="70" y="146" width="1140" height="456" fill="url(#sky)"/>
+    <path d="M70 282 L260 212 L428 269 L620 198 L815 267 L1020 211 L1210 280 L1210 602 L70 602 Z" fill="#495543"/>
+    <path d="M70 335 L330 258 L515 305 L740 250 L975 310 L1210 252 L1210 602 L70 602 Z" fill="url(#ground)"/>
+    <path d="M70 335 L640 286 L1210 335 L1210 602 L70 602 Z" fill="#58664b" opacity=".65"/>
+    <path d="M640 286 L640 602 M70 382 L640 286 L1210 382 M70 450 L640 286 L1210 450 M70 527 L640 286 L1210 527" fill="none" stroke="#a9ad8a" stroke-width="1" opacity=".25"/>
+    <path d="M640 286 L70 602 M640 286 L300 602 M640 286 L500 602 M640 286 L780 602 M640 286 L980 602 M640 286 L1210 602" fill="none" stroke="#b7ba96" stroke-width="1" opacity=".20"/>
+    <path d="M640 288 L640 595" fill="none" stroke="#e4d9b2" stroke-width="2" stroke-dasharray="8 12" opacity=".52"/>
+
+    <g color="#547eb5">
+      <use href="#soldier" transform="translate(230 388) scale(1.05)"/>
+      <use href="#soldier" transform="translate(283 410) scale(.92)"/>
+      <use href="#soldier" transform="translate(334 431) scale(.82)"/>
+      <use href="#archer" transform="translate(190 315) scale(.78)"/>
+      <use href="#archer" transform="translate(235 329) scale(.72)"/>
+      <use href="#horse" transform="translate(405 488) scale(1.08)"/>
+      <use href="#soldier" transform="translate(398 451) scale(.74)"/>
+    </g>
+    <g color="#b6534d">
+      <use href="#soldier" transform="translate(1050 388) scale(-1.05 1.05)"/>
+      <use href="#soldier" transform="translate(997 410) scale(-.92 .92)"/>
+      <use href="#soldier" transform="translate(946 431) scale(-.82 .82)"/>
+      <use href="#archer" transform="translate(1090 315) scale(-.78 .78)"/>
+      <use href="#archer" transform="translate(1045 329) scale(-.72 .72)"/>
+      <use href="#fallenHorse" transform="translate(867 500) scale(-.95 .95)"/>
+      <use href="#soldier" transform="translate(799 474) scale(-.74 .74)"/>
+    </g>
+
+    <path d="M280 304 Q550 160 851 305" fill="none" stroke="#f3d37d" stroke-width="3" stroke-dasharray="8 7" marker-end="url(#arrowHead)"/>
+    <text x="560" y="218" text-anchor="middle" fill="#fff1ba" font-family="sans-serif" font-size="17">활시위 당김 · 포물선 화살</text>
+    <path d="M859 318 L881 337" stroke="#f3d37d" stroke-width="3" marker-end="url(#arrowHead)"/>
+    <rect x="756" y="523" width="286" height="44" rx="8" fill="#151a1d" opacity=".84"/>
+    <text x="899" y="551" text-anchor="middle" fill="#f1d78a" font-family="sans-serif" font-size="16">말 피격 판정 → 낙마 후 보병 전환</text>
+  </g>
+  <rect x="70" y="146" width="1140" height="456" rx="8" fill="none" stroke="#9eaa8d" stroke-width="2" opacity=".7"/>
+  <text x="640" y="650" text-anchor="middle" fill="#e4ca82" font-family="sans-serif" font-size="20">저폴리 병종 모델 · 개별 공격 동작 · 부대 진형 지휘</text>
+  <text x="640" y="684" text-anchor="middle" fill="#aeb8bf" font-family="sans-serif" font-size="14">정적 개념도 — 실제 Unity 게임 화면 캡처가 아닙니다</text>
+</svg>
