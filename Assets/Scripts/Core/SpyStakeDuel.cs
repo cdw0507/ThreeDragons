@@ -643,8 +643,15 @@ namespace ThreeDragons.Core
                 ItemDef item = OfficerLife.ItemById(itemId);
                 if (OfficerLife.TransferItem(State, loser.OfficerId,
                         winner.OfficerId, itemId) && item != null)
+                {
+                    // 명품 담보를 빼앗긴 것도 가치에 비례해 원한 누적
+                    // (가격 500이면 +10, 1200이면 +24, 개당 최대 30)
+                    State.AddPairGrudge(loser.OfficerId,
+                        winner.OfficerId,
+                        Math.Max(3, Math.Min(30, item.Price / 50)));
                     text += "\n" + L.F("stake_item_confiscated",
                         item.Name, L.Name(winner.Officer));
+                }
             }
             loser.PledgedItemIds.Clear();
             if (loser.FamilyPledges.Count > 0)
