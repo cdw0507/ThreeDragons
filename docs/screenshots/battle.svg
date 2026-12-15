@@ -9,22 +9,44 @@
   <text x="1200" y="130" text-anchor="end" fill="#ddd" font-family="Noto Sans CJK KR, sans-serif" font-size="19">유표군 · 7,200명</text>
   <rect x="70" y="150" width="1140" height="430" rx="8" fill="#253223"/>
   <rect x="638" y="150" width="4" height="430" fill="#9da58f" opacity=".55"/>
-  <g fill="#507fb0">
-    <rect x="220" y="210" width="120" height="54" rx="26"/>
-    <rect x="160" y="310" width="120" height="54" rx="26"/>
-    <rect x="260" y="410" width="120" height="54" rx="26"/>
+  <defs>
+    <g id="infantry" stroke="#1b2530" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="0" cy="0" rx="17" ry="5" fill="#111" opacity=".4" stroke="none"/>
+      <path d="M-5-8 L-8 0 M5-8 L8 0 M-7-8 L7-8 L6-24 L-6-24 Z" fill="currentColor"/>
+      <circle cx="0" cy="-30" r="7" fill="#d8ae83"/>
+      <path d="M-8-30 Q0-42 8-30" fill="#d6b95d"/>
+      <path d="M12-9 L13-39" stroke="#c9ae71"/>
+      <path d="M-10-12 L-15-9 L-14-20 L-9-22 Z" fill="currentColor"/>
+    </g>
+    <g id="archer" stroke="#1b2530" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="0" cy="0" rx="17" ry="5" fill="#111" opacity=".4" stroke="none"/>
+      <path d="M-5-8 L-8 0 M5-8 L8 0 M-7-8 L7-8 L6-24 L-6-24 Z" fill="currentColor"/>
+      <circle cx="0" cy="-30" r="7" fill="#d8ae83"/>
+      <path d="M-8-30 Q0-42 8-30" fill="#d6b95d"/>
+      <path d="M12-10 Q23-23 12-37 M12-10 L12-37 M-2-22 L19-22" fill="none" stroke="#d6b95d"/>
+    </g>
+    <g id="cavalry" stroke="#1b2530" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="0" cy="0" rx="25" ry="5" fill="#111" opacity=".4" stroke="none"/>
+      <path d="M-21-10 Q-10-24 7-16 L16-9 L24-12 L20-3 L-17-3 Z" fill="#66543f"/>
+      <path d="M-13-5 L-17 0 M-5-5 L-2 0 M9-5 L13 0 M18-7 L21-1" fill="none"/>
+      <path d="M-6-17 L-5-27 L8-27 L11-15 Z" fill="currentColor"/>
+      <circle cx="2" cy="-33" r="6" fill="#d8ae83"/>
+      <path d="M-5-33 Q2-44 9-33" fill="#d6b95d"/>
+      <path d="M12-17 L17-41" stroke="#c9ae71"/>
+    </g>
+  </defs>
+  <g color="#547eb5">
+    <path d="M165 252 l30 0 M157 353 l32 0 M196 454 l28 0" stroke="#9eb5d1" stroke-width="3" opacity=".55"/>
+    <use href="#infantry" x="220" y="262"/><use href="#infantry" x="260" y="260"/><use href="#infantry" x="300" y="262"/>
+    <use href="#archer" x="170" y="362"/><use href="#archer" x="210" y="360"/><use href="#archer" x="250" y="362"/>
+    <use href="#cavalry" x="260" y="462"/><use href="#cavalry" x="310" y="460"/><use href="#cavalry" x="360" y="462"/>
   </g>
-  <g fill="#b6534d">
-    <rect x="940" y="210" width="120" height="54" rx="26"/>
-    <rect x="1000" y="310" width="120" height="54" rx="26"/>
-    <rect x="900" y="410" width="120" height="54" rx="26"/>
+  <g color="#b6534d">
+    <path d="M1085 252 l-30 0 M1123 353 l-32 0 M1084 454 l-28 0" stroke="#e5aaa6" stroke-width="3" opacity=".55"/>
+    <use href="#infantry" transform="translate(1030 262) scale(-1 1)"/><use href="#infantry" transform="translate(990 260) scale(-1 1)"/><use href="#infantry" transform="translate(950 262) scale(-1 1)"/>
+    <use href="#archer" transform="translate(1080 362) scale(-1 1)"/><use href="#archer" transform="translate(1040 360) scale(-1 1)"/><use href="#archer" transform="translate(1000 362) scale(-1 1)"/>
+    <use href="#cavalry" transform="translate(990 462) scale(-1 1)"/><use href="#cavalry" transform="translate(940 460) scale(-1 1)"/><use href="#cavalry" transform="translate(890 462) scale(-1 1)"/>
   </g>
-  <text x="280" y="244" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">보병 ▶</text>
-  <text x="220" y="344" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">궁병 ■</text>
-  <text x="320" y="444" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">기병 ▶</text>
-  <text x="1000" y="244" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">보병 ■</text>
-  <text x="1060" y="344" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">궁병 ■</text>
-  <text x="960" y="444" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">기병 ▶</text>
   <text x="640" y="655" text-anchor="middle" fill="#f1d78a" font-family="Noto Sans CJK KR, sans-serif" font-size="22">진형 유지 · 돌격 · 일기토 · 후퇴전</text>
   <rect x="1002" y="616" width="128" height="48" rx="8" fill="#4a535c"/>
   <text x="1066" y="647" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="20">배속 x2</text>

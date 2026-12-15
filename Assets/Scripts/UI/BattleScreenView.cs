@@ -104,8 +104,10 @@ namespace ThreeDragons.UI
             public Vector2 Pos;
             public Vector2 Home;
             public RectTransform Root;
-            public Image Body;
-            public Text Label;
+            public Image[] Figures;
+            public Sprite[] UnitFrames;
+            public float AnimationTime;
+            public int AnimationFrame = -1;
             public Image SelectRing;
         }
 
@@ -223,22 +225,13 @@ namespace ThreeDragons.UI
             public Image Body;
         }
 
-        private static readonly Color[] UnitColors =
-        {
-            new Color(0.45f, 0.55f, 0.35f), // 보병
-            new Color(0.85f, 0.65f, 0.25f), // 궁병
-            new Color(0.95f, 0.45f, 0.20f), // 연노병
-            new Color(0.30f, 0.55f, 0.90f), // 기마병
-            new Color(0.55f, 0.35f, 0.85f), // 중장기마병
-            new Color(0.60f, 0.45f, 0.30f), // 투석거
-            new Color(0.75f, 0.30f, 0.30f), // 충차
-        };
-
         private ManualBattleSetup _setup;
         private Mode _mode = Mode.Squad;
         private readonly List<Squad> _squads = new List<Squad>();
         private readonly List<Arrow> _arrows = new List<Arrow>();
         private readonly List<Text> _speedLabels = new List<Text>();
+        private readonly List<Sprite> _unitSprites = new List<Sprite>();
+        private readonly List<Texture2D> _unitTextures = new List<Texture2D>();
         private readonly System.Random _rng = new System.Random();
 
         private RectTransform _field;
@@ -626,26 +619,49 @@ namespace ThreeDragons.UI
 
                 RectTransform rt = UiFactory.CreatePanel(_field,
                     "Squad_" + (playerSide ? "P" : "E") + i,
-                    UnitColors[i]);
-                Place(rt, s.Pos.x, s.Pos.y, 92, 52);
+                    new Color(1f, 1f, 1f, 0f));
+                Place(rt, s.Pos.x, s.Pos.y, 116f, 64f);
                 s.Root = rt;
-                s.Body = rt.GetComponent<Image>();
-                RectTransform ring = UiFactory.CreatePanel(rt, "Ring",
-                    new Color(1f, 0.9f, 0.3f, 0.9f));
-                ring.anchorMin = new Vector2(0f, 1f);
-                ring.anchorMax = Vector2.one;
-                ring.offsetMin = new Vector2(0f, -5f);
-                ring.offsetMax = Vector2.zero;
+                Image rootImage = rt.GetComponent<Image>();
+                rootImage.raycastTarget = true;
+                RectTransform ring = UiFactory.CreatePanel(rt, "SelectionRing",
+                    Color.white);
+                Place(ring, 0f, -26f, 104f, 18f);
+                Image ringImage = ring.GetComponent<Image>();
+                ringImage.sprite = SelectionRingSprite();
+                ringImage.color = new Color(1f, 0.82f, 0.28f, 0.9f);
+                ringImage.raycastTarget = false;
                 s.SelectRing = ring.GetComponent<Image>();
-                Text label = UiFactory.CreateText(rt, "Label", "", 14,
-                    Color.white, TextAnchor.MiddleCenter);
-                UiFactory.Stretch(label.rectTransform);
-                label.raycastTarget = false;
-                s.Label = label;
+                s.Figures = new Image[3];
+                Color factionColor = playerSide
+                    ? _setup.AttackerColor : _setup.DefenderColor;
+                s.UnitFrames = new[]
+                {
+                    CreateUnitSprite(i, factionColor, false),
+                    CreateUnitSprite(i, factionColor, true),
+                };
+                for (int figureIndex = 0; figureIndex < s.Figures.Length;
+                    figureIndex++)
+                {
+                    GameObject figureObject = new GameObject("UnitFigure_" +
+                        figureIndex, typeof(RectTransform), typeof(Image));
+                    figureObject.transform.SetParent(rt, false);
+                    RectTransform figureRect =
+                        figureObject.GetComponent<RectTransform>();
+                    Place(figureRect, (figureIndex - 1) * 28f,
+                        figureIndex == 1 ? 2f : -1f, 42f, 56f);
+                    figureRect.localScale = new Vector3(
+                        playerSide ? 1f : -1f, 1f, 1f);
+                    Image figure = figureObject.GetComponent<Image>();
+                    figure.sprite = s.UnitFrames[0];
+                    figure.preserveAspect = true;
+                    figure.raycastTarget = false;
+                    s.Figures[figureIndex] = figure;
+                }
                 if (playerSide)
                 {
                     Button b = rt.gameObject.AddComponent<Button>();
-                    b.targetGraphic = s.Body;
+                    b.targetGraphic = rootImage;
                     b.interactable = !_setup.AutoBattle;
                     Squad captured = s;
                     b.onClick.AddListener(() =>
@@ -655,6 +671,281 @@ namespace ThreeDragons.UI
                 }
                 _squads.Add(s);
             }
+        }
+
+        private static Sprite _selectionRing;
+
+        private void AnimateSquad(Squad squad, float dt, bool moving)
+        {
+            squad.AnimationTime += dt * (moving ? 1f : 0.65f);
+            int frame = Mathf.FloorToInt(squad.AnimationTime *
+                (moving ? 5f : 1.5f)) % squad.UnitFrames.Length;
+            if (frame != squad.AnimationFrame)
+            {
+                squad.AnimationFrame = frame;
+                foreach (Image figure in squad.Figures)
+                    figure.sprite = squad.UnitFrames[frame];
+            }
+
+            for (int i = 0; i < squad.Figures.Length; i++)
+            {
+                float phase = squad.AnimationTime * (moving ? 17f : 3f) +
+                              i * 2.1f;
+                float bob = Mathf.Sin(phase) * (moving ? 2.2f : 0.7f);
+                RectTransform figureRect =
+                    squad.Figures[i].rectTransform;
+                figureRect.anchoredPosition = new Vector2(
+                    (i - 1) * 28f, (i == 1 ? 2f : -1f) + bob);
+                figureRect.localRotation = Quaternion.Euler(0f, 0f,
+                    moving ? Mathf.Sin(phase) * 2.5f : 0f);
+            }
+        }
+
+        private Sprite CreateUnitSprite(int unit, Color factionColor,
+            bool alternate)
+        {
+            const int width = 24;
+            const int height = 32;
+            Color32[] pixels = new Color32[width * height];
+            Color main = factionColor;
+            Color shadow = Color.Lerp(Color.black, factionColor, 0.38f);
+            Color trim = Color.Lerp(factionColor,
+                new Color(0.94f, 0.76f, 0.35f), 0.56f);
+            Color metal = new Color(0.78f, 0.82f, 0.79f);
+            Color skin = new Color(0.82f, 0.60f, 0.43f);
+            int stride = alternate ? 1 : 0;
+
+            if (unit == 3 || unit == 4)
+            {
+                // Horse body and legs.
+                FillPixelRect(pixels, width, height, 3, 7, 15, 8, shadow);
+                FillPixelRect(pixels, width, height, 5, 9, 12, 5, main);
+                FillPixelRect(pixels, width, height, 15, 10, 5, 5, shadow);
+                FillPixelRect(pixels, width, height, 16, 11, 3, 3, main);
+                FillPixelRect(pixels, width, height, 18, 12, 1, 1, metal);
+                DrawPixelLine(pixels, width, height, 5 + stride, 8,
+                    4 + stride, 2, shadow);
+                DrawPixelLine(pixels, width, height, 9 - stride, 8,
+                    10 - stride, 2, shadow);
+                DrawPixelLine(pixels, width, height, 14 + stride, 8,
+                    15 + stride, 2, shadow);
+                DrawPixelLine(pixels, width, height, 18 - stride, 9,
+                    18 - stride, 3, shadow);
+                FillPixelRect(pixels, width, height, 8, 8, 6, 2, trim);
+                if (unit == 4)
+                {
+                    FillPixelRect(pixels, width, height, 5, 12, 12, 3,
+                        metal);
+                    FillPixelRect(pixels, width, height, 7, 14, 8, 2,
+                        shadow);
+                }
+                DrawPixelLine(pixels, width, height, 17, 10, 21, 7, shadow);
+            }
+            else if (unit == 5)
+            {
+                // Catapult frame, throwing arm and wheels.
+                DrawPixelLine(pixels, width, height, 4, 8, 19, 8, shadow);
+                DrawPixelLine(pixels, width, height, 6, 9, 12, 18, main);
+                DrawPixelLine(pixels, width, height, 18, 9, 12, 18, main);
+                int wheelOffset = alternate ? 1 : 0;
+                DrawPixelLine(pixels, width, height, 12, 12, 12, 27,
+                    trim);
+                DrawPixelLine(pixels, width, height, 12, 27,
+                    alternate ? 21 : 19, alternate ? 24 : 23, shadow);
+                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 6,
+                    3, shadow);
+                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 6,
+                    3, shadow);
+                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 6,
+                    1, trim);
+                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 6,
+                    1, trim);
+                FillPixelRect(pixels, width, height, 9, 9, 7, 2, trim);
+                return FinishUnitSprite(pixels, width, height);
+            }
+            else if (unit == 6)
+            {
+                // Covered ram with a projecting battering beam and wheels.
+                FillPixelRect(pixels, width, height, 3, 11, 18, 11, shadow);
+                FillPixelRect(pixels, width, height, 5, 14, 14, 7, main);
+                FillPixelRect(pixels, width, height, 5, 23, 14, 2, trim);
+                FillPixelRect(pixels, width, height, 7, 26, 10, 2, shadow);
+                DrawPixelLine(pixels, width, height, 4, 14, 2, 8, shadow);
+                DrawPixelLine(pixels, width, height, 20, 14, 22, 8, shadow);
+                DrawPixelLine(pixels, width, height, 20, 12,
+                    alternate ? 22 : 23, 12, metal);
+                int wheelOffset = alternate ? 1 : 0;
+                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 8,
+                    3, shadow);
+                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 8,
+                    3, shadow);
+                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 8,
+                    1, trim);
+                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 8,
+                    1, trim);
+                return FinishUnitSprite(pixels, width, height);
+            }
+
+            // Polearm, bow, or repeating crossbow, behind the soldier.
+            if (unit == 0)
+            {
+                DrawPixelLine(pixels, width, height, 3, 4, 3, 30, shadow);
+                DrawPixelLine(pixels, width, height, 3, 27, 3, 31, metal);
+            }
+            else if (unit == 1)
+            {
+                DrawPixelLine(pixels, width, height, 19, 8, 21, 16, trim);
+                DrawPixelLine(pixels, width, height, 21, 16, 19, 24, trim);
+                DrawPixelLine(pixels, width, height, 19, 8, 19, 24,
+                    metal);
+                DrawPixelLine(pixels, width, height, 13, 16, 23, 16,
+                    shadow);
+            }
+            else if (unit == 2)
+            {
+                DrawPixelLine(pixels, width, height, 14, 15, 23, 15,
+                    shadow);
+                DrawPixelLine(pixels, width, height, 18, 12, 18, 18,
+                    trim);
+                DrawPixelLine(pixels, width, height, 17, 18, 23, 18,
+                    metal);
+            }
+            else if (unit == 3 || unit == 4)
+            {
+                DrawPixelLine(pixels, width, height, 20, 13, 22, 30,
+                    shadow);
+                DrawPixelLine(pixels, width, height, 21, 28, 22, 31,
+                    metal);
+            }
+
+            // Legs in alternating strides, torso, shield, head and helmet.
+            DrawPixelLine(pixels, width, height, 9, 9, 7 + stride, 3,
+                shadow);
+            DrawPixelLine(pixels, width, height, 12, 9, 14 - stride, 3,
+                shadow);
+            FillPixelRect(pixels, width, height, 7, 9, 8, 10, shadow);
+            FillPixelRect(pixels, width, height, 8, 10, 6, 8, main);
+            FillPixelRect(pixels, width, height, 15, 10, 4, 8, shadow);
+            FillPixelRect(pixels, width, height, 16, 11, 2, 6, main);
+            FillPixelRect(pixels, width, height, 9, 19, 5, 5, skin);
+            FillPixelRect(pixels, width, height, 8, 23, 7, 3, shadow);
+            FillPixelRect(pixels, width, height, 9, 24, 5, 2, trim);
+            FillPixelRect(pixels, width, height, 10, 21, 1, 1, shadow);
+            if (unit == 3 || unit == 4)
+            {
+                FillPixelRect(pixels, width, height, 9, 26, 5, 3, main);
+                DrawPixelLine(pixels, width, height, 11, 28, 11, 31,
+                    trim);
+            }
+            if (unit == 1 || unit == 2)
+            {
+                FillPixelRect(pixels, width, height, 8, 13, 7, 2, trim);
+                DrawPixelLine(pixels, width, height, 8, 14, 4, 19, shadow);
+            }
+            return FinishUnitSprite(pixels, width, height);
+        }
+
+        private Sprite FinishUnitSprite(Color32[] pixels, int width,
+            int height)
+        {
+            Texture2D texture = new Texture2D(width, height,
+                TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            Sprite sprite = Sprite.Create(texture,
+                new Rect(0f, 0f, width, height),
+                new Vector2(0.5f, 0.2f), 32f);
+            _unitTextures.Add(texture);
+            _unitSprites.Add(sprite);
+            return sprite;
+        }
+
+        private static void FillPixelRect(Color32[] pixels, int width,
+            int height, int x, int y, int rectWidth, int rectHeight,
+            Color color)
+        {
+            Color32 pixel = color;
+            for (int py = y; py < y + rectHeight; py++)
+            for (int px = x; px < x + rectWidth; px++)
+                if (px >= 0 && px < width && py >= 0 && py < height)
+                    pixels[py * width + px] = pixel;
+        }
+
+        private static void FillPixelCircle(Color32[] pixels, int width,
+            int height, int centerX, int centerY, int radius, Color color)
+        {
+            Color32 pixel = color;
+            for (int y = -radius; y <= radius; y++)
+            for (int x = -radius; x <= radius; x++)
+            {
+                if (x * x + y * y > radius * radius) continue;
+                int px = centerX + x;
+                int py = centerY + y;
+                if (px >= 0 && px < width && py >= 0 && py < height)
+                    pixels[py * width + px] = pixel;
+            }
+        }
+
+        private static void DrawPixelLine(Color32[] pixels, int width,
+            int height, int x0, int y0, int x1, int y1, Color color)
+        {
+            Color32 pixel = color;
+            int dx = Mathf.Abs(x1 - x0);
+            int sx = x0 < x1 ? 1 : -1;
+            int dy = -Mathf.Abs(y1 - y0);
+            int sy = y0 < y1 ? 1 : -1;
+            int error = dx + dy;
+            while (true)
+            {
+                if (x0 >= 0 && x0 < width && y0 >= 0 && y0 < height)
+                    pixels[y0 * width + x0] = pixel;
+                if (x0 == x1 && y0 == y1) break;
+                int doubledError = 2 * error;
+                if (doubledError >= dy)
+                {
+                    error += dy;
+                    x0 += sx;
+                }
+                if (doubledError <= dx)
+                {
+                    error += dx;
+                    y0 += sy;
+                }
+            }
+        }
+
+        private static Sprite SelectionRingSprite()
+        {
+            if (_selectionRing != null) return _selectionRing;
+            const int size = 64;
+            const float outerRadius = 29f;
+            const float innerRadius = 25f;
+            Texture2D texture = new Texture2D(size, size,
+                TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float distance = Vector2.Distance(new Vector2(x, y),
+                    new Vector2(size / 2f, size / 2f));
+                texture.SetPixel(x, y, distance >= innerRadius &&
+                    distance <= outerRadius ? Color.white : Color.clear);
+            }
+            texture.Apply();
+            _selectionRing = Sprite.Create(texture,
+                new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f));
+            return _selectionRing;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (Sprite sprite in _unitSprites)
+                if (sprite != null) Destroy(sprite);
+            foreach (Texture2D texture in _unitTextures)
+                if (texture != null) Destroy(texture);
         }
 
         private float SideTroops(bool playerSide)
@@ -844,15 +1135,11 @@ namespace ThreeDragons.UI
                     : s.Home.x;
                 float speed = (s.Unit == 3 || s.Unit == 4 ? 55f : 34f) *
                     (s.Charge ? 1f : formationSpeed);
+                bool moving = Mathf.Abs(targetX - s.Pos.x) > 0.1f;
                 s.Pos.x = Mathf.MoveTowards(s.Pos.x, targetX, speed * dt);
                 s.Root.anchoredPosition = s.Pos;
                 s.SelectRing.enabled = s.PlayerSide && s.Selected;
-                int eliteShown = (int)(s.EliteTroops + s.EliteMarching);
-                s.Label.text = L.Get(EconomyUnits.UnitKeys[s.Unit]) +
-                    "\n" + (int)(s.Troops + s.Marching) +
-                    (eliteShown > 0
-                        ? " " + L.F("bs_elite_short", eliteShown) : "") +
-                    (s.Charge ? " ▶" : " ■");
+                AnimateSquad(s, dt, moving);
                 s.Root.gameObject.SetActive(
                     s.Troops + s.Marching + s.Reserve > 1f);
             }
@@ -2300,10 +2587,6 @@ namespace ThreeDragons.UI
                 float loss = Math.Min(sq.Troops,
                     25f + f.ThrowerMight * 0.6f);
                 sq.Troops -= loss;
-                if (sq.Label != null)
-                    sq.Label.text = L.Get(EconomyUnits.UnitKeys[sq.Unit]) +
-                        "\n" + (int)(sq.Troops + sq.Marching) +
-                        (sq.Charge ? " ▶" : " ■");
                 f.Hp -= 6f;
                 f.ThrowVx *= 0.55f;
                 SetStatus(L.F("bs_throw_hit", (int)loss));
