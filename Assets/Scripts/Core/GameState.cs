@@ -187,6 +187,12 @@ namespace ThreeDragons.Core
         public Dictionary<string, int> OfficerLoyalty = new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastActiveTurn =
             new Dictionary<string, int>();
+        // 세력 합류 턴 / 포로 회유로 합류한 턴. 소국 군주가
+        // 회유 장수에게 포상을 자주 해 유지하는 AI 판단에 씁니다.
+        public Dictionary<string, int> OfficerJoinedTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerPrisonerRecruitTurn =
+            new Dictionary<string, int>();
         public HashSet<string> DeadOfficers = new HashSet<string>();
         // 포로: 장수 id -> 잡은 세력 id / 원래 세력 id
         public Dictionary<string, string> PrisonerOf = new Dictionary<string, string>();
@@ -910,6 +916,69 @@ namespace ThreeDragons.Core
             foreach (string f in OfficerFaction.Values)
                 if (f == factionId) n++;
             return n;
+        }
+
+        /// <summary>군주의 기본 목표. 장수가 적으면 장수 늘리기가
+        /// 우선이고, 도시 대비 장수가 포화되면 빈땅·타국 도시를
+        /// 빼앗는 확장이 목표가 되며, 칭왕 이후에는 황제가 목표라
+        /// 주변국가 도시를 빼앗는 데 집중합니다.</summary>
+        public enum RulerGoal
+        {
+            RecruitOfficers,
+            ExpandTerritory,
+            ImperialAmbition,
+        }
+
+        /// <summary>도시 수 대비 적정 장수 수(도시당 3명).
+        /// 도시 명령·수비·출병을 나눠 맡길 최소 규모입니다.</summary>
+        public int OfficerTargetCount(string factionId)
+        {
+            return Math.Max(3, CitiesOf(factionId).Count * 3);
+        }
+
+        public RulerGoal RulerGoalOf(string factionId)
+        {
+            FactionState f;
+            if (string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return RulerGoal.RecruitOfficers;
+            if (f.TitleRank >= 1)
+                return RulerGoal.ImperialAmbition;
+            int officers = OfficerCountOf(factionId);
+            int cities = Math.Max(1, CitiesOf(factionId).Count);
+            // 도시당 2명 미만이면 장수 부족입니다. 절대 수가
+            // 12명 이하인 소국도 도시가 적어 비율만 높아 보여도
+            // 명령·수비·출병을 나눌 장수가 부족하므로 확보 우선.
+            if (officers <= 12 || officers < cities * 2)
+                return RulerGoal.RecruitOfficers;
+            // 포화는 도시당 3명 이상이면서 절대 수도 충분할 때.
+            if (officers >= cities * 3 && officers >= 20)
+                return RulerGoal.ExpandTerritory;
+            // 중간 구간은 부족 압박이 남아 있으면 장수 확보,
+            // 아니면 확장 준비로 봅니다.
+            return OfficerScarcityPressure(factionId) >= 12
+                ? RulerGoal.RecruitOfficers
+                : RulerGoal.ExpandTerritory;
+        }
+
+        public string RulerGoalName(string factionId)
+        {
+            RulerGoal goal = RulerGoalOf(factionId);
+            return L.Get(goal == RulerGoal.ImperialAmbition
+                ? "ruler_goal_imperial"
+                : goal == RulerGoal.ExpandTerritory
+                    ? "ruler_goal_expand" : "ruler_goal_recruit");
+        }
+
+        /// <summary>최근 포로 회유로 합류한 장수인지(합류 후
+        /// 24개월). 충성이 낮아 이반하기 쉬워 포상 우선 대상입니다.</summary>
+        public bool IsRecentPrisonerRecruit(string officerId)
+        {
+            int turn;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerPrisonerRecruitTurn.TryGetValue(
+                       officerId, out turn) &&
+                   TurnCount - turn <= 24;
         }
 
         public int TotalTroopsOf(string factionId)
@@ -1762,10 +1831,15 @@ namespace ThreeDragons.Core
             PrisonerOrigin.TryGetValue(officerId, out origin);
             PrisonerOf.Remove(officerId);
             PrisonerOrigin.Remove(officerId);
-            // 매력 높은 군주는 등용을 강요하지 않고 포로를
-            // 석방해 신뢰를 쌓을 때가 많고, 저매력은 거의
-            // 석방하지 않습니다.
-            if (rng.Next(100) < PrisonerReleaseChance(captor))
+            // 군주 목표: 장수가 적으면 포로를 놓아주기보다
+            // 회유해 장수를 늘리는 쪽을 우선합니다. 매력 높은
+            // 군주는 석방해 신뢰를 쌓을 때가 많지만, 장수 확보가
+            // 목표면 석방 선택을 크게 줄입니다.
+            RulerGoal goal = RulerGoalOf(captor);
+            int releaseChance = PrisonerReleaseChance(captor);
+            if (goal == RulerGoal.RecruitOfficers)
+                releaseChance /= 4;
+            if (rng.Next(100) < releaseChance)
             {
                 Officer captorRuler = RulerOf(captor);
                 if (captorRuler != null) AddTrust(captorRuler.id, 3);
@@ -1773,14 +1847,18 @@ namespace ThreeDragons.Core
                     AddRelation(captor, origin, 5);
                 AddLog(L.F("log_prisoner_released_free", L.Name(o)));
             }
-            else if (rng.Next(100) < PrisonerRecruitChance(captor, o))
+            else if (rng.Next(100) < PrisonerRecruitChance(captor, o) +
+                     PrisonerPersuasionBonus(captor))
             {
                 // 가족이 잡은 세력에 의탁 중이면 의탁 관계로 충성이
-                // 더 붙습니다(가문 관계 수치).
+                // 더 붙습니다(가문 관계 수치). 회유 포상을 쓴
+                // 소국은 합류 충성도 조금 높게 시작합니다.
                 string familyHolder;
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
-                    out familyHolder) && familyHolder == captor ? 65 : 45;
+                    out familyHolder) && familyHolder == captor ? 65
+                    : goal == RulerGoal.RecruitOfficers ? 52 : 45;
                 JoinFaction(officerId, captor, loyalty);
+                OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
                     RecordBetrayal(officerId, 8,
@@ -1800,6 +1878,23 @@ namespace ThreeDragons.Core
                 }
                 AddLog(L.F("log_prisoner_released_free", L.Name(o)));
             }
+        }
+
+        /// <summary>AI 포로 회유 보너스(%p). 장수 확보가 목표인
+        /// 군주는 포상·선물을 써서 회유합니다(자금 200 지출).
+        /// 결과 확률 자체를 공짜로 올리는 게 아니라 행위 비용입니다.
+        /// 플레이어 포로 처우 확률 표시에는 적용하지 않습니다.</summary>
+        public int PrisonerPersuasionBonus(string captorFaction)
+        {
+            if (RulerGoalOf(captorFaction) !=
+                    RulerGoal.RecruitOfficers)
+                return 0;
+            FactionState f;
+            if (!Factions.TryGetValue(captorFaction, out f) ||
+                f.Gold < RewardCost + 300)
+                return 0;
+            f.Gold -= RewardCost;
+            return 12;
         }
 
         /// <summary>AI 군주가 포로를 자발적으로 석방할 확률(%).
@@ -1869,6 +1964,7 @@ namespace ThreeDragons.Core
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45;
                 JoinFaction(officerId, captor, loyalty);
+                OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
                     RecordBetrayal(officerId, 8,
@@ -2010,6 +2106,9 @@ namespace ThreeDragons.Core
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = loyalty;
             OfficerLastActiveTurn[officerId] = TurnCount;
+            OfficerJoinedTurn[officerId] = TurnCount;
+            // 포로 회유 기록은 회유 합류 경로에서 다시 기록합니다.
+            OfficerPrisonerRecruitTurn.Remove(officerId);
         }
 
 
@@ -2758,11 +2857,16 @@ namespace ThreeDragons.Core
             {
                 if (!f.Alive || f.IsPlayer || f.Id == "Neutral")
                     continue;
+                // 장수가 도시 대비 포화돼 확장이 목표인 군주는
+                // 칭왕을 서두르고, 왕이 된 뒤에는 황제가 목표라
+                // 칭제 판정도 더 자주 시도합니다.
+                bool saturated = OfficerCountOf(f.Id) >=
+                    Math.Max(1, CitiesOf(f.Id).Count) * 2;
                 if (CanClaimEmperor(f.Id) &&
-                    rng.NextDouble() < 0.20)
+                    rng.NextDouble() < (f.TitleRank >= 1 ? 0.35 : 0.20))
                     ClaimEmperor(f.Id);
                 else if (CanClaimKing(f.Id) &&
-                         rng.NextDouble() < 0.10)
+                         rng.NextDouble() < (saturated ? 0.25 : 0.10))
                     ClaimKing(f.Id);
             }
         }

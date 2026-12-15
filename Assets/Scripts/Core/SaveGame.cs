@@ -75,6 +75,8 @@ namespace ThreeDragons.Core
         public string items;
         // v13: 직무 불가(전투 출정 등) 마지막 턴과 사유 키
         public int away_until_turn; public string away_reason;
+        // v42: 세력 합류 턴 / 포로 회유 합류 턴(-1=아님)
+        public int joined_turn; public int prisoner_recruit_turn;
     }
 
     [Serializable]
@@ -240,7 +242,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 41;
+        public int version = 42;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -485,6 +487,13 @@ namespace ThreeDragons.Core
                 string awayReason;
                 state.OfficerAwayReason.TryGetValue(kv.Key,
                     out awayReason);
+                int joinedTurn, prisonerRecruitTurn;
+                if (!state.OfficerJoinedTurn.TryGetValue(kv.Key,
+                        out joinedTurn))
+                    joinedTurn = -1;
+                if (!state.OfficerPrisonerRecruitTurn.TryGetValue(
+                        kv.Key, out prisonerRecruitTurn))
+                    prisonerRecruitTurn = -1;
                 d.officers.Add(new SaveOfficer
                 {
                     id = kv.Key, faction = kv.Value, city = city ?? "",
@@ -501,6 +510,8 @@ namespace ThreeDragons.Core
                         kv.Key).ConvertAll(i => i.Id).ToArray()),
                     away_until_turn = awayUntil,
                     away_reason = awayReason ?? "",
+                    joined_turn = joinedTurn,
+                    prisoner_recruit_turn = prisonerRecruitTurn,
                 });
             }
             d.dead_officers.AddRange(state.DeadOfficers);
@@ -1257,6 +1268,8 @@ namespace ThreeDragons.Core
             state.OfficerVisits.Clear();
             state.OfficerAwayUntilTurn.Clear();
             state.OfficerAwayReason.Clear();
+            state.OfficerJoinedTurn.Clear();
+            state.OfficerPrisonerRecruitTurn.Clear();
             state.OfficerGrudgeFaction.Clear();
             state.OfficerGrudge.Clear();
             state.OfficerFreeAgentSinceTurn.Clear();
@@ -1300,6 +1313,15 @@ namespace ThreeDragons.Core
                         if (OfficerLife.ItemById(itemId) != null)
                             set.Add(itemId);
                     if (set.Count > 0) state.OfficerItems[so.id] = set;
+                }
+                if (d.version >= 42)
+                {
+                    if (so.joined_turn >= 0)
+                        state.OfficerJoinedTurn[so.id] =
+                            so.joined_turn;
+                    if (so.prisoner_recruit_turn >= 0)
+                        state.OfficerPrisonerRecruitTurn[so.id] =
+                            so.prisoner_recruit_turn;
                 }
                 if (d.version >= 13 && so.away_until_turn > 0)
                 {
