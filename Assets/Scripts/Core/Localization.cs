@@ -880,6 +880,8 @@ namespace ThreeDragons.Core
             { "spy_inf_perk_both", new[] { "★ 문무겸비: 둘러대기·변복·시체 치우기·질주가 모두 중첩되어 웬만하면 안 걸리고, 걸려도 거의 잡히지 않습니다.", "★ Scholar-warrior: excuses, uniform, corpse cleanup and sprint all stack — rarely detected, almost never caught." } },
             { "spy_inf_perk_horse", new[] { "🐎 명마 {0} 소지: 자동·수동 모두 무조건 안 잡히고 도망이 보장됩니다 (그물·포위망 무효).", "🐎 Famous horse {0}: never captured, escape guaranteed (nets and encirclement negated)." } },
             { "spy_inf_horse_escape", new[] { "🐎 명마 {0}가 그물과 포위망을 뿌리칩니다! 도망 보장!", "🐎 {0} breaks free of the net and encirclement! Escape guaranteed!" } },
+            { "spy_inf_horse_call", new[] { "{0}, 가자~!", "{0}, let's go~!" } },
+            { "spy_inf_horse_mounted", new[] { "🐎 {0}에 올라탔습니다! 그대로 탈출!", "🐎 Mounted {0}! Ride out!" } },
             { "spy_inf_perk_hud_horse", new[] { "도망보장", "escape guaranteed" } },
             { "spy_inf_style_balanced", new[] { "균형형: 건물별 변복 대사로 시간을 벌고, 중심점 ◎ 2초 조사를 노리세요. 무리하면 패스(자동 처리)도 방법입니다.", "Balanced: buy time with building disguise excuses and aim for the 2s center ◎ survey. Passing (auto) is also an option." } },
             { "spy_inf_style_common", new[] { "공통: 중심점 ◎에서 2초면 조사 완료(가장자리는 느림), 정보 획득 후 출구로 탈출.", "Common: 2s on the center ◎ completes a survey (edges are slower); escape via the exit with your intel." } },

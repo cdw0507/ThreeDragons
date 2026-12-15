@@ -203,6 +203,11 @@ namespace ThreeDragons.UI
         private bool _hasHorse;      // 명마 소지: 포획 무효
         private string _horseName = "";
         private float _horseDashTimer; // 명마 탈출 질주
+        private float _horseCallCooldown;
+        private float _horseRunTimer = -1f; // 말 달려오는 중
+        private Vector2 _horseFrom;
+        private RectTransform _horseToken;
+        private Text _horseTokenLabel;
         private RectTransform _autoPanel;
         private Text _autoPercent;
         private Text _autoWatch;
@@ -278,7 +283,10 @@ namespace ThreeDragons.UI
             ItemDef horse = _executor != null
                 ? OfficerLife.HorseOf(_state, _executor.id) : null;
             _hasHorse = horse != null;
-            _horseName = horse != null ? horse.NameKo : "";
+            _horseName = horse != null
+                ? (L.IsEnglish ? horse.NameEn : horse.NameKo) : "";
+            if (_hasHorse && string.IsNullOrEmpty(_horseName))
+                _horseName = L.Get("life_kind_horse");
 
             _root = GetComponent<RectTransform>();
             UiFactory.Stretch(_root);
@@ -929,6 +937,9 @@ namespace ThreeDragons.UI
             if (_attackCooldown > 0f) _attackCooldown -= dt;
             if (_slowTimer > 0f) _slowTimer -= dt;
             if (_horseDashTimer > 0f) _horseDashTimer -= dt;
+            if (_horseCallCooldown > 0f)
+                _horseCallCooldown -= dt;
+            UpdateHorseCall(dt);
             if (_exitArmTimer < 3f) _exitArmTimer += dt;
 
             UpdatePlayer(dt);
@@ -1991,20 +2002,128 @@ namespace ThreeDragons.UI
             Finish(false);
         }
 
+        // 명마 이름 호격 조사: 받침 있으면 "아", 없으면 "야".
+        // 단, "적토마/백마"처럼 마로 끝나면 조사 없이 부릅니다.
+        // 예: 적로→"적로야", 절영→"절영아", 적토마→"적토마".
+        private string HorseCallName()
+        {
+            string name = string.IsNullOrEmpty(_horseName)
+                ? L.Get("life_kind_horse") : _horseName;
+            if (L.IsEnglish) return name;
+            if (name.EndsWith("마")) return name;
+            char last = name[name.Length - 1];
+            bool hasBatchim = last >= 0xAC00 && last <= 0xD7A3 &&
+                              (last - 0xAC00) % 28 != 0;
+            return name + (hasBatchim ? "아" : "야");
+        }
+
+        // 말이 출구 쪽에서 달려오는 연출 시작.
+        private void StartHorseRun()
+        {
+            if (_phase != Phase.Playing) return;
+            _horseRunTimer = 0f;
+            _horseFrom = _exitPos + new Vector2(0, -70f);
+            if (_horseToken == null)
+            {
+                _horseToken = UiFactory.CreatePanel(_arena,
+                    "Horse", new Color(0.55f, 0.32f, 0.18f, 0.95f));
+                Image img = _horseToken.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.sprite = UiFactory.CircleSprite();
+                    img.raycastTarget = false;
+                }
+                _horseTokenLabel = UiFactory.CreateText(
+                    _horseToken, "Label", "🐎", 34,
+                    Color.white, TextAnchor.MiddleCenter);
+                Place(_horseTokenLabel.rectTransform, 0, 4, 70, 44);
+            }
+            _horseToken.gameObject.SetActive(true);
+            Place(_horseToken, _horseFrom.x, _horseFrom.y, 64, 52);
+            _horseToken.SetAsLastSibling();
+            SoundManager.Ensure().PlaySfx("whoosh");
+        }
+
+        private void UpdateHorseCall(float dt)
+        {
+            if (_horseToken == null) return;
+            if (_horseRunTimer >= 0f)
+            {
+                _horseRunTimer += dt;
+                float k = Mathf.Clamp01(_horseRunTimer / 0.9f);
+                float ease = 1f - (1f - k) * (1f - k);
+                Vector2 pos = Vector2.Lerp(_horseFrom,
+                    _playerPos, ease);
+                // 질주 바운스 + 먼지
+                pos.y += Mathf.Abs(Mathf.Sin(
+                    _horseRunTimer * 18f)) * 10f;
+                Place(_horseToken, pos.x, pos.y, 64, 52);
+                _horseToken.SetAsLastSibling();
+                if (_rng.NextDouble() < 0.5)
+                    MinigameFx.Burst(_arena,
+                        pos + new Vector2(0, -18),
+                        new Color(0.85f, 0.75f, 0.55f, 0.7f),
+                        4, 90f);
+                if (k >= 1f)
+                {
+                    // 도착: 올라타고 탈출 질주 시작
+                    _horseRunTimer = -1f;
+                    _horseDashTimer = 2.5f;
+                    _slowTimer = 0f;
+                    _status.text = L.F("spy_inf_horse_mounted",
+                        _horseName);
+                    MinigameFx.Burst(_arena, _playerPos,
+                        new Color(1f, 0.85f, 0.4f), 20, 280f);
+                    SoundManager.Ensure().PlaySfx("chime");
+                }
+                return;
+            }
+            if (_horseDashTimer > 0f)
+            {
+                // 탄 상태: 말이 플레이어를 따라 질주
+                Vector2 pos = _playerPos - _playerFacing * 8f +
+                    new Vector2(0,
+                        Mathf.Abs(Mathf.Sin(Time.time * 16f)) * 7f);
+                Place(_horseToken, pos.x, pos.y, 64, 52);
+                _horseToken.SetAsLastSibling();
+                if (_rng.NextDouble() < 0.6)
+                    MinigameFx.Burst(_arena,
+                        pos - _playerFacing * 30f,
+                        new Color(0.85f, 0.75f, 0.55f, 0.7f),
+                        4, 110f);
+            }
+            else if (_horseToken.gameObject.activeSelf)
+                _horseToken.gameObject.SetActive(false);
+        }
+
         private void Captured()
         {
             if (_phase != Phase.Playing) return;
             if (_hasHorse)
             {
-                // 명마: 그물·포위망을 뿌리치고 도망 보장.
-                // 포획 대신 탈출 질주가 발동합니다.
-                _horseDashTimer = 2.5f;
+                // 명마 호출 연출: 두루마리 대사 후 말이 달려와
+                // 태우고 탈출 질주합니다. 포획은 무조건 무효.
                 _slowTimer = 0f;
+                if (_horseCallCooldown > 0f ||
+                    _horseRunTimer >= 0f)
+                {
+                    _horseDashTimer =
+                        Math.Max(_horseDashTimer, 2.5f);
+                    return;
+                }
+                _horseCallCooldown = 7f;
                 _status.text = L.F("spy_inf_horse_escape",
                     _horseName);
-                MinigameFx.Burst(_arena, _playerPos,
-                    new Color(1f, 0.85f, 0.4f), 18, 260f);
-                SoundManager.Ensure().PlaySfx("whoosh");
+                Action startRun = StartHorseRun;
+                if (_executor != null)
+                    DialogueScroll.Show(_root,
+                        new List<DialogueLine>
+                        {
+                            new DialogueLine(_executor,
+                                L.F("spy_inf_horse_call",
+                                    HorseCallName())),
+                        }, _auto ? null : startRun);
+                if (_auto) StartHorseRun();
                 return;
             }
             _status.text = L.Get("spy_inf_captured");
