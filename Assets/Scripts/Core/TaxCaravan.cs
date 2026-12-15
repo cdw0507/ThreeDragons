@@ -22,6 +22,11 @@ namespace ThreeDragons.Core
         public string FamilyNameKo = "";
         public string FamilyNameEn = "";
         public int FaceSeed;
+        // 동행 가족 능력치(초상화와 함께 표시)
+        public int FamilyCharm;
+        public int FamilyIntelligence;
+        public int FamilyPolitics;
+        public int FamilyHousekeeping;
     }
 
     public class TaxRaidResult
@@ -34,6 +39,7 @@ namespace ThreeDragons.Core
         public int PrivateAfter;
         public int GoldLoot;
         public int RiceLoot;
+        public int AbsorbedPrivate; // 포로 호위 중 사병 흡수 수
         public bool Captured;
         public bool ArrestedOwn;
         public int TrustDelta;
@@ -122,14 +128,24 @@ namespace ThreeDragons.Core
                     MerchantNameEn = MerchantEn[h % MerchantEn.Length],
                     FaceSeed = h % 100000 + 1,
                 };
-                // 민간인 상인 가족 동행(랜덤): 아내 또는 성인 딸
+                // 민간인 상인 가족 동행(랜덤): 아내/첩/성인 딸
                 if (h % 100 < 35)
                 {
-                    caravan.FamilyKind = (h / 100) % 2 == 0
-                        ? "wife" : "daughter";
+                    int kind = (h / 100) % 3;
+                    caravan.FamilyKind = kind == 0 ? "wife"
+                        : kind == 1 ? "concubine" : "daughter";
                     int wi = (h / 7) % WomanKo.Length;
                     caravan.FamilyNameKo = WomanKo[wi];
                     caravan.FamilyNameEn = WomanEn[wi];
+                    CommonWomanProfile profile =
+                        CommonWomanProfile.Roll(
+                            new Random(caravan.FaceSeed));
+                    caravan.FamilyCharm = profile.Charm;
+                    caravan.FamilyIntelligence =
+                        profile.Intelligence;
+                    caravan.FamilyPolitics = profile.Politics;
+                    caravan.FamilyHousekeeping =
+                        profile.Housekeeping;
                 }
                 list.Add(caravan);
             }
@@ -192,6 +208,15 @@ namespace ThreeDragons.Core
 
             if (result.Won)
             {
+                // 상인단 포로 호위의 1/2을 정예 사병으로 흡수
+                // (사병 상한까지). 금·쌀은 전량 몰수합니다.
+                int cap = OfficerLife.PrivateTroopCap(state, actor);
+                result.AbsorbedPrivate = Math.Max(0, Math.Min(
+                    caravan.EscortTroops / 2,
+                    cap - result.PrivateAfter));
+                result.PrivateAfter += result.AbsorbedPrivate;
+                state.OfficerPrivateTroops[actor.id] =
+                    result.PrivateAfter;
                 result.GoldLoot = caravan.Gold;
                 result.RiceLoot = caravan.Rice;
                 // 금은 약탈한 장수 개인돈으로, 쌀은 세력 비축으로
@@ -225,7 +250,9 @@ namespace ThreeDragons.Core
                 result.Message = L.F("log_tax_raid_win",
                     L.Name(actor), state.FactionName(caravan.FactionId),
                     caravan.Gold, caravan.Rice,
-                    result.PrivateBefore - result.PrivateAfter);
+                    result.PrivateBefore -
+                        (result.PrivateAfter - result.AbsorbedPrivate),
+                    result.AbsorbedPrivate);
             }
             else
             {
@@ -284,8 +311,14 @@ namespace ThreeDragons.Core
                 return null;
             TaxCaravan caravan = result.Caravan;
             Officer actor = result.Actor;
-            var profile = CommonWomanProfile.Roll(
-                new Random(caravan.FaceSeed));
+            var profile = new CommonWomanProfile
+            {
+                FaceSeed = caravan.FaceSeed,
+                Charm = caravan.FamilyCharm,
+                Intelligence = caravan.FamilyIntelligence,
+                Politics = caravan.FamilyPolitics,
+                Housekeeping = caravan.FamilyHousekeeping,
+            };
             string msg;
             if (choice == "release" || string.IsNullOrEmpty(choice))
             {

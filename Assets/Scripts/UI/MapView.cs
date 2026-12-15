@@ -309,8 +309,7 @@ namespace ThreeDragons.UI
             bool own = caravan.FactionId == _state.PlayerFactionId;
             string family = string.IsNullOrEmpty(caravan.FamilyKind)
                 ? "" : L.F("tax_caravan_family",
-                    L.Get(caravan.FamilyKind == "wife"
-                        ? "tax_family_wife" : "tax_family_daughter"),
+                    L.Get("tax_family_" + caravan.FamilyKind),
                     L.IsEnglish ? caravan.FamilyNameEn
                                 : caravan.FamilyNameKo);
             float y = -16f;
@@ -390,11 +389,39 @@ namespace ThreeDragons.UI
             if (result.Won &&
                 !string.IsNullOrEmpty(result.Caravan.FamilyKind))
             {
+                // 초상화 + 이름 + 능력치를 보고 빼앗을지 정합니다
+                var profile = new CommonWomanProfile
+                {
+                    FaceSeed = result.Caravan.FaceSeed,
+                    Charm = result.Caravan.FamilyCharm,
+                    Intelligence = result.Caravan.FamilyIntelligence,
+                    Politics = result.Caravan.FamilyPolitics,
+                    Housekeeping = result.Caravan.FamilyHousekeeping,
+                };
+                CommonWomanPortraitView portrait =
+                    CommonWomanPortraitView.Create(panel, 150f, profile);
+                RectTransform portraitRt =
+                    portrait.GetComponent<RectTransform>();
+                UiFactory.SetRect(portraitRt, new Vector2(0f, 1f),
+                    new Vector2(0f, 1f), new Vector2(16f, y),
+                    new Vector2(150f, 150f));
+                Text stats = UiFactory.CreateText(panel, "FamilyStats",
+                    L.F("common_woman_profile",
+                        L.IsEnglish ? result.Caravan.FamilyNameEn
+                                    : result.Caravan.FamilyNameKo,
+                        L.Get("tax_family_" +
+                              result.Caravan.FamilyKind),
+                        profile.Charm, profile.Intelligence,
+                        profile.Politics, profile.Housekeeping),
+                    19, UiFactory.TextMain, TextAnchor.UpperLeft);
+                UiFactory.SetRect(stats.rectTransform,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(180f, y), new Vector2(-16f, 150f), true);
+                y -= 162f;
                 Text choice = UiFactory.CreateText(panel, "Choice",
                     L.F("tax_family_choice",
-                        L.Get(result.Caravan.FamilyKind == "wife"
-                            ? "tax_family_wife"
-                            : "tax_family_daughter"),
+                        L.Get("tax_family_" +
+                              result.Caravan.FamilyKind),
                         L.IsEnglish ? result.Caravan.FamilyNameEn
                                     : result.Caravan.FamilyNameKo),
                     18, UiFactory.Accent, TextAnchor.UpperLeft);
@@ -436,7 +463,7 @@ namespace ThreeDragons.UI
                     new Vector2(16f, y), new Vector2(-16f, 44f), true);
             }
             if (_detailContent != null)
-                _detailContent.sizeDelta = new Vector2(0f, 640f);
+                _detailContent.sizeDelta = new Vector2(0f, 860f);
         }
 
         /// <summary>영토 오버레이: 소유권이 바뀐 경우에만 다시 그립니다.</summary>
