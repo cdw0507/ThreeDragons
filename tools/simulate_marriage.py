@@ -24,7 +24,7 @@
 
 전쟁 생존: 각 세력은 이웃 세력 전력(도시·장수·사병·자금)과
 비교한 월간 멸망 위험을 받습니다. 약탈로 얻은 사병·자금은
-전력을 올려 생존에 기여하고, 자녀 장수는 15년 뒤에야 장수풀에
+전력을 올려 생존에 기여하고, 자녀 장수는 16년 뒤에야 장수풀에
 합류하므로 초기 생존은 약탈 보상과 지형·동맹이 좌우합니다.
 동맹 보호는 국가 신뢰도가 높을수록 큽니다.
 
@@ -144,6 +144,33 @@ def run(rng, years):
                 weak_matured=statistics.mean(
                     f.matured for f in weak_f),
                 weak_born=statistics.mean(f.born for f in weak_f),
+                # 규모 구간 비교: 소국(초기 16명 이하),
+                # 평범한 대국(35~60명), 알려진 대국(70명 이상).
+                # 장수수는 생존 세력 평균, 출생/장성은 전체
+                # 세력당 평균(멸망 세력 포함)이다.
+                **{
+                    f"{name}_{key}": value
+                    for name, pred in (
+                        ("small", lambda f: f.initial_officers <= 16),
+                        ("ordinary", lambda f:
+                            35 <= f.initial_officers <= 60),
+                        ("known", lambda f:
+                            f.initial_officers >= 70),
+                    )
+                    for group in [[f for f in factions if pred(f)]]
+                    for alive_group in [[f for f in group if f.alive]]
+                    for key, value in (
+                        ("survival", len(alive_group) /
+                            max(1, len(group))),
+                        ("officers", statistics.mean(
+                            len(f.officers) for f in alive_group)
+                            if alive_group else 0),
+                        ("born", statistics.mean(
+                            f.born for f in group)),
+                        ("matured", statistics.mean(
+                            f.matured for f in group)),
+                    )
+                },
             )
         if month == years * 12:
             break
@@ -151,7 +178,7 @@ def run(rng, years):
         still = []
         for mature_month, fi in pending:
             if month >= mature_month and factions[fi].alive:
-                factions[fi].officers.append(Officer(rng, age=15))
+                factions[fi].officers.append(Officer(rng, age=16))
                 factions[fi].matured += 1
             elif month < mature_month:
                 still.append((mature_month, fi))
@@ -216,7 +243,7 @@ def run(rng, years):
                     if o.children < 3:
                         o.children += 1
                         f.born += 1
-                        pending.append((month + 15 * 12, fi))
+                        pending.append((month + 16 * 12, fi))
                 if (o.spouses > 0 and o.children < 3 and o.due < 0 and
                         month - o.last_attempt >= 12 and
                         o.age + month // 12 <= 55 and
@@ -279,6 +306,23 @@ def main():
               f"{m('weak_raids_per_officer_year'):.2f}/"
               f"{m('large_raids_per_officer_year'):.2f} "
               f"{m('weak_born'):.1f}/{m('weak_matured'):.1f}")
+    print("\n규모 구간 비교 (장수수=생존 세력 평균, "
+          "출생/장성=전체 세력당 평균)")
+    print("경과 소국 생존/장수/출생/장성 | "
+          "평범한 대국 생존/장수/출생/장성 | "
+          "알려진 대국 생존/장수/출생/장성")
+    for y in [0, 5, 10, 20, 30]:
+        if y > args.years:
+            continue
+        m = lambda k: statistics.mean(r[0][y][k] for r in runs)
+        cells = []
+        for name in ("small", "ordinary", "known"):
+            cells.append(
+                f"{m(name + '_survival')*100:.1f}%/"
+                f"{m(name + '_officers'):.1f}/"
+                f"{m(name + '_born'):.1f}/"
+                f"{m(name + '_matured'):.1f}")
+        print(f"{y:>3}년 " + " | ".join(cells))
     # 소국 생존 조건 분석
     weak_all = [f for _, fs in runs for f in fs if f.weak]
     survived = [f for f in weak_all if f.alive]

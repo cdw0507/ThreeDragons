@@ -158,7 +158,7 @@ namespace ThreeDragons.Core
         public int Charm;
         public int Potential;      // 다섯 능력 평균
         public string TalentStat = ""; // 부모 둘보다 나은 항목 키(없으면 빈 값)
-        public bool Matured;       // 15세 성장 완료 여부
+        public bool Matured;       // 16세 성장 완료 여부
         // 역사적 자식이 아니면 적당한 기본 이름이 정해지고,
         // 유저 세력 자식은 출산 이벤트에서 이름을 바꿀 수 있습니다.
         public string NameKo = "";
@@ -486,7 +486,7 @@ namespace ThreeDragons.Core
         // 소폭 변동이 붙습니다. 드물게 한 항목은 부모 둘보다
         // 나은 재능이 발생합니다. 하녀 자식도 같은 확률입니다.
         public const int ChildTalentChance = 12; // %
-        public const int ChildMatureMonths = 15 * 12;
+        public const int ChildMatureMonths = 16 * 12;
 
         private static readonly string[] ChildStatKeys =
         {
@@ -4029,7 +4029,7 @@ namespace ThreeDragons.Core
         {
             if (state == null || rng == null) return;
 
-            // 자식이 15세가 되면 후계 후보로 성장합니다. 예상
+            // 자식이 16세가 되면 후계 후보로 성장합니다. 예상
             // 능력치는 출산 시 유전으로 확정된 값을 그대로 씁니다.
             foreach (ChildRecord child in
                      new List<ChildRecord>(state.OfficerChildren))
