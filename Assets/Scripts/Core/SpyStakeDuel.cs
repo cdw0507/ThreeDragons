@@ -667,6 +667,12 @@ namespace ThreeDragons.Core
                     Math.Max(-100, Math.Min(100,
                         SpyStakeDuel.FamilyBondOf(State, loser.OfficerId) -
                         20));
+                // 가족 담보를 빼앗긴 쪽은 승자를 향해 원한이 깊어집니다.
+                // 딸/아내를 차례로 잃으면 누적되어 악연(60+)이 됩니다.
+                int grudgeDelta = kind == "daughter_wife" ? 70
+                    : kind == "wife" ? 40 : 30;
+                State.AddPairGrudge(loser.OfficerId, winner.OfficerId,
+                    grudgeDelta);
                 FamilyDecisionPending = true;
                 FamilyOfficerId = loser.OfficerId;
                 FamilyOriginFactionId = loser.FactionId;
@@ -786,6 +792,8 @@ namespace ThreeDragons.Core
                         FamilyWinnerFactionId ?? "", out winner))
                     winner.Gold += amount;
                 ClearFamilyHostage(5);
+                State.AddPairGrudge(FamilyOfficerId,
+                    FamilyWinnerOfficerId, -10);
                 State.AddRelation(FamilyWinnerFactionId,
                     FamilyOriginFactionId, 5);
                 msg = L.F("stake_family_ransom_paid", originName,
@@ -822,6 +830,8 @@ namespace ThreeDragons.Core
                         Math.Max(until, State.TurnCount + 12);
                     State.WarUntilTurn.Remove(pair);
                     ClearFamilyHostage(40);
+                    State.AddPairGrudge(FamilyOfficerId,
+                        FamilyWinnerOfficerId, -30);
                     State.AddRelation(FamilyWinnerFactionId,
                         FamilyOriginFactionId, 35);
                     msg = L.F("stake_family_marriage_done", winnerName,
@@ -862,6 +872,8 @@ namespace ThreeDragons.Core
                     FamilyWinnerFactionId;
                 State.OfficerGrudge[FamilyOfficerId] = Math.Max(
                     State.GrudgeOf(FamilyOfficerId), 15);
+                State.AddPairGrudge(FamilyOfficerId,
+                    FamilyWinnerOfficerId, 15);
                 Officer winnerOfficer = null;
                 State.Data.OfficerById.TryGetValue(
                     FamilyWinnerOfficerId ?? "", out winnerOfficer);
@@ -879,12 +891,16 @@ namespace ThreeDragons.Core
                             FamilyOfficerId) - 10));
                 State.AddRelation(FamilyWinnerFactionId,
                     FamilyOriginFactionId, -10);
+                State.AddPairGrudge(FamilyOfficerId,
+                    FamilyWinnerOfficerId, 10);
                 msg = L.F("stake_family_held", winnerName, officerName,
                     kindName);
             }
             else // release
             {
                 ClearFamilyHostage(15);
+                State.AddPairGrudge(FamilyOfficerId,
+                    FamilyWinnerOfficerId, -25);
                 State.AddRelation(FamilyWinnerFactionId,
                     FamilyOriginFactionId, 15);
                 msg = L.F("stake_family_released", winnerName,

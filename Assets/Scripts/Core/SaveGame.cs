@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 35;
+        public int version = 36;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -336,6 +336,11 @@ namespace ThreeDragons.Core
             new List<SaveCustomOfficer>();
         // v28: 사병 / 단체 술 대접·연회 쿨다운 (구버전은 빈 값 기본)
         public List<SaveRelation> private_troops =
+            new List<SaveRelation>();
+        // v36: 장수 쌍 원한/악연 (pair="품은장수>대상장수")
+        public List<SaveRelation> pair_grudges =
+            new List<SaveRelation>();
+        public List<SaveRelation> pair_grudge_last_encounter =
             new List<SaveRelation>();
         // v35: 취기 단계+턴 인코딩
         public List<SaveRelation> officer_drunk =
@@ -799,6 +804,14 @@ namespace ThreeDragons.Core
                 if (kv.Value > 0)
                     d.private_troops.Add(new SaveRelation
                         { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.PairGrudge)
+                d.pair_grudges.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.PairGrudgeLastEncounterTurn)
+                d.pair_grudge_last_encounter.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerDrunk)
                 d.officer_drunk.Add(new SaveRelation
@@ -1303,6 +1316,22 @@ namespace ThreeDragons.Core
                                 state.OfficerLastBanquetTurn[sr.pair] =
                                     sr.value;
                 }
+                state.PairGrudge.Clear();
+                state.PairGrudgeLastEncounterTurn.Clear();
+                if (d.version >= 36 && d.pair_grudges != null)
+                    foreach (SaveRelation sr in d.pair_grudges)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.PairGrudge[sr.pair] =
+                                Math.Max(0, Math.Min(100, sr.value));
+                if (d.version >= 36 &&
+                    d.pair_grudge_last_encounter != null)
+                    foreach (SaveRelation sr in
+                             d.pair_grudge_last_encounter)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.PairGrudgeLastEncounterTurn[sr.pair] =
+                                sr.value;
                 if (d.version >= 35 && d.officer_drunk != null)
                     foreach (SaveRelation sr in d.officer_drunk)
                         if (sr != null &&

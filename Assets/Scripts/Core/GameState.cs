@@ -239,6 +239,14 @@ namespace ThreeDragons.Core
             new Dictionary<string, string>();
         public Dictionary<string, int> OfficerGrudge =
             new Dictionary<string, int>();
+        // 장수 쌍 원한/악연: "원한 품은 장수>대상 장수" -> 0~100.
+        // 내기에서 가족 담보를 차례로 빼앗길수록 깊어지고,
+        // 60 이상이면 악연이라 같은 도시에서 마주치면 일기토가
+        // 벌어질 수 있습니다. 가족은 비성적 관계 수치로만 표현합니다.
+        public Dictionary<string, int> PairGrudge =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> PairGrudgeLastEncounterTurn =
+            new Dictionary<string, int>();
         // FA 시장: 방출되어 영입 대기 중인 장수 id -> 방출 턴.
         // 다른 세력이 등용 화면(FA 시장)에서 영입할 수 있습니다.
         public Dictionary<string, int> OfficerFreeAgentSinceTurn =
@@ -2725,6 +2733,53 @@ namespace ThreeDragons.Core
             int v;
             return !string.IsNullOrEmpty(officerId) &&
                    OfficerGrudge.TryGetValue(officerId, out v) ? v : 0;
+        }
+
+        public static string PairGrudgeKey(string fromId, string toId)
+        {
+            return (fromId ?? "") + ">" + (toId ?? "");
+        }
+
+        public int PairGrudgeOf(string fromId, string toId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(fromId) &&
+                   !string.IsNullOrEmpty(toId) && fromId != toId &&
+                   PairGrudge.TryGetValue(
+                       PairGrudgeKey(fromId, toId), out v) ? v : 0;
+        }
+
+        /// <summary>원한 단계: 0 없음, 1 원한, 2 깊은 원한, 3 악연.</summary>
+        public static int PairGrudgeLevel(int value)
+        {
+            return value >= 60 ? 3 : value >= 35 ? 2
+                : value > 0 ? 1 : 0;
+        }
+
+        public string PairGrudgeLevelName(string fromId, string toId)
+        {
+            int level = PairGrudgeLevel(PairGrudgeOf(fromId, toId));
+            return L.Get(level >= 3 ? "pair_grudge_level3"
+                : level == 2 ? "pair_grudge_level2"
+                : level == 1 ? "pair_grudge_level1"
+                : "pair_grudge_level0");
+        }
+
+        /// <summary>
+        /// 장수 쌍 원한을 더하고 새 값을 반환합니다. 가족 담보를
+        /// 빼앗긴 쪽이 승자를 향한 원한이 깊어지는 식으로 씁니다.
+        /// </summary>
+        public int AddPairGrudge(string fromId, string toId, int delta)
+        {
+            if (string.IsNullOrEmpty(fromId) ||
+                string.IsNullOrEmpty(toId) || fromId == toId)
+                return 0;
+            string key = PairGrudgeKey(fromId, toId);
+            int value = Math.Max(0, Math.Min(100,
+                PairGrudgeOf(fromId, toId) + delta));
+            if (value <= 0) PairGrudge.Remove(key);
+            else PairGrudge[key] = value;
+            return value;
         }
 
         public bool IsFreeAgent(string officerId)

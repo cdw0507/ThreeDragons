@@ -1313,6 +1313,9 @@ namespace ThreeDragons.UI
                     msg = L.F("gambling_guest_released", GuestName(),
                         GuestWomanName(kind));
                 }
+                msg += index <= 2
+                    ? L.F("gambling_guest_grudge_note", guestKo)
+                    : L.Get("gambling_guest_no_grudge_note");
                 _state.AddLog(msg);
                 if (_duelActive)
                 {

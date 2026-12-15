@@ -1944,6 +1944,7 @@ namespace ThreeDragons.UI
                 _detailContent.sizeDelta =
                     new Vector2(0f, Mathf.Max(600f, -y + 40f));
             MaybeShowSpyEncounter(c);
+            MaybeShowGrudgeEncounter(c);
         }
 
 
@@ -1977,6 +1978,187 @@ namespace ThreeDragons.UI
                 if (_onStateChanged != null) _onStateChanged();
                 ShowCity(capturedCity);
             });
+        }
+
+
+        private bool _grudgeEncounterShowing;
+
+        /// <summary>
+        /// 악연(원한 60+)인 장수와 같은 도시에서 지나가다 마주치면
+        /// 확률로 일기토를 청합니다. 같은 쌍은 3턴 쿨다운입니다.
+        /// </summary>
+        private void MaybeShowGrudgeEncounter(City c)
+        {
+            if (_grudgeEncounterShowing || _spyEncounterShowing ||
+                _state == null || c == null || _data == null) return;
+            Officer me = _state.PlayerOfficer;
+            if (me == null)
+            {
+                FactionState pf;
+                if (_state.Factions.TryGetValue(
+                        _state.PlayerFactionId ?? "", out pf) &&
+                    pf != null)
+                    _data.OfficerById.TryGetValue(
+                        pf.RulerOfficerId ?? "", out me);
+            }
+            if (me == null) return;
+            string myCity;
+            bool meHere = _state.OfficerCity.TryGetValue(me.id,
+                              out myCity) && myCity == c.id;
+            if (!meHere)
+                foreach (OfficerVisit v in _state.OfficerVisits)
+                    if (v.OfficerId == me.id && v.CityId == c.id)
+                        meHere = true;
+            if (!meHere) return;
+
+            Officer enemy = null;
+            int grudge = 0;
+            foreach (KeyValuePair<string, int> kv in _state.PairGrudge)
+            {
+                if (kv.Value < 60) continue;
+                string[] parts = kv.Key.Split('>');
+                if (parts.Length != 2 || parts[1] != me.id) continue;
+                string enemyCity;
+                bool here = _state.OfficerCity.TryGetValue(parts[0],
+                                out enemyCity) && enemyCity == c.id;
+                if (!here)
+                    foreach (OfficerVisit v in _state.OfficerVisits)
+                        if (v.OfficerId == parts[0] &&
+                            v.CityId == c.id)
+                            here = true;
+                if (!here || _state.DeadOfficers.Contains(parts[0]) ||
+                    _state.PrisonerOf.ContainsKey(parts[0])) continue;
+                int last;
+                if (_state.PairGrudgeLastEncounterTurn.TryGetValue(
+                        kv.Key, out last) &&
+                    _state.TurnCount - last < 3) continue;
+                Officer candidate;
+                if (!_data.OfficerById.TryGetValue(parts[0],
+                        out candidate)) continue;
+                // 같은 도시에서 지나가다 마주칠 확률 40%
+                int hash = (kv.Key + "|" + _state.TurnCount)
+                    .GetHashCode() & int.MaxValue;
+                if (hash % 100 >= 40) continue;
+                enemy = candidate;
+                grudge = kv.Value;
+                break;
+            }
+            if (enemy == null) return;
+            _grudgeEncounterShowing = true;
+            string pairKey = GameState.PairGrudgeKey(enemy.id, me.id);
+            _state.PairGrudgeLastEncounterTurn[pairKey] =
+                _state.TurnCount;
+
+            RectTransform root =
+                transform.parent as RectTransform ??
+                GetComponent<RectTransform>();
+            RectTransform dim = UiFactory.CreateFullPanel(root,
+                "GrudgeEncounterDim", new Color(0f, 0f, 0f, 0.65f));
+            RectTransform panel = UiFactory.CreatePanel(dim,
+                "GrudgeEncounter", UiFactory.Panel);
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+            panel.pivot = new Vector2(0.5f, 0.5f);
+            panel.anchoredPosition = Vector2.zero;
+            panel.sizeDelta = new Vector2(620f, 460f);
+            Text title = UiFactory.CreateText(panel, "Title",
+                L.Get("grudge_encounter_title"), 26, UiFactory.Accent,
+                TextAnchor.MiddleCenter);
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, -24f),
+                new Vector2(-16f, 36f), true);
+            OfficerPortraitView portrait =
+                OfficerPortrait.Create(panel, enemy, 120f);
+            if (portrait != null)
+                portrait.GetComponent<RectTransform>()
+                    .anchoredPosition = new Vector2(0f, 105f);
+            Text desc = UiFactory.CreateText(panel, "Desc",
+                L.F("grudge_encounter_desc", L.Name(c), L.Name(enemy),
+                    grudge) + "\n「" +
+                    L.Get("grudge_encounter_line") + "」",
+                17, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            UiFactory.SetRect(desc.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(24f, -215f),
+                new Vector2(-24f, 80f), true);
+            Officer capturedMe = me;
+            Officer capturedEnemy = enemy;
+            City capturedCity = c;
+            Action<string> finish = msg =>
+            {
+                _state.AddLog(msg);
+                _state.Alerts.Add(msg);
+                Destroy(dim.gameObject);
+                _grudgeEncounterShowing = false;
+                if (_onStateChanged != null) _onStateChanged();
+                ShowCity(capturedCity);
+            };
+            string[] labels =
+            {
+                L.Get("grudge_duel_accept"),
+                L.Get("grudge_duel_apologize"),
+                L.Get("grudge_duel_avoid"),
+            };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int index = i;
+                Button b = UiFactory.CreateButton(panel,
+                    "GrudgeBtn" + i, labels[i], 18,
+                    i == 0 ? new Color(0.62f, 0.24f, 0.18f)
+                           : UiFactory.PanelLight, () =>
+                {
+                    if (index == 0)
+                    {
+                        int myMight =
+                            _state.EffectiveMight(capturedMe);
+                        int enemyMight =
+                            _state.EffectiveMight(capturedEnemy);
+                        int chance = Math.Max(10, Math.Min(90,
+                            50 + (myMight - enemyMight)));
+                        bool win = new System.Random(
+                            (pairKey + _state.TurnCount)
+                                .GetHashCode()).Next(100) < chance;
+                        int now = _state.AddPairGrudge(
+                            capturedEnemy.id, capturedMe.id,
+                            win ? -20 : 10);
+                        if (win) _state.AddMerit(capturedMe.id, 15);
+                        else EconomyUnits.SpendStamina(_state,
+                            capturedMe, 25,
+                            new System.Random());
+                        finish(L.F(win ? "grudge_duel_win"
+                                       : "grudge_duel_lose",
+                            L.Name(capturedMe),
+                            L.Name(capturedEnemy), now));
+                    }
+                    else if (index == 1)
+                    {
+                        if (_state.PersonalGoldOf(capturedMe.id) < 200)
+                        {
+                            finish(L.Get("grudge_duel_no_gold"));
+                            return;
+                        }
+                        _state.SpendPersonalGold(capturedMe.id, 200);
+                        int now = _state.AddPairGrudge(
+                            capturedEnemy.id, capturedMe.id, -30);
+                        finish(L.F("grudge_duel_apologized",
+                            L.Name(capturedEnemy), now));
+                    }
+                    else
+                    {
+                        int now = _state.PairGrudgeOf(
+                            capturedEnemy.id, capturedMe.id);
+                        finish(L.F("grudge_duel_avoided",
+                            L.Name(capturedEnemy), now));
+                    }
+                });
+                UiFactory.SetRect(b.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(40f, -305f - i * 52f),
+                    new Vector2(-40f, 46f), true);
+            }
+            DialogueScroll.Show(root,
+                new System.Collections.Generic.List<DialogueLine>
+                {
+                    new DialogueLine(enemy, L.Get("grudge_encounter_line")),
+                });
         }
 
         /// <summary>공격 시 자동전투/직접 지휘(와룡전식) 선택 패널.</summary>
