@@ -3734,8 +3734,28 @@ namespace ThreeDragons.Core
             string factionId, CityCommand command)
         {
             Officer o;
-            return OptimalCommandAssignments(cityId, factionId)
-                .TryGetValue(command, out o) ? o : null;
+            if (OptimalCommandAssignments(cityId, factionId)
+                .TryGetValue(command, out o)) return o;
+            // 배치 계획에 이 명령 담당이 없어도(도시 장수가
+            // 명령 수보다 적을 때) 행동 가능한 장수가 있으면
+            // 그중 가장 잘 맞는 장수가 맡습니다. 계획은 제안일
+            // 뿐이라, 직접 실행하려는 명령이 담당 없음으로
+            // 막히면 안 됩니다 (훈련 버튼이 꺼지던 문제).
+            Officer best = null;
+            float bestScore = float.MinValue;
+            foreach (Officer cand in EligibleCommandOfficers(
+                         cityId, factionId))
+            {
+                float score = CommandEffectScore(cand, command);
+                if (IsOfficerMode && cand.id == PlayerOfficerId)
+                    score += 5f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = cand;
+                }
+            }
+            return best;
         }
 
         private static int CommandStat(Officer executor, CityCommand command)

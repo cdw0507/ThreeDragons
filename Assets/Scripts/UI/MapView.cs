@@ -1339,9 +1339,11 @@ namespace ThreeDragons.UI
                     // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Cultivate, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Cultivate);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Cultivate);
                         string label = CommandLabelFor(L.Get("cmd_cultivate_manual"),
@@ -1395,9 +1397,11 @@ namespace ThreeDragons.UI
                     // 직접 치안: 타워디펜스 (담당 능력 비례 자동 상한을 넘어 상승)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Pacify, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Pacify);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Pacify);
                         string label = CommandLabelFor(L.Get("cmd_security_manual"),
@@ -1536,9 +1540,11 @@ namespace ThreeDragons.UI
                     // 직접 탐색: 슬롯머신 (자동탐색 구독은 수치만)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Search, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Search);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Search);
                         string label = CommandLabelFor(L.Get("cmd_search_manual"),
@@ -1593,9 +1599,11 @@ namespace ThreeDragons.UI
                     // 지력 계열 도박이라 지력 높은 장수가 유리)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Commerce, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Commerce);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Commerce);
                         string label = CommandLabelFor(L.Get("cmd_commerce_manual"),
@@ -1650,9 +1658,11 @@ namespace ThreeDragons.UI
                     // (자동훈련은 담당 통솔 비례 상한만 유지)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Train, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Train);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Train);
                         string label = CommandLabelFor(L.Get("cmd_train_manual"),
@@ -1707,9 +1717,11 @@ namespace ThreeDragons.UI
                     // 맞히기. 성과는 훈련 결과와 같은 규칙으로 적용)
                     {
                         City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(
-                            GameState.CityCommand.Train, out executor);
+                        Officer executor = _state.BestOfficerForCommand(
+
+                            capturedCity.id, _state.PlayerFactionId,
+
+                            GameState.CityCommand.Train);
                         bool directDone = _state.CityCommandDoneThisTurn(
                             cs, GameState.CityCommand.Train);
                         string label = CommandLabelFor(L.Get("cmd_train_yabawi"),
