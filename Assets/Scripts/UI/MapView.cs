@@ -75,6 +75,16 @@ namespace ThreeDragons.UI
         private bool _territoryOn = true;
         private string _territorySig;
         private Text _territoryBtnText;
+        // 조세 상인 행렬 마커 (도시 -> 수도 이동 표시, 클릭 약탈)
+        private class CaravanMark
+        {
+            public GameObject Go;
+            public TaxCaravan Caravan;
+            public List<Vector2> Route = new List<Vector2>();
+        }
+        private readonly Dictionary<string, CaravanMark> _caravanMarks =
+            new Dictionary<string, CaravanMark>();
+        private string _caravanSig;
 
         /// <summary>플레이어가 공격했을 때 전투 결과 패널 표시용 콜백.</summary>
         public Action<BattleReport> OnBattleReport;
@@ -152,6 +162,281 @@ namespace ThreeDragons.UI
                         .anchoredPosition = pos;
             }
             RefreshTerritory();
+            RefreshCaravans();
+        }
+
+        /// <summary>조세 행렬 마커를 다시 만듭니다. 행렬은 출발
+        /// 도시에서 수도까지 연결 도시 경로를 따라 이동합니다.</summary>
+        private void RefreshCaravans()
+        {
+            if (_state == null || _mapRoot == null) return;
+            List<TaxCaravan> caravans =
+                TaxCaravanSystem.ActiveCaravans(_state);
+            string sig = _state.TurnCount + ":" + caravans.Count +
+                ":" + _state.RaidedTaxCaravans.Count;
+            if (sig == _caravanSig) return;
+            _caravanSig = sig;
+            foreach (CaravanMark old in _caravanMarks.Values)
+                if (old.Go != null) Destroy(old.Go);
+            _caravanMarks.Clear();
+            foreach (TaxCaravan caravan in caravans)
+            {
+                List<Vector2> route = CaravanRoute(caravan);
+                if (route.Count < 2) continue;
+                GameObject go = new GameObject(
+                    "TaxCaravan_" + caravan.OriginCityId,
+                    typeof(RectTransform));
+                go.transform.SetParent(_mapRoot, false);
+                RectTransform rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(44f, 30f);
+                Image img = go.AddComponent<Image>();
+                img.sprite = DotSprite();
+                bool own = caravan.FactionId == _state.PlayerFactionId;
+                img.color = own
+                    ? new Color(1f, 0.85f, 0.3f, 0.95f)
+                    : new Color(1f, 0.55f, 0.25f, 0.95f);
+                Text label = UiFactory.CreateText(rt, "Label",
+                    L.IsEnglish ? "Tax" : "조세", 13,
+                    new Color(0.15f, 0.1f, 0.05f),
+                    TextAnchor.MiddleCenter);
+                label.raycastTarget = false;
+                label.fontStyle = FontStyle.Bold;
+                UiFactory.Stretch(label.rectTransform);
+                Button button = go.AddComponent<Button>();
+                button.targetGraphic = img;
+                TaxCaravan captured = caravan;
+                button.onClick.AddListener(
+                    () => ShowCaravan(captured));
+                var mark = new CaravanMark
+                {
+                    Go = go, Caravan = caravan, Route = route,
+                };
+                _caravanMarks[caravan.Id] = mark;
+                _zoomScaled.Add(rt);
+                PositionCaravan(mark, 0f);
+            }
+        }
+
+        private List<Vector2> CaravanRoute(TaxCaravan caravan)
+        {
+            var route = new List<Vector2>();
+            // 연결 도시 BFS 경로 (없으면 직선)
+            var prev = new Dictionary<string, string>();
+            var queue = new Queue<string>();
+            queue.Enqueue(caravan.OriginCityId);
+            prev[caravan.OriginCityId] = null;
+            while (queue.Count > 0)
+            {
+                string cur = queue.Dequeue();
+                if (cur == caravan.CapitalCityId) break;
+                City city;
+                if (_data == null ||
+                    !_data.CityById.TryGetValue(cur, out city) ||
+                    city.connections == null) continue;
+                foreach (CityConnection conn in city.connections)
+                {
+                    if (conn == null || prev.ContainsKey(conn.to))
+                        continue;
+                    prev[conn.to] = cur;
+                    queue.Enqueue(conn.to);
+                }
+            }
+            if (!prev.ContainsKey(caravan.CapitalCityId))
+            {
+                Vector2 a, b;
+                if (_cityPos.TryGetValue(caravan.OriginCityId, out a) &&
+                    _cityPos.TryGetValue(caravan.CapitalCityId, out b))
+                { route.Add(a); route.Add(b); }
+                return route;
+            }
+            var ids = new List<string>();
+            string at = caravan.CapitalCityId;
+            while (at != null) { ids.Add(at); at = prev[at]; }
+            ids.Reverse();
+            foreach (string id in ids)
+            {
+                Vector2 pos;
+                if (_cityPos.TryGetValue(id, out pos)) route.Add(pos);
+            }
+            return route;
+        }
+
+        private void PositionCaravan(CaravanMark mark, float extra)
+        {
+            if (mark == null || mark.Go == null ||
+                mark.Route.Count < 2) return;
+            float progress = Mathf.Clamp(
+                mark.Caravan.Progress + extra, 0f, 0.97f);
+            float total = 0f;
+            for (int i = 1; i < mark.Route.Count; i++)
+                total += Vector2.Distance(
+                    mark.Route[i - 1], mark.Route[i]);
+            float remain = total * progress;
+            Vector2 pos = mark.Route[mark.Route.Count - 1];
+            for (int i = 1; i < mark.Route.Count; i++)
+            {
+                float seg = Vector2.Distance(
+                    mark.Route[i - 1], mark.Route[i]);
+                if (remain <= seg)
+                {
+                    pos = Vector2.Lerp(mark.Route[i - 1],
+                        mark.Route[i], seg > 0f ? remain / seg : 0f);
+                    break;
+                }
+                remain -= seg;
+            }
+            mark.Go.GetComponent<RectTransform>().anchoredPosition = pos;
+        }
+
+        /// <summary>행렬 클릭: 정보와 사병 약탈 버튼을 보여줍니다.</summary>
+        private void ShowCaravan(TaxCaravan caravan)
+        {
+            if (_state == null || caravan == null ||
+                _detailPanel == null) return;
+            RectTransform panel = _detailContent != null
+                ? _detailContent : _detailPanel;
+            UiTransitions.SlideInFromRight(_detailPanel);
+            foreach (Transform child in panel)
+                Destroy(child.gameObject);
+            City origin = null, capital = null;
+            _data.CityById.TryGetValue(caravan.OriginCityId, out origin);
+            _data.CityById.TryGetValue(caravan.CapitalCityId, out capital);
+            Officer actor = TaxCaravanSystem.RaidActor(_state);
+            int privates = actor != null
+                ? OfficerLife.PrivateTroopsOf(_state, actor.id) : 0;
+            bool own = caravan.FactionId == _state.PlayerFactionId;
+            string family = string.IsNullOrEmpty(caravan.FamilyKind)
+                ? "" : L.F("tax_caravan_family",
+                    L.Get(caravan.FamilyKind == "wife"
+                        ? "tax_family_wife" : "tax_family_daughter"),
+                    L.IsEnglish ? caravan.FamilyNameEn
+                                : caravan.FamilyNameKo);
+            float y = -16f;
+            Text title = UiFactory.CreateText(panel, "Title",
+                "🐎 " + L.Get("tax_caravan_title"), 28,
+                UiFactory.Accent, TextAnchor.UpperLeft);
+            title.fontStyle = FontStyle.Bold;
+            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y),
+                new Vector2(-16f, 40f), true);
+            y -= 52f;
+            Text body = UiFactory.CreateText(panel, "Body",
+                L.F("tax_caravan_body",
+                    origin != null ? L.Name(origin) : caravan.OriginCityId,
+                    capital != null ? L.Name(capital)
+                                    : caravan.CapitalCityId,
+                    _state.FactionName(caravan.FactionId),
+                    L.IsEnglish ? caravan.MerchantNameEn
+                                : caravan.MerchantNameKo,
+                    caravan.Gold, caravan.Rice,
+                    caravan.EscortTroops, family) +
+                "\n" + L.Get(own ? "tax_raid_own_warn"
+                                  : "tax_raid_enemy_note"),
+                18, UiFactory.TextSub, TextAnchor.UpperLeft);
+            UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y),
+                new Vector2(-16f, 190f), true);
+            y -= 200f;
+            Button raid = UiFactory.CreateButton(panel, "TaxRaid",
+                privates > 0
+                    ? L.F("tax_raid_button", privates)
+                    : L.Get("tax_raid_no_troops"),
+                18, UiFactory.PanelLight, () =>
+                {
+                    TaxRaidResult result = TaxCaravanSystem.Raid(
+                        _state, caravan, new System.Random());
+                    _caravanSig = null;
+                    RefreshColors();
+                    if (_onStateChanged != null) _onStateChanged();
+                    if (result != null) ShowCaravanResult(result);
+                });
+            raid.interactable = privates > 0;
+            UiFactory.SetRect(raid.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 52f), true);
+            y -= 64f;
+            Button back = UiFactory.CreateButton(panel, "TaxBack",
+                L.Get("back"), 17, UiFactory.Panel,
+                () => ShowCity(origin));
+            UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 44f), true);
+            if (_detailContent != null)
+                _detailContent.sizeDelta = new Vector2(0f, 560f);
+        }
+
+        private void ShowCaravanResult(TaxRaidResult result)
+        {
+            RectTransform panel = _detailContent != null
+                ? _detailContent : _detailPanel;
+            foreach (Transform child in panel)
+                Destroy(child.gameObject);
+            float y = -16f;
+            Text body = UiFactory.CreateText(panel, "Body",
+                L.F("tax_raid_result", result.Message,
+                    result.PrivateBefore, result.PrivateAfter,
+                    Mathf.RoundToInt(
+                        result.Battle.AttackerHpRatio * 100f)),
+                19, UiFactory.TextMain, TextAnchor.UpperLeft);
+            UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(16f, y),
+                new Vector2(-16f, 220f), true);
+            y -= 232f;
+            City origin = null;
+            _data.CityById.TryGetValue(
+                result.Caravan.OriginCityId, out origin);
+            if (result.Won &&
+                !string.IsNullOrEmpty(result.Caravan.FamilyKind))
+            {
+                Text choice = UiFactory.CreateText(panel, "Choice",
+                    L.F("tax_family_choice",
+                        L.Get(result.Caravan.FamilyKind == "wife"
+                            ? "tax_family_wife"
+                            : "tax_family_daughter"),
+                        L.IsEnglish ? result.Caravan.FamilyNameEn
+                                    : result.Caravan.FamilyNameKo),
+                    18, UiFactory.Accent, TextAnchor.UpperLeft);
+                UiFactory.SetRect(choice.rectTransform,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 40f), true);
+                y -= 50f;
+                string[] choices =
+                    { "primary", "secondary", "servant", "release" };
+                foreach (string c in choices)
+                {
+                    string capturedChoice = c;
+                    Button b = UiFactory.CreateButton(panel,
+                        "TaxFamily_" + c,
+                        L.Get(c == "release" ? "family_release"
+                            : "family_" + c),
+                        17, UiFactory.PanelLight, () =>
+                        {
+                            TaxCaravanSystem.ResolveFamily(
+                                _state, result, capturedChoice);
+                            if (_onStateChanged != null)
+                                _onStateChanged();
+                            ShowCity(origin);
+                        });
+                    UiFactory.SetRect(b.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y),
+                        new Vector2(-16f, 46f), true);
+                    y -= 56f;
+                }
+            }
+            else
+            {
+                Button back = UiFactory.CreateButton(panel, "TaxBack",
+                    L.Get("back"), 17, UiFactory.Panel,
+                    () => ShowCity(origin));
+                UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(16f, y), new Vector2(-16f, 44f), true);
+            }
+            if (_detailContent != null)
+                _detailContent.sizeDelta = new Vector2(0f, 640f);
         }
 
         /// <summary>영토 오버레이: 소유권이 바뀐 경우에만 다시 그립니다.</summary>
@@ -726,6 +1011,10 @@ namespace ThreeDragons.UI
                 _officerMark.transform.localScale =
                     Vector3.one * (_dotScale *
                         (1f + Mathf.Sin(Time.time * 3f + 1.5f) * 0.07f));
+            // 조세 행렬 이동 애니메이션 (수도를 향해 천천히 전진)
+            float caravanExtra = (Time.time * 0.006f) % 0.12f;
+            foreach (CaravanMark mark in _caravanMarks.Values)
+                PositionCaravan(mark, caravanExtra);
             HandlePinchZoom();
         }
 

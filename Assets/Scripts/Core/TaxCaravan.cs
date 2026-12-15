@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using ThreeDragons.Data;
+
+namespace ThreeDragons.Core
+{
+    /// <summary>도시에서 수도로 향하는 조세 상인 행렬.</summary>
+    public class TaxCaravan
+    {
+        public string Id = "";
+        public string OriginCityId = "";
+        public string CapitalCityId = "";
+        public string FactionId = "";
+        public int Gold;
+        public int Rice;
+        public int EscortTroops;
+        public float Progress; // 0 출발 도시, 1 수도
+        public string MerchantNameKo = "";
+        public string MerchantNameEn = "";
+        // 민간인 상인과 동행하는 가족: "" / wife / daughter
+        public string FamilyKind = "";
+        public string FamilyNameKo = "";
+        public string FamilyNameEn = "";
+        public int FaceSeed;
+    }
+
+    public class TaxRaidResult
+    {
+        public TaxCaravan Caravan;
+        public Officer Actor;
+        public BattleResult Battle;
+        public bool Won;
+        public int PrivateBefore;
+        public int PrivateAfter;
+        public int GoldLoot;
+        public int RiceLoot;
+        public bool Captured;
+        public bool ArrestedOwn;
+        public int TrustDelta;
+        public string Message = "";
+    }
+
+    /// <summary>
+    /// 조세 행렬 약탈. 각 도시는 매달 수도를 향해 금·쌀을 실은
+    /// 상인 행렬을 보내고, 호위 병력은 운반량에 비례합니다.
+    /// 플레이어 장수(군주 모드면 군주)의 사병만으로 실제 야전
+    /// 전투를 치르며, 사병이 모두 소진되고 체력이 떨어지면
+    /// 포로로 잡힐 수 있습니다. 자국 행렬을 약탈하면 신뢰도가
+    /// 떨어지고, 적국 행렬은 신뢰도 하락이 없습니다. 상인은
+    /// 민간인이며 아내/성인 딸이 동행한 경우 처우를 고를 수
+    /// 있습니다(비노출 가문 관계 수치로만 기록).
+    /// </summary>
+    public static class TaxCaravanSystem
+    {
+        private static readonly string[] MerchantKo =
+            { "왕복", "이흥", "장순", "조평", "손익", "주창", "오겸", "정량" };
+        private static readonly string[] MerchantEn =
+            { "Wang Fu", "Li Xing", "Zhang Shun", "Zhao Ping",
+              "Sun Yi", "Zhou Chang", "Wu Qian", "Zheng Liang" };
+        private static readonly string[] WomanKo =
+            { "옥란", "수연", "명주", "채운", "은하", "지란", "소영", "연화" };
+        private static readonly string[] WomanEn =
+            { "Yulan", "Xiuyan", "Mingzhu", "Caiyun",
+              "Yinhe", "Zhilan", "Xiaoying", "Lianhua" };
+
+        private static int Hash(string s)
+        {
+            int h = 17;
+            if (s != null)
+                foreach (char c in s) h = h * 31 + c;
+            return h & 0x7fffffff;
+        }
+
+        public static Officer RaidActor(GameState state)
+        {
+            if (state == null) return null;
+            if (state.IsOfficerMode && state.PlayerOfficer != null)
+                return state.PlayerOfficer;
+            return state.RulerOf(state.PlayerFactionId);
+        }
+
+        /// <summary>이번 달 지도에 떠 있는 행렬 목록(결정적 생성).</summary>
+        public static List<TaxCaravan> ActiveCaravans(GameState state)
+        {
+            var list = new List<TaxCaravan>();
+            if (state == null || state.Data == null) return list;
+            foreach (CityState cs in state.Cities.Values)
+            {
+                if (cs == null || cs.Def == null ||
+                    string.IsNullOrEmpty(cs.OwnerFactionId) ||
+                    cs.OwnerFactionId == "Neutral") continue;
+                FactionState f;
+                if (!state.Factions.TryGetValue(cs.OwnerFactionId, out f) ||
+                    !f.Alive || f.Def == null ||
+                    string.IsNullOrEmpty(f.Def.capital_city_id) ||
+                    f.Def.capital_city_id == cs.Id) continue;
+                CityState cap;
+                if (!state.Cities.TryGetValue(f.Def.capital_city_id, out cap) ||
+                    cap.OwnerFactionId != cs.OwnerFactionId) continue;
+                string id = cs.Id + "|" + cs.OwnerFactionId + "|" +
+                            state.TurnCount;
+                if (state.RaidedTaxCaravans.Contains(id)) continue;
+                int h = Hash(id);
+                int gold = Math.Max(20, cs.EffectiveIncome / 2 +
+                    cs.Def.importance * 15);
+                int rice = Math.Max(100, cs.Cultivation *
+                    cs.Def.importance * 6);
+                // 호위 병력은 운반하는 금·쌀 양에 비례
+                int escort = 200 + gold * 2 + rice / 8 +
+                    cs.Security * 2;
+                var caravan = new TaxCaravan
+                {
+                    Id = id,
+                    OriginCityId = cs.Id,
+                    CapitalCityId = f.Def.capital_city_id,
+                    FactionId = cs.OwnerFactionId,
+                    Gold = gold,
+                    Rice = rice,
+                    EscortTroops = escort,
+                    Progress = 0.08f + (h % 80) / 100f,
+                    MerchantNameKo = MerchantKo[h % MerchantKo.Length],
+                    MerchantNameEn = MerchantEn[h % MerchantEn.Length],
+                    FaceSeed = h % 100000 + 1,
+                };
+                // 민간인 상인 가족 동행(랜덤): 아내 또는 성인 딸
+                if (h % 100 < 35)
+                {
+                    caravan.FamilyKind = (h / 100) % 2 == 0
+                        ? "wife" : "daughter";
+                    int wi = (h / 7) % WomanKo.Length;
+                    caravan.FamilyNameKo = WomanKo[wi];
+                    caravan.FamilyNameEn = WomanEn[wi];
+                }
+                list.Add(caravan);
+            }
+            return list;
+        }
+
+        /// <summary>사병만 투입해 행렬을 약탈합니다. 사병이 없으면 null.</summary>
+        public static TaxRaidResult Raid(GameState state,
+            TaxCaravan caravan, Random rng)
+        {
+            if (rng == null) rng = new Random();
+            Officer actor = RaidActor(state);
+            if (state == null || caravan == null || actor == null)
+                return null;
+            int privates = OfficerLife.PrivateTroopsOf(state, actor.id);
+            if (privates <= 0) return null;
+            state.RaidedTaxCaravans.Add(caravan.Id);
+
+            CityState origin;
+            state.Cities.TryGetValue(caravan.OriginCityId, out origin);
+            int security = origin != null ? origin.Security : 50;
+            var merchant = new Officer
+            {
+                id = "tax_merchant_" + caravan.Id,
+                name_ko = caravan.MerchantNameKo,
+                name_en = caravan.MerchantNameEn,
+                stats = new OfficerStats
+                {
+                    leadership = 35 + security / 3,
+                    might = 30 + security / 4,
+                    intelligence = 55,
+                    politics = 60,
+                    charm = 50,
+                },
+            };
+            FactionState pf = state.PlayerFaction;
+            float[] atkComp = pf != null ? pf.EffectiveUnitRatios : null;
+            float[] defComp = { 0.65f, 0.25f, 0.1f, 0f, 0f, 0f, 0f };
+            BattleResult battle = BattleResolver.ResolveSiege(state,
+                actor, privates, atkComp, 60f,
+                merchant, caravan.EscortTroops, defComp, 50f,
+                0f, 1, 30, rng,
+                FireArrowMode.Auto, null, privates, 0);
+
+            var result = new TaxRaidResult
+            {
+                Caravan = caravan,
+                Actor = actor,
+                Battle = battle,
+                Won = battle.AttackerWon,
+                PrivateBefore = privates,
+                PrivateAfter = Math.Max(0, Math.Min(privates,
+                    battle.AttackerRemaining)),
+            };
+            state.OfficerPrivateTroops[actor.id] = result.PrivateAfter;
+
+            bool own = caravan.FactionId == state.PlayerFactionId;
+            FactionState owner;
+            state.Factions.TryGetValue(caravan.FactionId, out owner);
+
+            if (result.Won)
+            {
+                result.GoldLoot = caravan.Gold;
+                result.RiceLoot = caravan.Rice;
+                // 금은 약탈한 장수 개인돈으로, 쌀은 세력 비축으로
+                state.AddPersonalGold(actor.id, caravan.Gold);
+                if (pf != null) pf.RiceDelta += caravan.Rice / 10;
+                if (owner != null)
+                {
+                    owner.Gold = Math.Max(0, owner.Gold - caravan.Gold);
+                    owner.RiceDelta -= caravan.Rice / 10;
+                }
+                if (own)
+                {
+                    // 자국 조세 약탈: 신뢰도 하락 + 출발 도시 민심 하락
+                    result.TrustDelta = -8;
+                    state.AddTrust(actor.id, -8);
+                    Officer ruler = state.RulerOf(state.PlayerFactionId);
+                    if (ruler != null && ruler.id != actor.id)
+                        state.AddTrust(ruler.id, -5);
+                    if (pf != null)
+                        pf.DiplomaticTrust = Math.Max(-100,
+                            pf.DiplomaticTrust - 6);
+                    if (origin != null)
+                        origin.Morale = Math.Max(0, origin.Morale - 8);
+                }
+                else
+                {
+                    // 적국 행렬: 신뢰도 하락 없음, 관계만 악화
+                    state.AddRelation(state.PlayerFactionId,
+                        caravan.FactionId, -10);
+                }
+                result.Message = L.F("log_tax_raid_win",
+                    L.Name(actor), state.FactionName(caravan.FactionId),
+                    caravan.Gold, caravan.Rice,
+                    result.PrivateBefore - result.PrivateAfter);
+            }
+            else
+            {
+                result.Message = L.F("log_tax_raid_lose",
+                    L.Name(actor), state.FactionName(caravan.FactionId),
+                    result.PrivateBefore - result.PrivateAfter);
+                // 병력이 모두 소진되고 체력이 떨어지면 포로 가능
+                bool exhausted = result.PrivateAfter <=
+                    Math.Max(10, result.PrivateBefore / 10);
+                if (exhausted && battle.AttackerHpRatio < 0.4f &&
+                    rng.Next(100) < 65)
+                {
+                    if (own)
+                    {
+                        // 자국 호위에게 붙잡힘: 벌금·신뢰도 하락
+                        result.ArrestedOwn = true;
+                        state.AddPersonalGold(actor.id,
+                            -Math.Min(200, state.PersonalGoldOf(actor.id)));
+                        result.TrustDelta = -10;
+                        state.AddTrust(actor.id, -10);
+                        result.Message += " " +
+                            L.Get("log_tax_raid_arrested");
+                    }
+                    else
+                    {
+                        result.Captured = true;
+                        result.Message += " " +
+                            L.Get("log_tax_raid_captured");
+                        state.CaptureOfficerForStakeDuel(actor.id,
+                            state.PlayerFactionId, caravan.FactionId, rng);
+                    }
+                }
+                if (own && !result.ArrestedOwn)
+                {
+                    result.TrustDelta = -5;
+                    state.AddTrust(actor.id, -5);
+                    if (origin != null)
+                        origin.Morale = Math.Max(0, origin.Morale - 5);
+                }
+            }
+            state.AddLog(result.Message);
+            return result;
+        }
+
+        /// <summary>
+        /// 동행 가족 처우: release / primary / secondary / servant.
+        /// 비노출 가문 관계 기록으로만 남고, 빼앗으면 원한·신뢰도가
+        /// 반영됩니다(적국이면 신뢰도 하락 없음, 자국이면 하락).
+        /// </summary>
+        public static string ResolveFamily(GameState state,
+            TaxRaidResult result, string choice)
+        {
+            if (state == null || result == null || !result.Won ||
+                result.Caravan == null ||
+                string.IsNullOrEmpty(result.Caravan.FamilyKind))
+                return null;
+            TaxCaravan caravan = result.Caravan;
+            Officer actor = result.Actor;
+            var profile = CommonWomanProfile.Roll(
+                new Random(caravan.FaceSeed));
+            string msg;
+            if (choice == "release" || string.IsNullOrEmpty(choice))
+            {
+                msg = L.F("log_tax_family_release",
+                    L.IsEnglish ? caravan.FamilyNameEn
+                                : caravan.FamilyNameKo);
+                state.AddLog(msg);
+                return msg;
+            }
+            if (choice == "servant")
+            {
+                state.OfficerServants.Add(new HouseholdServantRecord
+                {
+                    HolderOfficerId = actor.id,
+                    NameKo = caravan.FamilyNameKo,
+                    NameEn = caravan.FamilyNameEn,
+                    OriginNameKo = caravan.MerchantNameKo,
+                    OriginNameEn = caravan.MerchantNameEn,
+                    Kind = caravan.FamilyKind,
+                    Duty = "yard",
+                    SinceTurn = state.TurnCount,
+                    FaceSeed = caravan.FaceSeed,
+                    Charm = profile.Charm,
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
+                    Housekeeping = profile.Housekeeping,
+                });
+            }
+            else
+            {
+                string rank = choice == "primary"
+                    ? "primary" : "secondary";
+                // 정실은 한 명만: 이미 있으면 측실로
+                if (rank == "primary")
+                    foreach (SpouseRecord s in state.OfficerSpouses)
+                        if (s.HolderOfficerId == actor.id &&
+                            s.Rank == "primary") rank = "secondary";
+                state.OfficerSpouses.Add(new SpouseRecord
+                {
+                    HolderOfficerId = actor.id,
+                    SpouseNameKo = caravan.FamilyNameKo,
+                    SpouseNameEn = caravan.FamilyNameEn,
+                    OriginNameKo = caravan.MerchantNameKo,
+                    OriginNameEn = caravan.MerchantNameEn,
+                    OriginFactionId = caravan.FactionId,
+                    Kind = caravan.FamilyKind,
+                    Rank = rank,
+                    SinceTurn = state.TurnCount,
+                    FaceSeed = caravan.FaceSeed,
+                    Charm = profile.Charm,
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
+                    Housekeeping = profile.Housekeeping,
+                });
+            }
+            // 원한: 상인 호의 하락으로 기록. 자국이면 신뢰도도 하락
+            int goodwill;
+            state.MerchantGoodwill.TryGetValue(caravan.FactionId,
+                out goodwill);
+            state.MerchantGoodwill[caravan.FactionId] =
+                Math.Max(0, goodwill - 20);
+            if (caravan.FactionId == state.PlayerFactionId)
+                state.AddTrust(actor.id, -4);
+            else
+                state.AddRelation(state.PlayerFactionId,
+                    caravan.FactionId, -5);
+            msg = L.F("log_tax_family_take",
+                L.Name(actor),
+                L.IsEnglish ? caravan.FamilyNameEn
+                            : caravan.FamilyNameKo,
+                L.Get(choice == "servant" ? "family_servant"
+                    : choice == "primary" ? "family_primary"
+                    : "family_secondary"));
+            state.AddLog(msg);
+            return msg;
+        }
+    }
+}

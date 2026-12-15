@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 40;
+        public int version = 41;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -361,6 +361,9 @@ namespace ThreeDragons.Core
             new List<SaveRelation>();
         public List<SaveRelation> officer_last_betrayal_turn =
             new List<SaveRelation>();
+        // v41: 이번 달 약탈한 조세 행렬 id
+        public List<string> raided_tax_caravans =
+            new List<string>();
         // v35: 취기 단계+턴 인코딩
         public List<SaveRelation> officer_drunk =
             new List<SaveRelation>();
@@ -865,6 +868,8 @@ namespace ThreeDragons.Core
                      state.OfficerLastBetrayalTurn)
                 d.officer_last_betrayal_turn.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach (string caravanId in state.RaidedTaxCaravans)
+                d.raided_tax_caravans.Add(caravanId);
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerLastGroupDrinkTurn)
                 d.last_group_drink_turn.Add(new SaveRelation
@@ -1430,6 +1435,11 @@ namespace ThreeDragons.Core
                                 state.OfficerLastBetrayalTurn[
                                     sr.pair] = sr.value;
                 }
+                state.RaidedTaxCaravans.Clear();
+                if (d.version >= 41 && d.raided_tax_caravans != null)
+                    foreach (string caravanId in d.raided_tax_caravans)
+                        if (!string.IsNullOrEmpty(caravanId))
+                            state.RaidedTaxCaravans.Add(caravanId);
                 if (d.version >= 33)
                 {
                     if (d.residence_affinity != null)

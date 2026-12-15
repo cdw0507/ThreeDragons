@@ -325,6 +325,9 @@ namespace ThreeDragons.Core
         // AI는 신뢰도 확률로 즉시 정하고, 플레이어는 직접 고릅니다.
         public List<string> PendingPlunderDecisions =
             new List<string>();
+        // 이번 달 이미 약탈한 조세 행렬 id (도시|세력|턴)
+        public HashSet<string> RaidedTaxCaravans =
+            new HashSet<string>();
         // 과부 혼인관계 선택 대기열: 배우자 있는 장수가 사망하면
         // 같은 세력 군주가 처우를 정합니다.
         public List<PendingWidowMarriage> PendingWidowMarriages =
