@@ -661,6 +661,60 @@ namespace ThreeDragons.UI
             return mesh;
         }
 
+        private Mesh GetBattleLamellarPlateMesh()
+        {
+            const string key = "lamellar-plate";
+            Mesh mesh;
+            if (_battleMeshes.TryGetValue(key, out mesh)) return mesh;
+
+            Vector2[] outline =
+            {
+                new Vector2(-0.40f, -0.50f),
+                new Vector2(0.40f, -0.50f),
+                new Vector2(0.50f, -0.35f),
+                new Vector2(0.50f, 0.35f),
+                new Vector2(0.40f, 0.50f),
+                new Vector2(-0.40f, 0.50f),
+                new Vector2(-0.50f, 0.35f),
+                new Vector2(-0.50f, -0.35f)
+            };
+            List<Vector3> vertices = new List<Vector3>(outline.Length * 2 + 2);
+            List<int> triangles = new List<int>(outline.Length * 6);
+            for (int i = 0; i < outline.Length; i++)
+                vertices.Add(new Vector3(outline[i].x, outline[i].y, -0.42f));
+            for (int i = 0; i < outline.Length; i++)
+                vertices.Add(new Vector3(outline[i].x, outline[i].y, 0.42f));
+            int frontCenter = vertices.Count;
+            vertices.Add(new Vector3(0f, 0f, -0.50f));
+            int backCenter = vertices.Count;
+            vertices.Add(new Vector3(0f, 0f, 0.50f));
+
+            for (int i = 0; i < outline.Length; i++)
+            {
+                int next = (i + 1) % outline.Length;
+                triangles.Add(frontCenter);
+                triangles.Add(next);
+                triangles.Add(i);
+                triangles.Add(backCenter);
+                triangles.Add(outline.Length + i);
+                triangles.Add(outline.Length + next);
+                triangles.Add(i);
+                triangles.Add(next);
+                triangles.Add(outline.Length + next);
+                triangles.Add(i);
+                triangles.Add(outline.Length + next);
+                triangles.Add(outline.Length + i);
+            }
+
+            mesh = new Mesh { name = "BattleLamellarPlate" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _battleMeshes.Add(key, mesh);
+            return mesh;
+        }
+
         private Mesh GetBattleLoftMesh(string key, Vector3[] stations,
             Vector2[] radii)
         {
@@ -1140,17 +1194,18 @@ namespace ThreeDragons.UI
                 PrimitiveType.Cube, new Vector3(0f, 0.80f, -0.23f),
                 new Vector3(0.13f, 0.12f, 0.035f), brightSteel,
                 Vector3.zero);
+            Mesh lamellarPlateMesh = GetBattleLamellarPlateMesh();
             for (int row = 0; row < 4; row++)
             for (int side = -1; side <= 1; side++)
             {
                 float y = 0.91f + row * 0.15f;
-                CreateBattlePart(soldier.Model, "LamellarPlate",
-                    PrimitiveType.Cube,
+                CreateBattleMeshPart(soldier.Model, "LamellarPlate",
+                    lamellarPlateMesh,
                     new Vector3(side * 0.17f, y, -0.205f),
                     new Vector3(0.17f, 0.09f, 0.035f),
                     row % 2 == 0 ? brightSteel : gold, Vector3.zero);
-                CreateBattlePart(soldier.Model, "LamellarPlate",
-                    PrimitiveType.Cube,
+                CreateBattleMeshPart(soldier.Model, "LamellarPlate",
+                    lamellarPlateMesh,
                     new Vector3(side * 0.17f, y, 0.205f),
                     new Vector3(0.17f, 0.09f, 0.035f),
                     row % 2 == 0 ? brightSteel : gold, Vector3.zero);
@@ -1158,11 +1213,12 @@ namespace ThreeDragons.UI
             for (int row = 0; row < 4; row++)
             for (int side = -1; side <= 1; side += 2)
             {
-                CreateBattlePart(soldier.Model, "SideLamellarPlate",
-                    PrimitiveType.Cube,
+                CreateBattleMeshPart(soldier.Model, "SideLamellarPlate",
+                    lamellarPlateMesh,
                     new Vector3(side * 0.30f, 0.91f + row * 0.15f, 0f),
-                    new Vector3(0.035f, 0.09f, 0.30f),
-                    row % 2 == 0 ? brightSteel : gold, Vector3.zero);
+                    new Vector3(0.30f, 0.09f, 0.035f),
+                    row % 2 == 0 ? brightSteel : gold,
+                    new Vector3(0f, 90f, 0f));
             }
 
             CreateBattleEllipsoid(soldier.Model, "NeckGuard",
