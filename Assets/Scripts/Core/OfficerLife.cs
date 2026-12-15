@@ -257,9 +257,11 @@ namespace ThreeDragons.Core
         // 기본 부대 편성 총원 안에서 사병 수만큼 일반 병사를
         // 대체하므로, 편성 총원이 사병만큼 늘어나지는 않습니다.
         public const int PrivateTroopHp = 2;
+        // 한 부대 규모 상한 10,000명. 일반병 체력의 두 배(HP 2).
+        public const int PrivateTroopMaxCap = 10000;
 
-        public static readonly int[] PrivateTroopCosts = { 40, 100, 250 };
-        public static readonly int[] PrivateTroopGains = { 150, 400, 1100 };
+        public static readonly int[] PrivateTroopCosts = { 150, 450, 1200 };
+        public static readonly int[] PrivateTroopGains = { 500, 1500, 4000 };
         public static readonly int[] BanquetBaseCosts = { 60, 150, 350 };
         public static readonly int[] BanquetGuestCosts = { 10, 20, 40 };
 
@@ -271,12 +273,40 @@ namespace ThreeDragons.Core
                 ? Math.Max(0, v) : 0;
         }
 
-        /// <summary>사병 상한: 계급과 통솔이 높을수록 많이 거느립니다.</summary>
+        /// <summary>사병 상한: 계급과 통솔이 높을수록 많이 거느리며,
+        /// 최고 계급·통솔 100이면 한 부대 규모 10,000명까지 채웁니다.</summary>
         public static int PrivateTroopCap(GameState s, Officer officer)
         {
             if (s == null || officer == null) return 0;
-            return 400 + s.RankTierOf(officer.id) * 250 +
-                   s.EffectiveStat(officer, "leadership") * 6;
+            return Math.Min(PrivateTroopMaxCap,
+                1000 + s.RankTierOf(officer.id) * 1200 +
+                s.EffectiveStat(officer, "leadership") * 40);
+        }
+
+        /// <summary>사병 월 유지비(개인돈): 규모가 클수록 누진.
+        /// 기본 200명당 1에 (천명 단위)^2를 더해, 1,000명 월 6,
+        /// 3,000명 월 24, 5,000명 월 50, 10,000명 월 150으로
+        /// 녹봉만으로는 대군을 오래 유지하기 어렵습니다.</summary>
+        public static int PrivateTroopUpkeep(int troops)
+        {
+            if (troops <= 0) return 0;
+            double thousands = troops / 1000.0;
+            return Math.Max(1, (int)Math.Ceiling(
+                troops / 200.0 + thousands * thousands));
+        }
+
+        /// <summary>녹봉의 70% 이내 유지비로 오래 유지 가능한 규모.</summary>
+        public static int SustainablePrivateTroops(int monthlySalary)
+        {
+            int budget = Math.Max(0, monthlySalary * 70 / 100);
+            int lo = 0, hi = PrivateTroopMaxCap;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (PrivateTroopUpkeep(mid) <= budget) lo = mid;
+                else hi = mid - 1;
+            }
+            return lo;
         }
 
         /// <summary>
@@ -390,6 +420,106 @@ namespace ThreeDragons.Core
             return martial - civil;
         }
 
+        /// <summary>출몰 장소 성향: 무장(무력/통솔 우세)은 술집,
+        /// 문관(지력/정치 우세)은 서원에 자주 나타납니다.</summary>
+        public static string PreferredVenue(GameState s, Officer o)
+        {
+            int lean = MartialLean(s, o);
+            return lean > 5 ? "tavern" : lean < -5 ? "academy" : "both";
+        }
+
+        /// <summary>해당 장소에 나타날 확률(%). 선호 장소 85,
+        /// 반대 장소 25, 문무겸비는 양쪽 60입니다.</summary>
+        public static int VenueAppearanceChance(GameState s,
+            Officer o, string venue)
+        {
+            string pref = PreferredVenue(s, o);
+            if (pref == "both") return 60;
+            return pref == venue ? 85 : 25;
+        }
+
+        public static bool AppearsAtVenue(GameState s, Officer o,
+            string venue)
+        {
+            if (o == null) return false;
+            int h = Math.Abs((o.id + "|" + venue + "|" +
+                s.TurnCount).GetHashCode()) % 100;
+            return h < VenueAppearanceChance(s, o, venue);
+        }
+
+        /// <summary>서원에서 책 1권 구입(개인돈, 상한 40권).
+        /// 가격은 권수가 오를수록 비싸지는 기존 규칙을 씁니다.</summary>
+        public static string BuyBook(GameState s, string officerId)
+        {
+            Officer o;
+            if (s == null || string.IsNullOrEmpty(officerId) ||
+                s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(officerId, out o) ||
+                s.DeadOfficers.Contains(officerId) ||
+                s.PrisonerOf.ContainsKey(officerId) ||
+                BooksOf(s, officerId) >= BookCap)
+                return null;
+            int cost = BookCost(BooksOf(s, officerId));
+            if (!s.SpendPersonalGold(officerId, cost)) return null;
+            s.OfficerBooks[officerId] = BooksOf(s, officerId) + 1;
+            s.OfficerLastActiveTurn[officerId] = s.TurnCount;
+            string msg = L.F("log_buy_book", L.Name(o),
+                BooksOf(s, officerId), cost);
+            s.AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>술집 구경꾼 수: 도시 규모·상업·민심 비례,
+        /// 턴마다 조금씩 달라집니다(80~700명).</summary>
+        public static int TavernCrowdSize(GameState s, CityState cs)
+        {
+            if (s == null || cs == null) return 0;
+            int h = Math.Abs((cs.Id + "|crowd|" + s.TurnCount)
+                .GetHashCode()) % 101;
+            int crowd = 80 + cs.Def.importance * 60 +
+                cs.Commerce + cs.Morale + h;
+            return Math.Max(80, Math.Min(700, crowd));
+        }
+
+        public static int TavernCrowdDrinkCost(int recruits)
+        {
+            return 20 + Math.Max(0, recruits) / 4;
+        }
+
+        /// <summary>술집에서 술을 사 구경꾼을 사병으로 모집합니다.
+        /// 모인 구경꾼 수만큼 모집하되 사병 상한(최대 10,000)과
+        /// 누진 유지비 규칙을 그대로 따릅니다. 단체 술과 쿨다운을
+        /// 공유해 한 달에 한 번만 주최할 수 있습니다.</summary>
+        public static string RecruitTavernCrowd(GameState s,
+            string hostId, string cityId)
+        {
+            Officer host; CityState cs;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(hostId, out host) ||
+                !s.Cities.TryGetValue(cityId ?? "", out cs) ||
+                GroupDrinkCooldownLeft(s, hostId) > 0)
+                return null;
+            int crowd = TavernCrowdSize(s, cs);
+            int room = PrivateTroopCap(s, host) -
+                PrivateTroopsOf(s, hostId);
+            int gain = Math.Min(crowd, room);
+            if (gain <= 0) return null;
+            int cost = TavernCrowdDrinkCost(gain);
+            if (!s.SpendPersonalGold(hostId, cost)) return null;
+            s.OfficerPrivateTroops[hostId] =
+                PrivateTroopsOf(s, hostId) + gain;
+            s.OfficerLastGroupDrinkTurn[hostId] = s.TurnCount;
+            s.OfficerLastActiveTurn[hostId] = s.TurnCount;
+            AddDrunk(s, hostId, 1);
+            s.AddExp(hostId, "charm", 2);
+            string msg = L.F("log_tavern_crowd_recruit",
+                L.Name(host), crowd, gain,
+                PrivateTroopsOf(s, hostId), cost);
+            s.AddLog(msg);
+            return msg;
+        }
+
         /// <summary>개인돈 초과분을 사병/책에 자동 지출합니다.</summary>
         public static void AutoSpendPersonalGold(GameState s,
             string officerId)
@@ -413,10 +543,15 @@ namespace ThreeDragons.Core
             int troopBudget = lean > 5 ? budget
                 : lean < -5 ? 0 : budget / 2;
             int bookBudget = budget - troopBudget;
-            // 무관: 사병 모집 (개인돈 1당 3명, 상한까지)
+            // 무관: 사병 모집 (개인돈 1당 3명). 자동 모집은
+            // 녹봉으로 유지 가능한 규모까지만 채웁니다. 그 이상은
+            // 수동 모집으로만 가능하고 유지비가 누진으로 무겁습니다.
             if (troopBudget > 0)
             {
-                int room = PrivateTroopCap(s, o) -
+                int autoTarget = Math.Min(PrivateTroopCap(s, o),
+                    SustainablePrivateTroops(
+                        EconomyUnits.SalaryOf(s, officerId)));
+                int room = autoTarget -
                     PrivateTroopsOf(s, officerId);
                 int gain = Math.Min(room, troopBudget * 3);
                 if (gain > 0)
@@ -672,8 +807,8 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 월말 개인돈 지출 수치 처리: 사병 유지비(200명당 개인돈 1,
-        /// 못 내면 일부 이탈)와 AI 장수의 사병 모집/연회/단체 술 대접.
+        /// 월말 개인돈 지출 수치 처리: 사병 유지비(규모 누진,
+        /// 못 내면 부족분 비례 이탈)와 AI 장수의 사병 모집/연회/단체 술 대접.
         /// 명품 구입은 ProcessVisits의 기존 수치 처리를 따릅니다.
         /// </summary>
         public static void ProcessPersonalSpending(GameState s, Random rng)
@@ -685,11 +820,17 @@ namespace ThreeDragons.Core
             {
                 int troops = PrivateTroopsOf(s, officerId);
                 if (troops <= 0) continue;
-                int upkeep = Math.Max(1, troops / 200);
+                int upkeep = PrivateTroopUpkeep(troops);
                 if (s.SpendPersonalGold(officerId, upkeep)) continue;
                 int paid = s.PersonalGoldOf(officerId);
                 if (paid > 0) s.SpendPersonalGold(officerId, paid);
-                int deserted = Math.Max(10, troops * 15 / 100);
+                // 못 낸 비율만큼 이탈이 커집니다(최소 15%, 최대 50%).
+                double shortfall = upkeep > 0
+                    ? (double)(upkeep - paid) / upkeep : 0;
+                double desertRate = Math.Min(0.50,
+                    0.15 + shortfall * 0.35);
+                int deserted = Math.Max(10,
+                    (int)Math.Ceiling(troops * desertRate));
                 s.OfficerPrivateTroops[officerId] =
                     Math.Max(0, troops - deserted);
             }
@@ -875,7 +1016,12 @@ namespace ThreeDragons.Core
                 CityState target = targets[rng.Next(targets.Count)];
                 // 임무를 마친 뒤 주점에 한 번 들르는 것으로 표현합니다.
                 double rr = rng.NextDouble();
-                string reason = rr < 0.30 ? "scout"
+                // 무장은 술집, 문관은 서원에 들르는 일이 잦습니다.
+                string pref = PreferredVenue(s, o);
+                string reason = pref == "tavern" && rr < 0.55
+                    ? "tavern"
+                    : pref == "academy" && rr < 0.55 ? "academy"
+                    : rr < 0.30 ? "scout"
                     : rr < 0.55 ? "market"
                     : rr < 0.75 ? "errand"
                     : rr < 0.90 ? "messenger" : "passby";
@@ -913,7 +1059,8 @@ namespace ThreeDragons.Core
                 {
                     OfficerId = o.id,
                     CityId = conn.to,
-                    Reason = "wander",
+                    Reason = PreferredVenue(s, o) == "both"
+                        ? "wander" : PreferredVenue(s, o),
                     ExpireTurn = s.TurnCount + 1,
                 });
                 TravelEvents.MaybeTrigger(s, o.id, "", home, conn.to,
@@ -1026,7 +1173,8 @@ namespace ThreeDragons.Core
                 {
                     OfficerId = found.id,
                     CityId = cityId,
-                    Reason = "wander",
+                    Reason = PreferredVenue(s, o) == "both"
+                        ? "wander" : PreferredVenue(s, o),
                     ExpireTurn = s.TurnCount + 1,
                 });
                 string msg = L.F("log_auto_search_found",

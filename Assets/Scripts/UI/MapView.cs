@@ -838,6 +838,7 @@ namespace ThreeDragons.UI
                     Clickable = kind =>
                         kind == QuarterBuilding.Market ||
                         kind == QuarterBuilding.Tavern ||
+                        kind == QuarterBuilding.Academy ||
                         kind == QuarterBuilding.Residence,
                     OnBuildingClick = kind =>
                     {
@@ -851,9 +852,11 @@ namespace ThreeDragons.UI
                                     ShowCity(captured);
                                 });
                         else
-                            CityLifeView.Show(parent, _state,
+                            CityLifeView.ShowVenue(parent, _state,
                                 captured,
-                                kind == QuarterBuilding.Tavern,
+                                kind == QuarterBuilding.Tavern ? 1
+                                : kind == QuarterBuilding.Academy
+                                    ? 2 : 0,
                                 msg =>
                                 {
                                     RefreshColors();
@@ -1602,7 +1605,7 @@ namespace ThreeDragons.UI
                             });
                         UiFactory.SetRect(mb.GetComponent<RectTransform>(),
                             new Vector2(0f, 1f),
-                            new Vector2(0.34f, 1f),
+                            new Vector2(0.25f, 1f),
                             new Vector2(16f, y), new Vector2(-4f, 40f),
                             true);
                         Button vb = UiFactory.CreateIconButton(panel,
@@ -1624,8 +1627,30 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(vb.GetComponent<RectTransform>(),
-                            new Vector2(0.34f, 1f),
-                            new Vector2(0.67f, 1f),
+                            new Vector2(0.25f, 1f),
+                            new Vector2(0.50f, 1f),
+                            new Vector2(4f, y), new Vector2(-4f, 40f),
+                            true);
+                        Button ab = UiFactory.CreateIconButton(panel,
+                            "Cmd_Academy", MenuIcon.Codex,
+                            L.Get("life_academy"), 16,
+                            new Color(0.24f, 0.42f, 0.40f),
+                            () =>
+                            {
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                CityLifeView.ShowVenue(parent, _state,
+                                    capturedCity, 2, msg =>
+                                    {
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(ab.GetComponent<RectTransform>(),
+                            new Vector2(0.50f, 1f),
+                            new Vector2(0.75f, 1f),
                             new Vector2(4f, y), new Vector2(-4f, 40f),
                             true);
                         Button hb = UiFactory.CreateIconButton(panel,
@@ -1646,7 +1671,7 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(hb.GetComponent<RectTransform>(),
-                            new Vector2(0.67f, 1f), new Vector2(1f, 1f),
+                            new Vector2(0.75f, 1f), new Vector2(1f, 1f),
                             new Vector2(4f, y), new Vector2(-16f, 40f),
                             true);
                         y -= 46f;

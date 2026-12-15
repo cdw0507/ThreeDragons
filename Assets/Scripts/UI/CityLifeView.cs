@@ -21,7 +21,8 @@ namespace ThreeDragons.UI
         private City _city;
         private CityState _cs;
         private Action<string> _onClose;
-        private bool _tavern;
+        private int _venue; // 0 시장 1 주점 2 서원
+        private bool _tavern { get { return _venue == 1; } }
         private string _buyerId;
         private string _giftRecipientId; // null이면 본인 구입
         private string _selectedId;
@@ -39,11 +40,20 @@ namespace ThreeDragons.UI
             GameState state, City city, bool tavern,
             Action<string> onClose)
         {
+            return ShowVenue(parent, state, city, tavern ? 1 : 0,
+                onClose);
+        }
+
+        /// <summary>venue: 0 시장 / 1 주점(무장) / 2 서원(문관).</summary>
+        public static CityLifeView ShowVenue(RectTransform parent,
+            GameState state, City city, int venue,
+            Action<string> onClose)
+        {
             GameObject go = new GameObject("CityLife",
                 typeof(RectTransform));
             go.transform.SetParent(parent, false);
             CityLifeView view = go.AddComponent<CityLifeView>();
-            view.Build(state, city, tavern, onClose);
+            view.Build(state, city, venue, onClose);
             return view;
         }
 
@@ -65,12 +75,12 @@ namespace ThreeDragons.UI
             return list;
         }
 
-        private void Build(GameState state, City city, bool tavern,
+        private void Build(GameState state, City city, int venue,
             Action<string> onClose)
         {
             _state = state;
             _city = city;
-            _tavern = tavern;
+            _venue = venue;
             _onClose = onClose;
             if (_state != null && _city != null)
                 _state.Cities.TryGetValue(_city.id, out _cs);
@@ -90,21 +100,31 @@ namespace ThreeDragons.UI
             Button marketTab = UiFactory.CreateIconButton(root, "MarketTab",
                 MenuIcon.Market, L.Get("life_market"), 18, UiFactory.PanelLight, () =>
                 {
-                    _tavern = false;
+                    _venue = 0;
                     _animateRows = true;
                     SoundManager.Ensure().PlaySfx("whoosh");
                     Refresh();
                 });
-            Place(marketTab.GetComponent<RectTransform>(), -160, 272, 300, 44);
+            Place(marketTab.GetComponent<RectTransform>(), -320, 272, 300, 44);
             Button tavernTab = UiFactory.CreateIconButton(root, "TavernTab",
                 MenuIcon.Tavern, L.Get("life_tavern"), 18, UiFactory.PanelLight, () =>
                 {
-                    _tavern = true;
+                    _venue = 1;
                     _animateRows = true;
                     SoundManager.Ensure().PlaySfx("whoosh");
                     Refresh();
                 });
-            Place(tavernTab.GetComponent<RectTransform>(), 160, 272, 300, 44);
+            Place(tavernTab.GetComponent<RectTransform>(), 0, 272, 300, 44);
+            Button academyTab = UiFactory.CreateIconButton(root,
+                "AcademyTab", MenuIcon.Codex, L.Get("life_academy"),
+                18, UiFactory.PanelLight, () =>
+                {
+                    _venue = 2;
+                    _animateRows = true;
+                    SoundManager.Ensure().PlaySfx("whoosh");
+                    Refresh();
+                });
+            Place(academyTab.GetComponent<RectTransform>(), 320, 272, 300, 44);
 
             _status = UiFactory.CreateText(root, "Status", "", 17,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
@@ -130,7 +150,8 @@ namespace ThreeDragons.UI
         private void Refresh()
         {
             ClearRows();
-            _title.text = L.F(_tavern ? "life_tavern_title"
+            _title.text = L.F(_venue == 1 ? "life_tavern_title"
+                : _venue == 2 ? "life_academy_title"
                 : "life_market_title", L.Name(_city));
             // 주점 헤더에도 개인돈 표시 (시장은 구매자 줄에 표시됨)
             if (_tavern)
@@ -140,7 +161,8 @@ namespace ThreeDragons.UI
                     _title.text += " · " + L.F("status_personal_chip",
                         _state.PersonalGoldOf(ownHere[0].id));
             }
-            if (_tavern) RefreshTavern();
+            if (_venue == 1) RefreshTavern();
+            else if (_venue == 2) RefreshAcademy();
             else RefreshMarket();
             if (_animateRows)
             {
@@ -208,8 +230,9 @@ namespace ThreeDragons.UI
                   " · " + L.F("life_private_troops",
                     OfficerLife.PrivateTroopsOf(_state, buyer.id),
                     OfficerLife.PrivateTroopCap(_state, buyer),
-                    Math.Max(1, OfficerLife.PrivateTroopsOf(
-                        _state, buyer.id) / 200))
+                    OfficerLife.PrivateTroopUpkeep(
+                        OfficerLife.PrivateTroopsOf(
+                            _state, buyer.id)))
                 : L.Get("life_no_officer");
 
             float y = 190f;
@@ -356,15 +379,24 @@ namespace ThreeDragons.UI
 
         private List<PersonRow> PeopleHere()
         {
+            return PeopleHere(_venue == 2 ? "academy" : "tavern");
+        }
+
+        private List<PersonRow> PeopleHere(string venue)
+        {
             var list = new List<PersonRow>();
             // 실제로 이 도시에 배치된 아군 장수
             foreach (Officer o in OwnOfficersHere())
+            {
+                if (!OfficerLife.AppearsAtVenue(_state, o, venue))
+                    continue;
                 list.Add(new PersonRow
                 {
                     Officer = o,
                     Note = L.Get("life_here_own"),
                     Recruitable = false,
                 });
+            }
             // 정찰/명품 구입으로 실제 방문 중인 타세력 장수
             foreach (OfficerVisit v in
                      OfficerLife.VisitorsAt(_state, _city.id))
@@ -375,6 +407,8 @@ namespace ThreeDragons.UI
                         out o)) continue;
                 if (_state.OfficerFaction.TryGetValue(v.OfficerId, out f) &&
                     f == _state.PlayerFactionId) continue;
+                if (!OfficerLife.AppearsAtVenue(_state, o, venue))
+                    continue;
                 int stay = Math.Max(0,
                     v.ExpireTurn - _state.TurnCount);
                 list.Add(new PersonRow
@@ -397,6 +431,8 @@ namespace ThreeDragons.UI
                 int h = Math.Abs((o.id + _state.TurnCount)
                     .GetHashCode()) % 100;
                 if (h >= 45) continue;
+                if (!OfficerLife.AppearsAtVenue(_state, o, venue))
+                    continue;
                 list.Add(new PersonRow
                 {
                     Officer = o,
@@ -426,6 +462,50 @@ namespace ThreeDragons.UI
                     TavernGamblingView.Show(parent, _state, _city,
                         gambler, msg => Refresh());
                 });
+                // 술 사고 구경꾼 모집: 모인 구경꾼 수만큼 사병
+                {
+                    int crowd = OfficerLife.TavernCrowdSize(
+                        _state, _cs);
+                    int room = OfficerLife.PrivateTroopCap(
+                        _state, gambler) -
+                        OfficerLife.PrivateTroopsOf(
+                            _state, gambler.id);
+                    int gain = Math.Max(0, Math.Min(crowd, room));
+                    int crowdCooldown = OfficerLife
+                        .GroupDrinkCooldownLeft(_state, gambler.id);
+                    AddActionButton(crowdCooldown > 0
+                        ? L.F("life_crowd_recruit_cooldown",
+                            crowdCooldown)
+                        : L.F("life_crowd_recruit", crowd,
+                            OfficerLife.TavernCrowdDrinkCost(gain),
+                            OfficerLife.PrivateTroopsOf(
+                                _state, gambler.id),
+                            OfficerLife.PrivateTroopCap(
+                                _state, gambler)),
+                        165f, () =>
+                        {
+                            string crowdMsg = OfficerLife
+                                .RecruitTavernCrowd(_state,
+                                    gambler.id, _city.id);
+                            Refresh();
+                            _status.text = crowdMsg != null
+                                ? L.F("life_crowd_recruit_done",
+                                    crowd, gain,
+                                    OfficerLife.PrivateTroopsOf(
+                                        _state, gambler.id),
+                                    OfficerLife.PrivateTroopUpkeep(
+                                        OfficerLife.PrivateTroopsOf(
+                                            _state, gambler.id)))
+                                : L.Get(
+                                    "life_crowd_recruit_cannot");
+                            if (crowdMsg == null)
+                            {
+                                SoundManager.Ensure()
+                                    .PlaySfx("error");
+                                ShakeStatus();
+                            }
+                        });
+                }
                 // 단체 술 사기: 주점에 있는 복수 장수 호감작
                 var drinkTargets = new List<string>();
                 foreach (PersonRow person in people)
@@ -691,6 +771,137 @@ namespace ThreeDragons.UI
                         () => { });
                 }
             }
+        }
+
+
+        private void RefreshAcademy()
+        {
+            var own = OwnOfficersHere();
+            // 문관 성향 구매자를 우선합니다.
+            own.Sort((a, b) => OfficerLife.MartialLean(_state, a)
+                .CompareTo(OfficerLife.MartialLean(_state, b)));
+            if (_buyerId == null && own.Count > 0)
+                _buyerId = own[0].id;
+            Officer buyer = null;
+            if (_buyerId != null)
+                _state.Data.OfficerById.TryGetValue(_buyerId,
+                    out buyer);
+            _status.text = L.Get("life_academy_hint");
+            float y = 190f;
+            if (buyer != null)
+            {
+                if (own.Count > 1)
+                {
+                    Button cycle = UiFactory.CreateButton(_listRoot,
+                        "AcademyCycle", L.Get("life_change_buyer"),
+                        16, UiFactory.PanelLight, () =>
+                        {
+                            int i = own.FindIndex(
+                                o => o.id == _buyerId);
+                            _buyerId = own[(i + 1) % own.Count].id;
+                            Refresh();
+                        });
+                    Place(cycle.GetComponent<RectTransform>(),
+                        -260, y, 500, 40);
+                    _rows.Add(cycle.gameObject);
+                    y -= 52f;
+                }
+                int books = OfficerLife.BooksOf(_state, buyer.id);
+                Button buy = UiFactory.CreateButton(_listRoot,
+                    "BuyBook",
+                    L.F("life_buy_book",
+                        OfficerLife.BookCost(books), books,
+                        OfficerLife.BookCap,
+                        OfficerLife.BookBonusOf(_state, buyer.id)) +
+                    " · " + L.Name(buyer) + " · " +
+                    L.F("status_personal_chip",
+                        _state.PersonalGoldOf(buyer.id)),
+                    17, new Color(0.16f, 0.24f, 0.24f), () =>
+                    {
+                        string msg = OfficerLife.BuyBook(
+                            _state, buyer.id);
+                        Refresh();
+                        _status.text = msg != null
+                            ? L.F("life_book_bought",
+                                OfficerLife.BooksOf(
+                                    _state, buyer.id),
+                                OfficerLife.BookBonusOf(
+                                    _state, buyer.id))
+                            : L.Get("life_book_cannot");
+                        if (msg != null)
+                            CoinFlightTo(new Vector2(0f, 120f));
+                        else
+                        {
+                            SoundManager.Ensure().PlaySfx("error");
+                            ShakeStatus();
+                        }
+                    });
+                Place(buy.GetComponent<RectTransform>(), 0, y,
+                    980, 46);
+                _rows.Add(buy.gameObject);
+                y -= 58f;
+            }
+            var people = PeopleHere("academy");
+            string talkerId = own.Count > 0 ? own[0].id : null;
+            if (people.Count == 0)
+            {
+                Text empty = UiFactory.CreateText(_listRoot,
+                    "AcademyEmpty", L.Get("life_academy_empty"),
+                    18, UiFactory.TextSub, TextAnchor.MiddleCenter);
+                Place(empty.rectTransform, 0, y, 900, 40);
+                _rows.Add(empty.gameObject);
+                return;
+            }
+            foreach (PersonRow person in people)
+            {
+                PersonRow captured = person;
+                int affinity = talkerId != null
+                    ? OfficerLife.Affinity(_state, talkerId,
+                        person.Officer.id) : 0;
+                Button row = UiFactory.CreateButton(_listRoot,
+                    "AcademyPerson_" + person.Officer.id,
+                    L.F("life_person_row", L.Name(person.Officer),
+                        person.Note, affinity), 17,
+                    _selectedId == person.Officer.id
+                        ? UiFactory.Accent
+                        : new Color(0.14f, 0.20f, 0.20f),
+                    () =>
+                    {
+                        _selectedId = captured.Officer.id;
+                        Refresh();
+                    });
+                Place(row.GetComponent<RectTransform>(), -140, y,
+                    700, 42);
+                _rows.Add(row.gameObject);
+                y -= 50f;
+                if (y < -180f) break;
+            }
+            if (_selectedId == null || talkerId == null) return;
+            Officer target;
+            if (!_state.Data.OfficerById.TryGetValue(_selectedId,
+                    out target)) return;
+            float by = -62f;
+            AddActionButton(L.Get("life_talk"), by, () =>
+            {
+                OfficerLife.AddAffinity(_state, talkerId,
+                    _selectedId, 2);
+                _status.text = L.F("life_talked", L.Name(target));
+                SoundManager.Ensure().PlaySfx("chime");
+                Refresh();
+            });
+            by -= 48f;
+            if (people.Exists(p => p.Officer.id == _selectedId &&
+                    p.Recruitable))
+                AddActionButton(L.F("life_recruit",
+                    _state.RecruitCost(target)), by, () =>
+                {
+                    string msg = OfficerLife.TryTavernRecruit(
+                        _state, _state.PlayerFactionId,
+                        _selectedId, _city.id, talkerId, _rng);
+                    _status.text = msg ??
+                        L.Get("life_cannot_recruit");
+                    Refresh();
+                });
         }
 
         private void AddActionButton(string label, float y, Action onClick)

@@ -32,7 +32,7 @@ namespace ThreeDragons.UI
     public enum QuarterBuilding
     {
         Farm, Shops, Office, Palace, Barracks, Warehouse,
-        Market, Tavern, Residence, Houses, Landmark, Gate,
+        Market, Tavern, Academy, Residence, Houses, Landmark, Gate,
     }
 
     public class QuarterBuildingLayout
@@ -280,10 +280,12 @@ namespace ThreeDragons.UI
                 new Vector2(170 + development * 0.8f,
                     68 + development * 0.22f),
                 "quarter_houses", houses);
-            Add(layout, rng, 9, QuarterBuilding.Houses,
+            // 서원: 문관 출몰·책 구입. 개발·상업이 높을수록 큼
+            Add(layout, rng, 9, QuarterBuilding.Academy,
                 new Vector2(130 + development * 0.5f,
                     62 + development * 0.22f),
-                "quarter_houses", Math.Max(2, houses - 2));
+                "life_academy",
+                3 + development / 14 + commerce / 20);
             string landmark;
             if (city != null &&
                 Landmarks.TryGetValue(city.id, out landmark))
@@ -830,6 +832,8 @@ namespace ThreeDragons.UI
                     c = new Color(0.50f, 0.40f, 0.26f); break;
                 case QuarterBuilding.Tavern:
                     c = new Color(0.52f, 0.32f, 0.30f); break;
+                case QuarterBuilding.Academy:
+                    c = new Color(0.24f, 0.42f, 0.40f); break;
                 case QuarterBuilding.Residence:
                     c = new Color(0.46f, 0.50f, 0.38f); break;
                 case QuarterBuilding.Landmark:
@@ -892,7 +896,8 @@ namespace ThreeDragons.UI
                 // 격자로 촘촘히 (많을수록 작고 빽빽하게)
                 bool dense = b.Kind == QuarterBuilding.Shops ||
                     b.Kind == QuarterBuilding.Market ||
-                    b.Kind == QuarterBuilding.Houses;
+                    b.Kind == QuarterBuilding.Houses ||
+                    b.Kind == QuarterBuilding.Academy;
                 int detail = Math.Min(dense ? 14 : 8,
                     b.DetailCount);
                 int drows = !dense ? 1 :
