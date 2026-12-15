@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 38;
+        public int version = 39;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -347,6 +347,14 @@ namespace ThreeDragons.Core
             new List<SaveRelation>();
         // v38: 함께 술 마신 쌍 호감도 쿨다운 (구버전은 빈 값 기본)
         public List<SaveRelation> pair_drink_affinity_last_turn =
+            new List<SaveRelation>();
+        // v39: 장수 신뢰도/배신 횟수/마지막 배신 턴
+        // (구버전은 역사 초기값에서 시작)
+        public List<SaveRelation> officer_trust =
+            new List<SaveRelation>();
+        public List<SaveRelation> officer_betrayals =
+            new List<SaveRelation>();
+        public List<SaveRelation> officer_last_betrayal_turn =
             new List<SaveRelation>();
         // v35: 취기 단계+턴 인코딩
         public List<SaveRelation> officer_drunk =
@@ -830,6 +838,19 @@ namespace ThreeDragons.Core
             foreach (KeyValuePair<string, int> kv in
                      state.PairDrinkAffinityLastTurn)
                 d.pair_drink_affinity_last_turn.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerTrust)
+                d.officer_trust.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerBetrayals)
+                if (kv.Value > 0)
+                    d.officer_betrayals.Add(new SaveRelation
+                        { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerLastBetrayalTurn)
+                d.officer_last_betrayal_turn.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerLastGroupDrinkTurn)
@@ -1369,6 +1390,33 @@ namespace ThreeDragons.Core
                             !string.IsNullOrEmpty(sr.pair))
                             state.PairDrinkAffinityLastTurn[sr.pair] =
                                 sr.value;
+                state.OfficerTrust.Clear();
+                state.OfficerBetrayals.Clear();
+                state.OfficerLastBetrayalTurn.Clear();
+                if (d.version >= 39)
+                {
+                    if (d.officer_trust != null)
+                        foreach (SaveRelation sr in d.officer_trust)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerTrust[sr.pair] =
+                                    Math.Max(0, Math.Min(100,
+                                        sr.value));
+                    if (d.officer_betrayals != null)
+                        foreach (SaveRelation sr in
+                                 d.officer_betrayals)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerBetrayals[sr.pair] =
+                                    Math.Max(0, sr.value);
+                    if (d.officer_last_betrayal_turn != null)
+                        foreach (SaveRelation sr in
+                                 d.officer_last_betrayal_turn)
+                            if (sr != null &&
+                                !string.IsNullOrEmpty(sr.pair))
+                                state.OfficerLastBetrayalTurn[
+                                    sr.pair] = sr.value;
+                }
                 if (d.version >= 33)
                 {
                     if (d.residence_affinity != null)

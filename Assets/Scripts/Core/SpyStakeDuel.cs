@@ -649,6 +649,8 @@ namespace ThreeDragons.Core
                     State.AddPairGrudge(loser.OfficerId,
                         winner.OfficerId,
                         Math.Max(3, Math.Min(30, item.Price / 50)));
+                    // 명품 담보를 강탈한 승자는 신뢰도가 떨어집니다.
+                    State.AddTrust(winner.OfficerId, -2);
                     text += "\n" + L.F("stake_item_confiscated",
                         item.Name, L.Name(winner.Officer));
                 }
@@ -680,6 +682,8 @@ namespace ThreeDragons.Core
                 // 딸만 걸어 한 명을 잃으면 그만큼만 쌓입니다.
                 int takenCount = kind == "daughter_wife" ? 2 : 1;
                 int grudgeDelta = takenCount * 30;
+                // 가족 담보를 빼앗은 승자는 신뢰도가 크게 떨어집니다.
+                State.AddTrust(winner.OfficerId, -4 * takenCount);
                 State.AddPairGrudge(loser.OfficerId, winner.OfficerId,
                     grudgeDelta);
                 FamilyDecisionPending = true;
@@ -908,6 +912,8 @@ namespace ThreeDragons.Core
             else // release
             {
                 ClearFamilyHostage(15);
+                // 담보를 좋게 놓아주면 승자 신뢰도가 회복됩니다.
+                State.AddTrust(FamilyWinnerOfficerId, 5);
                 State.AddPairGrudge(FamilyOfficerId,
                     FamilyWinnerOfficerId, -25);
                 State.AddRelation(FamilyWinnerFactionId,

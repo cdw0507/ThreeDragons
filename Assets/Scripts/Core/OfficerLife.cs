@@ -253,6 +253,14 @@ namespace ThreeDragons.Core
         {
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || a == b)
                 return;
+            // 신뢰도 낮은 장수와는 호감도가 잘 오르지 않고,
+            // 신뢰도 높은 장수와는 더 빨리 친해집니다.
+            if (amount > 0 && s != null)
+            {
+                int trust = (s.TrustOf(a) + s.TrustOf(b)) / 2;
+                amount = Math.Max(1,
+                    amount * (50 + trust) / 110);
+            }
             string k = PairKey(a, b);
             s.OfficerAffinity[k] = Math.Max(0, Affinity(s, a, b) + amount);
         }

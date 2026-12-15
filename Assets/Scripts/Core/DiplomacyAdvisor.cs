@@ -652,10 +652,17 @@ namespace ThreeDragons.Core
 
             // 신뢰/갈등 요인
             int trust = 0;
-            FactionState fromFaction;
-            if (state.Factions.TryGetValue(fromId, out fromFaction))
-                trust += Math.Max(-30,
-                    Math.Min(0, fromFaction.DiplomaticTrust / 2));
+            // 국가 신뢰도(군주 개인 신뢰도 + 외교 배신 누적):
+            // 여포급 군주(약 30)는 동맹 수락이 크게 어렵고,
+            // 유비급(약 77)은 약속을 믿어 수락률이 오릅니다.
+            int nationalTrust = state.NationalTrustOf(fromId);
+            trust += Math.Max(-20, Math.Min(13,
+                (nationalTrust - 60) / 3));
+            // 상대 군주 신뢰도가 낮으면 동맹 자체를 꺼립니다.
+            Officer toRuler = state.RulerOf(toId);
+            if (toRuler != null && kind == DiplomacyKind.Alliance)
+                trust += Math.Max(-8, Math.Min(5,
+                    (state.TrustOf(toRuler.id) - 60) / 6));
             if (nonAgg && kind == DiplomacyKind.Alliance) trust += 10;
             if (allied && kind != DiplomacyKind.Alliance) trust += 5;
             int conflict = 0;

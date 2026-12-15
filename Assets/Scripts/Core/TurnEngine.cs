@@ -24,6 +24,7 @@ namespace ThreeDragons.Core
 
             ApplyMonthlyEconomy(state);
             state.ProcessMonthlyLoyalty(rng);
+            state.ProcessMonthlyTrust();
             // 유지보수 구독/도적/재해/기력/병종 유지비 월말 정산
             EconomyUnits.ProcessMonthly(state, rng);
             // 외교 상황: 호의 감쇠, AI 군사/모사 등록, 다면전 압박
@@ -65,9 +66,13 @@ namespace ThreeDragons.Core
                               state.CityIncomeMultiplier(cs)) -
                         cs.MonthlyUpkeep);
 
-                // 민심은 60을 향해 월 1씩 수렴
-                if (cs.Morale < 60) cs.Morale++;
-                else if (cs.Morale > 60) cs.Morale--;
+                // 민심은 국가 신뢰도에 따라 정해지는 목표치를 향해
+                // 월 1씩 수렴합니다. 신뢰 높은 군주 아래서는
+                // 민심이 안정되고, 낮으면 상인·백성이 불안해합니다.
+                int moraleTarget = 60 +
+                    (state.NationalTrustOf(cs.OwnerFactionId) - 60) / 5;
+                if (cs.Morale < moraleTarget) cs.Morale++;
+                else if (cs.Morale > moraleTarget) cs.Morale--;
 
                 int cap = cs.OwnerFactionId == "Neutral"
                     ? GameState.MilitiaCap(cs) : cs.TroopCap;

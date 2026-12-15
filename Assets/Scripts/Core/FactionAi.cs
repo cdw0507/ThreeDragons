@@ -153,7 +153,10 @@ namespace ThreeDragons.Core
         private static bool AttackOnce(GameState state, FactionState faction, Random rng)
         {
             string bestFrom = null, bestTo = null;
-            float bestRatio = 1.2f; // 이 비율 이상 유리할 때만 공격
+            // 신뢰도 낮은 군주의 AI는 약탈·확장 욕심이 커서
+            // 더 불리한 싸움도 걸고, 신뢰도 높으면 신중합니다.
+            int nationalTrust = state.NationalTrustOf(faction.Id);
+            float bestRatio = 1.2f + (nationalTrust - 60) * 0.004f;
             foreach (CityState from in state.CitiesOf(faction.Id))
             {
                 if (from.Troops < 2500) continue;
@@ -177,12 +180,17 @@ namespace ThreeDragons.Core
                     if (!state.Cities.TryGetValue(conn.to, out to)) continue;
                     if (to.OwnerFactionId == faction.Id) continue;
                     if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
-                    // 불가침 세력은 공격하지 않음 (적을 늘리지 않음)
+                    // 불가침 세력은 보통 공격하지 않지만, 신뢰도
+                    // 낮은 군주는 약속을 깨고 칠 때가 있습니다.
                     if (DiplomacyAdvisor.HasNonAggression(state, faction.Id,
-                            to.OwnerFactionId)) continue;
+                            to.OwnerFactionId) &&
+                        !(nationalTrust < 40 &&
+                          rng.Next(100) < 40 - nationalTrust))
+                        continue;
                     // 우호 세력 공격은 꺼림 (필요 전력 비율 상승)
                     float relationPenalty =
-                        state.GetRelation(faction.Id, to.OwnerFactionId) >= 40 ? 1.3f : 1f;
+                        state.GetRelation(faction.Id, to.OwnerFactionId) >= 40
+                            ? (nationalTrust < 40 ? 1.05f : 1.3f) : 1f;
                     // 다면전 회피: 이미 다른 전쟁 중이면 새 전쟁 개시는
                     // 훨씬 유리할 때만. 군사 지력이 높을수록 더 신중하고,
                     // 현재 전쟁 상대에게 집중하면 보정.

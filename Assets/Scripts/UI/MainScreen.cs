@@ -2628,6 +2628,14 @@ namespace ThreeDragons.UI
                     ? L.Get("title_seal_yes")
                     : L.Get("title_seal_no"),
                 faction.DiplomaticTrust));
+            {
+                Officer rulerNow = _state.RulerOf(faction.Id);
+                AddInfoRow(content, L.F("national_trust_row",
+                    _state.NationalTrustOf(faction.Id),
+                    rulerNow != null ? _state.TrustOf(rulerNow.id) : 60,
+                    rulerNow != null
+                        ? _state.BetrayalsOf(rulerNow.id) : 0));
+            }
             if (_state.CanClaimKing(faction.Id) ||
                 _state.CanClaimEmperor(faction.Id))
             {
@@ -2920,6 +2928,15 @@ namespace ThreeDragons.UI
                     DiplomacyAdvisor.ThreatScore(_state, faction.Id,
                         other.Id),
                     DiplomacyAdvisor.Goodwill(_state, faction.Id, other.Id)));
+                {
+                    Officer otherRuler = _state.RulerOf(other.Id);
+                    AddInfoRow(content, L.F("diplomacy_trust_row",
+                        _state.NationalTrustOf(other.Id),
+                        otherRuler != null ? L.Name(otherRuler) : "-",
+                        otherRuler != null
+                            ? _state.TrustOf(otherRuler.id) : 60,
+                        _state.PlunderChance(otherRuler, null)));
+                }
                 // 성공률 요인 표시 (동맹/불가침/강화 중 가능한 것)
                 DiplomacyKind[] kinds = { DiplomacyKind.Alliance,
                     DiplomacyKind.NonAggression, DiplomacyKind.Peace };

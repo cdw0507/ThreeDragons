@@ -375,6 +375,10 @@ namespace ThreeDragons.UI
                                 " · " + L.F("officer_salary",
                                     EconomyUnits.SalaryOf(
                                         _state, o.id)) +
+                                "\n" + L.F("officer_trust",
+                                    _state.TrustOf(o.id),
+                                    _state.TrustLevelName(o.id),
+                                    _state.BetrayalsOf(o.id)) +
                                 "\n" + (OfficerLife.BookTitlesOf(
                                         _state, o.id).Count > 0
                                     ? L.F("life_owned_books",
@@ -396,7 +400,11 @@ namespace ThreeDragons.UI
                                     _state.GrowthOf(o.id, "politics") +
                                     _state.GrowthOf(o.id, "charm"));
                 else
-                    gameLine += " · " + L.Get("unaffiliated");
+                    gameLine += " · " + L.Get("unaffiliated") +
+                        "\n" + L.F("officer_trust",
+                            _state.TrustOf(o.id),
+                            _state.TrustLevelName(o.id),
+                            _state.BetrayalsOf(o.id));
                 string familyHolder;
                 string familyKind;
                 if (_state.OfficerFamilyHeldBy.TryGetValue(o.id,

@@ -3596,6 +3596,11 @@ namespace ThreeDragons.Core
                             out pf))
                         pf.DiplomaticTrust = Math.Max(-100,
                             pf.DiplomaticTrust - 20);
+                    Officer plotRuler =
+                        state.RulerOf(plotterFactionId);
+                    if (plotRuler != null)
+                        state.RecordBetrayal(plotRuler.id, 12,
+                            "trust_reason_plot");
                 }
                 state.AddLog(fail);
                 state.Alerts.Add(fail);
@@ -3636,6 +3641,11 @@ namespace ThreeDragons.Core
                                 plotterFactionId, out pf))
                             pf.DiplomaticTrust = Math.Max(-100,
                                 pf.DiplomaticTrust - 35);
+                        Officer plotRuler2 =
+                            state.RulerOf(plotterFactionId);
+                        if (plotRuler2 != null)
+                            state.RecordBetrayal(plotRuler2.id, 18,
+                                "trust_reason_plot");
                         foreach (FactionState other in
                                  state.Factions.Values)
                             if (other.Id != plotterFactionId &&

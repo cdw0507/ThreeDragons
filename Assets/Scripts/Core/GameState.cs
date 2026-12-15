@@ -279,6 +279,16 @@ namespace ThreeDragons.Core
         // 같은 쌍은 한 달에 한 번만 반영해 반복 구매 남용을 막습니다.
         public Dictionary<string, int> PairDrinkAffinityLastTurn =
             new Dictionary<string, int>();
+        // 장수 신뢰도 0~100 / 배신 횟수 / 마지막 배신 턴.
+        // 배신(이반·동맹/불가침 파기·포로 귀순·담보 강탈 등)을
+        // 반복하면 떨어지고, 약속 이행과 시간이 지나면 회복됩니다.
+        // 여포처럼 역사적 배신자는 초기값이 낮습니다.
+        public Dictionary<string, int> OfficerTrust =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerBetrayals =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> OfficerLastBetrayalTurn =
+            new Dictionary<string, int>();
         // 적국 첩자 조우 대기열 / 가족 담보 이행 상태.
         // 가족은 인질/의탁/가문 관계 수치로만 표현합니다.
         public List<PendingSpyEncounter> PendingSpyEncounters =
@@ -951,7 +961,11 @@ namespace ThreeDragons.Core
                 SkillEffects e = SkillEffectsOf(o);
                 if (e != null && e.income_pct > best) best = e.income_pct;
             }
-            return 1f + best / 100f;
+            // 국가 신뢰도가 높으면 상인이 모이고 민심이 안정돼
+            // 수입이 늘고, 낮으면 상인이 피하고 수입이 줄어듭니다.
+            float trustMul = 1f +
+                (NationalTrustOf(cs.OwnerFactionId) - 60) / 500f;
+            return (1f + best / 100f) * trustMul;
         }
 
         public Officer BestOfficerIn(string cityId, string factionId,
@@ -1285,6 +1299,10 @@ namespace ThreeDragons.Core
                     DiplomaticGoodwill.Remove(
                         PairKey(factionId, defenderFaction));
                     AddRelation(factionId, defenderFaction, -30);
+                    Officer naRuler = RulerOf(factionId);
+                    if (naRuler != null)
+                        RecordBetrayal(naRuler.id, 20,
+                            "trust_reason_nonaggression");
                     AddLog(L.F("log_nonaggression_broken",
                         FactionName(factionId),
                         FactionName(defenderFaction)));
@@ -1513,6 +1531,46 @@ namespace ThreeDragons.Core
                     AddLoyalty(attacker.id, 3); // 승리로 충성도 상승
                     AddMerit(attacker.id, 20); // 점령 공적
                 }
+                // 약탈: 신뢰도 낮은 군주/지휘관일수록 점령지를
+                // 약탈하기 쉽습니다. 자금은 얻지만 민심·개발이
+                // 더 떨어지고 신뢰도가 추가로 하락합니다.
+                {
+                    Officer atkRuler = RulerOf(factionId);
+                    int plunderChance = PlunderChance(atkRuler,
+                        attacker);
+                    if (rng.Next(100) < plunderChance)
+                    {
+                        int loot = 100 + to.Def.importance * 60 +
+                            to.Development * 2;
+                        FactionState atkState;
+                        if (Factions.TryGetValue(factionId,
+                                out atkState))
+                            atkState.Gold += loot;
+                        to.Morale = Math.Max(5, to.Morale - 15);
+                        to.Development = Math.Max(5,
+                            to.Development - 8);
+                        to.Commerce = Math.Max(5, to.Commerce - 8);
+                        if (attacker != null)
+                            AddTrust(attacker.id, -4);
+                        if (atkRuler != null &&
+                            (attacker == null ||
+                             atkRuler.id != attacker.id))
+                            AddTrust(atkRuler.id, -3);
+                        string plunderMsg = L.F("log_plunder",
+                            FactionName(factionId),
+                            L.Name(to.Def), loot);
+                        AddLog(plunderMsg);
+                        Alerts.Add(plunderMsg);
+                    }
+                    else if (atkRuler != null &&
+                             NationalTrustOf(factionId) >= 70)
+                    {
+                        // 신뢰 높은 군주의 절제된 점령은 민심을
+                        // 덜 해치고 신뢰를 조금 더 쌓습니다.
+                        to.Morale = Math.Min(100, to.Morale + 5);
+                        AddTrust(atkRuler.id, 1);
+                    }
+                }
                 // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
                 // 수동 전투에서 적 병사를 빨리 처리하면 수비 장수 포로 확정
                 HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng,
@@ -1684,6 +1742,8 @@ namespace ThreeDragons.Core
                 !PrisonerOf.TryGetValue(officerId, out captor)) return;
             Officer o;
             if (!Data.OfficerById.TryGetValue(officerId, out o)) return;
+            string origin;
+            PrisonerOrigin.TryGetValue(officerId, out origin);
             PrisonerOf.Remove(officerId);
             PrisonerOrigin.Remove(officerId);
             if (rng.Next(100) < PrisonerRecruitChance(captor, o))
@@ -1694,6 +1754,10 @@ namespace ThreeDragons.Core
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45;
                 JoinFaction(officerId, captor, loyalty);
+                if (!string.IsNullOrEmpty(origin) &&
+                    origin != captor)
+                    RecordBetrayal(officerId, 8,
+                        "trust_reason_surrender");
                 AddLog(L.F("log_prisoner_join", L.Name(o),
                     FactionName(captor)));
             }
@@ -1737,6 +1801,8 @@ namespace ThreeDragons.Core
             if (rulerEff != null) chance += rulerEff.recruit_bonus;
             SkillEffects targetEff = SkillEffectsOf(o);
             if (targetEff != null) chance -= targetEff.recruit_resist;
+            chance += (NationalTrustOf(captorFaction) - 60) / 4;
+            chance += (60 - TrustOf(o.id)) / 5;
             return Math.Max(5, Math.Min(85, chance));
         }
 
@@ -1767,6 +1833,10 @@ namespace ThreeDragons.Core
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45;
                 JoinFaction(officerId, captor, loyalty);
+                if (!string.IsNullOrEmpty(origin) &&
+                    origin != captor)
+                    RecordBetrayal(officerId, 8,
+                        "trust_reason_surrender");
                 msg = L.F("log_prisoner_join_player", L.Name(o),
                     FactionName(captor));
             }
@@ -1786,6 +1856,9 @@ namespace ThreeDragons.Core
             {
                 if (!string.IsNullOrEmpty(origin))
                     AddRelation(captor, origin, 5);
+                Officer captorRuler = RulerOf(captor);
+                if (captorRuler != null)
+                    AddTrust(captorRuler.id, 3); // 석방 약속 이행
                 msg = L.F("log_prisoner_released", L.Name(o));
             }
             AddLog(msg);
@@ -1854,6 +1927,10 @@ namespace ThreeDragons.Core
                 if (Factions.TryGetValue(captor, out captorState))
                     captorState.DiplomaticTrust = Math.Max(-100,
                         captorState.DiplomaticTrust - 8);
+                Officer execRuler = RulerOf(captor);
+                if (execRuler != null)
+                    RecordBetrayal(execRuler.id, 6,
+                        "trust_reason_execute");
                 if (!string.IsNullOrEmpty(origin))
                 {
                     AddRelation(captor, origin, -25);
@@ -2081,6 +2158,8 @@ namespace ThreeDragons.Core
             int goodwill;
             DiplomaticGoodwill.TryGetValue(key, out goodwill);
             DiplomaticGoodwill[key] = Math.Min(24, goodwill + 6);
+            Officer giftRuler = RulerOf(fromId);
+            if (giftRuler != null) AddTrust(giftRuler.id, 1);
             string msg = L.F("log_gift", FactionName(fromId),
                 FactionName(toId), GetRelation(fromId, toId));
             AddLog(msg);
@@ -2136,6 +2215,10 @@ namespace ThreeDragons.Core
                         DiplomacyAdvisor.PeaceNonAggressionMonths;
                     AddRelation(fromId, toId, 10);
                 }
+                Officer fromRuler = RulerOf(fromId);
+                Officer toRuler = RulerOf(toId);
+                if (fromRuler != null) AddTrust(fromRuler.id, 2);
+                if (toRuler != null) AddTrust(toRuler.id, 2);
                 string msg = L.F("log_diplomacy_success", FactionName(fromId),
                     FactionName(toId), kindName, f.Chance);
                 AddLog(msg);
@@ -2311,6 +2394,10 @@ namespace ThreeDragons.Core
                     DiplomacyAdvisor.PeaceNonAggressionMonths;
                 AddRelation(fromId, toId, 10);
             }
+            Officer offerFromRuler = RulerOf(fromId);
+            Officer offerToRuler = RulerOf(toId);
+            if (offerFromRuler != null) AddTrust(offerFromRuler.id, 2);
+            if (offerToRuler != null) AddTrust(offerToRuler.id, 2);
             string msg = L.F("log_diplomacy_success", FactionName(fromId),
                 FactionName(toId), kindName, chance);
             AddLog(msg);
@@ -2336,6 +2423,10 @@ namespace ThreeDragons.Core
             // 전 세력 적대감과 신뢰도 하락이 발생합니다.
             BrokenAllianceRecord[key] = fromId + "|" + TurnCount +
                 (marriage ? "|m" : "");
+            Officer breakRuler = RulerOf(fromId);
+            if (breakRuler != null)
+                RecordBetrayal(breakRuler.id, marriage ? 14 : 8,
+                    "trust_reason_break_alliance");
             string msg = L.F(marriage
                     ? "log_marriage_alliance_broken"
                     : "log_alliance_broken",
@@ -2374,6 +2465,10 @@ namespace ThreeDragons.Core
             if (Factions.TryGetValue(attackerId, out attacker))
                 attacker.DiplomaticTrust = Math.Max(-100,
                     attacker.DiplomaticTrust - (marriage ? 40 : 30));
+            Officer betrayRuler = RulerOf(attackerId);
+            if (betrayRuler != null)
+                RecordBetrayal(betrayRuler.id, marriage ? 35 : 25,
+                    "trust_reason_alliance_betrayal");
             foreach (FactionState other in Factions.Values)
             {
                 if (other.Id == attackerId || other.Id == "Neutral" ||
@@ -2627,6 +2722,10 @@ namespace ThreeDragons.Core
             if (rulerEff != null) chance += rulerEff.recruit_bonus;
             SkillEffects targetEff = SkillEffectsOf(o);
             if (targetEff != null) chance -= targetEff.recruit_resist;
+            // 신뢰도: 믿을 만한 군주/국가에는 장수가 오려 하고,
+            // 신뢰도 낮은 장수는 쉽게 넘어오지만 충성은 낮습니다.
+            chance += (NationalTrustOf(factionId) - 60) / 4;
+            if (o != null) chance += (60 - TrustOf(o.id)) / 5;
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -2666,9 +2765,10 @@ namespace ThreeDragons.Core
                     else if (AreAllied(factionId, grudgeTarget))
                         loyalty -= 15;
                 }
+                loyalty += (TrustOf(officerId) - 60) / 4;
                 OfficerFreeAgentSinceTurn.Remove(officerId);
                 JoinFaction(officerId, factionId,
-                    Math.Max(30, Math.Min(85, loyalty)));
+                    Math.Max(20, Math.Min(90, loyalty)));
                 string cityId;
                 if (!OfficerCity.TryGetValue(officerId, out cityId) ||
                     !Cities.ContainsKey(cityId))
@@ -2713,6 +2813,182 @@ namespace ThreeDragons.Core
                 Math.Max(0, Math.Min(100, LoyaltyOf(officerId) + delta));
         }
 
+
+
+        // ---------- 신뢰도 ----------
+        // 장수 개인 신뢰도 0~100. 배신을 반복하면 떨어지고
+        // 약속 이행·시간으로 회복됩니다. 군주 신뢰도는 국가
+        // 신뢰도로 이어져 외교 수락, 상인·민심, 약탈 경향에
+        // 영향을 줍니다.
+
+        private static readonly Dictionary<string, int>
+            HistoricalTrust = new Dictionary<string, int>
+        {
+            // 역사적 배신자/변절자: 초기 신뢰도 낮음
+            { "lu_bu", 15 }, { "meng_da", 25 }, { "mi_fang", 30 },
+            { "dong_zhuo", 25 }, { "li_ru", 35 }, { "yuan_shu", 35 },
+            { "zhang_miao", 35 }, { "sima_yi", 40 },
+            { "zhong_hui", 35 }, { "wei_yan", 45 },
+            { "jia_xu", 45 }, { "cao_cao", 45 },
+            { "hou_cheng", 40 }, { "song_xian", 40 },
+            { "wei_xu", 40 }, { "chen_gong", 50 },
+            // 의리/충절로 이름난 장수: 초기 신뢰도 높음
+            { "liu_bei", 85 }, { "guan_yu", 95 },
+            { "zhao_yun", 95 }, { "zhuge_liang", 95 },
+            { "zhang_fei", 85 }, { "huang_zhong", 85 },
+            { "taishi_ci", 85 }, { "lu_su", 85 },
+            { "xun_yu", 85 }, { "pang_de", 85 },
+            { "gao_shun", 85 }, { "xu_shu", 80 },
+            { "sun_ce", 75 }, { "zhou_yu", 80 },
+            { "lu_xun", 80 }, { "sun_quan", 70 },
+            { "kong_rong", 80 }, { "tao_qian", 75 },
+        };
+
+        public static int InitialTrustOf(Officer o)
+        {
+            if (o == null) return 60;
+            int v;
+            if (HistoricalTrust.TryGetValue(o.id ?? "", out v))
+                return v;
+            int charm = o.stats != null ? o.stats.charm : 50;
+            return Math.Max(40, Math.Min(75,
+                55 + (charm - 50) / 5));
+        }
+
+        public int TrustOf(string officerId)
+        {
+            if (string.IsNullOrEmpty(officerId)) return 60;
+            int v;
+            if (OfficerTrust.TryGetValue(officerId, out v))
+                return Math.Max(0, Math.Min(100, v));
+            Officer o;
+            return Data != null &&
+                   Data.OfficerById.TryGetValue(officerId, out o)
+                ? InitialTrustOf(o) : 60;
+        }
+
+        public int BetrayalsOf(string officerId)
+        {
+            int v;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerBetrayals.TryGetValue(officerId, out v)
+                ? v : 0;
+        }
+
+        public string TrustLevelName(string officerId)
+        {
+            int t = TrustOf(officerId);
+            return L.Get(t >= 80 ? "trust_level_high"
+                : t >= 60 ? "trust_level_normal"
+                : t >= 40 ? "trust_level_low"
+                : t >= 20 ? "trust_level_bad"
+                : "trust_level_none");
+        }
+
+        public int AddTrust(string officerId, int delta)
+        {
+            if (string.IsNullOrEmpty(officerId)) return 60;
+            int value = Math.Max(0, Math.Min(100,
+                TrustOf(officerId) + delta));
+            OfficerTrust[officerId] = value;
+            return value;
+        }
+
+        /// <summary>
+        /// 배신 기록: 횟수가 쌓일수록 신뢰도가 더 크게 떨어지고,
+        /// 군주의 배신은 국가 외교 신뢰도도 함께 깎습니다.
+        /// </summary>
+        public int RecordBetrayal(string officerId, int severity,
+            string reasonKey)
+        {
+            if (string.IsNullOrEmpty(officerId)) return 60;
+            int count = BetrayalsOf(officerId) + 1;
+            OfficerBetrayals[officerId] = count;
+            OfficerLastBetrayalTurn[officerId] = TurnCount;
+            int value = AddTrust(officerId,
+                -(severity + Math.Min(10, (count - 1) * 2)));
+            string factionId;
+            FactionState f;
+            if (OfficerFaction.TryGetValue(officerId,
+                    out factionId) &&
+                Factions.TryGetValue(factionId, out f) &&
+                f.RulerOfficerId == officerId)
+                f.DiplomaticTrust = Math.Max(-100,
+                    f.DiplomaticTrust - severity / 2);
+            Officer o;
+            if (Data != null &&
+                Data.OfficerById.TryGetValue(officerId, out o))
+                AddLog(L.F("log_trust_betrayal", L.Name(o),
+                    L.Get(reasonKey ?? "trust_reason_betrayal"),
+                    count, value));
+            return value;
+        }
+
+        /// <summary>
+        /// 국가 신뢰도 0~100: 군주 개인 신뢰도가 중심이고
+        /// 외교 배신 누적(DiplomaticTrust 음수)이 더해집니다.
+        /// 여포가 군주면 약 30, 유비면 약 77 수준입니다.
+        /// </summary>
+        public int NationalTrustOf(string factionId)
+        {
+            FactionState f;
+            if (string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f))
+                return 60;
+            Officer ruler = RulerOf(factionId);
+            int rulerTrust = ruler != null
+                ? TrustOf(ruler.id) : 60;
+            int value = 60 + (rulerTrust - 60) * 2 / 3 +
+                        f.DiplomaticTrust / 3;
+            return Math.Max(0, Math.Min(100, value));
+        }
+
+        /// <summary>
+        /// 점령 시 약탈 확률(%): 군주·지휘관 신뢰도가 낮을수록
+        /// 높습니다. 신뢰도 15(여포급)면 약 55%, 60이면 약
+        /// 10%, 85 이상이면 거의 약탈하지 않습니다.
+        /// </summary>
+        public int PlunderChance(Officer ruler, Officer commander)
+        {
+            int rulerTrust = ruler != null
+                ? TrustOf(ruler.id) : 60;
+            int commanderTrust = commander != null
+                ? TrustOf(commander.id) : rulerTrust;
+            int trust = (rulerTrust * 2 + commanderTrust) / 3;
+            return Math.Max(0, Math.Min(70,
+                (70 - trust) * 11 / 10));
+        }
+
+        /// <summary>
+        /// 신뢰도 회복: 마지막 배신 후 12개월이 지나면 3개월마다
+        /// +1씩, 초기값과 70 중 높은 쪽까지 서서히 회복됩니다.
+        /// 약속 이행(외교 성공·선물·포로 석방)은 즉시 오릅니다.
+        /// </summary>
+        public void ProcessMonthlyTrust()
+        {
+            var ids = new HashSet<string>(OfficerTrust.Keys);
+            foreach (string id in OfficerFaction.Keys) ids.Add(id);
+            foreach (string id in ids)
+            {
+                if (DeadOfficers.Contains(id)) continue;
+                int last;
+                bool hasBetrayal = OfficerLastBetrayalTurn
+                    .TryGetValue(id, out last);
+                if (hasBetrayal && TurnCount - last < 12) continue;
+                if (TurnCount % 3 != 0) continue;
+                Officer o;
+                int cap = 70;
+                if (Data != null &&
+                    Data.OfficerById.TryGetValue(id, out o))
+                    cap = Math.Max(70, InitialTrustOf(o));
+                if (TrustOf(id) < cap) AddTrust(id, 1);
+            }
+            // 외교 신뢰도(음수 누적)도 시간이 지나면 옅어집니다.
+            if (TurnCount % 6 == 0)
+                foreach (FactionState f in Factions.Values)
+                    if (f.DiplomaticTrust < 0)
+                        f.DiplomaticTrust++;
+        }
 
         /// <summary>이번 달 직무 불가(전투 출정 등)로 표시합니다.</summary>
         public void MarkOfficerAway(Officer officer, string reasonKey)
@@ -3342,6 +3618,9 @@ namespace ThreeDragons.Core
                 OfficerLoyalty[id] = loyalty;
 
                 int defectChance = 35 - loyalty;
+                // 신뢰도 낮은 장수는 충성이 흔들릴 때 더 쉽게
+                // 배신하고, 신뢰도 높은 장수는 버팁니다.
+                defectChance += (60 - TrustOf(id)) / 2;
                 if (hasInLaw) defectChance /= 2;
                 if (loyalty < 35 && rng.Next(100) < defectChance)
                 {
@@ -3351,6 +3630,7 @@ namespace ThreeDragons.Core
                     OfficerFaction.Remove(id);
                     OfficerCity.Remove(id);
                     OfficerLoyalty.Remove(id);
+                    RecordBetrayal(id, 18, "trust_reason_defect");
                     string msg = L.F("log_defected", L.Name(o),
                         FactionName(factionId));
                     AddLog(msg);
