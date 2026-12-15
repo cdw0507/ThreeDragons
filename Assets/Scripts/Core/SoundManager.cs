@@ -137,6 +137,7 @@ namespace ThreeDragons.Core
                 case "pocket": return 0.55f;
                 case "cheer": return 0.60f;
                 case "heartbeat": return 0.75f;
+                case "parry": return 0.70f;
                 default: return 0.55f;
             }
         }
@@ -227,6 +228,10 @@ namespace ThreeDragons.Core
                     break;
                 case "heartbeat":
                     clip = Heartbeat(name);
+                    break;
+                case "parry":
+                    clip = Tone(name, new[] { 2400f, 1800f, 900f },
+                        0.45f, 0.85f, square: true);
                     break;
                 case "battle_lose":
                 case "lose":

@@ -30,9 +30,11 @@ namespace ThreeDragons.UI
     ///
     /// 배당 설계: 심볼 가중치 종30/금괴25/보석20/봉황12/용8/행운7 5,
     /// 줄당 배당 종×1 금괴×2 보석×4 봉황×8 용×16 행운7×35.
-    /// 기본 RTP ≈ 93.3%. 지력 50 초과분은 고배당 심볼 가중치와
-    /// 지급액을 올려 체감되게 합니다 (지력 84 RTP 약 103%,
-    /// 지력 100 약 108% — tools/simulate_gambling.py 참조).
+    /// 기본 RTP ≈ 93.3%로 확률표는 지력과 무관하게 동일합니다.
+    /// 대신 지력이 높으면 릴이 느리게 돌고, 회전 중 손/발 키
+    /// (J/Z/F·스페이스)를 누르면 패링 같은 슬로모션이 걸려
+    /// 정지 타이밍에 줄을 맞추기 쉬워집니다 (조작 보정).
+    /// tools/simulate_gambling.py 참조.
     /// 베팅은 5/10/30으로 낮춰 참가비 부담을 줄였습니다.
     /// </summary>
     public class SearchSlotView : MonoBehaviour
@@ -161,6 +163,15 @@ namespace ThreeDragons.UI
         private bool _spinCancelled;
         private float _winFlashUntil;
         private bool _lastWin;
+        // 패링 슬로모션: 지력 비례 강도/길이, 회전당 횟수 제한
+        private float _slowmoUntil;
+        private float _slowmoFactor = 1f;
+        private int _slowmoCharges;
+        private float _slowmoCooldownUntil;
+        private readonly bool[] _nudgeArmed = new bool[3];
+        private readonly bool[] _reelStopped = new bool[3];
+        private Image[] _slowmoEdges;
+        private readonly System.Collections.Generic.List<Image> _neonStrips = new System.Collections.Generic.List<Image>();
 
         public static SearchSlotView Show(RectTransform parent,
             GameState state, City city, Action<string> onComplete)
@@ -244,6 +255,21 @@ namespace ThreeDragons.UI
                 Place(lamp, -390f + i * 60f, 242, 18, 18);
                 _lights[i] = lamp.GetComponent<Image>();
             }
+
+            // 라스베가스 네온 테두리 (캐비닛 안쪽 + 릴 창 주변)
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform neon = UiFactory.CreatePanel(cabinet,
+                    "Neon_" + i, Color.white);
+                neon.GetComponent<Image>().raycastTarget = false;
+                if (i == 0) Place(neon, 0, 228, 840, 7);
+                else if (i == 1) Place(neon, 0, -112, 840, 7);
+                else if (i == 2) Place(neon, -424, 58, 7, 348);
+                else Place(neon, 424, 58, 7, 348);
+                _neonStrips.Add(neon.GetComponent<Image>());
+            }
+            MinigameFx.SparkleField(cabinet,
+                new Color(1f, 0.75f, 0.35f), 30);
 
             // 릴 열 3개 (각 열에 3행 표시)
             for (int i = 0; i < 3; i++)
@@ -392,6 +418,18 @@ namespace ThreeDragons.UI
                 GridCenterY + 180f, 420, 60);
             _countText.gameObject.SetActive(false);
 
+            _slowmoEdges = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform edge = UiFactory.CreatePanel(root,
+                    "SlowmoEdge_" + i, new Color(0.35f, 0.55f, 1f, 0f));
+                edge.GetComponent<Image>().raycastTarget = false;
+                if (i == 0) Place(edge, 0, 345, 1280, 46);
+                else if (i == 1) Place(edge, 0, -345, 1280, 46);
+                else if (i == 2) Place(edge, -615, 0, 46, 720);
+                else Place(edge, 615, 0, 46, 720);
+                _slowmoEdges[i] = edge.GetComponent<Image>();
+            }
             UiFactory.CreateBackButton(root, OnBack);
             RefreshInfo();
         }
@@ -406,36 +444,45 @@ namespace ThreeDragons.UI
             return GridCenterY + (1 - row) * CellH;
         }
 
-        // 지력 보정: 50 초과분만큼 고배당 심볼이 잘 나오고
-        // 지급액도 오릅니다. 조조(지력 84)급이면 RTP가 100%를
-        // 넘어 돈 따는 체감이 생깁니다.
-        private float IntelBonus01()
+        private int Intel()
         {
-            int intel = _executor != null && _state != null
+            return _executor != null && _state != null
                 ? _state.EffectiveIntelligence(_executor) : 50;
-            return Mathf.Max(0, intel - 50) / 100f;
+        }
+
+        // 확률표는 지력과 무관하게 동일합니다. 지력은 릴 속도와
+        // 슬로모션(정지 타이밍) 조작 보정으로만 작용합니다.
+        private float ReelDurationScale()
+        {
+            return 0.75f + Intel() / 200f; // 지력0 0.75배속길이, 100 1.25
+        }
+
+        private float SlowmoFactorForIntel()
+        {
+            return Mathf.Max(0.12f, 0.45f - Intel() * 0.0033f);
+        }
+
+        private float SlowmoDurationForIntel()
+        {
+            return 0.8f + Intel() / 100f * 1.4f;
+        }
+
+        private int SlowmoChargesPerSpin()
+        {
+            return 1 + Intel() / 50; // 0~49:1, 50~99:2, 100:3
         }
 
         private int WeightedSymbol()
         {
-            // 심볼별 유리도: 용/봉황/금괴/보석/종/행운7
-            float[] quality = { 0.6f, 0.5f, 0.4f, 0.4f, 0.3f, 0.9f };
-            float bonus = IntelBonus01();
-            float total = 0f;
-            float[] weights = new float[SymbolWeights.Length];
+            int total = 0;
+            foreach (int w in SymbolWeights) total += w;
+            int roll = _rng.Next(total);
             for (int i = 0; i < SymbolWeights.Length; i++)
             {
-                weights[i] = Mathf.Max(1f, SymbolWeights[i] *
-                    (1f + bonus * quality[i]));
-                total += weights[i];
+                roll -= SymbolWeights[i];
+                if (roll < 0) return i;
             }
-            float roll = (float)_rng.NextDouble() * total;
-            for (int i = 0; i < weights.Length; i++)
-            {
-                roll -= weights[i];
-                if (roll < 0f) return i;
-            }
-            return weights.Length - 1;
+            return SymbolWeights.Length - 1;
         }
 
         private int[] RandomColumn()
@@ -906,6 +953,10 @@ namespace ThreeDragons.UI
                     new Color(0.72f, 0.52f, 0.16f);
             }
             _spinning = true;
+            _slowmoCharges = SlowmoChargesPerSpin();
+            _slowmoUntil = 0f;
+            for (int i = 0; i < 3; i++)
+            { _nudgeArmed[i] = false; _reelStopped[i] = false; }
             _spinCancelled = false;
             _spinGen++;
             _nextHeartbeat = 0f;
@@ -919,7 +970,7 @@ namespace ThreeDragons.UI
                     _pendingResult[line[0]] == _pendingResult[line[1]])
                     _anticipation = true;
             }
-            _status.text = "돌아갑니다…";
+            _status.text = "돌아갑니다… J/Z/F·스페이스: 패링 슬로모션 (남은 " + _slowmoCharges + "회)";
             SetControlsEnabled(false);
             RefreshInfo();
             PlaySfx("clunk");
@@ -950,9 +1001,11 @@ namespace ThreeDragons.UI
 
         private IEnumerator SpinRoutine()
         {
+            float scale = ReelDurationScale();
             float[] durations =
             {
-                1.35f, 1.85f, _anticipation ? 3.3f : 2.45f
+                1.35f * scale, 1.85f * scale,
+                (_anticipation ? 3.3f : 2.45f) * scale
             };
             float elapsed = 0f;
             float total = durations[2];
@@ -961,7 +1014,9 @@ namespace ThreeDragons.UI
             bool[] stopped = new bool[3];
             while (elapsed < total && !_spinCancelled)
             {
-                elapsed += Time.deltaTime;
+                float slow = Time.time < _slowmoUntil
+                    ? _slowmoFactor : 1f;
+                elapsed += Time.deltaTime * slow;
                 for (int i = 0; i < 3; i++)
                 {
                     float p = Mathf.Clamp01(elapsed / durations[i]);
@@ -1012,6 +1067,8 @@ namespace ThreeDragons.UI
                     if (p >= 1f && !stopped[i])
                     {
                         stopped[i] = true;
+                        _reelStopped[i] = true;
+                        if (_nudgeArmed[i]) ApplyLineNudge(i);
                         _strips[i].anchoredPosition =
                             new Vector2(0, target);
                         _strips[i].localScale = Vector3.one;
@@ -1087,6 +1144,59 @@ namespace ThreeDragons.UI
             }
         }
 
+        // 패링 슬로모션 발동: 근처 동작이 느려지고, 다음에 멈출
+        // 릴의 줄 보정이 무장됩니다.
+        private void TrySlowmo()
+        {
+            if (!_spinning || _slowmoCharges <= 0 ||
+                Time.time < _slowmoCooldownUntil) return;
+            _slowmoCharges--;
+            _slowmoFactor = SlowmoFactorForIntel();
+            _slowmoUntil = Time.time + SlowmoDurationForIntel();
+            _slowmoCooldownUntil = _slowmoUntil + 0.8f;
+            // 줄 보정은 마지막 릴 정지 때 한 번만 적용됩니다.
+            if (!_reelStopped[2]) _nudgeArmed[2] = true;
+            _status.text = "패링 슬로모션! 정지 타이밍을 노리세요 (남은 "
+                + _slowmoCharges + "회)";
+            PlaySfx("parry");
+            RefreshInfo();
+        }
+
+        // 줄 보정: 멈추는 릴의 열을 회전시켜 당첨선이 가장
+        // 좋아지는 정렬로 맞춥니다 (심볼 구성은 그대로).
+        private void ApplyLineNudge(int reel)
+        {
+            _nudgeArmed[reel] = false;
+            if (_pendingResult == null) return;
+            int bestRot = 0, bestMult = -1;
+            for (int rot = 0; rot < 3; rot++)
+            {
+                int[] trial = (int[])_pendingResult.Clone();
+                for (int r = 0; r < 3; r++)
+                    trial[r * 3 + reel] =
+                        _pendingResult[((r + rot) % 3) * 3 + reel];
+                int mult = 0;
+                foreach (int[] line in Paylines)
+                {
+                    int sym = trial[line[0]];
+                    if (trial[line[1]] == sym && trial[line[2]] == sym)
+                        mult += SymbolPayouts[sym];
+                }
+                if (mult > bestMult) { bestMult = mult; bestRot = rot; }
+            }
+            if (bestRot == 0) return;
+            int[] col = new int[3];
+            for (int r = 0; r < 3; r++)
+                col[r] = _pendingResult[((r + bestRot) % 3) * 3 + reel];
+            for (int r = 0; r < 3; r++)
+                _pendingResult[r * 3 + reel] = col[r];
+            FillStrip(reel, col, 3);
+            _strips[reel].anchoredPosition =
+                new Vector2(0, CellH);
+            _status.text = "줄 보정 성공! 한 줄 맞췄습니다";
+            PlaySfx("chime");
+        }
+
         private void ApplySpinResult()
         {
             if (!_spinning || _pendingResult == null) return;
@@ -1130,8 +1240,14 @@ namespace ThreeDragons.UI
             for (int i = 0; i < 9; i++)
                 _cellHighlights[i].SetActive(winCell[i]);
 
-            int payout = (int)Math.Round(bet * totalMult *
-                (1f + IntelBonus01() * 0.30f));
+            // 여러 줄 동시 당첨 보너스: 3줄+ x1.5, 5줄+ x2,
+            // 가로·세로·대각선 8줄 전부 x3으로 크게 터집니다.
+            float lineBonus = winLines >= 8 ? 3f
+                : winLines >= 5 ? 2f : winLines >= 3 ? 1.5f : 1f;
+            if (lineBonus > 1f)
+                summary.Append(" · ").Append(winLines)
+                    .Append("줄 보너스 ×").Append(lineBonus);
+            int payout = (int)Math.Round(bet * totalMult * lineBonus);
             int crowdGain = winLines == 0
                 ? 3
                 : 12 + Math.Min(30, totalMult) + bet / 5;
@@ -1163,7 +1279,7 @@ namespace ThreeDragons.UI
                     : _lastWin ? 2.6f : 0.6f);
             _celebrateUntil = _winFlashUntil;
             if (_lastWin)
-                StartCoroutine(CelebrationRoutine(payout, _spinGen));
+                StartCoroutine(CelebrationRoutine(payout, _spinGen, totalMult, winLines));
             for (int i = 0; i < 3; i++)
             {
                 bool columnWin = winCell[i] || winCell[3 + i] ||
@@ -1181,7 +1297,7 @@ namespace ThreeDragons.UI
         /// <summary>당첨 축하 연출 (상업 슬롯의 잭팟 언어):
         /// 배너 슬램인 → 당첨선 순차 빔+파티클 → 금화 분수/
         /// 색종이 → 배당 카운트업이 잔액 쪽으로 날아갑니다.</summary>
-        private IEnumerator CelebrationRoutine(int payout, int gen)
+        private IEnumerator CelebrationRoutine(int payout, int gen, int totalMult = 1, int winLines = 1)
         {
             RectTransform rootRt = GetComponent<RectTransform>();
             Vector2 center = new Vector2(
@@ -1208,6 +1324,8 @@ namespace ThreeDragons.UI
                     new Color(1f, 0.85f, 0.35f), 36, 380f);
             }
 
+            // 배수만큼 금화가 우수수 떨어져 아래 트레이에 쌓입니다.
+            StartCoroutine(CoinPileRoutine(totalMult, winLines, gen));
             // 배당 카운트업은 축하와 동시에 시작
             StartCoroutine(PayoutCountRoutine(payout, gen));
 
@@ -1283,6 +1401,63 @@ namespace ThreeDragons.UI
 
         /// <summary>배당 숫자가 0부터 카운트업되며 잔액 표시
         /// 쪽으로 포물선을 그리며 날아갑니다.</summary>
+        private IEnumerator CoinPileRoutine(int totalMult,
+            int winLines, int gen)
+        {
+            RectTransform rootRt = GetComponent<RectTransform>();
+            int coins = Mathf.Clamp(12 + totalMult * 3 + winLines * 8,
+                16, 140);
+            var pile = new System.Collections.Generic.List<GameObject>();
+            for (int i = 0; i < coins; i++)
+            {
+                if (gen != _spinGen) break;
+                RectTransform coin = UiFactory.CreatePanel(rootRt,
+                    "PileCoin", Color.white);
+                coin.GetComponent<Image>().sprite =
+                    MinigameFx.CoinSprite();
+                coin.GetComponent<Image>().raycastTarget = false;
+                float size = UnityEngine.Random.Range(24f, 40f);
+                float startX = -70f + UnityEngine.Random.Range(-300f, 300f);
+                int row = i / 18;
+                float endX = -70f + (i % 18 - 8.5f) * 34f +
+                    UnityEngine.Random.Range(-8f, 8f);
+                float endY = -318f + row * 17f;
+                Place(coin, startX, 300f, size, size);
+                pile.Add(coin.gameObject);
+                StartCoroutine(CoinFall(coin, startX, endX, endY));
+                if (i % 4 == 3) PlaySfx("coin");
+                yield return new WaitForSeconds(0.035f);
+            }
+            yield return new WaitForSeconds(2.6f);
+            foreach (GameObject go in pile)
+                if (go != null) Destroy(go);
+        }
+
+        private IEnumerator CoinFall(RectTransform coin,
+            float startX, float endX, float endY)
+        {
+            float t = 0f;
+            const float duration = 0.85f;
+            while (t < duration && coin != null)
+            {
+                t += Time.deltaTime;
+                float p = Mathf.Clamp01(t / duration);
+                float y = Mathf.Lerp(300f, endY, p * p);
+                if (p > 0.82f) // 착지 바운스
+                    y += Mathf.Sin((p - 0.82f) / 0.18f * Mathf.PI) * 16f;
+                coin.anchoredPosition = new Vector2(
+                    Mathf.Lerp(startX, endX, p), y);
+                coin.localRotation = Quaternion.Euler(0, 0,
+                    p * 540f);
+                yield return null;
+            }
+            if (coin != null)
+            {
+                coin.anchoredPosition = new Vector2(endX, endY);
+                coin.localRotation = Quaternion.identity;
+            }
+        }
+
         private IEnumerator PayoutCountRoutine(int payout, int gen)
         {
             if (_countText == null) yield break;
@@ -1372,7 +1547,7 @@ namespace ThreeDragons.UI
                     _executor != null
                         ? _state.EffectiveIntelligence(_executor)
                         : 50,
-                    Math.Round(IntelBonus01() * 30f));
+                    _slowmoCharges);
             if (_fundButton != null)
             {
                 _fundButton.GetComponentInChildren<Text>().text =
@@ -1481,6 +1656,33 @@ namespace ThreeDragons.UI
 
         private void Update()
         {
+            if (_spinning && (Input.GetKeyDown(KeyCode.J) ||
+                Input.GetKeyDown(KeyCode.Z) ||
+                Input.GetKeyDown(KeyCode.F) ||
+                Input.GetKeyDown(KeyCode.Space)))
+                TrySlowmo();
+            // 슬로모션 가장자리 비네트 + 잔상(블러) 강화
+            bool slowmo = Time.time < _slowmoUntil;
+            if (_slowmoEdges != null)
+                foreach (Image edge in _slowmoEdges)
+                    if (edge != null)
+                    {
+                        Color ec = edge.color;
+                        ec.a = Mathf.MoveTowards(ec.a,
+                            slowmo ? 0.55f : 0f, Time.deltaTime * 3f);
+                        edge.color = ec;
+                    }
+            if (slowmo)
+                for (int i = 0; i < 3; i++)
+                    if (_blurOverlays[i] != null && !_reelStopped[i])
+                        _blurOverlays[i].color = new Color(
+                            0.75f, 0.85f, 1f, 0.30f);
+            // 네온 테두리 색 순환 (라스베가스 반짝임)
+            for (int i = 0; i < _neonStrips.Count; i++)
+                if (_neonStrips[i] != null)
+                    _neonStrips[i].color = Color.HSVToRGB(
+                        (Time.time * 0.35f + i * 0.13f) % 1f,
+                        0.75f, 1f);
             bool flashing = Time.time < _winFlashUntil;
             bool celebrating = Time.time < _celebrateUntil &&
                 _winTier >= 2;
