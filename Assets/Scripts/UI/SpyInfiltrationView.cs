@@ -20,12 +20,18 @@ namespace ThreeDragons.UI
     ///   그물을 던지고, 맞으면 포로가 됩니다. 경보 중에는 시간이
     ///   지날수록 건물에서 추가 순찰이 나와 출구까지 추격합니다.
     /// - 지력 100: 궁전호위병으로 변복해 감시범위 안에서도
-    ///   위협이 없습니다. 지력 100 미만: 건물별 변복(농사꾼/
-    ///   장사꾼/관청호위병)을 하고, 순찰범위에 2초 이상 있으면
-    ///   변명 대사를 합니다. 같은 순찰자에게 또 2초 걸리면 같은
-    ///   대사를 하고 감시범위가 빨간 의심 단계가 되며, 범위를
-    ///   벗어나면 정상 색으로 돌아옵니다. 의심 단계에서 더 버티면
-    ///   경보가 울립니다.
+    ///   위협이 없습니다. 지력 95~99: 건물별 둘러대기 대사를
+    ///   여러 개 준비해 같은 순찰자에게 3번까지 적당히
+    ///   둘러대기에 성공하고, 4번째부터 빨간 의심 단계가 됩니다.
+    ///   지력 95 미만: 건물별 변복(농사꾼/장사꾼/관청호위병)
+    ///   변명이 같은 순찰자에게 1번만 통하고, 또 2초 걸리면
+    ///   같은 대사를 하며 의심 단계가 됩니다. 범위를 벗어나면
+    ///   정상 색으로 돌아오고, 의심 단계에서 더 버티면 경보가
+    ///   울립니다. 둘러대기 횟수는 순찰자별로 누적됩니다.
+    /// - 무력 95+: 순찰 추격 속도(최대 약 233)보다 빠르게
+    ///   이동(걷기 약 290·달리기 약 385)해 거의 잡히지 않고,
+    ///   그물 예측 조준이 빗나가며 판정 반경도 좁아 회피가
+    ///   쉽습니다.
     /// - 무기 휘두르기(J/Z/F): 뒤에서 급습하면 조용히 처치,
     ///   정면에서 무기가 맞닿으면 발각 확률이 높습니다. 다른
     ///   순찰자가 순찰 루트에서 쓰러진 병력을 발견하면 10초간
@@ -43,7 +49,8 @@ namespace ThreeDragons.UI
     /// - 무력형: 타이밍을 노려 뒤(고무력이면 옆까지) 급습하고
     ///   옷을 빼앗아 변복해 안전하게 움직입니다. 공격 범위·
     ///   쿨다운·이동/운반 속도와 급습 타이밍 표시가 무력에
-    ///   비례합니다.
+    ///   비례하고, 무력 95+면 순찰보다 빨라 거의 잡히지
+    ///   않습니다.
     /// - 지력형: 순찰 경로가 표시되고(지력 70+) 의심이 천천히
     ///   쌓여, 경로만 적당히 피해 건물 중심점에서 2초 머물러
     ///   정보를 얻습니다. 중심점 밖 구역 가장자리는 조사가
@@ -101,7 +108,7 @@ namespace ThreeDragons.UI
             public float PauseTimer;
             public float Exposure;      // 플레이어 노출 누적(초)
             public float ClearTimer;    // 범위 이탈 후 정상 복귀까지
-            public bool Talked;         // 변명 대사를 들은 적 있음
+            public int ExcuseCount;     // 이 순찰자에게 둘러댄 횟수
             public bool Suspicious;     // 빨간 의심 단계
             public bool Alerted;        // 경보 추격 중
             public bool Dead;
@@ -604,8 +611,12 @@ namespace ThreeDragons.UI
                 style = L.Get("spy_inf_style_intel");
             else
                 style = L.Get("spy_inf_style_balanced");
+            // 지력 95+ 특전은 인트로 변복 문구에 이미 표시됨
+            string perks = "";
+            if (_might >= 95)
+                perks += "\n" + L.Get("spy_inf_perk_might95");
             return L.F("spy_inf_style_header", _might, _intel) +
-                   "\n" + style + "\n" +
+                   "\n" + style + perks + "\n" +
                    L.Get("spy_inf_style_common");
         }
 
@@ -620,7 +631,9 @@ namespace ThreeDragons.UI
                     _intel, GameState.SpyMissionCost,
                     _intel >= 100
                         ? L.Get("spy_inf_disguise_perfect")
-                        : L.Get("spy_inf_disguise_normal")) +
+                        : _intel >= 95
+                            ? L.Get("spy_inf_perk_intel95")
+                            : L.Get("spy_inf_disguise_normal")) +
                     "\n\n" + StyleHint(),
                 18, UiFactory.TextMain, TextAnchor.UpperLeft);
             Place(desc.rectTransform, 0, 105, 820, 300);
@@ -695,18 +708,27 @@ namespace ThreeDragons.UI
                 _playerBody.color = DisguiseColor();
         }
 
-        private string ExcuseLine()
+        // 같은 순찰자에게 둘러대기가 통하는 횟수.
+        // 지력 95~99는 대사 풀을 바꿔가며 3번까지 성공하고
+        // 4번째부터 의심 단계, 그 아래는 1번만 통합니다.
+        // (지력 100은 궁전호위 변복이라 변명 자체가 불필요)
+        private int ExcuseLimit
         {
-            // 사용자 지정 변명 대사 (건물별 변복에 맞춤)
-            switch (_disguise)
-            {
-                case BuildingKind.Farm:
-                    return "아이고, 농장에 늑대가 들어왔나하여…";
-                case BuildingKind.Market:
-                    return "쥐들이 쌀을 훔쳐먹어서…";
-                default:
-                    return "군주님이 순찰을 늘리라고 얘기하셨다.";
-            }
+            get { return _intel >= 95 ? 3 : 1; }
+        }
+
+        private string ExcuseLine(int index)
+        {
+            // 건물별 변복에 맞춘 둘러대기 대사 풀.
+            // 0번은 기존 지정 대사, 1·2번은 지력 95+용 추가
+            // 대사, 3번은 한계(4번째)에서 궁색해지는 대사입니다.
+            string kind = _disguise == BuildingKind.Farm
+                ? "farm"
+                : _disguise == BuildingKind.Market
+                    ? "market" : "office";
+            int i = Math.Max(0, Math.Min(3, index));
+            return L.Get("spy_inf_excuse_" + kind + "_" +
+                         (i + 1));
         }
 
         // -------------------------------------------------- 진행
@@ -759,9 +781,16 @@ namespace ThreeDragons.UI
             {
                 move = move.normalized;
                 _playerFacing = move;
+                // 무력 95+: 순찰 추격 최대 속도(약 233)보다
+                // 빠르게 — 걷기 약 290, 달리기 약 385라 거의
+                // 잡히지 않습니다. 접촉 감속도 약하게 받습니다.
+                float might95 = _might >= 95
+                    ? (running ? 1.14f : 1.22f) : 1f;
                 float speed = (running ? RunSpeed : PlayerSpeed) *
-                              (0.92f + _might / 500f) *
-                              (_slowTimer > 0f ? 0.45f : 1f) *
+                              (0.92f + _might / 500f) * might95 *
+                              (_slowTimer > 0f
+                                  ? (_might >= 95 ? 0.70f : 0.45f)
+                                  : 1f) *
                               (_carrying != null
                                   ? 0.40f + _might * 0.004f : 1f);
                 // 건물 충돌: 단단한 건물은 통과 불가 (축 분리 이동이라
@@ -1029,7 +1058,8 @@ namespace ThreeDragons.UI
                 // 경보 중 접촉하면 느려짐 (그물이 본 포획 수단)
                 if (p.Alerted &&
                     Vector2.Distance(p.Pos, _playerPos) < 38f)
-                    _slowTimer = Math.Max(_slowTimer, 0.5f);
+                    _slowTimer = Math.Max(_slowTimer,
+                        _might >= 95 ? 0.25f : 0.5f);
                 RefreshPatrolVisual(p);
             }
             // 경계 증원은 순회 밖에서 스폰 (컬렉션 변경 방지)
@@ -1106,25 +1136,40 @@ namespace ThreeDragons.UI
             }
             // 변복이 통하는 구간
             if (p.Exposure < 2f) return;
-            if (!p.Talked)
+            if (p.ExcuseCount < ExcuseLimit)
             {
-                p.Talked = true;
+                // 둘러대기 성공. 지력 95+는 매번 다른 대사로
+                // 같은 순찰자에게 3번까지 통합니다.
+                int nth = p.ExcuseCount;
+                p.ExcuseCount++;
                 p.Exposure = 0f;
                 p.PauseTimer = Math.Max(p.PauseTimer, 2.2f);
-                _status.text = L.F("spy_inf_excuse_status",
-                    DisguiseName());
+                _status.text = ExcuseLimit > 1
+                    ? L.F("spy_inf_excuse_status_count",
+                          DisguiseName(), p.ExcuseCount,
+                          ExcuseLimit)
+                    : L.F("spy_inf_excuse_status",
+                          DisguiseName());
                 if (_executor != null)
                     DialogueScroll.Show(_root,
                         new List<DialogueLine>
                         {
                             new DialogueLine(L.Get("spy_inf_patrol"),
-                                L.Get("spy_inf_who"), null),
-                            new DialogueLine(_executor, ExcuseLine()),
+                                L.Get(nth == 0
+                                    ? "spy_inf_who"
+                                    : nth == 1
+                                        ? "spy_inf_who_again"
+                                        : "spy_inf_who_third"),
+                                null),
+                            new DialogueLine(_executor,
+                                ExcuseLine(nth)),
                         });
             }
             else if (!p.Suspicious)
             {
-                // 같은 순찰자에게 또 걸림: 같은 대사 + 빨간 의심
+                // 한계 초과(지력 95+는 4번째, 그 아래는 2번째):
+                // 빨간 의심 단계. 지력 95 미만은 같은 대사를
+                // 반복하고, 95+는 궁색한 4번째 대사가 나옵니다.
                 p.Suspicious = true;
                 p.Exposure = 0f;
                 p.PauseTimer = Math.Max(p.PauseTimer, 1.6f);
@@ -1136,7 +1181,9 @@ namespace ThreeDragons.UI
                         {
                             new DialogueLine(L.Get("spy_inf_patrol"),
                                 L.Get("spy_inf_who_again"), null),
-                            new DialogueLine(_executor, ExcuseLine()),
+                            new DialogueLine(_executor,
+                                ExcuseLine(ExcuseLimit > 1
+                                    ? 3 : 0)),
                         });
             }
             else if (p.Exposure >= 2f)
@@ -1409,8 +1456,10 @@ namespace ThreeDragons.UI
                 if (p.NetCooldown > 0f || dist < 120f ||
                     dist > 380f) continue;
                 p.NetCooldown = 3.6f;
+                // 무력 95+는 너무 빨라 예측 조준이 빗나갑니다
+                // (현재 위치 조준이라 달리는 중이면 뒤에 떨어짐).
                 Vector2 aim = _playerPos +
-                    _playerFacing * 26f; // 이동 방향 예측 조준
+                    _playerFacing * (_might >= 95 ? 0f : 26f);
                 Vector2 vel = (aim - p.Pos).normalized * 345f;
                 RectTransform root = UiFactory.CreatePanel(_arena,
                     "Net", new Color(0.92f, 0.88f, 0.72f, 0.95f));
@@ -1441,7 +1490,10 @@ namespace ThreeDragons.UI
                 Place(net.Root, net.Pos.x, net.Pos.y, 54, 54);
                 net.Root.localRotation = Quaternion.Euler(0, 0,
                     Time.time * 540f);
-                if (Vector2.Distance(net.Pos, _playerPos) < 30f)
+                // 무력 95+는 몸을 빼는 속도가 빨라 그물 판정
+                // 반경이 좁아집니다 (30 → 19).
+                if (Vector2.Distance(net.Pos, _playerPos) <
+                    (_might >= 95 ? 19f : 30f))
                 {
                     Captured();
                     return;
@@ -1818,6 +1870,12 @@ namespace ThreeDragons.UI
                            ? L.F("spy_inf_red_alert_hud",
                                  (int)Math.Ceiling(_redAlertTimer))
                            : L.Get("spy_inf_alarm_off"));
+            if (_intel >= 95 && _intel < 100)
+                _hud.text += " · " +
+                    L.Get("spy_inf_perk_hud_intel");
+            if (_might >= 95)
+                _hud.text += " · " +
+                    L.Get("spy_inf_perk_hud_might");
             _hud.color = _alarm || _redAlert
                 ? new Color(1f, 0.55f, 0.45f) : UiFactory.TextMain;
         }
