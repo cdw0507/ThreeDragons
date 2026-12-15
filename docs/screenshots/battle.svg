@@ -10,29 +10,43 @@
   <rect x="70" y="150" width="1140" height="430" rx="8" fill="#253223"/>
   <rect x="638" y="150" width="4" height="430" fill="#9da58f" opacity=".55"/>
   <defs>
-    <g id="infantry" stroke="#1b2530" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <g id="armored" stroke="#18222d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <ellipse cx="0" cy="0" rx="17" ry="5" fill="#111" opacity=".4" stroke="none"/>
-      <path d="M-5-8 L-8 0 M5-8 L8 0 M-7-8 L7-8 L6-24 L-6-24 Z" fill="currentColor"/>
-      <circle cx="0" cy="-30" r="7" fill="#d8ae83"/>
-      <path d="M-8-30 Q0-42 8-30" fill="#d6b95d"/>
-      <path d="M12-9 L13-39" stroke="#c9ae71"/>
-      <path d="M-10-12 L-15-9 L-14-20 L-9-22 Z" fill="currentColor"/>
+      <path d="M-7-8 L-10-1 L-5 0 L-2-7 M4-8 L3-1 L9 0 L10-7" fill="#36424a"/>
+      <path d="M-8-8 L-6-18 L7-18 L9-8 L5-6 L-5-6 Z" fill="#28343d"/>
+      <path d="M-7-16 L-6-25 L7-25 L8-16 L5-13 L-5-13 Z" fill="currentColor"/>
+      <path d="M-5-22 L5-22 M-6-19 L6-19 M-5-16 L5-16" fill="none" stroke="#e0c47a" stroke-width="1.5"/>
+      <path d="M-7-24 L-11-20 L-8-16 L-5-18 M7-24 L11-20 L8-16 L5-18" fill="currentColor"/>
+      <path d="M-4-25 L-4-31 L4-31 L5-25 Z" fill="#d49b6a"/>
+      <path d="M-8-30 Q-7-39 0-40 Q8-39 9-30 L6-29 L4-32 L-4-32 L-6-29 Z" fill="#bdc7c7"/>
+      <path d="M-10-30 L10-30 L8-27 L-8-27 Z" fill="#d7bb68"/>
+      <path d="M-5-34 L5-34 M0-38 L0-41" fill="none" stroke="#e1cf9a" stroke-width="1.5"/>
+      <path d="M-7-10 L-14-7 L-13-20 L-8-22 Z" fill="currentColor"/>
+      <path d="M-12-17 L-10-12" fill="none" stroke="#dfc278" stroke-width="1.5"/>
+    </g>
+    <g id="infantry" stroke="#1b2530" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#armored"/>
+      <path d="M13-7 L14-39" stroke="#d5bb78" stroke-width="2"/>
+      <path d="M12-36 L14-42 L16-36 Z" fill="#d8d8ca"/>
     </g>
     <g id="archer" stroke="#1b2530" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <ellipse cx="0" cy="0" rx="17" ry="5" fill="#111" opacity=".4" stroke="none"/>
-      <path d="M-5-8 L-8 0 M5-8 L8 0 M-7-8 L7-8 L6-24 L-6-24 Z" fill="currentColor"/>
-      <circle cx="0" cy="-30" r="7" fill="#d8ae83"/>
-      <path d="M-8-30 Q0-42 8-30" fill="#d6b95d"/>
-      <path d="M12-10 Q23-23 12-37 M12-10 L12-37 M-2-22 L19-22" fill="none" stroke="#d6b95d"/>
+      <use href="#armored"/>
+      <path d="M13-10 Q24-23 13-38 M13-10 L13-38 M-2-22 L20-22" fill="none" stroke="#d6b95d" stroke-width="2"/>
+      <path d="M-9-28 L-13-35 L-10-36 L-6-29" fill="#d6b95d"/>
     </g>
-    <g id="cavalry" stroke="#1b2530" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <g id="cavalry" stroke="#1b2530" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <ellipse cx="0" cy="0" rx="25" ry="5" fill="#111" opacity=".4" stroke="none"/>
       <path d="M-21-10 Q-10-24 7-16 L16-9 L24-12 L20-3 L-17-3 Z" fill="#66543f"/>
       <path d="M-13-5 L-17 0 M-5-5 L-2 0 M9-5 L13 0 M18-7 L21-1" fill="none"/>
+      <path d="M-16-13 L-12-21 L6-20 L16-12 L12-7 L-13-7 Z" fill="#bdc7c7"/>
+      <path d="M-11-18 L-7-9 M-4-19 L0-8 M3-18 L7-8 M9-16 L12-9" fill="none" stroke="#d9bd70" stroke-width="1.5"/>
       <path d="M-6-17 L-5-27 L8-27 L11-15 Z" fill="currentColor"/>
-      <circle cx="2" cy="-33" r="6" fill="#d8ae83"/>
-      <path d="M-5-33 Q2-44 9-33" fill="#d6b95d"/>
-      <path d="M12-17 L17-41" stroke="#c9ae71"/>
+      <path d="M-4-23 L8-23 M-3-20 L9-20" stroke="#e0c47a" stroke-width="1.5"/>
+      <circle cx="2" cy="-33" r="6" fill="#d49b6a"/>
+      <path d="M-6-32 Q-4-42 3-42 Q10-40 10-32 L6-31 L4-35 L-4-35 L-5-31 Z" fill="#bdc7c7"/>
+      <path d="M-7-32 L10-32 L8-29 L-6-29 Z" fill="#d7bb68"/>
+      <path d="M12-17 L17-41" stroke="#d5bb78" stroke-width="2"/>
+      <path d="M16-38 L18-44 L20-38 Z" fill="#d8d8ca"/>
     </g>
   </defs>
   <g color="#547eb5">

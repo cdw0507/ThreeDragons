@@ -106,8 +106,8 @@ namespace ThreeDragons.UI
             public RectTransform Root;
             public Image[] Figures;
             public Sprite[] UnitFrames;
+            public int[] AnimationFrames;
             public float AnimationTime;
-            public int AnimationFrame = -1;
             public Image SelectRing;
         }
 
@@ -633,6 +633,7 @@ namespace ThreeDragons.UI
                 ringImage.raycastTarget = false;
                 s.SelectRing = ring.GetComponent<Image>();
                 s.Figures = new Image[3];
+                s.AnimationFrames = new int[s.Figures.Length];
                 Color factionColor = playerSide
                     ? _setup.AttackerColor : _setup.DefenderColor;
                 s.UnitFrames = new[]
@@ -657,6 +658,7 @@ namespace ThreeDragons.UI
                     figure.preserveAspect = true;
                     figure.raycastTarget = false;
                     s.Figures[figureIndex] = figure;
+                    s.AnimationFrames[figureIndex] = -1;
                 }
                 if (playerSide)
                 {
@@ -678,17 +680,16 @@ namespace ThreeDragons.UI
         private void AnimateSquad(Squad squad, float dt, bool moving)
         {
             squad.AnimationTime += dt * (moving ? 1f : 0.65f);
-            int frame = Mathf.FloorToInt(squad.AnimationTime *
-                (moving ? 5f : 1.5f)) % squad.UnitFrames.Length;
-            if (frame != squad.AnimationFrame)
-            {
-                squad.AnimationFrame = frame;
-                foreach (Image figure in squad.Figures)
-                    figure.sprite = squad.UnitFrames[frame];
-            }
-
             for (int i = 0; i < squad.Figures.Length; i++)
             {
+                int frame = Mathf.FloorToInt(squad.AnimationTime *
+                    (moving ? 5f : 1.5f) + i * 0.35f) %
+                    squad.UnitFrames.Length;
+                if (frame != squad.AnimationFrames[i])
+                {
+                    squad.Figures[i].sprite = squad.UnitFrames[frame];
+                    squad.AnimationFrames[i] = frame;
+                }
                 float phase = squad.AnimationTime * (moving ? 17f : 3f) +
                               i * 2.1f;
                 float bob = Mathf.Sin(phase) * (moving ? 2.2f : 0.7f);
@@ -704,145 +705,330 @@ namespace ThreeDragons.UI
         private Sprite CreateUnitSprite(int unit, Color factionColor,
             bool alternate)
         {
-            const int width = 24;
-            const int height = 32;
+            const int width = 32;
+            const int height = 42;
             Color32[] pixels = new Color32[width * height];
             Color main = factionColor;
-            Color shadow = Color.Lerp(Color.black, factionColor, 0.38f);
-            Color trim = Color.Lerp(factionColor,
-                new Color(0.94f, 0.76f, 0.35f), 0.56f);
-            Color metal = new Color(0.78f, 0.82f, 0.79f);
-            Color skin = new Color(0.82f, 0.60f, 0.43f);
+            Color shadow = Color.Lerp(Color.black, factionColor, 0.30f);
+            Color cloth = Color.Lerp(factionColor, Color.white, 0.24f);
+            Color trim = new Color(0.88f, 0.68f, 0.30f);
+            Color metal = new Color(0.66f, 0.72f, 0.74f);
+            Color metalLight = new Color(0.86f, 0.88f, 0.83f);
+            Color metalDark = new Color(0.27f, 0.33f, 0.36f);
+            Color leather = new Color(0.30f, 0.19f, 0.12f);
+            Color skin = new Color(0.78f, 0.54f, 0.38f);
             int stride = alternate ? 1 : 0;
+
+            if (unit == 5)
+            {
+                // A timber siege engine with braced frame and visible wheels.
+                DrawPixelLine(pixels, width, height, 3, 10, 28, 10,
+                    leather);
+                DrawPixelLine(pixels, width, height, 6, 10, 14, 22,
+                    shadow);
+                DrawPixelLine(pixels, width, height, 26, 10, 18, 22,
+                    shadow);
+                DrawPixelLine(pixels, width, height, 14, 13, 14, 36,
+                    trim);
+                DrawPixelLine(pixels, width, height, 14, 35,
+                    alternate ? 25 : 23, alternate ? 30 : 31, leather);
+                FillPixelRect(pixels, width, height, 7, 11, 15, 3, main);
+                FillPixelRect(pixels, width, height, 8, 12, 13, 1,
+                    metalLight);
+                FillPixelCircle(pixels, width, height, 7 + stride, 7, 4,
+                    leather);
+                FillPixelCircle(pixels, width, height, 25 + stride, 7, 4,
+                    leather);
+                FillPixelCircle(pixels, width, height, 7 + stride, 7, 2,
+                    metal);
+                FillPixelCircle(pixels, width, height, 25 + stride, 7, 2,
+                    metal);
+                FillPixelRect(pixels, width, height, 11, 20, 7, 4, trim);
+                FillPixelRect(pixels, width, height, 13, 23, 3, 10, shadow);
+                DrawPixelLine(pixels, width, height, 12, 24, 16, 29,
+                    cloth);
+                return FinishUnitSprite(pixels, width, height);
+            }
+            if (unit == 6)
+            {
+                // Covered ram, reinforced roof and iron battering head.
+                FillPixelRect(pixels, width, height, 3, 13, 25, 16,
+                    leather);
+                FillPixelRect(pixels, width, height, 5, 15, 21, 11, main);
+                FillPixelRect(pixels, width, height, 7, 17, 17, 2, cloth);
+                FillPixelRect(pixels, width, height, 5, 27, 21, 3, trim);
+                DrawPixelLine(pixels, width, height, 5, 15, 2, 9, shadow);
+                DrawPixelLine(pixels, width, height, 25, 15, 29, 9, shadow);
+                DrawPixelLine(pixels, width, height, 26, 18,
+                    alternate ? 30 : 31, 18, metalLight);
+                FillPixelRect(pixels, width, height, 29, 16, 3, 5,
+                    metalDark);
+                FillPixelRect(pixels, width, height, 8, 30, 15, 3,
+                    leather);
+                int wheelOffset = alternate ? 1 : 0;
+                FillPixelCircle(pixels, width, height, 8 + wheelOffset, 8,
+                    5, leather);
+                FillPixelCircle(pixels, width, height, 24 + wheelOffset, 8,
+                    5, leather);
+                FillPixelCircle(pixels, width, height, 8 + wheelOffset, 8,
+                    2, metal);
+                FillPixelCircle(pixels, width, height, 24 + wheelOffset, 8,
+                    2, metal);
+                return FinishUnitSprite(pixels, width, height);
+            }
 
             if (unit == 3 || unit == 4)
             {
-                // Horse body and legs.
-                FillPixelRect(pixels, width, height, 3, 7, 15, 8, shadow);
-                FillPixelRect(pixels, width, height, 5, 9, 12, 5, main);
-                FillPixelRect(pixels, width, height, 15, 10, 5, 5, shadow);
-                FillPixelRect(pixels, width, height, 16, 11, 3, 3, main);
-                FillPixelRect(pixels, width, height, 18, 12, 1, 1, metal);
-                DrawPixelLine(pixels, width, height, 5 + stride, 8,
-                    4 + stride, 2, shadow);
-                DrawPixelLine(pixels, width, height, 9 - stride, 8,
-                    10 - stride, 2, shadow);
-                DrawPixelLine(pixels, width, height, 14 + stride, 8,
-                    15 + stride, 2, shadow);
-                DrawPixelLine(pixels, width, height, 18 - stride, 9,
-                    18 - stride, 3, shadow);
-                FillPixelRect(pixels, width, height, 8, 8, 6, 2, trim);
+                Color horse = new Color(0.39f, 0.25f, 0.17f);
+                Color horseLight = new Color(0.58f, 0.39f, 0.25f);
+
+                // Mount silhouette, articulated legs and armored tack.
+                DrawPixelLine(pixels, width, height, 8 + stride, 11,
+                    6 + stride, 2, leather);
+                DrawPixelLine(pixels, width, height, 12 - stride, 11,
+                    13 - stride, 2, leather);
+                DrawPixelLine(pixels, width, height, 21 + stride, 11,
+                    23 + stride, 2, leather);
+                DrawPixelLine(pixels, width, height, 25 - stride, 11,
+                    27 - stride, 2, leather);
+                FillPixelRect(pixels, width, height, 4, 12, 21, 9, horse);
+                FillPixelRect(pixels, width, height, 7, 14, 14, 5,
+                    horseLight);
+                FillPixelRect(pixels, width, height, 21, 17, 6, 8, horse);
+                FillPixelRect(pixels, width, height, 25, 20, 5, 3,
+                    horseLight);
+                FillPixelRect(pixels, width, height, 28, 20, 2, 1,
+                    metalDark);
+                DrawPixelLine(pixels, width, height, 5, 15, 2, 12,
+                    leather);
+                DrawPixelLine(pixels, width, height, 24, 16, 29, 12,
+                    leather);
+                FillPixelRect(pixels, width, height, 9, 18, 13, 3,
+                    leather);
+                DrawPixelLine(pixels, width, height, 12, 18, 24, 24,
+                    trim);
+
                 if (unit == 4)
                 {
-                    FillPixelRect(pixels, width, height, 5, 12, 12, 3,
+                    // Heavy cavalry wears barding as well as a plated rider.
+                    FillPixelRect(pixels, width, height, 5, 13, 18, 7,
+                        metalDark);
+                    FillPixelRect(pixels, width, height, 6, 14, 16, 5,
                         metal);
-                    FillPixelRect(pixels, width, height, 7, 14, 8, 2,
-                        shadow);
+                    FillPixelRect(pixels, width, height, 22, 18, 7, 5,
+                        metal);
+                    FillPixelRect(pixels, width, height, 27, 19, 4, 4,
+                        metalDark);
+                    for (int plate = 0; plate < 4; plate++)
+                        DrawPixelLine(pixels, width, height, 7 + plate * 4,
+                            14, 6 + plate * 4, 19, metalLight);
+                    DrawPixelLine(pixels, width, height, 27, 18, 28, 24,
+                        trim);
                 }
-                DrawPixelLine(pixels, width, height, 17, 10, 21, 7, shadow);
-            }
-            else if (unit == 5)
-            {
-                // Catapult frame, throwing arm and wheels.
-                DrawPixelLine(pixels, width, height, 4, 8, 19, 8, shadow);
-                DrawPixelLine(pixels, width, height, 6, 9, 12, 18, main);
-                DrawPixelLine(pixels, width, height, 18, 9, 12, 18, main);
-                int wheelOffset = alternate ? 1 : 0;
-                DrawPixelLine(pixels, width, height, 12, 12, 12, 27,
+
+                // Rider's boots, legs, lamellar coat, arm guards and helmet.
+                FillPixelRect(pixels, width, height, 11, 18, 11, 3,
+                    shadow);
+                FillPixelRect(pixels, width, height, 11, 20, 3, 8,
+                    leather);
+                FillPixelRect(pixels, width, height, 18, 20, 3, 8,
+                    leather);
+                FillPixelRect(pixels, width, height, 10, 25, 5, 4, metal);
+                FillPixelRect(pixels, width, height, 17, 25, 5, 4, metal);
+                FillPixelRect(pixels, width, height, 10, 28, 6, 2, leather);
+                FillPixelRect(pixels, width, height, 17, 28, 6, 2, leather);
+                FillPixelRect(pixels, width, height, 11, 20, 10, 3,
+                    shadow);
+                FillPixelRect(pixels, width, height, 12, 22, 8, 8,
+                    main);
+                FillPixelRect(pixels, width, height, 11, 23, 2, 6,
+                    metalDark);
+                FillPixelRect(pixels, width, height, 19, 23, 2, 6,
+                    metalDark);
+                FillPixelRect(pixels, width, height, 12, 24, 8, 1,
+                    metalLight);
+                FillPixelRect(pixels, width, height, 12, 26, 8, 1,
                     trim);
-                DrawPixelLine(pixels, width, height, 12, 27,
-                    alternate ? 21 : 19, alternate ? 24 : 23, shadow);
-                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 6,
-                    3, shadow);
-                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 6,
-                    3, shadow);
-                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 6,
-                    1, trim);
-                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 6,
-                    1, trim);
-                FillPixelRect(pixels, width, height, 9, 9, 7, 2, trim);
-                return FinishUnitSprite(pixels, width, height);
-            }
-            else if (unit == 6)
-            {
-                // Covered ram with a projecting battering beam and wheels.
-                FillPixelRect(pixels, width, height, 3, 11, 18, 11, shadow);
-                FillPixelRect(pixels, width, height, 5, 14, 14, 7, main);
-                FillPixelRect(pixels, width, height, 5, 23, 14, 2, trim);
-                FillPixelRect(pixels, width, height, 7, 26, 10, 2, shadow);
-                DrawPixelLine(pixels, width, height, 4, 14, 2, 8, shadow);
-                DrawPixelLine(pixels, width, height, 20, 14, 22, 8, shadow);
-                DrawPixelLine(pixels, width, height, 20, 12,
-                    alternate ? 22 : 23, 12, metal);
-                int wheelOffset = alternate ? 1 : 0;
-                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 8,
-                    3, shadow);
-                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 8,
-                    3, shadow);
-                FillPixelCircle(pixels, width, height, 6 + wheelOffset, 8,
-                    1, trim);
-                FillPixelCircle(pixels, width, height, 18 + wheelOffset, 8,
-                    1, trim);
+                FillPixelRect(pixels, width, height, 12, 28, 8, 1,
+                    metalLight);
+                FillPixelRect(pixels, width, height, 10, 23, 3, 4,
+                    metal);
+                FillPixelRect(pixels, width, height, 19, 23, 3, 4,
+                    metal);
+                FillPixelRect(pixels, width, height, 14, 28, 5, 4,
+                    skin);
+                DrawHelmet(pixels, width, height, factionColor, metal,
+                    metalLight, trim, alternate);
+                FillPixelRect(pixels, width, height, 15, 30, 1, 1,
+                    metalDark);
+                FillPixelRect(pixels, width, height, 18, 30, 1, 1,
+                    metalDark);
+                FillPixelRect(pixels, width, height, 14, 28, 6, 1,
+                    cloth);
+
+                // The rider carries a long lance; the standard cavalry also
+                // has a lighter cloth saddle while heavy cavalry is plated.
+                DrawPixelLine(pixels, width, height, 27, 13, 29, 40,
+                    leather);
+                DrawPixelLine(pixels, width, height, 28, 38, 29, 41,
+                    metalLight);
+                DrawPixelLine(pixels, width, height, 10, 23, 7, 28,
+                    trim);
                 return FinishUnitSprite(pixels, width, height);
             }
 
-            // Polearm, bow, or repeating crossbow, behind the soldier.
+            // Polearm, bow or repeating crossbow, drawn behind the soldier.
             if (unit == 0)
             {
-                DrawPixelLine(pixels, width, height, 3, 4, 3, 30, shadow);
-                DrawPixelLine(pixels, width, height, 3, 27, 3, 31, metal);
+                DrawPixelLine(pixels, width, height, 28, 3, 28, 40,
+                    leather);
+                DrawPixelLine(pixels, width, height, 28, 36, 28, 41,
+                    metalLight);
+                DrawPixelLine(pixels, width, height, 26, 36, 28, 41,
+                    trim);
+                DrawPixelLine(pixels, width, height, 30, 36, 28, 41,
+                    trim);
             }
             else if (unit == 1)
             {
-                DrawPixelLine(pixels, width, height, 19, 8, 21, 16, trim);
-                DrawPixelLine(pixels, width, height, 21, 16, 19, 24, trim);
-                DrawPixelLine(pixels, width, height, 19, 8, 19, 24,
-                    metal);
-                DrawPixelLine(pixels, width, height, 13, 16, 23, 16,
-                    shadow);
+                DrawPixelLine(pixels, width, height, 25, 17, 29, 25,
+                    trim);
+                DrawPixelLine(pixels, width, height, 29, 25, 25, 34,
+                    trim);
+                DrawPixelLine(pixels, width, height, 25, 17, 25, 34,
+                    metalLight);
+                DrawPixelLine(pixels, width, height, 19, 24, 30, 24,
+                    leather);
+                DrawPixelLine(pixels, width, height, 9, 20, 5, 28,
+                    leather);
+                FillPixelRect(pixels, width, height, 7, 18, 3, 7, trim);
             }
             else if (unit == 2)
             {
-                DrawPixelLine(pixels, width, height, 14, 15, 23, 15,
-                    shadow);
-                DrawPixelLine(pixels, width, height, 18, 12, 18, 18,
+                FillPixelRect(pixels, width, height, 22, 22, 9, 3,
+                    leather);
+                FillPixelRect(pixels, width, height, 25, 20, 2, 7,
                     trim);
-                DrawPixelLine(pixels, width, height, 17, 18, 23, 18,
-                    metal);
+                DrawPixelLine(pixels, width, height, 27, 18, 31, 18,
+                    metalLight);
+                DrawPixelLine(pixels, width, height, 28, 17, 28, 20,
+                    metalLight);
+                FillPixelRect(pixels, width, height, 9, 18, 3, 7, trim);
             }
-            else if (unit == 3 || unit == 4)
+
+            DrawPixelLine(pixels, width, height, 12, 11, 10 + stride, 3,
+                leather);
+            DrawPixelLine(pixels, width, height, 19, 11, 21 - stride, 3,
+                leather);
+            FillPixelRect(pixels, width, height, 9, 3, 5, 8, metalDark);
+            FillPixelRect(pixels, width, height, 10, 4, 3, 6, metal);
+            FillPixelRect(pixels, width, height, 17, 3, 5, 8, metalDark);
+            FillPixelRect(pixels, width, height, 18, 4, 3, 6, metal);
+            FillPixelRect(pixels, width, height, 9, 3, 5, 2, metalLight);
+            FillPixelRect(pixels, width, height, 17, 3, 5, 2, metalLight);
+            FillPixelRect(pixels, width, height, 8, 10, 16, 5,
+                shadow);
+            FillPixelRect(pixels, width, height, 9, 11, 14, 3, cloth);
+            FillPixelRect(pixels, width, height, 10, 14, 12, 12,
+                metalDark);
+            FillPixelRect(pixels, width, height, 11, 15, 10, 10, main);
+            FillPixelRect(pixels, width, height, 12, 15, 8, 1,
+                metalLight);
+            for (int row = 0; row < 4; row++)
             {
-                DrawPixelLine(pixels, width, height, 20, 13, 22, 30,
-                    shadow);
-                DrawPixelLine(pixels, width, height, 21, 28, 22, 31,
+                int y = 17 + row * 2;
+                FillPixelRect(pixels, width, height, 12, y, 7, 1,
+                    row % 2 == 0 ? trim : cloth);
+                FillPixelRect(pixels, width, height, 13 + row % 2, y + 1,
+                    1, 1, metalLight);
+            }
+            FillPixelRect(pixels, width, height, 10, 14, 3, 3,
+                metalLight);
+            FillPixelRect(pixels, width, height, 20, 14, 3, 3,
+                metalLight);
+            FillPixelRect(pixels, width, height, 9, 16, 3, 7,
+                metalDark);
+            FillPixelRect(pixels, width, height, 10, 17, 2, 5, metal);
+            FillPixelRect(pixels, width, height, 21, 16, 3, 7,
+                metalDark);
+            FillPixelRect(pixels, width, height, 22, 17, 2, 5, metal);
+            FillPixelRect(pixels, width, height, 11, 25, 10, 3,
+                leather);
+            FillPixelRect(pixels, width, height, 12, 26, 8, 2, trim);
+            FillPixelRect(pixels, width, height, 14, 26, 3, 2,
+                metalLight);
+
+            // Shield for the infantry and a protected bracer for ranged units.
+            if (unit == 0)
+            {
+                FillPixelRect(pixels, width, height, 4, 15, 5, 11,
+                    leather);
+                FillPixelRect(pixels, width, height, 5, 16, 3, 8, main);
+                DrawPixelLine(pixels, width, height, 4, 16, 8, 16, trim);
+                DrawPixelLine(pixels, width, height, 4, 24, 6, 27, trim);
+                DrawPixelLine(pixels, width, height, 8, 24, 6, 27, trim);
+                FillPixelRect(pixels, width, height, 6, 19, 1, 2,
+                    metalLight);
+            }
+            else
+            {
+                FillPixelRect(pixels, width, height, 8, 18, 3, 5,
+                    leather);
+                FillPixelRect(pixels, width, height, 9, 19, 2, 3,
                     metal);
             }
 
-            // Legs in alternating strides, torso, shield, head and helmet.
-            DrawPixelLine(pixels, width, height, 9, 9, 7 + stride, 3,
-                shadow);
-            DrawPixelLine(pixels, width, height, 12, 9, 14 - stride, 3,
-                shadow);
-            FillPixelRect(pixels, width, height, 7, 9, 8, 10, shadow);
-            FillPixelRect(pixels, width, height, 8, 10, 6, 8, main);
-            FillPixelRect(pixels, width, height, 15, 10, 4, 8, shadow);
-            FillPixelRect(pixels, width, height, 16, 11, 2, 6, main);
-            FillPixelRect(pixels, width, height, 9, 19, 5, 5, skin);
-            FillPixelRect(pixels, width, height, 8, 23, 7, 3, shadow);
-            FillPixelRect(pixels, width, height, 9, 24, 5, 2, trim);
-            FillPixelRect(pixels, width, height, 10, 21, 1, 1, shadow);
-            if (unit == 3 || unit == 4)
-            {
-                FillPixelRect(pixels, width, height, 9, 26, 5, 3, main);
-                DrawPixelLine(pixels, width, height, 11, 28, 11, 31,
-                    trim);
-            }
-            if (unit == 1 || unit == 2)
-            {
-                FillPixelRect(pixels, width, height, 8, 13, 7, 2, trim);
-                DrawPixelLine(pixels, width, height, 8, 14, 4, 19, shadow);
-            }
+            // Neck, face, cheek guards and a layered helmet with colored crest.
+            FillPixelRect(pixels, width, height, 14, 26, 5, 3, leather);
+            FillPixelRect(pixels, width, height, 14, 28, 6, 7, skin);
+            FillPixelRect(pixels, width, height, 18, 30, 1, 1,
+                metalDark);
+            FillPixelRect(pixels, width, height, 12, 28, 3, 5,
+                metalDark);
+            FillPixelRect(pixels, width, height, 19, 28, 3, 5,
+                metalDark);
+            FillPixelRect(pixels, width, height, 13, 28, 2, 3, metal);
+            FillPixelRect(pixels, width, height, 19, 28, 2, 3, metal);
+            DrawHelmet(pixels, width, height, factionColor, metal,
+                metalLight, trim, alternate);
+            FillPixelRect(pixels, width, height, 15, 30, 1, 1,
+                metalDark);
+            FillPixelRect(pixels, width, height, 18, 30, 1, 1,
+                metalDark);
+
+            // A wrapped lower face gives the soldiers a battle-ready look.
+            FillPixelRect(pixels, width, height, 14, 27, 7, 2, cloth);
             return FinishUnitSprite(pixels, width, height);
+        }
+
+        private static void DrawHelmet(Color32[] pixels, int width,
+            int height, Color factionColor, Color metal, Color metalLight,
+            Color trim, bool alternate)
+        {
+            Color dark = new Color(0.23f, 0.28f, 0.31f);
+            FillPixelRect(pixels, width, height, 12, 31, 10, 4, dark);
+            FillPixelRect(pixels, width, height, 13, 32, 8, 3, metal);
+            FillPixelRect(pixels, width, height, 14, 34, 6, 1,
+                metalLight);
+            FillPixelRect(pixels, width, height, 10, 31, 14, 2, trim);
+            FillPixelRect(pixels, width, height, 11, 31, 2, 4, dark);
+            FillPixelRect(pixels, width, height, 21, 31, 2, 4, dark);
+            FillPixelRect(pixels, width, height, 12, 32, 10, 2, dark);
+            FillPixelRect(pixels, width, height, 14, 33, 6, 2, metal);
+            FillPixelRect(pixels, width, height, 15, 34, 4, 1,
+                metalLight);
+            FillPixelRect(pixels, width, height, 15, 32, 3, 1,
+                factionColor);
+            FillPixelRect(pixels, width, height, 15, 35, 3, 2,
+                factionColor);
+            if (alternate)
+                DrawPixelLine(pixels, width, height, 16, 37, 18, 41,
+                    factionColor);
+            else
+                DrawPixelLine(pixels, width, height, 16, 37, 14, 41,
+                    factionColor);
+            DrawPixelLine(pixels, width, height, 14, 36, 15, 39,
+                trim);
         }
 
         private Sprite FinishUnitSprite(Color32[] pixels, int width,
