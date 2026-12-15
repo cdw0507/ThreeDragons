@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 650 806" width="650" height="806">
+<title>주점 슬롯과 룰렛 변경 전후 구성도</title>
+<defs>
+<linearGradient id="gold" x2="0" y2="1"><stop offset="0" stop-color="#74350d"/><stop offset="0.25" stop-color="#ffdc75"/><stop offset="0.5" stop-color="#b47223"/><stop offset="0.75" stop-color="#fff4af"/><stop offset="1" stop-color="#a65a17"/></linearGradient>
+<linearGradient id="jade" x2="0" y2="1"><stop offset="0" stop-color="#091012"/><stop offset="0.25" stop-color="#104241"/><stop offset="0.5" stop-color="#477f7a"/><stop offset="0.75" stop-color="#103433"/><stop offset="1" stop-color="#061315"/></linearGradient>
+<linearGradient id="ice" x2="0" y2="1"><stop offset="0" stop-color="#ecffff"/><stop offset="0.5" stop-color="#57cbff"/><stop offset="1" stop-color="#2557bc"/></linearGradient>
+<linearGradient id="coin" x2="0" y2="1"><stop offset="0" stop-color="#fffad2"/><stop offset="0.5" stop-color="#ffcf42"/><stop offset="1" stop-color="#cb6619"/></linearGradient>
+<g id="frame"><rect x="-80" y="-70" width="160" height="140" fill="#332438"/></g>
+<g id="reel"><use xlink:href="#frame"/><rect x="-80" y="-70" width="160" height="140" fill="url(#gold)"/><rect x="-64" y="-70" width="128" height="140" fill="url(#jade)"/>
+<path stroke="#743c16" opacity=".55" d="M-78 -66h12 M-78 -63h12 M-78 -58h12 M-78 -51h12 M-78 -43h12 M-78 -33h12 M-78 -23h12 M-78 -12h12 M-78 0h12 M-78 12h12 M-78 23h12 M-78 33h12 M-78 43h12 M-78 51h12 M-78 58h12 M-78 63h12 M-78 66h12"/><path stroke="#743c16" opacity=".55" d="M66 -66h12 M66 -63h12 M66 -58h12 M66 -51h12 M66 -43h12 M66 -33h12 M66 -23h12 M66 -12h12 M66 0h12 M66 12h12 M66 23h12 M66 33h12 M66 43h12 M66 51h12 M66 58h12 M66 63h12 M66 66h12"/></g>
+<g id="wheel"><use xlink:href="#frame"/>
+<path transform="rotate(0)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#108173" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(30)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(60)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#171628" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(90)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(120)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#171628" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(150)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(180)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#171628" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(210)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(240)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#171628" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(270)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(300)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#171628" stroke="#e3a844" stroke-width="1.6"/>
+<path transform="rotate(330)" d="M0 0L-16 -60A62 62 0 0 1 16 -60Z" fill="#ad2419" stroke="#e3a844" stroke-width="1.6"/>
+<circle r="65" fill="none" stroke="url(#gold)" stroke-width="10"/>
+<circle r="30" fill="#09544a" stroke="url(#gold)" stroke-width="6"/>
+<circle cy="-49" r="7" fill="white"/></g>
+<g id="money"><circle r="42" fill="url(#coin)" stroke="#ffdd77" stroke-width="3"/><circle r="34" fill="none" stroke="#b86712" stroke-width="3"/><path fill="#90501f" stroke="#ffdf69" stroke-width="4" d="M-12 -12h24v24h-24Z"/></g>
+<g id="gem"><path d="M-46 -14L-26 -36H26L46 -14L0 40Z" fill="url(#ice)" stroke="#a3eafa" stroke-width="2"/><path d="M-46 -14H46M-26 -36L-19 -14L0 40L19 -14L26 -36M-19 -14L0 -36L19 -14" stroke="#d4ffff" stroke-width="2" fill="none"/></g>
+<path id="star" d="M0 -44L13 -15L45 -12L21 10L28 42L0 26L-28 42L-21 10L-45 -12L-13 -15Z" fill="url(#coin)" stroke="#ffed9d" stroke-width="3"/>
+</defs>
+<rect width="650" height="806" rx="16" fill="#1c121a"/>
+<g font-family="sans-serif" font-weight="bold" fill="#fff4d9">
+<g transform="translate(325 130)">
+<text x="-270" y="-89" font-size="23">슬롯</text>
+<text x="270" y="-89" text-anchor="end" fill="#c8b9c6" font-size="19">변경 전</text>
+<g transform="translate(-190 0)"><use xlink:href="#frame"/><use xlink:href="#money" transform="scale(1)"/></g><g transform="translate(0 0)"><use xlink:href="#frame"/><use xlink:href="#gem" transform="scale(1)"/></g><g transform="translate(190 0)"><use xlink:href="#frame"/><use xlink:href="#star" transform="scale(1)"/></g>
+</g>
+<g transform="translate(325 326)">
+<text x="-270" y="-89" font-size="23">슬롯</text>
+<text x="270" y="-89" text-anchor="end" fill="#ffd26a" font-size="19">변경 후</text>
+<g transform="translate(-190 0)"><use xlink:href="#reel"/><use xlink:href="#money" transform="scale(1)"/></g><g transform="translate(0 0)"><use xlink:href="#reel"/><use xlink:href="#gem" transform="scale(1)"/></g><g transform="translate(190 0)"><use xlink:href="#reel"/><use xlink:href="#star" transform="scale(1)"/></g>
+</g>
+<g transform="translate(325 522)">
+<text x="-270" y="-89" font-size="23">룰렛</text>
+<text x="270" y="-89" text-anchor="end" fill="#c8b9c6" font-size="19">변경 전</text>
+<g transform="translate(-190 0)"><use xlink:href="#frame"/><use xlink:href="#money" transform="scale(1)"/></g><g transform="translate(0 0)"><use xlink:href="#frame"/><use xlink:href="#gem" transform="scale(1)"/></g><g transform="translate(190 0)"><use xlink:href="#frame"/><use xlink:href="#star" transform="scale(1)"/></g>
+</g>
+<g transform="translate(325 718)">
+<text x="-270" y="-89" font-size="23">룰렛</text>
+<text x="270" y="-89" text-anchor="end" fill="#ffd26a" font-size="19">변경 후</text>
+<g transform="translate(-190 0)"><use xlink:href="#reel"/><use xlink:href="#money" transform="scale(1)"/></g><g transform="translate(0 0)"><use xlink:href="#wheel"/><use xlink:href="#gem" transform="scale(0.46)"/></g><g transform="translate(190 0)"><use xlink:href="#reel"/><use xlink:href="#star" transform="scale(1)"/></g>
+</g>
+</g></svg>
