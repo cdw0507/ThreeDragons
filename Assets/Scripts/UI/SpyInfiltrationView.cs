@@ -38,6 +38,16 @@ namespace ThreeDragons.UI
     ///   느려짐), 손/발 키(J/Z/F)로 순찰 경로가 아닌 곳에
     ///   내려놓으면 순찰병력이 발견하지 못합니다. 순찰 경로
     ///   위에 내려놓으면 발견되어 경계 상태가 됩니다.
+    ///
+    /// 능력치별 플레이 스타일:
+    /// - 무력형: 타이밍을 노려 뒤(고무력이면 옆까지) 급습하고
+    ///   옷을 빼앗아 변복해 안전하게 움직입니다. 공격 범위·
+    ///   쿨다운·이동/운반 속도와 급습 타이밍 표시가 무력에
+    ///   비례합니다.
+    /// - 지력형: 순찰 경로가 표시되고(지력 70+) 의심이 천천히
+    ///   쌓여, 경로만 적당히 피해 건물 중심점에서 2초 머물러
+    ///   정보를 얻습니다. 중심점 밖 구역 가장자리는 조사가
+    ///   느립니다.
     /// - 패스(자동 처리)와 뒤로(시작 전 취소/진행 중 현재 정보로
     ///   탈출 정산)를 유지합니다. 자문 성공확률은 도시 패널의
     ///   첩보 자문(AdvisorCounsel.Spy)에 잠입 예상치가 함께
@@ -122,6 +132,8 @@ namespace ThreeDragons.UI
 
         private Officer _executor;
         private int _intel = 40;
+        private int _might = 50;
+        private Text _ambushPrompt;
         private bool _isCapital;
         private Phase _phase = Phase.Intro;
         private bool _applied;
@@ -208,6 +220,8 @@ namespace ThreeDragons.UI
             _executor = _state.BestSpyOfficer(_state.PlayerFactionId);
             _intel = _executor != null
                 ? _state.EffectiveIntelligence(_executor) : 40;
+            _might = _executor != null
+                ? _state.EffectiveMight(_executor) : 50;
 
             _root = GetComponent<RectTransform>();
             UiFactory.Stretch(_root);
@@ -233,6 +247,7 @@ namespace ThreeDragons.UI
             BuildBuildings();
             BuildExit();
             BuildPatrols();
+            if (_intel >= 70) BuildPatrolRoutes();
             BuildPlayer();
 
             _status = UiFactory.CreateText(_root, "Status",
@@ -464,6 +479,23 @@ namespace ThreeDragons.UI
             bar.anchoredPosition = Vector2.zero;
             bar.sizeDelta = new Vector2(0f, 12f);
 
+            // 건물 중심점 정보 지점: 여기서 2초 머물면 조사 완료
+            // (구역 가장자리는 느림). 지력형 플레이의 목표 지점.
+            RectTransform center = UiFactory.CreatePanel(root,
+                "CenterPoint", new Color(1f, 0.92f, 0.45f, 0.9f));
+            Image centerImg = center.GetComponent<Image>();
+            if (centerImg != null)
+            {
+                centerImg.sprite = MinigameFx.RingSprite();
+                centerImg.raycastTarget = false;
+            }
+            Place(center, 0, 0, 76, 76);
+            Text centerLabel = UiFactory.CreateText(root,
+                "CenterLabel", L.Get("spy_inf_center_point"), 14,
+                new Color(1f, 0.95f, 0.65f),
+                TextAnchor.MiddleCenter);
+            Place(centerLabel.rectTransform, 0, -52, 150, 24);
+
             Building b = new Building
             {
                 Kind = kind, Pos = pos, Size = size, Root = root,
@@ -500,6 +532,38 @@ namespace ThreeDragons.UI
                     AddPatrol(b);
                 if (security >= 75 && b.Kind != BuildingKind.Farm)
                     AddPatrol(b);
+            }
+        }
+
+        /// <summary>지력 70+: 순찰 경로가 옅게 표시되어 경로만
+        /// 피해 움직일 수 있습니다 (지력형 플레이).</summary>
+        private void BuildPatrolRoutes()
+        {
+            float alpha = 0.16f + (_intel - 70) * 0.006f;
+            var drawn = new List<Building>();
+            foreach (Patrol patrol in _patrols)
+            {
+                if (patrol.Home == null ||
+                    drawn.Contains(patrol.Home)) continue;
+                drawn.Add(patrol.Home);
+                for (int i = 0; i < patrol.Waypoints.Count; i++)
+                {
+                    Vector2 a = patrol.Waypoints[i];
+                    Vector2 b = patrol.Waypoints[
+                        (i + 1) % patrol.Waypoints.Count];
+                    Vector2 mid = (a + b) * 0.5f;
+                    float len = Vector2.Distance(a, b);
+                    RectTransform line = UiFactory.CreatePanel(
+                        _arena, "PatrolRoute",
+                        new Color(0.65f, 0.85f, 1f, alpha));
+                    Image img = line.GetComponent<Image>();
+                    if (img != null) img.raycastTarget = false;
+                    Place(line, mid.x, mid.y, len, 5);
+                    line.localRotation = Quaternion.Euler(0, 0,
+                        Mathf.Atan2(b.y - a.y, b.x - a.x) *
+                        Mathf.Rad2Deg);
+                    line.SetSiblingIndex(1);
+                }
             }
         }
 
@@ -604,22 +668,49 @@ namespace ThreeDragons.UI
             _playerRoot = root;
             _playerBody = body;
             RefreshDisguiseLabel();
+            // 급습 타이밍 표시 (무력형 조작감)
+            _ambushPrompt = UiFactory.CreateText(_arena,
+                "AmbushPrompt", L.Get("spy_inf_ambush_prompt"), 19,
+                new Color(1f, 0.85f, 0.35f),
+                TextAnchor.MiddleCenter);
+            _ambushPrompt.fontStyle = FontStyle.Bold;
+            Place(_ambushPrompt.rectTransform, _playerPos.x,
+                _playerPos.y + 58, 240, 30);
+            _ambushPrompt.gameObject.SetActive(false);
+        }
+
+        /// <summary>능력치별 플레이 스타일 튜토리얼 힌트.</summary>
+        private string StyleHint()
+        {
+            string style;
+            if (_might >= 75 && _intel >= 75)
+                style = L.Get("spy_inf_style_both");
+            else if (_might >= 75)
+                style = L.Get("spy_inf_style_might");
+            else if (_intel >= 75)
+                style = L.Get("spy_inf_style_intel");
+            else
+                style = L.Get("spy_inf_style_balanced");
+            return L.F("spy_inf_style_header", _might, _intel) +
+                   "\n" + style + "\n" +
+                   L.Get("spy_inf_style_common");
         }
 
         private void BuildIntro()
         {
             _introPanel = UiFactory.CreatePanel(_root, "Intro",
                 new Color(0.08f, 0.09f, 0.14f, 0.94f));
-            Place(_introPanel, 0, -20, 860, 470);
+            Place(_introPanel, 0, -20, 900, 540);
             Text desc = UiFactory.CreateText(_introPanel, "Desc",
                 L.F("spy_inf_intro",
                     _executor != null ? L.Name(_executor) : "-",
                     _intel, GameState.SpyMissionCost,
                     _intel >= 100
                         ? L.Get("spy_inf_disguise_perfect")
-                        : L.Get("spy_inf_disguise_normal")),
+                        : L.Get("spy_inf_disguise_normal")) +
+                    "\n\n" + StyleHint(),
                 18, UiFactory.TextMain, TextAnchor.UpperLeft);
-            Place(desc.rectTransform, 0, 120, 780, 220);
+            Place(desc.rectTransform, 0, 105, 820, 300);
             Button start = UiFactory.CreateButton(_introPanel,
                 "Start", L.Get("spy_inf_start"), 22,
                 UiFactory.Accent, () =>
@@ -629,12 +720,12 @@ namespace ThreeDragons.UI
                     _status.text = L.Get("spy_inf_controls");
                     SoundManager.Ensure().PlaySfx("whoosh");
                 });
-            Place(start.GetComponent<RectTransform>(), -200, -150,
+            Place(start.GetComponent<RectTransform>(), -200, -205,
                 360, 56);
             Button pass = UiFactory.CreateButton(_introPanel, "Pass",
                 L.Get("minigame_pass_auto"), 19,
                 UiFactory.PanelLight, PassAuto);
-            Place(pass.GetComponent<RectTransform>(), 200, -150,
+            Place(pass.GetComponent<RectTransform>(), 200, -205,
                 360, 56);
         }
 
@@ -756,32 +847,16 @@ namespace ThreeDragons.UI
                 move = move.normalized;
                 _playerFacing = move;
                 float speed = (running ? RunSpeed : PlayerSpeed) *
+                              (0.92f + _might / 500f) *
                               (_slowTimer > 0f ? 0.45f : 1f) *
-                              (_carrying != null ? 0.55f : 1f);
+                              (_carrying != null
+                                  ? 0.40f + _might * 0.004f : 1f);
                 _playerPos += move * speed * dt;
                 _playerPos.x = Mathf.Clamp(_playerPos.x,
                     -ArenaW / 2f + 30, ArenaW / 2f - 30);
                 _playerPos.y = Mathf.Clamp(_playerPos.y,
                     -ArenaH / 2f + 30, ArenaH / 2f - 30);
-                // 건물 본체는 통과 불가 (구역 가장자리에서 조사)
-                foreach (Building b in _buildings)
-                {
-                    Vector2 half = b.Size * 0.5f - new Vector2(26, 30);
-                    Vector2 d = _playerPos - b.Pos;
-                    if (Mathf.Abs(d.x) < half.x &&
-                        Mathf.Abs(d.y) < half.y)
-                    {
-                        // 더 얕은 쪽으로 밀어냄
-                        float pushX = half.x - Mathf.Abs(d.x);
-                        float pushY = half.y - Mathf.Abs(d.y);
-                        if (pushX < pushY)
-                            _playerPos.x = b.Pos.x +
-                                (d.x >= 0 ? half.x : -half.x);
-                        else
-                            _playerPos.y = b.Pos.y +
-                                (d.y >= 0 ? half.y : -half.y);
-                    }
-                }
+                // 건물 안 중심점까지 들어갈 수 있습니다.
             }
             Place(_playerRoot, _playerPos.x, _playerPos.y, 42, 42);
             _playerRoot.localRotation = Quaternion.Euler(0, 0,
@@ -804,6 +879,49 @@ namespace ThreeDragons.UI
                 InteractCorpse();
             else if (handFootKey && _attackCooldown <= 0f)
                 Attack();
+            RefreshAmbushPrompt();
+        }
+
+        private float AttackRange()
+        {
+            return 56f + _might * 0.18f;
+        }
+
+        private bool IsAmbushAngle(Patrol p)
+        {
+            Vector2 toPlayer = (_playerPos - p.Pos).normalized;
+            float threshold = _might >= 85 ? 0.25f
+                : _might >= 70 ? 0.05f : -0.15f;
+            return Vector2.Dot(p.Facing, toPlayer) < threshold;
+        }
+
+        private void RefreshAmbushPrompt()
+        {
+            if (_ambushPrompt == null) return;
+            bool show = false;
+            if (_carrying == null && _attackCooldown <= 0f)
+            {
+                foreach (Patrol p in _patrols)
+                {
+                    if (p.Dead) continue;
+                    Vector2 to = p.Pos - _playerPos;
+                    if (to.magnitude <= AttackRange() &&
+                        Vector2.Angle(_playerFacing, to) <= 62f &&
+                        IsAmbushAngle(p))
+                    {
+                        show = true;
+                        break;
+                    }
+                }
+            }
+            _ambushPrompt.gameObject.SetActive(show);
+            if (show)
+            {
+                Place(_ambushPrompt.rectTransform, _playerPos.x,
+                    _playerPos.y + 58 +
+                    Mathf.Sin(Time.time * 8f) * 4f, 240, 30);
+                _ambushPrompt.rectTransform.SetAsLastSibling();
+            }
         }
 
         private Building ZoneOf(Vector2 pos)
@@ -837,7 +955,11 @@ namespace ThreeDragons.UI
                 if (b.Done) continue;
                 if (zone == b)
                 {
-                    b.Dwell += dt;
+                    // 중심점에서 2초, 구역 가장자리는 느리게 조사
+                    float centerDist =
+                        Vector2.Distance(_playerPos, b.Pos);
+                    float rate = centerDist <= 58f ? 1f : 0.55f;
+                    b.Dwell += dt * rate;
                     if (b.Dwell >= BuildingDwell)
                         CompleteBuilding(b);
                 }
@@ -1034,7 +1156,11 @@ namespace ThreeDragons.UI
                 return;
             }
             p.ClearTimer = 0f;
-            p.Exposure += dt;
+            // 지력이 높을수록 큰 의심 없이 움직여 노출 누적이 느림
+            float exposureRate = _intel >= 90 ? 0.35f
+                : _intel >= 80 ? 0.55f
+                : _intel >= 70 ? 0.75f : 1f;
+            p.Exposure += dt * exposureRate;
 
             if (_alarm)
             {
@@ -1381,7 +1507,7 @@ namespace ThreeDragons.UI
 
         private void Attack()
         {
-            _attackCooldown = 0.45f;
+            _attackCooldown = Math.Max(0.28f, 0.55f - _might * 0.0025f);
             RealFx.SlashArc(_arena,
                 _playerPos + _playerFacing * 34f,
                 Mathf.Atan2(_playerFacing.y, _playerFacing.x) *
@@ -1389,7 +1515,7 @@ namespace ThreeDragons.UI
                 130f);
             SoundManager.Ensure().PlaySfx("whoosh");
             Patrol best = null;
-            float bestDist = 64f;
+            float bestDist = AttackRange();
             foreach (Patrol p in _patrols)
             {
                 if (p.Dead) continue;
@@ -1401,10 +1527,8 @@ namespace ThreeDragons.UI
                 bestDist = dist;
             }
             if (best == null) return;
-            // 뒤에서 급습: 순찰이 등을 보인 상태면 조용히 처치
-            Vector2 toPlayer = (_playerPos - best.Pos).normalized;
-            bool fromBehind =
-                Vector2.Dot(best.Facing, toPlayer) < -0.15f;
+            // 뒤에서 급습: 무력이 높으면 옆에서 노려도 조용히 처치
+            bool fromBehind = IsAmbushAngle(best);
             KillPatrol(best);
             if (fromBehind)
             {
@@ -1414,9 +1538,7 @@ namespace ThreeDragons.UI
             else
             {
                 // 무기가 맞닿음: 발각 확률 높음
-                int might = _executor != null
-                    ? _state.EffectiveMight(_executor) : 50;
-                int detectChance = Math.Max(35, 88 - might / 3);
+                int detectChance = Math.Max(35, 88 - _might / 3);
                 if (_rng.Next(100) < detectChance)
                     RaiseAlarm(best, L.Get("spy_inf_clash_alarm"));
                 else
