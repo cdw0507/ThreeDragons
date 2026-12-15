@@ -33,10 +33,13 @@ namespace ThreeDragons.UI
     ///   같은 대사를 하며 의심 단계가 됩니다. 범위를 벗어나면
     ///   정상 색으로 돌아오고, 의심 단계에서 더 버티면 경보가
     ///   울립니다. 둘러대기 횟수는 순찰자별로 누적됩니다.
-    /// - 무력 95+: 순찰 추격 속도(최대 약 233)보다 빠르게
-    ///   이동(걷기 약 290·달리기 약 385)해 거의 잡히지 않고,
-    ///   그물 예측 조준이 빗나가며 판정 반경도 좁아 회피가
-    ///   쉽습니다.
+    /// - 무력: 실패해도 잡힐 확률을 낮추는 역할입니다.
+    ///   이동/추격 탈출 속도와 그물 조준·판정 회피, 접촉
+    ///   감속 저항이 무력에 비례해 단계적으로 좋아지고,
+    ///   무력 95+는 순찰 추격 속도(최대 약 233)보다 훨씬
+    ///   빠르게 이동해 거의 잡히지 않습니다. 자동에서는
+    ///   발각 시 포로 확률이 무력에 반비례합니다
+    ///   (무력 100 약 0%, 무력 0은 높음).
     /// - 무기 휘두르기(J/Z/F): 뒤에서 급습하면 조용히 처치,
     ///   정면에서 무기가 맞닿으면 발각 확률이 높습니다. 다른
     ///   순찰자가 순찰 루트에서 쓰러진 병력을 발견하면 10초간
@@ -52,7 +55,9 @@ namespace ThreeDragons.UI
     ///
     /// 능력치별 플레이 스타일:
     /// - 무력형: 타이밍을 노려 뒤(고무력이면 옆까지) 급습하고
-    ///   옷을 빼앗아 변복해 안전하게 움직입니다. 공격 범위·
+    ///   옷을 빼앗아 변복하고 시체를 치우면 지력이 높은
+    ///   것처럼 의심을 늦추며 임무를 완수할 수 있습니다.
+    ///   공격 범위·
     ///   쿨다운·이동/운반 속도와 급습 타이밍 표시가 무력에
     ///   비례하고, 무력 95+면 순찰보다 빨라 거의 잡히지
     ///   않습니다.
@@ -193,6 +198,11 @@ namespace ThreeDragons.UI
         private float _autoElapsed;
         private int _autoPlannedBuildings = 3;
         private bool _autoDangerRealized;
+        private bool _autoCaughtPlanned; // 발각 시 포로 판정
+        private float _autoFleeTime;
+        private bool _hasHorse;      // 명마 소지: 포획 무효
+        private string _horseName = "";
+        private float _horseDashTimer; // 명마 탈출 질주
         private RectTransform _autoPanel;
         private Text _autoPercent;
         private Text _autoWatch;
@@ -265,6 +275,10 @@ namespace ThreeDragons.UI
                 ? _state.EffectiveIntelligence(_executor) : 40;
             _might = _executor != null
                 ? _state.EffectiveMight(_executor) : 50;
+            ItemDef horse = _executor != null
+                ? OfficerLife.HorseOf(_state, _executor.id) : null;
+            _hasHorse = horse != null;
+            _horseName = horse != null ? horse.NameKo : "";
 
             _root = GetComponent<RectTransform>();
             UiFactory.Stretch(_root);
@@ -645,6 +659,13 @@ namespace ThreeDragons.UI
                 perks += "\n" + L.Get("spy_inf_perk_intel100");
             if (_might >= 95)
                 perks += "\n" + L.Get("spy_inf_perk_might95");
+            // 고지력+고무력: 안 걸리는 이득과 걸려도 안 잡히는
+            // 이득이 전부 중첩됩니다 (둘러대기·변복·질주 동시).
+            if (_might >= 75 && _intel >= 75)
+                perks += "\n" + L.Get("spy_inf_perk_both");
+            if (_hasHorse)
+                perks += "\n" + L.F("spy_inf_perk_horse",
+                    _horseName);
             return L.F("spy_inf_style_header", _might, _intel) +
                    "\n" + style + perks + "\n" +
                    L.Get("spy_inf_style_common");
@@ -813,10 +834,29 @@ namespace ThreeDragons.UI
         // (농지 너그럽게 2.6초, 상가 2초, 관청/궁전 1.5초)
         private float ExcuseTriggerSeconds(Patrol p)
         {
-            return p.Home == null ? 2f
+            float sec = p.Home == null ? 2f
                 : p.Home.Kind == BuildingKind.Farm ? 2.6f
                 : p.Home.Kind == BuildingKind.Market ? 2f
                 : 1.5f;
+            // 순찰병복 변복이면 질문까지 더 오래 걸립니다.
+            if (_uniformDisguise) sec += 0.8f;
+            return sec;
+        }
+
+        // 시체를 숨겨 치웠고 발견된 시체가 없으면 변복이
+        // 더 오래 통합니다 (무력형이 지력형처럼 완수 가능).
+        private bool CorpseCleanupClean
+        {
+            get
+            {
+                bool concealed = false;
+                foreach (Corpse c in _corpses)
+                {
+                    if (c.Discovered) return false;
+                    if (c.Concealed) concealed = true;
+                }
+                return concealed;
+            }
         }
 
         private void RefreshDisguiseLabel()
@@ -830,10 +870,37 @@ namespace ThreeDragons.UI
         // 같은 순찰자에게 둘러대기가 통하는 횟수.
         // 지력 95~99는 대사 풀을 바꿔가며 3번까지 성공하고
         // 4번째부터 의심 단계, 그 아래는 1번만 통합니다.
+        // 단, 순찰병복으로 변복했으면 무력형도 2번(무력 70+
+        // 이고 시체까지 치웠으면 3번)까지 둘러댈 수 있어
+        // 지력이 높은 것처럼 임무 완수가 가능합니다.
         // (지력 100은 궁전호위 변복이라 변명 자체가 불필요)
         private int ExcuseLimit
         {
-            get { return _intel >= 95 ? 3 : 1; }
+            get
+            {
+                int limit = _intel >= 95 ? 3 : 1;
+                if (_uniformDisguise)
+                    limit = Math.Max(limit,
+                        _might >= 70 && CorpseCleanupClean ? 3 : 2);
+                return limit;
+            }
+        }
+
+        // 무력 비례 이동 속도: 도망이 유리해지는 핵심 수치.
+        // 달리기 기준 무력 0 약 250, 50 약 304, 70 약 325,
+        // 90 약 347, 95+ 약 380 (순찰 추격 최대 약 233).
+        private float PlayerMoveSpeed(bool running)
+        {
+            float might95 = _might >= 95
+                ? (running ? 1.08f : 1.16f) : 1f;
+            float slow = _slowTimer > 0f
+                ? 0.35f + _might * 0.004f : 1f;
+            float carry = _carrying != null
+                ? 0.40f + _might * 0.004f : 1f;
+            float horseDash = _horseDashTimer > 0f ? 1.5f : 1f;
+            return (running ? RunSpeed : PlayerSpeed) *
+                   (0.82f + _might * 0.0035f) * might95 *
+                   slow * carry * horseDash;
         }
 
         private string ExcuseLine(int index)
@@ -861,6 +928,7 @@ namespace ThreeDragons.UI
             _playTime += dt;
             if (_attackCooldown > 0f) _attackCooldown -= dt;
             if (_slowTimer > 0f) _slowTimer -= dt;
+            if (_horseDashTimer > 0f) _horseDashTimer -= dt;
             if (_exitArmTimer < 3f) _exitArmTimer += dt;
 
             UpdatePlayer(dt);
@@ -910,18 +978,8 @@ namespace ThreeDragons.UI
             {
                 move = move.normalized;
                 _playerFacing = move;
-                // 무력 95+: 순찰 추격 최대 속도(약 233)보다
-                // 빠르게 — 걷기 약 290, 달리기 약 385라 거의
-                // 잡히지 않습니다. 접촉 감속도 약하게 받습니다.
-                float might95 = _might >= 95
-                    ? (running ? 1.14f : 1.22f) : 1f;
-                float speed = (running ? RunSpeed : PlayerSpeed) *
-                              (0.92f + _might / 500f) * might95 *
-                              (_slowTimer > 0f
-                                  ? (_might >= 95 ? 0.70f : 0.45f)
-                                  : 1f) *
-                              (_carrying != null
-                                  ? 0.40f + _might * 0.004f : 1f);
+                // 무력이 높을수록 추격에서 도망치기 쉽습니다.
+                float speed = PlayerMoveSpeed(running);
                 // 건물 충돌: 단단한 건물은 통과 불가 (축 분리 이동이라
                 // 벽을 따라 미끄러집니다). 농지·상가·관청 마당은
                 // 조사 구역이라 중심점까지 들어갈 수 있습니다.
@@ -1196,10 +1254,10 @@ namespace ThreeDragons.UI
                     else p.CorpseSeen = 0f;
                 }
                 // 경보 중 접촉하면 느려짐 (그물이 본 포획 수단)
-                if (!PerfectIntel && p.Alerted &&
+                if (!PerfectIntel && !_hasHorse && p.Alerted &&
                     Vector2.Distance(p.Pos, _playerPos) < 38f)
                     _slowTimer = Math.Max(_slowTimer,
-                        _might >= 95 ? 0.25f : 0.5f);
+                        Math.Max(0.2f, 0.65f - _might * 0.004f));
                 RefreshPatrolVisual(p);
             }
             // 경계 증원은 순회 밖에서 스폰 (컬렉션 변경 방지)
@@ -1253,6 +1311,16 @@ namespace ThreeDragons.UI
             float exposureRate = _intel >= 90 ? 0.35f
                 : _intel >= 80 ? 0.55f
                 : _intel >= 70 ? 0.75f : 1f;
+            // 순찰병복 변복 + 시체 치우기: 의심 누적이 늦어져
+            // 무력형도 지력형처럼 조사 시간을 벌 수 있습니다.
+            if (_uniformDisguise)
+            {
+                exposureRate *= 0.55f;
+                if (CorpseCleanupClean) exposureRate *= 0.8f;
+                if (_inBuildingZone && _zoneBuilding != null &&
+                    _zoneBuilding.Kind != _disguise)
+                    exposureRate *= 1.6f; // 소속과 다른 건물
+            }
             p.Exposure += dt * exposureRate * ExposureMul(p);
 
             if (_alarm)
@@ -1263,11 +1331,10 @@ namespace ThreeDragons.UI
             }
             // 변복 유효 구간: 건물별 변복은 그 건물 구역에서만,
             // 순찰병복은 거리와 해당 건물 구역에서 통합니다.
-            bool disguiseValid = _uniformDisguise
-                ? (!_inBuildingZone ||
-                   (_zoneBuilding != null &&
-                    _zoneBuilding.Kind == _disguise))
-                : _inBuildingZone;
+            // 순찰병복은 거리와 어느 건물 구역에서든 통하되,
+            // 소속과 다른 건물에서는 의심이 더 빨리 쌓입니다.
+            bool disguiseValid = _uniformDisguise ||
+                                 _inBuildingZone;
             if (!disguiseValid)
             {
                 // 거리(또는 옷과 다른 건물 구역)에서 1초 이상
@@ -1609,10 +1676,11 @@ namespace ThreeDragons.UI
                 if (p.NetCooldown > 0f || dist < 120f ||
                     dist > 380f) continue;
                 p.NetCooldown = 3.6f;
-                // 무력 95+는 너무 빨라 예측 조준이 빗나갑니다
-                // (현재 위치 조준이라 달리는 중이면 뒤에 떨어짐).
-                Vector2 aim = _playerPos +
-                    _playerFacing * (_might >= 95 ? 0f : 26f);
+                // 무력이 높을수록 몸을 빼는 속도가 빨라 예측
+                // 조준이 빗나갑니다 (무력 95+는 현재 위치 조준).
+                float lead = Mathf.Clamp(
+                    42f - _might * 0.45f, 0f, 42f);
+                Vector2 aim = _playerPos + _playerFacing * lead;
                 Vector2 vel = (aim - p.Pos).normalized * 345f;
                 RectTransform root = UiFactory.CreatePanel(_arena,
                     "Net", new Color(0.92f, 0.88f, 0.72f, 0.95f));
@@ -1643,15 +1711,20 @@ namespace ThreeDragons.UI
                 Place(net.Root, net.Pos.x, net.Pos.y, 54, 54);
                 net.Root.localRotation = Quaternion.Euler(0, 0,
                     Time.time * 540f);
-                // 무력 95+는 몸을 빼는 속도가 빨라 그물 판정
-                // 반경이 좁아집니다 (30 → 19).
+                // 무력이 높을수록 그물 판정 반경이 좁아집니다
+                // (무력 0: 34, 50: 26, 90: 약 20, 100: 18).
+                float netRadius = Mathf.Clamp(
+                    34f - _might * 0.16f, 17f, 34f);
                 if (Vector2.Distance(net.Pos, _playerPos) <
-                    (_might >= 95 ? 19f : 30f))
+                    netRadius)
                 {
-                    // 오토 도망 중에는 잡히지 않고 빠져나갑니다
-                    if (_auto)
+                    // 오토: 포로 판정이면 그물에 잡히고, 아니면
+                    // 빠져나가 도망을 계속합니다.
+                    if (_auto && !_autoCaughtPlanned)
                     {
-                        _slowTimer = Math.Max(_slowTimer, 0.4f);
+                        _slowTimer = Math.Max(_slowTimer,
+                            Math.Max(0.15f,
+                                0.55f - _might * 0.004f));
                         Destroy(net.Root.gameObject);
                         _nets.RemoveAt(i);
                         continue;
@@ -1907,6 +1980,13 @@ namespace ThreeDragons.UI
         {
             if (_phase != Phase.Playing || _exitArmTimer < 2f) return;
             if (Vector2.Distance(_playerPos, _exitPos) > 58f) return;
+            // 오토 포로 판정이면 출구 앞에서 포위망에 잡힙니다.
+            if (_auto && _autoDangerRealized &&
+                _autoCaughtPlanned)
+            {
+                Captured();
+                return;
+            }
             // 도시 밖으로 탈출: 획득 정보로 정산
             Finish(false);
         }
@@ -1914,6 +1994,19 @@ namespace ThreeDragons.UI
         private void Captured()
         {
             if (_phase != Phase.Playing) return;
+            if (_hasHorse)
+            {
+                // 명마: 그물·포위망을 뿌리치고 도망 보장.
+                // 포획 대신 탈출 질주가 발동합니다.
+                _horseDashTimer = 2.5f;
+                _slowTimer = 0f;
+                _status.text = L.F("spy_inf_horse_escape",
+                    _horseName);
+                MinigameFx.Burst(_arena, _playerPos,
+                    new Color(1f, 0.85f, 0.4f), 18, 260f);
+                SoundManager.Ensure().PlaySfx("whoosh");
+                return;
+            }
             _status.text = L.Get("spy_inf_captured");
             RealFx.Shake(_arena, 9f, 0.5f);
             SoundManager.Ensure().PlaySfx("clunk");
@@ -1939,12 +2032,13 @@ namespace ThreeDragons.UI
         /// <summary>패스/오토: 완료율 스탑와치가 기본 화면이고,
         /// 클릭하면 실제 잠입을 능력치대로 수행하는 AI를 엿볼 수
         /// 있습니다. 자동 상한 없이 농지→상가→관청 순차로
-        /// 시도하며, 전체 위험율=(100-지력)%(무력 소폭 보너스,
-        /// 치안·수도 보정; 지력 90 수도 기준 약 10%, 지력 0은
-        /// 100%)를 건물별로 나눠 사전 판정합니다. 위험이
-        /// 실현되면 잡히지 않은 채 성 바깥으로 도망가며 건물
-        /// 조사 완료분만 정보에 반영되고, 전부 성공해 탈출하면
-        /// 정보 4단계입니다.</summary>
+        /// 시도하며, 전체 위험율=(100-지력)%(치안·수도 보정;
+        /// 지력 90 수도 기준 약 10%, 지력 0은 100%)를 건물별로
+        /// 나눠 사전 판정합니다. 지력은 발각 여부를, 무력은
+        /// 발각된 뒤 포로로 잡힐지 도망칠지를 정합니다
+        /// (무력 100 포로 약 0%, 무력 0은 높음). 도망치면
+        /// 건물 조사 완료분만 정보에 반영되고, 전부 성공해
+        /// 탈출하면 정보 4단계입니다.</summary>
         private void PassAuto()
         {
             if (_applied || _phase == Phase.Done || _auto) return;
@@ -1957,6 +2051,12 @@ namespace ThreeDragons.UI
                     _intel, _might,
                     _cs != null ? _cs.Security : 50,
                     _isCapital, _rng);
+            _autoFleeTime = 0f;
+            // 발각될 계획이면 무력으로 포로/도망을 판정합니다.
+            _autoCaughtPlanned = _autoPlannedBuildings < 3 &&
+                GameState.RollAutoInfiltrationCapture(
+                    _might, _cs != null ? _cs.Security : 50,
+                    _isCapital, _rng, _hasHorse);
             _phase = Phase.Playing;
             if (_introPanel != null)
                 _introPanel.gameObject.SetActive(false);
@@ -2030,7 +2130,11 @@ namespace ThreeDragons.UI
                     Mathf.RoundToInt((float)GameState
                         .AutoInfiltrationDanger01(_intel, _might,
                             _cs != null ? _cs.Security : 50,
-                            _isCapital) * 100f)),
+                            _isCapital) * 100f),
+                    Mathf.RoundToInt((float)GameState
+                        .AutoInfiltrationCapture01(_might,
+                            _cs != null ? _cs.Security : 50,
+                            _isCapital, _hasHorse) * 100f)),
                 18, UiFactory.TextMain, TextAnchor.MiddleLeft);
             Place(who.rectTransform, 75, 75, 370, 110);
             _autoPercent = UiFactory.CreateText(_autoPanel,
@@ -2128,6 +2232,28 @@ namespace ThreeDragons.UI
                 _autoFlee = true;
                 _status.text = L.Get("spy_inf_auto_flee");
             }
+            if (_autoFlee)
+            {
+                _autoFleeTime += dt;
+                // 포로 판정이면 추격 끝에 그물/포위망에 잡힙니다.
+                // (그물 명중이 먼저 일어나면 그때 잡힙니다.)
+                if (_autoCaughtPlanned && _autoFleeTime > 2.4f)
+                {
+                    foreach (Patrol patrol in _patrols)
+                        if (!patrol.Dead && patrol.Alerted &&
+                            Vector2.Distance(patrol.Pos,
+                                _playerPos) < 300f)
+                        {
+                            Captured();
+                            return;
+                        }
+                    if (_autoFleeTime > 5f)
+                    {
+                        Captured();
+                        return;
+                    }
+                }
+            }
             Building target = AutoTarget();
             Vector2 goal = target != null ? target.Pos : _exitPos;
             Vector2 toGoal = goal - _playerPos;
@@ -2179,12 +2305,7 @@ namespace ThreeDragons.UI
             if (move != Vector2.zero)
             {
                 _playerFacing = move;
-                float might95 = _might >= 95
-                    ? (running ? 1.14f : 1.22f) : 1f;
-                float speed = (running ? RunSpeed : PlayerSpeed) *
-                    (0.92f + _might / 500f) * might95 *
-                    (_slowTimer > 0f
-                        ? (_might >= 95 ? 0.70f : 0.45f) : 1f);
+                float speed = PlayerMoveSpeed(running);
                 Vector2 step = move * speed * dt;
                 Vector2 tryX = _playerPos + new Vector2(step.x, 0);
                 if (!CityQuarterView.PointInSolid(_layout, tryX,
@@ -2236,14 +2357,19 @@ namespace ThreeDragons.UI
                 _autoPanel.gameObject.SetActive(false);
             // 오토 도망/탈출: 건물 조사 완료분만 정보 반영,
             // 미완료 건물 정보는 없음 (DoneOf가 완료분만 전달).
-            // 오토는 발각 시 도망치므로 포로로 잡히지 않습니다.
-            if (_auto) caught = false;
+            // 오토도 발각 후 무력 판정에 따라 포로가 될 수
+            // 있습니다 (뒤로 눌러 판정을 피할 수 없음).
+            if (_auto && _autoDangerRealized &&
+                _autoCaughtPlanned)
+                caught = true;
+            else if (_auto && !_autoCaughtPlanned)
+                caught = false;
             string msg = _state.ApplySpyInfiltrationResult(
                 _state.PlayerFactionId, _targetFactionId, _city.id,
                 DoneOf(BuildingKind.Farm),
                 DoneOf(BuildingKind.Market),
                 DoneOf(BuildingKind.Office),
-                caught, _kills, false, _rng);
+                caught, _kills, _auto, _rng);
             ShowResult(msg);
         }
 
@@ -2337,6 +2463,9 @@ namespace ThreeDragons.UI
             if (_might >= 95)
                 _hud.text += " · " +
                     L.Get("spy_inf_perk_hud_might");
+            if (_hasHorse)
+                _hud.text += " · 🐎 " + _horseName + " " +
+                    L.Get("spy_inf_perk_hud_horse");
             _hud.color = !PerfectIntel && (_alarm || _redAlert)
                 ? new Color(1f, 0.55f, 0.45f) : UiFactory.TextMain;
         }

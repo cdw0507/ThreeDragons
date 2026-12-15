@@ -971,14 +971,31 @@ namespace ThreeDragons.UI
             int danger = (int)Math.Round(GameState
                 .AutoInfiltrationDanger01(intel, might,
                     security, capital) * 100);
+            bool hasHorse = executor != null &&
+                OfficerLife.HasHorse(state, executor.id);
+            int capture = (int)Math.Round(GameState
+                .AutoInfiltrationCapture01(might,
+                    security, capital, hasHorse) * 100);
+            int prisoner = (int)Math.Round(
+                danger * capture / 100.0);
             advice.Text += " 잠입 자동 위험율 약 " +
                 Estimate(state, advice, danger,
                     "spy_inf_danger_" + targetFactionId) +
-                "%입니다 (전부 성공하면 정보 4단계, 발각되면" +
-                " 완료한 정보만 들고 도망" +
-                (intel >= 100
-                    ? ", 지력 100이라 아무도 의심하지 않습니다)."
-                    : ").");
+                "%입니다 (전부 성공하면 정보 4단계). " +
+                "발각되면 무력 기준 포로 확률 약 " +
+                Estimate(state, advice, capture,
+                    "spy_inf_capture_" + targetFactionId) +
+                "%, 전체 포로 확률 약 " + prisoner +
+                "%입니다. " +
+                (hasHorse
+                    ? "명마를 소지해 무조건 안 잡히고 도망이 보장되며"
+                    : "무력이 높으면 실패해도 도망치기 쉽고") +
+                (intel >= 75 && might >= 75
+                    ? ", 지력·무력이 모두 높아 안 걸리는 이득과" +
+                      " 걸려도 안 잡히는 이득이 중첩됩니다."
+                    : intel >= 100
+                        ? ", 지력 100이라 아무도 의심하지 않습니다."
+                        : ".");
             advice.Text += Predict(state, advice,
                 GameState.SpyOutcomeKey(state.TurnCount,
                     targetFactionId), detectChance,

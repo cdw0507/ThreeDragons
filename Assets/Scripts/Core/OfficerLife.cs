@@ -109,9 +109,14 @@ namespace ThreeDragons.Core
 
         public static bool HasHorse(GameState s, string officerId)
         {
+            return HorseOf(s, officerId) != null;
+        }
+
+        public static ItemDef HorseOf(GameState s, string officerId)
+        {
             foreach (ItemDef d in ItemsOf(s, officerId))
-                if (d.Kind == "horse") return true;
-            return false;
+                if (d.Kind == "horse") return d;
+            return null;
         }
 
         public static int StatBonus(GameState s, string officerId, string stat)

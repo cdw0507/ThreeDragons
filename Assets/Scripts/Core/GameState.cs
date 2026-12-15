@@ -401,29 +401,66 @@ namespace ThreeDragons.Core
 
         /// <summary>첩자 잠입 자동(패스) 전체 위험율 0~1.
         /// 기본 위험율 = (100-지력)% (지력 90→10%, 0→100%,
-        /// 100→0%). 무력은 소폭 보너스(50 초과분 0.06배,
-        /// 최대 +3 지력 상당). 도시 치안·수도 여부는 위험
+        /// 100→0%). 무력은 발각 자체를 줄이지 않고, 발각된 뒤
+        /// 포로로 잡힐지 도망칠지를 정합니다(아래 Capture01).
+        /// 도시 치안·수도 여부는 위험
         /// 지수(cityFactor)로 보정합니다: 수도+치안85에서
         /// 지수가 약 1.0이라 지력 90이면 위험 약 10%이고,
         /// 치안이 낮은 소도시는 지수가 작아 위험이 줄지만
         /// 지력 0이면 어느 도시든 100% 위험합니다.
         /// 자동은 상한 없이 농지→상가→관청 순차 시도하며,
-        /// 위험이 실현되면 완료한 정보만 들고 도망칩니다
-        /// (포로 없음). 전부 성공+탈출이면 정보 4단계.</summary>
+        /// 위험이 실현되면 완료한 정보만 들고 도망을 시도하며,
+        /// 무력이 낮으면 포로로 잡힐 수 있습니다.
+        /// 전부 성공+탈출이면 정보 4단계.</summary>
         public static double AutoInfiltrationDanger01(
             int intel, int might, int security, bool capital)
         {
-            double mightBonus = Math.Max(0,
-                Math.Min(3.0, (might - 50) * 0.06));
-            double effectiveIntel = Math.Max(0,
-                Math.Min(100, intel + mightBonus));
-            double baseDanger = (100.0 - effectiveIntel) / 100.0;
+            // might는 발각 위험이 아니라 탈출/포로 판정용입니다.
+            double baseDanger = (100.0 - Math.Max(0,
+                Math.Min(100, intel))) / 100.0;
             if (baseDanger <= 0) return 0;
             if (baseDanger >= 1) return 1;
             double cityFactor = 0.55
                 + Math.Max(0, Math.Min(100, security)) / 100.0 * 0.35
                 + (capital ? 0.15 : 0);
             return 1.0 - Math.Pow(1.0 - baseDanger, cityFactor);
+        }
+
+        /// <summary>자동 잠입에서 발각됐을 때 포로로 잡힐
+        /// 조건부 확률 0~1. 무력의 역할은 임무 성공이 아니라
+        /// 실패했을 때 잡히지 않고 도망치는 것입니다:
+        /// 무력 100이면 0%(거의 잡히지 않음), 무력 0이면
+        /// 소도시 약 82%·수도 고치안 약 95%로 높습니다.
+        /// 무력 50은 약 32~39%, 70은 약 16~20%,
+        /// 90은 약 4%, 95는 약 2%입니다. 치안이 높고
+        /// 수도일수록 도망이 조금 더 어렵습니다.</summary>
+        public static double AutoInfiltrationCapture01(
+            int might, int security, bool capital,
+            bool hasFamousHorse = false)
+        {
+            // 명마 소지: 무조건 안 잡히고 도망 보장.
+            if (hasFamousHorse) return 0;
+            double m = Math.Max(0, Math.Min(100, might));
+            if (m >= 100) return 0;
+            double baseCapture = 0.90 *
+                Math.Pow((100.0 - m) / 100.0, 1.35);
+            double cityMul = 0.85
+                + Math.Max(0, Math.Min(100, security)) / 500.0
+                + (capital ? 0.08 : 0);
+            return Math.Max(0, Math.Min(0.95,
+                baseCapture * cityMul));
+        }
+
+        /// <summary>발각 후 포로 판정. true면 포로,
+        /// false면 완료한 정보만 들고 도망 성공입니다.</summary>
+        public static bool RollAutoInfiltrationCapture(
+            int might, int security, bool capital,
+            System.Random rng, bool hasFamousHorse = false)
+        {
+            if (hasFamousHorse) return false;
+            if (rng == null) rng = new System.Random();
+            return rng.NextDouble() <
+                AutoInfiltrationCapture01(might, security, capital);
         }
 
         /// <summary>건물별 조건부 위험율. 전체 위험을
@@ -445,7 +482,8 @@ namespace ThreeDragons.Core
         /// 순차로 건물별 위험을 굴려 완료 건물 수(0~3)를
         /// 돌려줍니다. 3이면 전부 성공해 탈출 시 4단계,
         /// 그 아래면 다음 건물에서 발각돼 완료분만 들고
-        /// 도망친 것으로 연출합니다.</summary>
+        /// 도망을 시도하는 것으로 연출합니다(포로 여부는
+        /// RollAutoInfiltrationCapture로 따로 판정).</summary>
         public static int RollAutoInfiltrationBuildings(
             int intel, int might, int security, bool capital,
             System.Random rng)
@@ -4588,8 +4626,9 @@ namespace ThreeDragons.Core
         /// (농지=1단계, +상가=2단계, +관청=3단계,
         /// 전부 완료+탈출=4단계 모든 정보). caught=true(그물에
         /// 잡힘)면 실행 장수가 포로가 됩니다(군주는 제외, 대신
-        /// 충성·기력 패널티). autoPass면 자동 처리 수준
-        /// (1단계, 안전 기준 발각 판정)으로 제한됩니다.
+        /// 충성·기력 패널티). autoPass면 자동 잠입 결과로,
+        /// 상한 없이 순차 조사 완료분이 반영되고 발각 시
+        /// 무력 기반 포로/도망 판정 결과가 caught로 넘어옵니다.
         /// </summary>
         public string ApplySpyInfiltrationResult(string factionId,
             string targetFactionId, string cityId, bool farmDone,
@@ -4608,7 +4647,9 @@ namespace ThreeDragons.Core
             if (executor == null) return null; // 전원 행동 완료
             f.Gold -= SpyMissionCost;
             string who = L.Name(executor);
-            int intel = EffectiveIntelligence(executor);
+            // 명마 소지자는 자동·수동 모두 무조건 안 잡힙니다.
+            if (caught && OfficerLife.HasHorse(this, executor.id))
+                caught = false;
             OfficerLastActiveTurn[executor.id] = TurnCount;
             EconomyUnits.SpendStamina(this, executor,
                 EconomyUnits.CommandStaminaCost, rng);
@@ -4620,16 +4661,9 @@ namespace ThreeDragons.Core
             int prefix = !farmDone ? 0
                 : !marketDone ? 1
                 : !officeDone ? 2 : 3;
-            int level = autoPass ? Math.Min(1, prefix)
-                : prefix >= 3 && !caught ? 4
-                : prefix;
+            int level = prefix >= 3 && !caught ? 4 : prefix;
             string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
-            if (autoPass)
-            {
-                int detectChance = SpyDetectChance(intel, 0, level);
-                caught = ConsumeOutcome(spyKey, detectChance, rng);
-            }
-            else
+            if (!autoPass)
             {
                 // 수동 잠입은 실제 플레이 결과로 결정되므로
                 // 자문 예측(안전 기준)은 폐기합니다.
@@ -4663,8 +4697,11 @@ namespace ThreeDragons.Core
                     msg = L.F("log_spy_inf_caught", who,
                         FactionName(targetFactionId), doneCount);
                 }
-                // 잡혀도 이미 본 낮은 단계 정보는 남습니다.
-                if (level >= 2) level = 1;
+                // 잡혀도 조사 완료한 정보는 남습니다. 수동은
+                // 기존대로 1단계까지, 자동은 완료 건물분까지
+                // (전부 완료해도 탈출 못 하면 4단계는 아님).
+                if (!autoPass && level >= 2) level = 1;
+                if (level > 3) level = 3;
                 if (level >= 1)
                     GrantIntel(factionId, targetFactionId, cityId,
                         level);
