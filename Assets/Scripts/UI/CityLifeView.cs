@@ -870,12 +870,21 @@ namespace ThreeDragons.UI
             {
                 PersonRow captured = person;
                 int affinity = talkerId != null
-                    ? OfficerLife.Affinity(_state, talkerId,
-                        person.Officer.id) : 0;
+                    ? OfficerLife.EffectiveAffinity(_state,
+                        talkerId, person.Officer.id) : 0;
+                var sharedBooks = talkerId != null
+                    ? OfficerLife.SharedBookTitles(_state,
+                        talkerId, person.Officer.id)
+                    : new System.Collections.Generic
+                        .List<string>();
+                string rowLabel = L.F("life_person_row",
+                    L.Name(person.Officer), person.Note,
+                    affinity) + (sharedBooks.Count > 0
+                        ? " · " + L.F("life_shared_book",
+                            sharedBooks[0]) : "");
                 Button row = UiFactory.CreateButton(_listRoot,
                     "AcademyPerson_" + person.Officer.id,
-                    L.F("life_person_row", L.Name(person.Officer),
-                        person.Note, affinity), 17,
+                    rowLabel, 17,
                     _selectedId == person.Officer.id
                         ? UiFactory.Accent
                         : new Color(0.14f, 0.20f, 0.20f),
@@ -899,7 +908,21 @@ namespace ThreeDragons.UI
             {
                 OfficerLife.AddAffinity(_state, talkerId,
                     _selectedId, 2);
-                _status.text = L.F("life_talked", L.Name(target));
+                var shared = OfficerLife.SharedBookTitles(
+                    _state, talkerId, _selectedId);
+                _status.text = shared.Count > 0
+                    ? L.F("life_shared_book_talk", shared[0])
+                    : L.F("life_talked", L.Name(target));
+                if (shared.Count > 0)
+                    DialogueScroll.Show(
+                        GetComponent<RectTransform>(),
+                        new System.Collections.Generic
+                            .List<DialogueLine>
+                        {
+                            new DialogueLine(target,
+                                L.F("life_shared_book_talk",
+                                    shared[0])),
+                        });
                 SoundManager.Ensure().PlaySfx("chime");
                 Refresh();
             });

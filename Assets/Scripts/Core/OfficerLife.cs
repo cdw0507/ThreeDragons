@@ -499,6 +499,51 @@ namespace ThreeDragons.Core
             return list;
         }
 
+        /// <summary>같은 일반 책을 보유한 문관끼리 만날 때의
+        /// 기본 호감도 상승효과. 공통 책이 하나라도 있으면 +30이며,
+        /// 여러 권 겹쳐도 중복 적용되지 않습니다.</summary>
+        public const int SharedBookAffinityBonus = 30;
+
+        /// <summary>두 장수가 공통으로 보유한 일반 책 이름 목록.
+        /// 40종 전부 보유하면 상대의 모든 일반 책과 겹칩니다.</summary>
+        public static List<string> SharedBookTitles(GameState s,
+            string aId, string bId)
+        {
+            var shared = new List<string>();
+            if (s == null || string.IsNullOrEmpty(aId) ||
+                string.IsNullOrEmpty(bId) || aId == bId)
+                return shared;
+            Officer a, b;
+            if (s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(aId, out a) ||
+                !s.Data.OfficerById.TryGetValue(bId, out b))
+                return shared;
+            // 문관 성향(지력/정치 우세 또는 문무겸비)끼리만 적용
+            if (MartialLean(s, a) > 5 || MartialLean(s, b) > 5)
+                return shared;
+            var bTitles = new HashSet<string>(
+                BookTitlesOf(s, bId));
+            foreach (string title in BookTitlesOf(s, aId))
+                if (bTitles.Contains(title)) shared.Add(title);
+            return shared;
+        }
+
+        public static int SharedBookBonus(GameState s,
+            string aId, string bId)
+        {
+            return SharedBookTitles(s, aId, bId).Count > 0
+                ? SharedBookAffinityBonus : 0;
+        }
+
+        /// <summary>공통 책 보너스를 포함한 실효 호감도.
+        /// 서원 만남·대화·등용 판정에 사용합니다.</summary>
+        public static int EffectiveAffinity(GameState s,
+            string aId, string bId)
+        {
+            return Affinity(s, aId, bId) +
+                SharedBookBonus(s, aId, bId);
+        }
+
         /// <summary>다음에 서원에서 살 일반 책 이름. 상한이면 빈 문자열.</summary>
         public static string NextBookTitle(GameState s,
             string officerId)
@@ -1211,7 +1256,7 @@ namespace ThreeDragons.Core
             int cost = s.RecruitCost(o);
             if (f.Gold < cost) return null;
             int affinity = talkerId != null
-                ? Affinity(s, talkerId, officerId) : 0;
+                ? EffectiveAffinity(s, talkerId, officerId) : 0;
             int chance = s.RecruitChance(factionId, o, cost) + affinity;
             if (hasFaction)
                 chance -= s.LoyaltyOf(officerId) / 2 + 20;
