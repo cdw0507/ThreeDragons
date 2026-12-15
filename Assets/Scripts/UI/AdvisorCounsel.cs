@@ -957,6 +957,19 @@ namespace ThreeDragons.UI
                 "%입니다. 자동 첩보 월 성공확률은 약 " +
                 Estimate(state, advice, autoChance, "spy_auto") +
                 "%입니다.";
+            // 잠입 액션 예상: 지력·대상 치안 기반 탈출 성공률.
+            // 지력 100이면 궁전호위병 변복으로 감시범위가
+            // 위협이 되지 않아 성공률이 크게 오릅니다.
+            int infChance = Math.Max(5, Math.Min(97,
+                30 + intel / 2 - security / 3 +
+                (intel >= 100 ? 25 : 0)));
+            advice.Text += " 잠입 액션 탈출 예상 성공확률 약 " +
+                Estimate(state, advice, infChance,
+                    "spy_inf_ok_" + targetFactionId) +
+                "%입니다" +
+                (intel >= 100
+                    ? " (지력 100, 궁전호위병 변복으로 감시범위 무효)."
+                    : " (건물별 변복으로 순찰을 속일 수 있습니다).");
             advice.Text += Predict(state, advice,
                 GameState.SpyOutcomeKey(state.TurnCount,
                     targetFactionId), detectChance,

@@ -1022,7 +1022,7 @@ namespace ThreeDragons.UI
                 {
                     string spyAbsent;
                     CounselAdvice spyAdvice = AdvisorCounsel.Spy(
-                        _state, null, cs.OwnerFactionId, out spyAbsent);
+                        _state, cs.Id, cs.OwnerFactionId, out spyAbsent);
                     y -= AdvisorCounsel.AddChipAt(panel, spyAdvice,
                         spyAbsent, y);
                     AdvisorCounsel.Speak(
@@ -1065,6 +1065,44 @@ namespace ThreeDragons.UI
                         _state.PlayerFaction.Gold >=
                             GameState.SpyMissionCost;
                     UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
+                    y -= 50f;
+                    // 첩자 잠입 액션: 직접 들어가 건물 정보를 캐고
+                    // 탈출 (핀볼과 선택 가능, 패스는 화면 안에서)
+                    string infLabel = CommandLabel(
+                        L.Get("spy_mission_inf_button"),
+                        GameState.SpyMissionCost, spy);
+                    Button infButton = UiFactory.CreateIconButton(panel,
+                        "Cmd_SpyInfiltration", MenuIcon.Spy, infLabel,
+                        16, new Color(0.22f, 0.42f, 0.34f),
+                        () =>
+                        {
+                            if (_state.PlayerFaction == null ||
+                                _state.PlayerFaction.Gold <
+                                    GameState.SpyMissionCost)
+                            {
+                                ShowCity(capturedCity);
+                                return;
+                            }
+                            RectTransform parent =
+                                transform.parent as RectTransform ??
+                                GetComponent<RectTransform>();
+                            SpyInfiltrationView.Show(parent, _state,
+                                capturedCity, msg =>
+                                {
+                                    RefreshColors();
+                                    if (_onStateChanged != null)
+                                        _onStateChanged();
+                                    ShowCity(capturedCity);
+                                });
+                        });
+                    infButton.interactable = spy != null &&
+                        _state.PlayerFaction != null &&
+                        _state.PlayerFaction.Gold >=
+                            GameState.SpyMissionCost;
+                    UiFactory.SetRect(
+                        infButton.GetComponent<RectTransform>(),
                         new Vector2(0f, 1f), new Vector2(1f, 1f),
                         new Vector2(16f, y), new Vector2(-16f, 44f), true);
                     y -= 50f;

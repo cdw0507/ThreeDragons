@@ -4519,6 +4519,118 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+        /// <summary>
+        /// 수동 첩자 잠입 액션 결과 적용. 농지/상가/관청(궁전)
+        /// 건물 조사 완료 여부로 정보 단계가 정해집니다
+        /// (1개=1단계, 2개=2단계, 관청/궁전 포함 3개 또는
+        /// 궁전 단독=4단계 금·쌀·장수). caught=true(그물에
+        /// 잡힘)면 실행 장수가 포로가 됩니다(군주는 제외, 대신
+        /// 충성·기력 패널티). autoPass면 자동 처리 수준
+        /// (1단계, 안전 기준 발각 판정)으로 제한됩니다.
+        /// </summary>
+        public string ApplySpyInfiltrationResult(string factionId,
+            string targetFactionId, string cityId, bool farmDone,
+            bool marketDone, bool officeDone, bool caught,
+            int kills, bool autoPass, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(targetFactionId) ||
+                factionId == targetFactionId ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (f.Gold < SpyMissionCost) return null;
+            Officer executor = BestSpyOfficer(factionId);
+            if (executor == null) return null; // 전원 행동 완료
+            f.Gold -= SpyMissionCost;
+            string who = L.Name(executor);
+            int intel = EffectiveIntelligence(executor);
+            OfficerLastActiveTurn[executor.id] = TurnCount;
+            EconomyUnits.SpendStamina(this, executor,
+                EconomyUnits.CommandStaminaCost, rng);
+            int doneCount = (farmDone ? 1 : 0) +
+                            (marketDone ? 1 : 0) +
+                            (officeDone ? 1 : 0);
+            int level = autoPass ? 1
+                : officeDone && doneCount >= 3 ? 4
+                : officeDone ? 3
+                : doneCount >= 2 ? 2
+                : doneCount >= 1 ? 1 : 0;
+            string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
+            if (autoPass)
+            {
+                int detectChance = SpyDetectChance(intel, 0, level);
+                caught = ConsumeOutcome(spyKey, detectChance, rng);
+            }
+            else
+            {
+                // 수동 잠입은 실제 플레이 결과로 결정되므로
+                // 자문 예측(안전 기준)은 폐기합니다.
+                DiscardPreRolled(spyKey);
+            }
+            if (kills > 0)
+                AddRelation(factionId, targetFactionId, -2 * kills);
+            string msg;
+            if (caught)
+            {
+                AddRelation(factionId, targetFactionId, -15);
+                if (f.RulerOfficerId != executor.id)
+                {
+                    OfficerFaction.Remove(executor.id);
+                    OfficerCity.Remove(executor.id);
+                    PrisonerOf[executor.id] = targetFactionId;
+                    PrisonerOrigin[executor.id] = factionId;
+                    if (targetFactionId == PlayerFactionId)
+                        PendingPrisoners.Add(executor.id);
+                    MarriageSystem.TryQueueCaptureEvent(this,
+                        targetFactionId, executor.id, factionId,
+                        "prisoner", rng);
+                    msg = L.F("log_spy_inf_caught_prisoner", who,
+                        FactionName(targetFactionId), doneCount);
+                }
+                else
+                {
+                    AddLoyalty(executor.id, -8);
+                    OfficerStamina[executor.id] = Math.Max(0,
+                        EconomyUnits.StaminaOf(this, executor.id) - 30);
+                    msg = L.F("log_spy_inf_caught", who,
+                        FactionName(targetFactionId), doneCount);
+                }
+                // 잡혀도 이미 본 낮은 단계 정보는 남습니다.
+                if (level >= 2) level = 1;
+                if (level >= 1)
+                    GrantIntel(factionId, targetFactionId, cityId,
+                        level);
+                AddLog(msg);
+                if (factionId == PlayerFactionId ||
+                    targetFactionId == PlayerFactionId)
+                    Alerts.Add(msg);
+                return msg;
+            }
+            if (level <= 0)
+            {
+                msg = L.F("log_spy_inf_none", who,
+                    FactionName(targetFactionId));
+                AddLog(msg);
+                return msg;
+            }
+            GrantIntel(factionId, targetFactionId, cityId, level);
+            float score = Math.Max(0f, Math.Min(1f,
+                level / 4f + kills * 0.03f));
+            AddMerit(executor.id, level * 14 +
+                (int)Math.Round(score * 20f) + kills * 4);
+            AddGradeExp(executor.id, "intelligence", score);
+            AddLoyalty(executor.id, 1);
+            msg = L.F(autoPass ? "log_spy_inf_auto"
+                               : "log_spy_inf_success", who,
+                FactionName(targetFactionId), doneCount,
+                L.Get(IntelLevelKey(level)));
+            AddLog(msg);
+            if (factionId == PlayerFactionId) Alerts.Add(msg);
+            return msg;
+        }
+
         public void UpdateFactionAlive()
         {
             foreach (FactionState f in Factions.Values)
