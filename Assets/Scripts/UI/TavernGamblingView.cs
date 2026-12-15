@@ -1500,7 +1500,7 @@ namespace ThreeDragons.UI
 
         private string GuestPortraitId()
         {
-            int idx = ((_guestFaceSeed % 20) + 20) % 20 + 1;
+            int idx = ((_guestFaceSeed % 60) + 60) % 60 + 1;
             return "male_" + idx.ToString("00");
         }
 
