@@ -43,6 +43,25 @@
       <path d="M21-17 Q39-35 22-53 M22-17 L22-53 M13-34 L35-34" fill="none" stroke="#e3c765" stroke-width="2"/>
       <path d="M21-51 L38-34" fill="none" stroke="#e8e4d4" stroke-width="1.5"/>
     </g>
+    <g id="mountedRider" stroke="#17202a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-7-7 Q2-4 12 1 L17 7 L13 11 L7 8 L-1 3 L-12 0 Z" fill="#263440"/>
+      <path d="M12 5 L20 13 L20 23 L25 27 L24 31 L12 30 L13 25 L9 15 L5 9 Z" fill="#35414a"/>
+      <path d="M12 12 L20 13 L19 18 L11 17 Z" fill="url(#steel)"/>
+      <path d="M17 30 L27 30 L30 34 L18 35 L14 33 Z" fill="#282b2d"/>
+      <path d="M-9-11 L8-13 L14-7 L11 0 L-7 1 L-13-4 Z" fill="#28343d"/>
+      <path d="M-7-10 L8-11 M-9-6 L11-7 M-7-2 L9-3" fill="none" stroke="#d8bd77" stroke-width="2"/>
+      <path d="M-8-10 L-17-5 L-14-20 L-8-23 Z" fill="currentColor"/>
+      <path d="M9-10 L18-16 L16-23 L10-22 Z" fill="#344047"/>
+      <path d="M-13-18 L-15-34 L-7-37 L-4-21 Z" fill="url(#steel)"/>
+      <path d="M-14-29 L-6-32" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M-8-20 L-7-27 L7-27 L9-19 Z" fill="#d39a6c"/>
+      <path d="M-13-28 Q-12-43-1-45 Q11-43 11-28 L7-24 L-9-24 Z" fill="url(#steel)"/>
+      <path d="M-16-29 L14-29 L11-25 L-13-25 Z" fill="#e0c371"/>
+      <path d="M-7-38 L7-38 M-1-44 L-1-48" fill="none" stroke="#e9d8a6" stroke-width="2"/>
+      <path d="M17-17 L29-54" fill="none" stroke="#b9955d" stroke-width="3.5"/>
+      <path d="M26-49 L30-59 L33-48 Z" fill="url(#steel)"/>
+      <path d="M-4-4 Q7-1 16 6" fill="none" stroke="#b69a61" stroke-width="2"/>
+    </g>
     <g id="horse" stroke="#20252a" stroke-width="2.2" stroke-linejoin="round">
       <ellipse cx="0" cy="0" rx="39" ry="6" fill="#111" opacity=".4" stroke="none"/>
       <path d="M-31-30 Q-42-34-45-48 Q-39-43-34-40" fill="none" stroke="#51402f" stroke-width="4"/>
@@ -102,7 +121,7 @@
       <use href="#archer" transform="translate(190 315) scale(.78)"/>
       <use href="#archer" transform="translate(235 329) scale(.72)"/>
       <use href="#horse" transform="translate(405 488) scale(1.08)"/>
-      <use href="#soldier" transform="translate(398 451) scale(.74)"/>
+      <use href="#mountedRider" transform="translate(398 441) scale(.82)"/>
     </g>
     <g color="#b6534d">
       <use href="#soldier" transform="translate(1050 388) scale(-1.05 1.05)"/>

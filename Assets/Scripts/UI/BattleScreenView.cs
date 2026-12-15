@@ -121,19 +121,32 @@ namespace ThreeDragons.UI
             public int Unit;
             public Transform Root;
             public Transform Model;
+            public Transform Torso;
             public Transform RightArm;
             public Transform LeftArm;
             public Transform LeftLeg;
             public Transform RightLeg;
+            public Transform DismountedLegsRoot;
+            public Transform DismountedLeftLeg;
+            public Transform DismountedRightLeg;
             public Transform HorseRoot;
             public Transform[] HorseLegs;
             public Transform SiegeAttackPart;
+            public Transform BowString;
+            public Transform NockedArrow;
             public BoxCollider HorseHitbox;
             public GameObject Lance;
             public GameObject Sword;
+            public Vector3 MountedModelPosition;
+            public Quaternion MountedModelRotation;
+            public Vector3 MountedModelScale;
+            public Vector3 HorseFallPosition;
+            public Vector3 RightArmHomePosition;
+            public Vector3 LeftArmHomePosition;
             public bool IsMounted;
             public bool HorseDown;
             public bool Dismounting;
+            public bool DismountLegsSwapped;
             public float DismountTime;
             public float AttackCooldown;
             public float AttackTime;
@@ -861,9 +874,15 @@ namespace ThreeDragons.UI
             Color gold = new Color(0.88f, 0.67f, 0.29f);
             Color leather = new Color(0.27f, 0.18f, 0.13f);
             Color skin = new Color(0.75f, 0.50f, 0.34f);
-            float mountHeight = mounted ? 1.05f : 0f;
+            float mountHeight = mounted ? 0.40f : 0f;
             soldier.Model = CreateBattleObject(soldier.Root, "ArmoredModel");
             soldier.Model.localPosition = Vector3.up * mountHeight;
+            soldier.Model.localScale = Vector3.one * (mounted ? 0.90f : 1f);
+            soldier.Model.localRotation = mounted
+                ? Quaternion.Euler(5f, 0f, 0f) : Quaternion.identity;
+            soldier.MountedModelPosition = soldier.Model.localPosition;
+            soldier.MountedModelRotation = soldier.Model.localRotation;
+            soldier.MountedModelScale = soldier.Model.localScale;
 
             CreateBattlePart(soldier.Model, "LamellarCoat",
                 PrimitiveType.Cube, new Vector3(0f, 1.08f, 0f),
@@ -946,11 +965,35 @@ namespace ThreeDragons.UI
                 brightSteel, Vector3.zero);
 
             soldier.LeftLeg = CreateBattleObject(soldier.Model, "LeftLeg");
-            soldier.LeftLeg.localPosition = new Vector3(-0.17f, 0.62f, 0f);
+            soldier.LeftLeg.localPosition = mounted
+                ? new Vector3(-0.10f, 0.70f, 0.02f)
+                : new Vector3(-0.17f, 0.62f, 0f);
             soldier.RightLeg = CreateBattleObject(soldier.Model, "RightLeg");
-            soldier.RightLeg.localPosition = new Vector3(0.17f, 0.62f, 0f);
-            BuildBattleLeg(soldier.LeftLeg, leather, darkArmor, steel);
-            BuildBattleLeg(soldier.RightLeg, leather, darkArmor, steel);
+            soldier.RightLeg.localPosition = mounted
+                ? new Vector3(0.10f, 0.70f, 0.02f)
+                : new Vector3(0.17f, 0.62f, 0f);
+            BuildBattleLeg(soldier.LeftLeg, leather, darkArmor, steel,
+                mounted, -1);
+            BuildBattleLeg(soldier.RightLeg, leather, darkArmor, steel,
+                mounted, 1);
+            if (mounted)
+            {
+                soldier.DismountedLegsRoot = CreateBattleObject(
+                    soldier.Model, "DismountedLegs");
+                soldier.DismountedLeftLeg = CreateBattleObject(
+                    soldier.DismountedLegsRoot, "LeftLeg");
+                soldier.DismountedLeftLeg.localPosition =
+                    new Vector3(-0.17f, 0.62f, 0f);
+                soldier.DismountedRightLeg = CreateBattleObject(
+                    soldier.DismountedLegsRoot, "RightLeg");
+                soldier.DismountedRightLeg.localPosition =
+                    new Vector3(0.17f, 0.62f, 0f);
+                BuildBattleLeg(soldier.DismountedLeftLeg, leather,
+                    darkArmor, steel, false, -1);
+                BuildBattleLeg(soldier.DismountedRightLeg, leather,
+                    darkArmor, steel, false, 1);
+                soldier.DismountedLegsRoot.gameObject.SetActive(false);
+            }
 
             soldier.LeftArm = CreateBattleObject(soldier.Model, "LeftArm");
             soldier.LeftArm.localPosition = new Vector3(-0.34f, 1.34f, 0f);
@@ -983,11 +1026,55 @@ namespace ThreeDragons.UI
                 soldier.Sword.SetActive(false);
                 soldier.Lance.SetActive(true);
             }
+
+            soldier.Torso = CreateBattleObject(soldier.Model,
+                "TorsoPivot");
+            soldier.Torso.localPosition = new Vector3(0f, 1.08f, 0f);
+            for (int i = soldier.Model.childCount - 2; i >= 0; i--)
+            {
+                Transform child = soldier.Model.GetChild(i);
+                if (child == soldier.LeftLeg || child == soldier.RightLeg)
+                    continue;
+                if (child == soldier.DismountedLegsRoot) continue;
+                child.SetParent(soldier.Torso, true);
+            }
+            soldier.LeftArmHomePosition = soldier.LeftArm.localPosition;
+            soldier.RightArmHomePosition = soldier.RightArm.localPosition;
         }
 
         private void BuildBattleLeg(Transform leg, Color leather,
-            Color darkArmor, Color steel)
+            Color darkArmor, Color steel, bool mounted, int side)
         {
+            if (mounted)
+            {
+                CreateBattlePart(leg, "ArmoredThigh",
+                    PrimitiveType.Capsule,
+                    new Vector3(side * 0.12f, -0.02f, 0.12f),
+                    new Vector3(0.20f, 0.30f, 0.20f), darkArmor,
+                    new Vector3(0f, 0f, -side * 32f));
+                CreateBattlePart(leg, "RidingKnee",
+                    PrimitiveType.Sphere,
+                    new Vector3(side * 0.25f, -0.20f, 0.20f),
+                    new Vector3(0.22f, 0.19f, 0.20f), steel,
+                    new Vector3(0f, 0f, -side * 18f));
+                CreateBattlePart(leg, "RidingGreave",
+                    PrimitiveType.Capsule,
+                    new Vector3(side * 0.30f, -0.39f, 0.10f),
+                    new Vector3(0.13f, 0.27f, 0.14f), darkArmor,
+                    new Vector3(0f, 0f, side * 12f));
+                CreateBattlePart(leg, "RidingShinPlate",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.30f, -0.39f, -0.015f),
+                    new Vector3(0.12f, 0.27f, 0.035f), steel,
+                    new Vector3(0f, 0f, side * 12f));
+                CreateBattlePart(leg, "RidingBoot",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.30f, -0.55f, 0.18f),
+                    new Vector3(0.18f, 0.12f, 0.32f), leather,
+                    new Vector3(8f, 0f, 0f));
+                return;
+            }
+
             CreateBattlePart(leg, "Greave",
                 PrimitiveType.Capsule, new Vector3(0f, -0.20f, 0f),
                 new Vector3(0.18f, 0.28f, 0.20f), darkArmor,
@@ -1038,6 +1125,37 @@ namespace ThreeDragons.UI
                 PrimitiveType.Sphere, new Vector3(0f, 1.08f, 1.05f),
                 new Vector3(0.29f, 0.20f, 0.28f), coatLight,
                 Vector3.zero);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBattlePart(soldier.HorseRoot, "HorseEar",
+                    PrimitiveType.Capsule,
+                    new Vector3(side * 0.10f, 1.51f, 0.82f),
+                    new Vector3(0.075f, 0.14f, 0.07f), coatLight,
+                    new Vector3(-12f, 0f, side * 12f));
+                CreateBattlePart(soldier.HorseRoot, "HorseEye",
+                    PrimitiveType.Sphere,
+                    new Vector3(side * 0.15f, 1.30f, 1.00f),
+                    new Vector3(0.055f, 0.055f, 0.04f),
+                    new Color(0.12f, 0.09f, 0.07f), Vector3.zero);
+                CreateBattlePart(soldier.HorseRoot, "HorseNostril",
+                    PrimitiveType.Sphere,
+                    new Vector3(side * 0.10f, 1.10f, 1.18f),
+                    new Vector3(0.04f, 0.035f, 0.025f),
+                    new Color(0.20f, 0.12f, 0.08f), Vector3.zero);
+            }
+            for (int segment = 0; segment < 3; segment++)
+                CreateBattlePart(soldier.HorseRoot, "HorseMane",
+                    PrimitiveType.Capsule,
+                    new Vector3(0f, 1.42f - segment * 0.09f,
+                        0.48f + segment * 0.14f),
+                    new Vector3(0.09f, 0.18f, 0.09f),
+                    new Color(0.20f, 0.14f, 0.10f),
+                    new Vector3(38f, 0f, 0f));
+            CreateBattlePart(soldier.HorseRoot, "HorseTail",
+                PrimitiveType.Capsule, new Vector3(0f, 0.76f, -0.88f),
+                new Vector3(0.08f, 0.24f, 0.08f),
+                new Color(0.20f, 0.14f, 0.10f),
+                new Vector3(-55f, 0f, 0f));
             soldier.HorseLegs = new Transform[4];
             for (int i = 0; i < soldier.HorseLegs.Length; i++)
             {
@@ -1057,6 +1175,24 @@ namespace ThreeDragons.UI
                 PrimitiveType.Cube, new Vector3(0f, 1.12f, -0.06f),
                 new Vector3(0.66f, 0.14f, 0.62f),
                 new Color(0.31f, 0.17f, 0.10f), Vector3.zero);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBattlePart(soldier.HorseRoot, "StirrupStrap",
+                    PrimitiveType.Cylinder,
+                    new Vector3(side * 0.34f, 0.83f, -0.08f),
+                    new Vector3(0.035f, 0.17f, 0.035f),
+                    new Color(0.25f, 0.16f, 0.11f), Vector3.zero);
+                CreateBattlePart(soldier.HorseRoot, "StirrupOuter",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.43f, 0.66f, -0.08f),
+                    new Vector3(0.045f, 0.19f, 0.045f),
+                    new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
+                CreateBattlePart(soldier.HorseRoot, "StirrupFootplate",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.39f, 0.56f, -0.08f),
+                    new Vector3(0.18f, 0.045f, 0.16f),
+                    new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
+            }
             Color barding = soldier.Unit == 4
                 ? new Color(0.61f, 0.68f, 0.70f)
                 : Color.Lerp(factionColor, coat, 0.4f);
@@ -1095,10 +1231,20 @@ namespace ThreeDragons.UI
                 new Vector3(0f, -0.17f, 0f),
                 new Vector3(0.035f, 0.25f, 0.035f), wood,
                 new Vector3(0f, 0f, 18f));
-            CreateBattlePart(bow, "BowString", PrimitiveType.Cube,
+            soldier.BowString = CreateBattlePart(bow, "BowString",
+                PrimitiveType.Cube,
                 new Vector3(0f, 0f, 0.025f),
                 new Vector3(0.015f, 0.47f, 0.015f), Color.white,
                 Vector3.zero);
+            soldier.NockedArrow = CreateBattleObject(bow, "NockedArrow");
+            CreateBattlePart(soldier.NockedArrow, "ArrowShaft",
+                PrimitiveType.Cube, new Vector3(0f, 0f, 0.10f),
+                new Vector3(0.025f, 0.025f, 0.66f), wood,
+                Vector3.zero);
+            CreateBattlePart(soldier.NockedArrow, "ArrowHead",
+                PrimitiveType.Sphere, new Vector3(0f, 0f, 0.46f),
+                new Vector3(0.06f, 0.06f, 0.10f),
+                new Color(0.76f, 0.80f, 0.79f), Vector3.zero);
         }
 
         private void BuildBattleCrossbow(BattleSoldierVisual soldier,
@@ -1258,23 +1404,34 @@ namespace ThreeDragons.UI
             float z = squad.Pos.y * 0.024f + (soldier.Slot - 1) * 0.16f;
             Vector3 position = new Vector3(x, 0f, z);
             soldier.Root.position = position;
-            if (soldier.HorseRoot != null)
+            if (soldier.HorseRoot != null && !soldier.HorseDown)
                 soldier.HorseRoot.position = position;
 
             float gait = moving
                 ? Mathf.Sin(_elapsed * 10f + soldier.Slot * 2.3f) : 0f;
+            if (soldier.IsMounted && soldier.Model != null &&
+                !soldier.Dismounting)
+            {
+                soldier.Model.localPosition = soldier.MountedModelPosition +
+                    Vector3.up * (Mathf.Abs(gait) * 0.025f);
+                soldier.Model.localRotation =
+                    soldier.MountedModelRotation *
+                    Quaternion.Euler(gait * 1.6f, 0f, 0f);
+            }
+            float legSwing = soldier.IsMounted ? 4f : 28f;
             if (soldier.LeftLeg != null && !soldier.Dismounting)
                 soldier.LeftLeg.localRotation =
-                    Quaternion.Euler(gait * 28f, 0f, 0f);
+                    Quaternion.Euler(gait * legSwing, 0f, 0f);
             if (soldier.RightLeg != null && !soldier.Dismounting)
                 soldier.RightLeg.localRotation =
-                    Quaternion.Euler(-gait * 28f, 0f, 0f);
+                    Quaternion.Euler(-gait * legSwing, 0f, 0f);
+            float armSwing = soldier.IsMounted ? 3f : 14f;
             if (soldier.LeftArm != null && !soldier.Attacking)
                 soldier.LeftArm.localRotation =
-                    Quaternion.Euler(-gait * 14f, 0f, 0f);
+                    Quaternion.Euler(-gait * armSwing, 0f, 0f);
             if (soldier.RightArm != null && !soldier.Attacking)
                 soldier.RightArm.localRotation =
-                    Quaternion.Euler(gait * 14f, 0f, 0f);
+                    Quaternion.Euler(gait * armSwing, 0f, 0f);
 
             if (soldier.Unit >= 5 && soldier.SiegeAttackPart != null &&
                 soldier.Attacking)
@@ -1304,8 +1461,7 @@ namespace ThreeDragons.UI
             float facing = soldier.Squad.PlayerSide ? 1f : -1f;
             soldier.HorseRoot.localRotation = Quaternion.Euler(0f,
                 facing * 90f, facing * 78f * fall);
-            soldier.HorseRoot.position = new Vector3(
-                soldier.Root.position.x, 0.42f, soldier.Root.position.z);
+            soldier.HorseRoot.position = soldier.HorseFallPosition;
             if (soldier.HorseHitbox != null)
                 soldier.HorseHitbox.enabled = false;
         }
@@ -1314,15 +1470,31 @@ namespace ThreeDragons.UI
         {
             soldier.DismountTime += dt;
             float progress = Mathf.Clamp01(soldier.DismountTime / 0.62f);
+            float eased = progress * progress * (3f - 2f * progress);
             soldier.Model.localPosition = Vector3.Lerp(
-                Vector3.up * 1.05f, Vector3.zero, progress);
-            soldier.Model.localRotation = Quaternion.Euler(
-                -68f * (1f - progress), 0f,
-                (soldier.Slot - 1) * 8f * (1f - progress));
+                soldier.MountedModelPosition, Vector3.zero, eased);
+            Quaternion fallPose = Quaternion.Euler(
+                68f * (1f - eased), 0f,
+                (soldier.Slot - 1) * 8f * (1f - eased));
+            soldier.Model.localRotation = Quaternion.Slerp(
+                soldier.MountedModelRotation, fallPose, eased);
+            soldier.Model.localScale = Vector3.Lerp(
+                soldier.MountedModelScale, Vector3.one, eased);
+            if (progress >= 0.82f && !soldier.DismountLegsSwapped &&
+                soldier.DismountedLegsRoot != null)
+            {
+                soldier.LeftLeg.gameObject.SetActive(false);
+                soldier.RightLeg.gameObject.SetActive(false);
+                soldier.DismountedLegsRoot.gameObject.SetActive(true);
+                soldier.LeftLeg = soldier.DismountedLeftLeg;
+                soldier.RightLeg = soldier.DismountedRightLeg;
+                soldier.DismountLegsSwapped = true;
+            }
             if (progress < 1f) return;
             soldier.Dismounting = false;
             soldier.Model.localPosition = Vector3.zero;
             soldier.Model.localRotation = Quaternion.identity;
+            soldier.Model.localScale = Vector3.one;
         }
 
         private bool HasBattleTarget(BattleSoldierVisual soldier)
@@ -1347,8 +1519,10 @@ namespace ThreeDragons.UI
             soldier.AttackTime = 0f;
             soldier.ProjectileReleased = false;
             soldier.AttackDuration = soldier.Unit == 1 ? 1.05f :
-                soldier.Unit == 2 ? 0.80f :
-                soldier.Unit >= 5 ? 2.1f : 0.72f;
+                soldier.Unit == 2 ? 0.90f :
+                soldier.Unit >= 5 ? 2.1f :
+                soldier.Unit == 0 ? 0.95f :
+                soldier.IsMounted ? 1.05f : 0.90f;
         }
 
         private void UpdateBattleAttack(BattleSoldierVisual soldier, float dt)
@@ -1361,15 +1535,28 @@ namespace ThreeDragons.UI
                 float draw = phase < 0.45f
                     ? phase / 0.45f
                     : 1f - Mathf.Clamp01((phase - 0.45f) / 0.40f);
-                if (soldier.RightArm != null)
-                    soldier.RightArm.localRotation = Quaternion.Euler(
-                        -18f * draw, 24f * draw, -12f * draw);
+                if (soldier.Torso != null)
+                    soldier.Torso.localRotation =
+                        Quaternion.Euler(5f * draw, 0f, 0f);
                 if (soldier.LeftArm != null)
-                    soldier.LeftArm.localRotation = Quaternion.Euler(
-                        10f * draw, -18f * draw, 16f * draw);
+                    soldier.LeftArm.localRotation = soldier.Unit == 1
+                        ? Quaternion.Euler(-72f * draw, 0f, -8f * draw)
+                        : Quaternion.Euler(-42f * draw, 0f, -8f * draw);
+                if (soldier.RightArm != null)
+                    soldier.RightArm.localRotation = soldier.Unit == 1
+                        ? Quaternion.Euler(64f * draw, 0f, 18f * draw)
+                        : Quaternion.Euler(-68f * draw, 0f, 0f);
+                if (soldier.BowString != null)
+                    soldier.BowString.localPosition = new Vector3(
+                        0f, 0f, 0.025f - 0.18f * draw);
+                if (soldier.NockedArrow != null)
+                    soldier.NockedArrow.localPosition = new Vector3(
+                        0f, 0f, -0.18f * draw);
                 if (phase >= 0.45f && !soldier.ProjectileReleased)
                 {
                     soldier.ProjectileReleased = true;
+                    if (soldier.NockedArrow != null)
+                        soldier.NockedArrow.gameObject.SetActive(false);
                     SpawnBattleArrow(soldier);
                 }
             }
@@ -1380,10 +1567,42 @@ namespace ThreeDragons.UI
                     : Mathf.Clamp01((1f - phase) / 0.64f);
                 float strike = phase >= 0.36f && phase < 0.70f
                     ? Mathf.Sin((phase - 0.36f) / 0.34f * Mathf.PI) : 0f;
-                if (soldier.RightArm != null)
-                    soldier.RightArm.localRotation = Quaternion.Euler(
-                        -48f * windup - 72f * strike, 18f * strike,
-                        -20f * windup);
+                if (soldier.Lance != null &&
+                    soldier.Lance.activeSelf)
+                {
+                    if (soldier.Torso != null)
+                        soldier.Torso.localRotation = Quaternion.Euler(
+                            8f * windup - 14f * strike,
+                            -10f * windup + 8f * strike, 0f);
+                    if (soldier.RightArm != null)
+                    {
+                        soldier.RightArm.localPosition =
+                            soldier.RightArmHomePosition +
+                            Vector3.forward * (0.32f * strike);
+                        soldier.RightArm.localRotation =
+                            Quaternion.Euler(-18f * windup, 0f,
+                                -10f * windup);
+                    }
+                    if (soldier.LeftArm != null)
+                        soldier.LeftArm.localRotation =
+                            Quaternion.Euler(0f, 0f, -12f * strike);
+                }
+                else
+                {
+                    if (soldier.Torso != null)
+                        soldier.Torso.localRotation = Quaternion.Euler(
+                            4f * windup - 5f * strike,
+                            -18f * windup + 32f * strike,
+                            7f * windup - 5f * strike);
+                    if (soldier.RightArm != null)
+                        soldier.RightArm.localRotation = Quaternion.Euler(
+                            -38f * windup - 50f * strike, 0f,
+                            62f * windup - 128f * strike);
+                    if (soldier.LeftArm != null)
+                        soldier.LeftArm.localRotation =
+                            Quaternion.Euler(8f * strike, 0f,
+                                -20f * strike);
+                }
             }
             else if (soldier.SiegeAttackPart != null)
             {
@@ -1394,14 +1613,31 @@ namespace ThreeDragons.UI
 
             if (phase < 1f) return;
             soldier.Attacking = false;
+            if (soldier.Torso != null)
+                soldier.Torso.localRotation = Quaternion.identity;
             soldier.AttackCooldown = soldier.Unit == 1 ? 1.4f :
                 soldier.Unit == 2 ? 1.0f :
                 soldier.Unit >= 5 ? 1.8f :
                 soldier.IsMounted ? 0.9f : 1.15f;
             if (soldier.RightArm != null)
+            {
                 soldier.RightArm.localRotation = Quaternion.identity;
+                soldier.RightArm.localPosition =
+                    soldier.RightArmHomePosition;
+            }
             if (soldier.LeftArm != null)
+            {
                 soldier.LeftArm.localRotation = Quaternion.identity;
+                soldier.LeftArm.localPosition = soldier.LeftArmHomePosition;
+            }
+            if (soldier.BowString != null)
+                soldier.BowString.localPosition =
+                    new Vector3(0f, 0f, 0.025f);
+            if (soldier.NockedArrow != null)
+            {
+                soldier.NockedArrow.localPosition = Vector3.zero;
+                soldier.NockedArrow.gameObject.SetActive(true);
+            }
             if (soldier.SiegeAttackPart != null)
                 soldier.SiegeAttackPart.localRotation =
                     soldier.Unit == 5
@@ -1518,10 +1754,29 @@ namespace ThreeDragons.UI
         private void HitBattleHorse(BattleSoldierVisual soldier)
         {
             if (!soldier.IsMounted || soldier.HorseDown) return;
+            if (soldier.HorseRoot != null)
+                soldier.HorseFallPosition = soldier.HorseRoot.position +
+                    Vector3.up * 0.42f;
             soldier.IsMounted = false;
             soldier.HorseDown = true;
             soldier.Dismounting = true;
+            soldier.DismountLegsSwapped = false;
             soldier.DismountTime = 0f;
+            soldier.Attacking = false;
+            soldier.AttackCooldown = 0.9f;
+            if (soldier.Torso != null)
+                soldier.Torso.localRotation = Quaternion.identity;
+            if (soldier.RightArm != null)
+            {
+                soldier.RightArm.localRotation = Quaternion.identity;
+                soldier.RightArm.localPosition =
+                    soldier.RightArmHomePosition;
+            }
+            if (soldier.LeftArm != null)
+            {
+                soldier.LeftArm.localRotation = Quaternion.identity;
+                soldier.LeftArm.localPosition = soldier.LeftArmHomePosition;
+            }
             if (soldier.HorseHitbox != null)
                 soldier.HorseHitbox.enabled = false;
             if (soldier.Lance != null) soldier.Lance.SetActive(false);
