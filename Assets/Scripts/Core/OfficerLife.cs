@@ -366,6 +366,52 @@ namespace ThreeDragons.Core
             return list;
         }
 
+        /// <summary>현재 취기 단계 0~3 (턴이 지나면 1씩 감소).</summary>
+        public static int DrunkLevel(GameState s, string officerId)
+        {
+            int encoded;
+            if (s == null || string.IsNullOrEmpty(officerId) ||
+                !s.OfficerDrunk.TryGetValue(officerId, out encoded))
+                return 0;
+            int level = encoded % 10;
+            int turn = encoded / 10;
+            return Math.Max(0, Math.Min(3,
+                level - Math.Max(0, s.TurnCount - turn)));
+        }
+
+        public static int AddDrunk(GameState s, string officerId,
+            int amount)
+        {
+            if (s == null || string.IsNullOrEmpty(officerId))
+                return 0;
+            int level = Math.Max(0, Math.Min(3,
+                DrunkLevel(s, officerId) + amount));
+            s.OfficerDrunk[officerId] = level + s.TurnCount * 10;
+            return level;
+        }
+
+        /// <summary>취기 판단력 하락분 (단계당 지력 -12 상당).</summary>
+        public static int DrunkIntelPenalty(GameState s,
+            string officerId)
+        {
+            return DrunkLevel(s, officerId) * 12;
+        }
+
+        /// <summary>
+        /// 방문 중인 장수에게 술 한 잔 사기(개인돈 10, 친밀도 +6,
+        /// 취기 +1). 취기 2단계부터 판단력이 떨어져 도박 대결·담보
+        /// 같은 무리한 단계에 들어갈 수 있습니다.
+        /// </summary>
+        public static int BuyDrinkFor(GameState s, string hostId,
+            string targetId)
+        {
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                string.IsNullOrEmpty(targetId) ||
+                !s.SpendPersonalGold(hostId, 10)) return -1;
+            if (hostId != targetId) AddAffinity(s, hostId, targetId, 6);
+            return AddDrunk(s, targetId, 1);
+        }
+
         /// <summary>단체 술 대접 비용(대상 수 비례, 최소 20).</summary>
         public static int GroupDrinkCost(int targetCount)
         {
@@ -418,6 +464,7 @@ namespace ThreeDragons.Core
             foreach (Officer target in targets)
             {
                 AddAffinity(s, hostId, target.id, 4);
+                AddDrunk(s, target.id, 1);
                 string targetFaction;
                 if (!string.IsNullOrEmpty(hostFaction) &&
                     s.OfficerFaction.TryGetValue(target.id,

@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 34;
+        public int version = 35;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -336,6 +336,9 @@ namespace ThreeDragons.Core
             new List<SaveCustomOfficer>();
         // v28: 사병 / 단체 술 대접·연회 쿨다운 (구버전은 빈 값 기본)
         public List<SaveRelation> private_troops =
+            new List<SaveRelation>();
+        // v35: 취기 단계+턴 인코딩
+        public List<SaveRelation> officer_drunk =
             new List<SaveRelation>();
         public List<SaveRelation> last_group_drink_turn =
             new List<SaveRelation>();
@@ -797,6 +800,10 @@ namespace ThreeDragons.Core
                     d.private_troops.Add(new SaveRelation
                         { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
+                     state.OfficerDrunk)
+                d.officer_drunk.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
                      state.OfficerLastGroupDrinkTurn)
                 d.last_group_drink_turn.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
@@ -1168,6 +1175,7 @@ namespace ThreeDragons.Core
             state.OfficerItems.Clear();
             state.OfficerAffinity.Clear();
             state.OfficerPrivateTroops.Clear();
+            state.OfficerDrunk.Clear();
             state.OfficerLastGroupDrinkTurn.Clear();
             state.OfficerLastBanquetTurn.Clear();
             state.ResidenceAffinity.Clear();
@@ -1295,6 +1303,11 @@ namespace ThreeDragons.Core
                                 state.OfficerLastBanquetTurn[sr.pair] =
                                     sr.value;
                 }
+                if (d.version >= 35 && d.officer_drunk != null)
+                    foreach (SaveRelation sr in d.officer_drunk)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerDrunk[sr.pair] = sr.value;
                 if (d.version >= 33)
                 {
                     if (d.residence_affinity != null)

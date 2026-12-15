@@ -487,8 +487,13 @@ namespace ThreeDragons.UI
                 int affinity = talkerId != null
                     ? OfficerLife.Affinity(_state, talkerId,
                         person.Officer.id) : 0;
+                int drunk = OfficerLife.DrunkLevel(_state,
+                    person.Officer.id);
                 string label = L.F("life_person_row",
-                    L.Name(person.Officer), person.Note, affinity);
+                    L.Name(person.Officer), person.Note, affinity) +
+                    (drunk > 0
+                        ? " " + L.F("gambling_drunk_badge", drunk)
+                        : "");
                 Button row = UiFactory.CreateButton(_listRoot,
                     "Person_" + person.Officer.id, label, 17,
                     _selectedId == person.Officer.id
@@ -545,14 +550,30 @@ namespace ThreeDragons.UI
                 Refresh();
             });
             by -= 48f;
-            AddActionButton(L.Get("life_drink"), by, () =>
+            int targetDrunk = OfficerLife.DrunkLevel(_state,
+                _selectedId);
+            AddActionButton(L.F("life_drink_drunk", targetDrunk),
+                by, () =>
             {
-                if (_state.SpendPersonalGold(talkerId, 10))
+                int level = OfficerLife.BuyDrinkFor(_state,
+                    talkerId, _selectedId);
+                if (level >= 0)
                 {
-                    OfficerLife.AddAffinity(_state, talkerId,
-                        _selectedId, 6);
-                    _status.text = L.F("life_drank", L.Name(target));
+                    _status.text = L.F("life_drank_drunk",
+                        L.Name(target), level,
+                        Math.Max(0, _state.EffectiveIntelligence(
+                            target) - level * 12));
                     SoundManager.Ensure().PlaySfx("coin");
+                    DialogueScroll.Show(
+                        GetComponent<RectTransform>(),
+                        new System.Collections.Generic
+                            .List<DialogueLine>
+                        {
+                            new DialogueLine(target,
+                                L.F(level >= 2
+                                    ? "life_drink_drunk_line"
+                                    : "life_drink_line", level)),
+                        });
                 }
                 else
                 {

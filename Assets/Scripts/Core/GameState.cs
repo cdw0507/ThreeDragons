@@ -257,6 +257,10 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerGamblingPlays =
             new Dictionary<string, int>();
+        // 취기: 장수 id -> 단계(0~3) + 마신 턴*10. 턴이 지나면
+        // 단계가 1씩 줄며, 취했을 때만 도박 대결/담보까지 갑니다.
+        public Dictionary<string, int> OfficerDrunk =
+            new Dictionary<string, int>();
         // 적국 첩자 조우 대기열 / 가족 담보 이행 상태.
         // 가족은 인질/의탁/가문 관계 수치로만 표현합니다.
         public List<PendingSpyEncounter> PendingSpyEncounters =

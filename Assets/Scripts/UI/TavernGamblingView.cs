@@ -111,6 +111,19 @@ namespace ThreeDragons.UI
         private int _duelNet;
         private readonly System.Collections.Generic.List<Button>
             _betButtons = new System.Collections.Generic.List<Button>();
+        // 취기: 평소에는 오링/담보까지 잘 안 가고, 술을 먹어
+        // 취했을 때(2단계+)만 대결·담보 단계에 들어갑니다.
+        private int _guestDrunk;
+        private Button _drinkButton;
+        private int PlayerDrunk()
+        {
+            return _gambler != null
+                ? OfficerLife.DrunkLevel(_state, _gambler.id) : 0;
+        }
+        private int GuestEffectiveIntel()
+        {
+            return Math.Max(0, _guestIntel - _guestDrunk * 12);
+        }
 
         public static TavernGamblingView Show(RectTransform parent,
             GameState state, City city, Officer gambler,
@@ -232,15 +245,21 @@ namespace ThreeDragons.UI
 
             _playButton = UiFactory.CreateButton(root, "Play",
                 L.Get("gambling_play"), 21, UiFactory.Accent, Play);
-            Place(_playButton.GetComponent<RectTransform>(), -220, -115,
-                400, 56);
+            Place(_playButton.GetComponent<RectTransform>(), -330, -115,
+                210, 56);
             _gamblingControls.Add(_playButton.gameObject);
             _borrowButton = UiFactory.CreateButton(root, "Borrow",
                 L.Get("gambling_borrow"), 17,
                 new Color(0.50f, 0.28f, 0.20f), Borrow);
             Place(_borrowButton.GetComponent<RectTransform>(),
-                220, -115, 400, 56);
+                110, -115, 210, 56);
             _gamblingControls.Add(_borrowButton.gameObject);
+            _drinkButton = UiFactory.CreateButton(root, "BuyDrink",
+                L.Get("gambling_buy_drink"), 17,
+                new Color(0.35f, 0.30f, 0.55f), BuyGuestDrink);
+            Place(_drinkButton.GetComponent<RectTransform>(),
+                330, -115, 210, 56);
+            _gamblingControls.Add(_drinkButton.gameObject);
 
             Button quit = UiFactory.CreateButton(root, "Quit",
                 L.Get("gambling_quit"), 19, UiFactory.PanelLight, Quit);
@@ -303,8 +322,35 @@ namespace ThreeDragons.UI
 
         private int Intelligence()
         {
+            // 취하면 판단력이 떨어져 도박 실수가 늡니다.
             return _gambler != null
-                ? _state.EffectiveIntelligence(_gambler) : 50;
+                ? Math.Max(0, _state.EffectiveIntelligence(_gambler)
+                    - PlayerDrunk() * 12) : 50;
+        }
+
+        private void BuyGuestDrink()
+        {
+            if (_gambler == null || _guestDecisionPending ||
+                _duelOfferPending) return;
+            if (!_state.SpendPersonalGold(_gambler.id, 10))
+            {
+                _resultText.text = L.Get("gambling_no_gold");
+                SoundManager.Ensure().PlaySfx("error");
+                PopResult();
+                return;
+            }
+            _guestDrunk = Math.Min(3, _guestDrunk + 1);
+            SoundManager.Ensure().PlaySfx("coin");
+            SpeakGuest(L.F("gambling_guest_drink_line", _guestDrunk));
+            _resultText.text = L.F("gambling_guest_drunk",
+                GuestName(), _guestDrunk, GuestEffectiveIntel());
+            if (_guestSeat != null)
+            {
+                _guestSeat.localScale = Vector3.one;
+                RealFx.ZoomPulse(_guestSeat, 1.08f, 0.35f);
+            }
+            PopResult();
+            RefreshInfo();
         }
 
         private void Play()
@@ -338,6 +384,10 @@ namespace ThreeDragons.UI
                 RealFx.ZoomPulse(playRt, 1.08f, 0.26f);
             }
             int payout = _roulette ? PlayRoulette() : PlaySlot();
+            // 취한 상대는 판단 실수로 지급이 늘어납니다.
+            if (payout > 0 && _guestDrunk > 0)
+                payout = (int)Math.Round(payout *
+                    (1.0 + _guestDrunk * 0.08));
             int net = payout - _bet;
             _sessionPlays++;
             _sessionNet += net;
@@ -425,12 +475,15 @@ namespace ThreeDragons.UI
                 !string.IsNullOrEmpty(_guestPledgedKind) ||
                 _gambler == null || _sessionPlays < 1) return;
             int gold = _state.PersonalGoldOf(_gambler.id);
+            // 평소에는 오링 대결까지 안 갑니다. 취했을 때만 제의.
+            if (_guestDrunk < 2) return;
             if (gold < 200 || gold <= _guestPurse * 1.4f) return;
             double ratio = _guestPurse > 0
                 ? (double)gold / _guestPurse : 3.0;
             double prob = 0.18 + Math.Min(0.35, (ratio - 1.4) * 0.15)
-                + (_guestIntel < 60 ? 0.10
-                   : _guestIntel > 90 ? -0.15 : 0.0);
+                + (_guestDrunk - 2) * 0.15
+                + (GuestEffectiveIntel() < 60 ? 0.10
+                   : GuestEffectiveIntel() > 90 ? -0.15 : 0.0);
             if (_rng.NextDouble() >= prob) return;
             _duelOfferedThisGuest = true;
             _duelOfferPending = true;
@@ -459,7 +512,8 @@ namespace ThreeDragons.UI
                 _duelPlayerBustPending = true;
                 SpeakGuest(L.Get("gambling_duel_player_bust_line"));
                 ShowDecisionButtons(
-                    L.Get("gambling_player_pledge"),
+                    PlayerDrunk() >= 2
+                        ? L.Get("gambling_player_pledge") : null,
                     L.Get("gambling_duel_surrender"), null, null);
                 if (_decisionDesc != null)
                     _decisionDesc.text = L.F(
@@ -742,6 +796,7 @@ namespace ThreeDragons.UI
             _guestInitialPurse = (int)((400 + _rng.Next(301)) *
                 cityFactor);
             _duelOfferedThisGuest = false;
+            _guestDrunk = _rng.Next(100) < 20 ? 1 : 0;
             _guestPurse = _guestInitialPurse;
             _guestPledgedKind = "";
             _guestPledgeAtLoss = 0;
@@ -934,7 +989,20 @@ namespace ThreeDragons.UI
                             GuestName(), loss,
                             Math.Max(0, _guestPurse));
                     }
-                    // 3단계: 담보 제안 (수락/거절 선택)
+                    if (_guestDrunk < 2)
+                    {
+                        // 맨정신이면 오링/담보까지 안 가고 접습니다.
+                        string stopMsg = L.F(
+                            "gambling_guest_sober_stop",
+                            GuestName(), loss,
+                            Math.Max(0, _guestPurse));
+                        SpeakGuest(L.Get(
+                            "gambling_guest_sober_stop_line"));
+                        LeaveGuestSeat();
+                        NewGuest();
+                        return stopMsg;
+                    }
+                    // 3단계: 취했을 때만 담보 제안 (수락/거절 선택)
                     _pendingGuestKind = _rng.Next(100) < 55
                         ? "wife" : "daughter";
                     _guestPledgeOfferPending = true;
@@ -992,6 +1060,7 @@ namespace ThreeDragons.UI
 
             // 플레이어가 크게 지면 반대 상황: 가족 담보 제안
             if (!_duelActive && !_playerPledgeOffered &&
+                PlayerDrunk() >= 2 &&
                 string.IsNullOrEmpty(_playerPledgedKind) &&
                 _sessionNet <= -300 * StakeScale())
             {
@@ -1385,7 +1454,11 @@ namespace ThreeDragons.UI
                                     : "gambling_slot"),
                     _crowd, _sessionPlays, _sessionNet) +
                     "\n" + L.F("gambling_guest_info", GuestName(),
-                        _guestIntel, Math.Max(0, _guestPurse)) +
+                        GuestEffectiveIntel(),
+                        Math.Max(0, _guestPurse)) +
+                    (PlayerDrunk() > 0
+                        ? " · " + L.F("gambling_player_drunk_badge",
+                            PlayerDrunk()) : "") +
                     (!string.IsNullOrEmpty(_guestPledgedKind)
                         ? " · " + SpyStakeDuel.FamilyKindName(
                             _guestPledgedKind)
@@ -1402,6 +1475,8 @@ namespace ThreeDragons.UI
                     _state.GamblingDebtOf(_gambler.id) < 200;
             foreach (Button b in _betButtons)
                 if (b != null) b.interactable = !_duelActive;
+            if (_drinkButton != null)
+                _drinkButton.interactable = _guestDrunk < 3;
             RefreshSeats();
         }
 
@@ -1551,7 +1626,8 @@ namespace ThreeDragons.UI
             {
                 int guestNet = -GuestLoss();
                 _guestSeatText.text = L.F(
-                    "gambling_guest_seat", GuestName(), _guestIntel,
+                    "gambling_guest_seat", GuestName(),
+                    GuestEffectiveIntel(),
                     Math.Max(0, _guestPurse),
                     _hasLastNet
                         ? (-_lastNet >= 0 ? "+" : "") + (-_lastNet)
@@ -1564,7 +1640,10 @@ namespace ThreeDragons.UI
                             ? "\n" + L.F(
                                 "gambling_guest_warning_stage",
                                 _guestWarningStage)
-                            : "");
+                            : "") +
+                    (_guestDrunk > 0
+                        ? "\n" + L.F("gambling_drunk_badge",
+                            _guestDrunk) : "");
             }
         }
 
@@ -1584,7 +1663,13 @@ namespace ThreeDragons.UI
         {
             if (_guestBubbleText == null) return;
             string line;
-            if (net > 0)
+            if (_guestDrunk >= 2)
+                line = L.F(net > 0
+                    ? "gambling_guest_drunk_lose_line"
+                    : net < 0 ? "gambling_guest_drunk_win_line"
+                    : "gambling_guest_drunk_even_line",
+                    Math.Abs(net));
+            else if (net > 0)
                 line = _sessionNet > 0 && _sessionPlays % 3 == 0
                     ? L.Get("gambling_guest_raise_line")
                     : L.F("gambling_guest_lose_line", net);
