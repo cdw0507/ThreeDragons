@@ -194,6 +194,8 @@ namespace ThreeDragons.UI
                 Image img = go.AddComponent<Image>();
                 img.sprite = DotSprite();
                 bool own = caravan.FactionId == _state.PlayerFactionId;
+            bool enemy = !own && DiplomacyAdvisor.AtWar(_state,
+                _state.PlayerFactionId, caravan.FactionId);
                 img.color = own
                     ? new Color(1f, 0.85f, 0.3f, 0.95f)
                     : new Color(1f, 0.55f, 0.25f, 0.95f);
@@ -307,6 +309,8 @@ namespace ThreeDragons.UI
             int privates = actor != null
                 ? OfficerLife.PrivateTroopsOf(_state, actor.id) : 0;
             bool own = caravan.FactionId == _state.PlayerFactionId;
+            bool enemy = !own && DiplomacyAdvisor.AtWar(_state,
+                _state.PlayerFactionId, caravan.FactionId);
             string family = string.IsNullOrEmpty(caravan.FamilyKind)
                 ? "" : L.F("tax_caravan_family",
                     L.Get("tax_family_" + caravan.FamilyKind),
@@ -332,7 +336,8 @@ namespace ThreeDragons.UI
                     caravan.Gold, caravan.Rice,
                     caravan.EscortTroops, family) +
                 "\n" + L.Get(own ? "tax_raid_own_warn"
-                                  : "tax_raid_enemy_note"),
+                                  : enemy ? "tax_raid_enemy_note"
+                                  : "tax_raid_peaceful_warn"),
                 18, UiFactory.TextSub, TextAnchor.UpperLeft);
             UiFactory.SetRect(body.rectTransform, new Vector2(0f, 1f),
                 new Vector2(1f, 1f), new Vector2(16f, y),
@@ -356,6 +361,22 @@ namespace ThreeDragons.UI
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 52f), true);
             y -= 64f;
+            Button killAll = UiFactory.CreateButton(panel,
+                "TaxRaidKillAll", L.Get("tax_raid_kill_all_button"),
+                17, UiFactory.PanelLight, () =>
+                {
+                    TaxRaidResult result = TaxCaravanSystem.Raid(
+                        _state, caravan, new System.Random(), true);
+                    _caravanSig = null;
+                    RefreshColors();
+                    if (_onStateChanged != null) _onStateChanged();
+                    if (result != null) ShowCaravanResult(result);
+                });
+            killAll.interactable = privates > 0;
+            UiFactory.SetRect(killAll.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, y), new Vector2(-16f, 52f), true);
+            y -= 64f;
             Button back = UiFactory.CreateButton(panel, "TaxBack",
                 L.Get("back"), 17, UiFactory.Panel,
                 () => ShowCity(origin));
@@ -363,7 +384,7 @@ namespace ThreeDragons.UI
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(16f, y), new Vector2(-16f, 44f), true);
             if (_detailContent != null)
-                _detailContent.sizeDelta = new Vector2(0f, 560f);
+                _detailContent.sizeDelta = new Vector2(0f, 640f);
         }
 
         private void ShowCaravanResult(TaxRaidResult result)

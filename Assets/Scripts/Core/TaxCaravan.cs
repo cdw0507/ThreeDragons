@@ -43,6 +43,8 @@ namespace ThreeDragons.Core
         public bool Captured;
         public bool ArrestedOwn;
         public int TrustDelta;
+        public bool KillAll; // 목격자를 모두 죽이는 선택
+        public bool Peaceful; // 평화상태 타국 행렬
         public string Message = "";
     }
 
@@ -51,8 +53,11 @@ namespace ThreeDragons.Core
     /// 상인 행렬을 보내고, 호위 병력은 운반량에 비례합니다.
     /// 플레이어 장수(군주 모드면 군주)의 사병만으로 실제 야전
     /// 전투를 치르며, 사병이 모두 소진되고 체력이 떨어지면
-    /// 포로로 잡힐 수 있습니다. 자국 행렬을 약탈하면 신뢰도가
-    /// 떨어지고, 적국 행렬은 신뢰도 하락이 없습니다. 상인은
+    /// 포로로 잡힐 수 있습니다. 자국·평화상태 타국 행렬을
+    /// 약탈하면 신뢰도가 떨어지고, 적국(전쟁 중) 행렬은 하락이
+    /// 없습니다. 승리 후 목격자를 모두 죽이는 선택을 하면
+    /// 목격자가 없어 신뢰도는 떨어지지 않습니다(원한·관계는 별도).
+    /// 상인은
     /// 민간인이며 아내/성인 딸이 동행한 경우 처우를 고를 수
     /// 있습니다(비노출 가문 관계 수치로만 기록).
     /// </summary>
@@ -154,7 +159,7 @@ namespace ThreeDragons.Core
 
         /// <summary>사병만 투입해 행렬을 약탈합니다. 사병이 없으면 null.</summary>
         public static TaxRaidResult Raid(GameState state,
-            TaxCaravan caravan, Random rng)
+            TaxCaravan caravan, Random rng, bool killAll = false)
         {
             if (rng == null) rng = new Random();
             Officer actor = RaidActor(state);
@@ -203,6 +208,11 @@ namespace ThreeDragons.Core
             state.OfficerPrivateTroops[actor.id] = result.PrivateAfter;
 
             bool own = caravan.FactionId == state.PlayerFactionId;
+            bool enemy = !own && DiplomacyAdvisor.AtWar(state,
+                state.PlayerFactionId, caravan.FactionId);
+            bool peaceful = !own && !enemy;
+            result.KillAll = killAll;
+            result.Peaceful = peaceful;
             FactionState owner;
             state.Factions.TryGetValue(caravan.FactionId, out owner);
 
@@ -211,9 +221,11 @@ namespace ThreeDragons.Core
                 // 상인단 포로 호위의 1/2을 정예 사병으로 흡수
                 // (사병 상한까지). 금·쌀은 전량 몰수합니다.
                 int cap = OfficerLife.PrivateTroopCap(state, actor);
-                result.AbsorbedPrivate = Math.Max(0, Math.Min(
-                    caravan.EscortTroops / 2,
-                    cap - result.PrivateAfter));
+                // 모두 죽이면 흡수할 포로 호위가 없습니다.
+                result.AbsorbedPrivate = killAll ? 0
+                    : Math.Max(0, Math.Min(
+                        caravan.EscortTroops / 2,
+                        cap - result.PrivateAfter));
                 result.PrivateAfter += result.AbsorbedPrivate;
                 state.OfficerPrivateTroops[actor.id] =
                     result.PrivateAfter;
@@ -227,25 +239,43 @@ namespace ThreeDragons.Core
                     owner.Gold = Math.Max(0, owner.Gold - caravan.Gold);
                     owner.RiceDelta -= caravan.Rice / 10;
                 }
-                if (own)
+                if (own || peaceful)
                 {
-                    // 자국 조세 약탈: 신뢰도 하락 + 출발 도시 민심 하락
-                    result.TrustDelta = -8;
-                    state.AddTrust(actor.id, -8);
-                    Officer ruler = state.RulerOf(state.PlayerFactionId);
-                    if (ruler != null && ruler.id != actor.id)
-                        state.AddTrust(ruler.id, -5);
-                    if (pf != null)
-                        pf.DiplomaticTrust = Math.Max(-100,
-                            pf.DiplomaticTrust - 6);
-                    if (origin != null)
+                    // 자국·평화상태 타국 약탈: 신뢰도 하락.
+                    // 단, 목격자를 모두 죽이면 목격자가 없어
+                    // 신뢰도는 떨어지지 않습니다(원한·관계는 별도).
+                    if (!killAll)
+                    {
+                        result.TrustDelta = -8;
+                        state.AddTrust(actor.id, -8);
+                        Officer ruler =
+                            state.RulerOf(state.PlayerFactionId);
+                        if (ruler != null && ruler.id != actor.id)
+                            state.AddTrust(ruler.id, -5);
+                        if (pf != null)
+                            pf.DiplomaticTrust = Math.Max(-100,
+                                pf.DiplomaticTrust - 6);
+                    }
+                    if (own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 8);
+                    if (peaceful)
+                        state.AddRelation(state.PlayerFactionId,
+                            caravan.FactionId, killAll ? -5 : -15);
                 }
                 else
                 {
-                    // 적국 행렬: 신뢰도 하락 없음, 관계만 악화
+                    // 적국(전쟁 중) 행렬: 신뢰도 하락 없음, 관계만 악화
                     state.AddRelation(state.PlayerFactionId,
                         caravan.FactionId, -10);
+                }
+                if (killAll)
+                {
+                    // 목격자 전멸: 상인 호의 원한은 별도로 남습니다.
+                    int gw;
+                    state.MerchantGoodwill.TryGetValue(
+                        caravan.FactionId, out gw);
+                    state.MerchantGoodwill[caravan.FactionId] =
+                        Math.Max(0, gw - 15);
                 }
                 result.Message = L.F("log_tax_raid_win",
                     L.Name(actor), state.FactionName(caravan.FactionId),
@@ -253,6 +283,9 @@ namespace ThreeDragons.Core
                     result.PrivateBefore -
                         (result.PrivateAfter - result.AbsorbedPrivate),
                     result.AbsorbedPrivate);
+                if (killAll)
+                    result.Message += " " +
+                        L.Get("log_tax_raid_kill_all");
             }
             else
             {
@@ -285,12 +318,17 @@ namespace ThreeDragons.Core
                             state.PlayerFactionId, caravan.FactionId, rng);
                     }
                 }
-                if (own && !result.ArrestedOwn)
+                if ((own || peaceful) && !result.ArrestedOwn)
                 {
+                    // 실패하면 목격자가 남아 모두 죽이기 선택이어도
+                    // 신뢰도가 떨어집니다.
                     result.TrustDelta = -5;
                     state.AddTrust(actor.id, -5);
-                    if (origin != null)
+                    if (own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 5);
+                    if (peaceful)
+                        state.AddRelation(state.PlayerFactionId,
+                            caravan.FactionId, -10);
                 }
             }
             state.AddLog(result.Message);
@@ -299,8 +337,8 @@ namespace ThreeDragons.Core
 
         /// <summary>
         /// 동행 가족 처우: release / primary / secondary / servant.
-        /// 비노출 가문 관계 기록으로만 남고, 빼앗으면 원한·신뢰도가
-        /// 반영됩니다(적국이면 신뢰도 하락 없음, 자국이면 하락).
+        /// 비노출 가문 관계 기록으로만 남고, 빼앗으면 원한·관계가
+        /// 반영됩니다. 가족을 빼앗는 것 자체는 신뢰도와 무관합니다.
         /// </summary>
         public static string ResolveFamily(GameState state,
             TaxRaidResult result, string choice)
@@ -374,15 +412,14 @@ namespace ThreeDragons.Core
                     Housekeeping = profile.Housekeeping,
                 });
             }
-            // 원한: 상인 호의 하락으로 기록. 자국이면 신뢰도도 하락
+            // 원한: 상인 호의 하락으로 기록. 아내/첩/딸을
+            // 빼앗는 것 자체는 신뢰도와 상관없습니다(추가 하락 없음).
             int goodwill;
             state.MerchantGoodwill.TryGetValue(caravan.FactionId,
                 out goodwill);
             state.MerchantGoodwill[caravan.FactionId] =
                 Math.Max(0, goodwill - 20);
-            if (caravan.FactionId == state.PlayerFactionId)
-                state.AddTrust(actor.id, -4);
-            else
+            if (caravan.FactionId != state.PlayerFactionId)
                 state.AddRelation(state.PlayerFactionId,
                     caravan.FactionId, -5);
             msg = L.F("log_tax_family_take",
