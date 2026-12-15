@@ -1559,7 +1559,7 @@ namespace ThreeDragons.UI
             AddRow(content, L.Get("plunder_do"), UiFactory.Accent,
                 () =>
                 {
-                    _state.ResolvePlunderDecision(key, true);
+                    _state.ResolvePlunderDecision(key, "plunder");
                     RefreshStatus();
                     ClosePanel();
                     CheckEventPanels();
@@ -1567,7 +1567,24 @@ namespace ThreeDragons.UI
             AddRow(content, L.Get("plunder_spare"),
                 UiFactory.PanelLight, () =>
                 {
-                    _state.ResolvePlunderDecision(key, false);
+                    _state.ResolvePlunderDecision(key, "spare");
+                    RefreshStatus();
+                    ClosePanel();
+                    CheckEventPanels();
+                }, 52f);
+            int stabilizeCost = _state.StabilizeCost(city);
+            bool canStabilize = _state.CanStabilize(city,
+                _state.PlayerFactionId);
+            AddRow(content, canStabilize
+                    ? L.F("plunder_stabilize", stabilizeCost)
+                    : L.F("plunder_stabilize_no_gold",
+                        stabilizeCost),
+                canStabilize ? UiFactory.Accent
+                    : UiFactory.PanelLight, () =>
+                {
+                    if (!canStabilize) return;
+                    _state.ResolvePlunderDecision(key,
+                        "stabilize");
                     RefreshStatus();
                     ClosePanel();
                     CheckEventPanels();

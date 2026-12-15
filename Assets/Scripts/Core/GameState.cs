@@ -1566,11 +1566,18 @@ namespace ThreeDragons.Core
                         ApplyPlunder(to, factionId, attacker,
                             atkRuler);
                     }
+                    else if (rng.Next(100) <
+                             StabilizeChance(atkRuler, attacker))
+                    {
+                        // 질서안정: 비용을 들여 민심과 발전을
+                        // 지키고 신뢰를 쌓습니다. 저신뢰 AI는
+                        // 이 선택을 잘 하지 않습니다.
+                        ApplyStabilize(to, factionId, attacker,
+                            atkRuler);
+                    }
                     else if (atkRuler != null &&
                              NationalTrustOf(factionId) >= 70)
                     {
-                        // 신뢰 높은 군주의 절제된 점령은 민심을
-                        // 덜 해치고 신뢰를 조금 더 쌓습니다.
                         to.Morale = Math.Min(100, to.Morale + 5);
                         AddTrust(atkRuler.id, 1);
                     }
@@ -3111,22 +3118,98 @@ namespace ThreeDragons.Core
             return msg;
         }
 
-        /// <summary>플레이어 점령 후 약탈 커맨드 선택 해결.</summary>
-        public string ResolvePlunderDecision(string key, bool plunder)
+        /// <summary>질서안정 비용: 도시 규모·발전도에 비례.</summary>
+        public int StabilizeCost(CityState city)
+        {
+            if (city == null) return 0;
+            return 50 + city.Def.importance * 30 +
+                city.Development;
+        }
+
+        /// <summary>질서안정 실행 가능 여부(자금 충분).</summary>
+        public bool CanStabilize(CityState city, string factionId)
+        {
+            FactionState fs;
+            return city != null &&
+                Factions.TryGetValue(factionId, out fs) &&
+                fs.Gold >= StabilizeCost(city);
+        }
+
+        /// <summary>
+        /// 질서안정: 비용을 내고 치안·구휼로 민심을 회복하며
+        /// 전란으로 떨어진 발전·상업·개간 일부를 되돌리고
+        /// 군주·지휘관 신뢰도가 오릅니다.
+        /// </summary>
+        public string ApplyStabilize(CityState city,
+            string factionId, Officer commander, Officer ruler)
+        {
+            if (city == null) return "";
+            int cost = StabilizeCost(city);
+            FactionState fs;
+            if (Factions.TryGetValue(factionId, out fs))
+                fs.Gold = Math.Max(0, fs.Gold - cost);
+            city.Morale = Math.Min(100, city.Morale + 12);
+            city.Development = Math.Min(100,
+                city.Development + 5);
+            city.Commerce = Math.Min(100, city.Commerce + 3);
+            city.Cultivation = Math.Min(100,
+                city.Cultivation + 3);
+            if (ruler != null) AddTrust(ruler.id, 4);
+            if (commander != null &&
+                (ruler == null || commander.id != ruler.id))
+                AddTrust(commander.id, 3);
+            string msg = L.F("log_stabilize",
+                FactionName(factionId), L.Name(city.Def), cost);
+            AddLog(msg);
+            Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>
+        /// AI가 약탈하지 않았을 때 질서안정을 고를 확률(%).
+        /// 신뢰도가 높을수록 높고, 저신뢰(여포급 15)는
+        /// 거의 고르지 않습니다.
+        /// </summary>
+        public int StabilizeChance(Officer ruler,
+            Officer commander)
+        {
+            int rulerTrust = ruler != null
+                ? TrustOf(ruler.id) : 60;
+            int commanderTrust = commander != null
+                ? TrustOf(commander.id) : rulerTrust;
+            int trust = (rulerTrust * 2 + commanderTrust) / 3;
+            return Math.Max(0, Math.Min(85, trust - 25));
+        }
+
+        /// <summary>플레이어 점령 후 선택 해결:
+        /// "plunder" 약탈 / "spare" 접수 / "stabilize" 질서안정.</summary>
+        public string ResolvePlunderDecision(string key,
+            string choice)
         {
             if (string.IsNullOrEmpty(key) ||
-                !PendingPlunderDecisions.Remove(key)) return "";
+                !PendingPlunderDecisions.Contains(key)) return "";
             string[] parts = key.Split('|');
             CityState city;
             if (!Cities.TryGetValue(parts[0], out city) ||
-                city.OwnerFactionId != PlayerFactionId) return "";
+                city.OwnerFactionId != PlayerFactionId)
+            {
+                PendingPlunderDecisions.Remove(key);
+                return "";
+            }
+            if (choice == "stabilize" &&
+                !CanStabilize(city, PlayerFactionId))
+                return ""; // 자금 부족: 선택 유지
+            PendingPlunderDecisions.Remove(key);
             Officer commander = null;
             if (parts.Length > 1 && Data != null)
                 Data.OfficerById.TryGetValue(parts[1], out commander);
             Officer ruler = RulerOf(PlayerFactionId);
-            if (plunder)
+            if (choice == "plunder")
                 return ApplyPlunder(city, PlayerFactionId, commander,
                     ruler);
+            if (choice == "stabilize")
+                return ApplyStabilize(city, PlayerFactionId,
+                    commander, ruler);
             string msg = L.F("log_no_plunder", L.Name(city.Def));
             if (ruler != null && NationalTrustOf(PlayerFactionId) >= 70)
             {
@@ -3135,6 +3218,12 @@ namespace ThreeDragons.Core
             }
             AddLog(msg);
             return msg;
+        }
+
+        public string ResolvePlunderDecision(string key, bool plunder)
+        {
+            return ResolvePlunderDecision(key,
+                plunder ? "plunder" : "spare");
         }
 
         /// <summary>
