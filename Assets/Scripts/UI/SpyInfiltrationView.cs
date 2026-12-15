@@ -76,6 +76,7 @@ namespace ThreeDragons.UI
             public RectTransform ProgressBar;
             public float Dwell;
             public bool Done;
+            public List<Vector2> Route; // 쿼터뷰 템플릿 순찰경로
             public string InfoText = "";
         }
 
@@ -96,6 +97,8 @@ namespace ThreeDragons.UI
             public float CorpseSeen;    // 시체 발견 누적
             public float NetCooldown;
             public float SpeedJitter;
+            public List<Vector2> Path = new List<Vector2>();
+            public float PathTimer;
             public RectTransform Root;
             public RectTransform Cone;
             public Image ConeImage;
@@ -148,6 +151,7 @@ namespace ThreeDragons.UI
         private int _reinforcements;
         private int _kills;
 
+        private CityQuarterLayout _layout;
         private RectTransform _root;
         private RectTransform _arena;
         private Text _hud;
@@ -243,11 +247,21 @@ namespace ThreeDragons.UI
             _arena = UiFactory.CreatePanel(_root, "Arena",
                 GroundColor());
             Place(_arena, 0, -28, ArenaW, ArenaH);
-            BuildTerrain();
-            BuildBuildings();
+            // 전 도시 공용 쿼터뷰 템플릿: 지형/수치로 결정되는
+            // 건물 배치 위에 잠입 구역(농지·상가·관청)을 얹습니다.
+            CityQuarterLayout layout = CityQuarterView.Generate(
+                _city, _cs, _isCapital);
+            _layout = layout;
+            CityQuarterView.Render(_arena, layout,
+                new CityQuarterView.RenderOptions
+                {
+                    Night = true,
+                    ShowLabels = false,
+                    ShowPatrolRoutes = _intel >= 70,
+                });
+            BuildBuildings(layout);
             BuildExit();
             BuildPatrols();
-            if (_intel >= 70) BuildPatrolRoutes();
             BuildPlayer();
 
             _status = UiFactory.CreateText(_root, "Status",
@@ -278,155 +292,27 @@ namespace ThreeDragons.UI
             return new Color(0.17f, 0.22f, 0.15f);
         }
 
-        private void BuildTerrain()
+        private void BuildBuildings(CityQuarterLayout layout)
         {
-            List<string> t = _city.terrain;
-            // 성벽 테두리
-            RectTransform wall = UiFactory.CreatePanel(_arena, "Wall",
-                new Color(0.38f, 0.34f, 0.30f, 0.9f));
-            Place(wall, 0, ArenaH / 2f - 8, ArenaW, 16);
-            RectTransform wallL = UiFactory.CreatePanel(_arena, "WallL",
-                new Color(0.38f, 0.34f, 0.30f, 0.9f));
-            Place(wallL, -ArenaW / 2f + 8, 0, 16, ArenaH);
-            RectTransform wallR = UiFactory.CreatePanel(_arena, "WallR",
-                new Color(0.38f, 0.34f, 0.30f, 0.9f));
-            Place(wallR, ArenaW / 2f - 8, 0, 16, ArenaH);
-            // 강/해안: 아래쪽 물줄기
-            if (t != null && (t.Contains("river") ||
-                              t.Contains("coast") ||
-                              t.Contains("lake")))
-            {
-                RectTransform river = UiFactory.CreatePanel(_arena,
-                    "River", new Color(0.16f, 0.34f, 0.55f, 0.85f));
-                Place(river, 0, -ArenaH / 2f + 34, ArenaW, 52);
-                for (int i = 0; i < 14; i++)
-                {
-                    RectTransform wave = UiFactory.CreatePanel(
-                        _arena, "Wave",
-                        new Color(0.55f, 0.80f, 1f, 0.5f));
-                    Image wi = wave.GetComponent<Image>();
-                    if (wi != null)
-                    {
-                        wi.sprite = MinigameFx.RingSprite();
-                        wi.raycastTarget = false;
-                    }
-                    Place(wave, -540 + i * 82,
-                        -ArenaH / 2f + 26 + (i % 3) * 12, 44, 16);
-                }
-            }
-            // 산지: 삼각형 대신 회전 사각 봉우리
-            if (t != null && (t.Contains("mountain") ||
-                              t.Contains("mountain_foot")))
-            {
-                for (int i = 0; i < 7; i++)
-                {
-                    RectTransform peak = UiFactory.CreatePanel(
-                        _arena, "Peak",
-                        new Color(0.42f, 0.40f, 0.38f, 0.9f));
-                    peak.localRotation = Quaternion.Euler(0, 0, 45);
-                    float px = -520 + i * 170 + (_rng.Next(50) - 25);
-                    Place(peak, px, ArenaH / 2f - 58, 62, 62);
-                }
-            }
-            // 중앙 도로 (십자)
-            RectTransform roadV = UiFactory.CreatePanel(_arena,
-                "RoadV", new Color(0.45f, 0.38f, 0.27f, 0.55f));
-            Place(roadV, 0, 0, 74, ArenaH);
-            RectTransform roadH = UiFactory.CreatePanel(_arena,
-                "RoadH", new Color(0.45f, 0.38f, 0.27f, 0.55f));
-            Place(roadH, 0, -40, ArenaW, 64);
-            // 반짝이는 밤 분위기
-            MinigameFx.SparkleField(_arena, new Color(0.8f, 0.85f, 1f), 26);
-        }
-
-        private void BuildBuildings()
-        {
-            int importance = Math.Max(1, Math.Min(5,
-                _city.importance));
-            float scale = 0.85f + importance * 0.09f;
-            int cultivation = _cs != null ? _cs.Cultivation : 50;
-            int commerce = _cs != null ? _cs.Commerce : 50;
-
-            // 농지: 왼쪽 위. 개간수치가 높을수록 논밭이 넓고 푸름
-            Building farm = AddBuilding(BuildingKind.Farm,
-                new Vector2(-385, 150),
-                new Vector2((250 + cultivation * 1.1f) * scale,
-                    185 * scale));
-            int plots = 3 + cultivation / 22;
-            for (int i = 0; i < plots; i++)
-            {
-                RectTransform plot = UiFactory.CreatePanel(farm.Root,
-                    "Plot", i % 2 == 0
-                        ? new Color(0.30f, 0.55f, 0.22f)
-                        : new Color(0.55f, 0.62f, 0.25f));
-                float pw = farm.Size.x / plots - 8;
-                Place(plot,
-                    -farm.Size.x / 2f + pw / 2f + 4 + i * (pw + 8),
-                    -8, pw, farm.Size.y - 56);
-                RectTransform sprout = UiFactory.CreatePanel(plot,
-                    "Sprout", new Color(0.75f, 0.95f, 0.45f, 0.8f));
-                Image si = sprout.GetComponent<Image>();
-                if (si != null)
-                {
-                    si.sprite = MinigameFx.LeafSprite();
-                    si.raycastTarget = false;
-                }
-                Place(sprout, 0, 18, 40, 40);
-            }
-
-            // 상가: 오른쪽 위. 상업수치가 높을수록 점포가 많음
-            Building market = AddBuilding(BuildingKind.Market,
-                new Vector2(385, 150),
-                new Vector2((250 + commerce * 1.1f) * scale,
-                    185 * scale));
-            int stalls = 3 + commerce / 20;
-            for (int i = 0; i < stalls; i++)
-            {
-                float sx = -market.Size.x / 2f + 42 +
-                           i * (market.Size.x - 70) /
-                           Math.Max(1, stalls - 1);
-                RectTransform stall = UiFactory.CreatePanel(
-                    market.Root, "Stall",
-                    new Color(0.55f, 0.38f, 0.22f));
-                Place(stall, sx, -18, 58, 74);
-                RectTransform awning = UiFactory.CreatePanel(stall,
-                    "Awning", i % 2 == 0
-                        ? new Color(0.75f, 0.30f, 0.25f)
-                        : new Color(0.25f, 0.45f, 0.70f));
-                Place(awning, 0, 44, 68, 22);
-                RectTransform coin = UiFactory.CreatePanel(stall,
-                    "Coin", new Color(1f, 0.85f, 0.35f));
-                Image ci = coin.GetComponent<Image>();
-                if (ci != null)
-                {
-                    ci.sprite = MinigameFx.CoinSprite();
-                    ci.raycastTarget = false;
-                }
-                Place(coin, 0, 2, 34, 34);
-            }
-
-            // 관청/궁전: 중앙 위 (수도면 궁전, 더 크고 화려함)
-            Building office = AddBuilding(BuildingKind.Office,
-                new Vector2(0, 178),
-                new Vector2((_isCapital ? 300 : 235) * scale,
-                    (_isCapital ? 215 : 180) * scale));
-            RectTransform castle = UiFactory.CreatePanel(office.Root,
-                "Castle", Color.white);
-            Image castleImg = castle.GetComponent<Image>();
-            if (castleImg != null)
-            {
-                castleImg.sprite = UiTheme.CastleSprite();
-                castleImg.color = _isCapital
-                    ? new Color(1f, 0.92f, 0.70f)
-                    : new Color(0.85f, 0.85f, 0.90f);
-                castleImg.raycastTarget = false;
-            }
-            Place(castle, 0, -6, office.Size.x * 0.72f,
-                office.Size.y * 0.78f);
+            // 건물 위치·크기·세부 개수는 쿼터뷰 템플릿이 결정합니다.
+            // 여기서는 조사 구역(중심점·진행바·체크)만 얹습니다.
+            QuarterBuildingLayout farm =
+                layout.Find(QuarterBuilding.Farm);
+            QuarterBuildingLayout shops =
+                layout.Find(QuarterBuilding.Shops);
+            QuarterBuildingLayout office =
+                layout.Find(QuarterBuilding.Office);
+            AddBuilding(BuildingKind.Farm, farm.Pos, farm.Size)
+                .Route = farm.PatrolRoute;
+            AddBuilding(BuildingKind.Market, shops.Pos, shops.Size)
+                .Route = shops.PatrolRoute;
+            Building officeBuilding = AddBuilding(
+                BuildingKind.Office, office.Pos, office.Size);
+            officeBuilding.Route = office.PatrolRoute;
             if (_isCapital)
             {
                 RectTransform flag = UiFactory.CreatePanel(
-                    office.Root, "Flag", Color.white);
+                    officeBuilding.Root, "Flag", Color.white);
                 Image fi = flag.GetComponent<Image>();
                 if (fi != null)
                 {
@@ -437,6 +323,7 @@ namespace ThreeDragons.UI
                 Place(flag, 0, office.Size.y / 2f - 4, 56, 56);
                 RealFx.Wave(flag, 1.1f);
             }
+            _exitPos = layout.GatePos;
         }
 
         private Building AddBuilding(BuildingKind kind, Vector2 pos,
@@ -445,10 +332,10 @@ namespace ThreeDragons.UI
             RectTransform root = UiFactory.CreatePanel(_arena,
                 "Building_" + kind,
                 kind == BuildingKind.Farm
-                    ? new Color(0.22f, 0.34f, 0.17f, 0.95f)
+                    ? new Color(0.22f, 0.34f, 0.17f, 0.30f)
                     : kind == BuildingKind.Market
-                        ? new Color(0.36f, 0.27f, 0.18f, 0.95f)
-                        : new Color(0.30f, 0.27f, 0.34f, 0.95f));
+                        ? new Color(0.36f, 0.27f, 0.18f, 0.30f)
+                        : new Color(0.30f, 0.27f, 0.34f, 0.30f));
             Place(root, pos.x, pos.y, size.x, size.y);
             string label = kind == BuildingKind.Farm
                 ? L.Get("spy_inf_farm")
@@ -507,7 +394,6 @@ namespace ThreeDragons.UI
 
         private void BuildExit()
         {
-            _exitPos = new Vector2(0, -ArenaH / 2f + 62);
             RectTransform gate = UiFactory.CreatePanel(_arena, "Exit",
                 new Color(0.30f, 0.55f, 0.35f, 0.95f));
             Place(gate, _exitPos.x, _exitPos.y, 150, 66);
@@ -535,38 +421,6 @@ namespace ThreeDragons.UI
             }
         }
 
-        /// <summary>지력 70+: 순찰 경로가 옅게 표시되어 경로만
-        /// 피해 움직일 수 있습니다 (지력형 플레이).</summary>
-        private void BuildPatrolRoutes()
-        {
-            float alpha = 0.16f + (_intel - 70) * 0.006f;
-            var drawn = new List<Building>();
-            foreach (Patrol patrol in _patrols)
-            {
-                if (patrol.Home == null ||
-                    drawn.Contains(patrol.Home)) continue;
-                drawn.Add(patrol.Home);
-                for (int i = 0; i < patrol.Waypoints.Count; i++)
-                {
-                    Vector2 a = patrol.Waypoints[i];
-                    Vector2 b = patrol.Waypoints[
-                        (i + 1) % patrol.Waypoints.Count];
-                    Vector2 mid = (a + b) * 0.5f;
-                    float len = Vector2.Distance(a, b);
-                    RectTransform line = UiFactory.CreatePanel(
-                        _arena, "PatrolRoute",
-                        new Color(0.65f, 0.85f, 1f, alpha));
-                    Image img = line.GetComponent<Image>();
-                    if (img != null) img.raycastTarget = false;
-                    Place(line, mid.x, mid.y, len, 5);
-                    line.localRotation = Quaternion.Euler(0, 0,
-                        Mathf.Atan2(b.y - a.y, b.x - a.x) *
-                        Mathf.Rad2Deg);
-                    line.SetSiblingIndex(1);
-                }
-            }
-        }
-
         private Patrol AddPatrol(Building home)
         {
             Patrol p = new Patrol
@@ -575,12 +429,17 @@ namespace ThreeDragons.UI
                 SpeedJitter = 0.9f + (float)_rng.NextDouble() * 0.25f,
                 NetCooldown = 2f + (float)_rng.NextDouble() * 2f,
             };
-            float hx = home.Size.x / 2f + 46;
-            float hy = home.Size.y / 2f + 40;
-            p.Waypoints.Add(home.Pos + new Vector2(-hx, -hy));
-            p.Waypoints.Add(home.Pos + new Vector2(hx, -hy));
-            p.Waypoints.Add(home.Pos + new Vector2(hx, hy));
-            p.Waypoints.Add(home.Pos + new Vector2(-hx, hy));
+            if (home.Route != null && home.Route.Count > 0)
+                p.Waypoints.AddRange(home.Route);
+            else
+            {
+                float hx = home.Size.x / 2f + 46;
+                float hy = home.Size.y / 2f + 40;
+                p.Waypoints.Add(home.Pos + new Vector2(-hx, -hy));
+                p.Waypoints.Add(home.Pos + new Vector2(hx, -hy));
+                p.Waypoints.Add(home.Pos + new Vector2(hx, hy));
+                p.Waypoints.Add(home.Pos + new Vector2(-hx, hy));
+            }
             p.WaypointIndex = _rng.Next(p.Waypoints.Count);
             p.Pos = p.Waypoints[p.WaypointIndex];
 
@@ -851,12 +710,20 @@ namespace ThreeDragons.UI
                               (_slowTimer > 0f ? 0.45f : 1f) *
                               (_carrying != null
                                   ? 0.40f + _might * 0.004f : 1f);
-                _playerPos += move * speed * dt;
+                // 건물 충돌: 단단한 건물은 통과 불가 (축 분리 이동이라
+                // 벽을 따라 미끄러집니다). 농지·상가·관청 마당은
+                // 조사 구역이라 중심점까지 들어갈 수 있습니다.
+                Vector2 step = move * speed * dt;
+                Vector2 tryX = _playerPos + new Vector2(step.x, 0);
+                if (!CityQuarterView.PointInSolid(_layout, tryX, 14f))
+                    _playerPos = tryX;
+                Vector2 tryY = _playerPos + new Vector2(0, step.y);
+                if (!CityQuarterView.PointInSolid(_layout, tryY, 14f))
+                    _playerPos = tryY;
                 _playerPos.x = Mathf.Clamp(_playerPos.x,
                     -ArenaW / 2f + 30, ArenaW / 2f - 30);
                 _playerPos.y = Mathf.Clamp(_playerPos.y,
                     -ArenaH / 2f + 30, ArenaH / 2f - 30);
-                // 건물 안 중심점까지 들어갈 수 있습니다.
             }
             Place(_playerRoot, _playerPos.x, _playerPos.y, 42, 42);
             _playerRoot.localRotation = Quaternion.Euler(0, 0,
@@ -1230,35 +1097,20 @@ namespace ThreeDragons.UI
             float security = _cs != null ? _cs.Security : 50;
             if (p.Alerted)
             {
-                Vector2 to = _playerPos - p.Pos;
-                if (to.magnitude > 34f)
-                {
-                    p.Facing = to.normalized;
-                    float speed = (168f + security * 0.35f) *
-                                  p.SpeedJitter;
-                    p.Pos += p.Facing * speed * dt;
-                }
-                else if (to.magnitude > 1f)
-                    p.Facing = to.normalized;
+                float speed = (168f + security * 0.35f) *
+                              p.SpeedJitter;
+                ChaseAlongRoads(p, speed, dt, 34f);
                 return;
             }
             if (p.Suspicious && seesPlayer)
             {
-                // 의심 단계: 플레이어를 주시하며 천천히 접근
-                Vector2 to = _playerPos - p.Pos;
-                if (to.magnitude > 70f)
-                {
-                    p.Facing = to.normalized;
-                    p.Pos += p.Facing * (_redAlert ? 98f : 62f) * dt;
-                }
-                else if (to.magnitude > 1f)
-                    p.Facing = to.normalized;
+                // 의심 단계: 도로를 따라 천천히 접근
+                ChaseAlongRoads(p, _redAlert ? 98f : 62f, dt, 70f);
                 return;
             }
             if (p.PauseTimer > 0f)
             {
                 p.PauseTimer -= dt;
-                // 멈춰서 좌우를 살핌
                 float sway = Mathf.Sin(Time.time * 1.6f +
                                        p.SpeedJitter * 10f) * 0.6f;
                 Vector2 baseDir = p.Facing;
@@ -1267,6 +1119,7 @@ namespace ThreeDragons.UI
                     Mathf.Sin(ang));
                 return;
             }
+            // 일반 순찰: 도로 회랑 루프 웨이포인트
             Vector2 target = p.Waypoints[p.WaypointIndex];
             Vector2 delta = target - p.Pos;
             if (delta.magnitude < 14f)
@@ -1279,11 +1132,52 @@ namespace ThreeDragons.UI
                 return;
             }
             p.Facing = delta.normalized;
-            // 빨간 경계: 순찰 속도 1.5배
             float patrolSpeed = (86f + security * 0.30f) *
                                 p.SpeedJitter *
                                 (_redAlert ? 1.5f : 1f);
             p.Pos += p.Facing * patrolSpeed * dt;
+        }
+
+        /// <summary>
+        /// 추격 이동: 직선이 건물을 가로지르면 도로 그래프 A*
+        /// 경로를 따라갑니다. 0.4초마다 경로를 다시 계산합니다.
+        /// </summary>
+        private void ChaseAlongRoads(Patrol p, float speed, float dt,
+            float stopDist)
+        {
+            Vector2 toPlayer = _playerPos - p.Pos;
+            if (toPlayer.magnitude <= stopDist)
+            {
+                if (toPlayer.magnitude > 1f)
+                    p.Facing = toPlayer.normalized;
+                return;
+            }
+            p.PathTimer -= dt;
+            if (p.PathTimer <= 0f || p.Path.Count == 0)
+            {
+                p.Path = CityQuarterView.FindRoadPath(
+                    _layout, p.Pos, _playerPos);
+                p.PathTimer = 0.4f;
+            }
+            Vector2 target = p.Path.Count > 0
+                ? p.Path[0] : _playerPos;
+            Vector2 delta = target - p.Pos;
+            if (delta.magnitude < 16f && p.Path.Count > 1)
+            {
+                p.Path.RemoveAt(0);
+                target = p.Path[0];
+                delta = target - p.Pos;
+            }
+            if (delta.magnitude > 1f)
+            {
+                p.Facing = delta.normalized;
+                Vector2 next = p.Pos + p.Facing * speed * dt;
+                // 안전장치: 단단한 건물 안으로는 들어가지 않음
+                if (!CityQuarterView.PointInSolid(_layout, next, 12f))
+                    p.Pos = next;
+                else
+                    p.PathTimer = 0f; // 다음 프레임 경로 재계산
+            }
         }
 
         private void RefreshPatrolVisual(Patrol p)
@@ -1359,10 +1253,10 @@ namespace ThreeDragons.UI
                 if (_redAlertSpawns >= 6) break;
                 _redAlertSpawns++;
                 Patrol p = AddPatrol(home);
-                p.Pos = home.Pos + new Vector2(
-                    (_rng.Next(2) == 0 ? -1 : 1) *
-                    (home.Size.x / 2f + 30),
-                    -home.Size.y / 2f - 30);
+                // 도로 루프 모서리에서 등장
+                p.Pos = home.Route != null && home.Route.Count > 0
+                    ? home.Route[_rng.Next(home.Route.Count)]
+                    : NearestRoadNode(home.Pos);
                 p.Facing = Vector2.down;
                 RefreshPatrolVisual(p);
                 MinigameFx.Burst(_arena, p.Pos,
@@ -1433,8 +1327,8 @@ namespace ThreeDragons.UI
                 Building home = _buildings[
                     _rng.Next(_buildings.Count)];
                 Patrol p = AddPatrol(home);
-                p.Pos = home.Pos + new Vector2(0,
-                    -home.Size.y / 2f - 34);
+                // 건물에서 나와 가장 가까운 도로 노드에 등장
+                p.Pos = NearestRoadNode(home.Pos);
                 p.Alerted = true;
                 _status.text = L.Get("spy_inf_reinforcement");
                 SoundManager.Ensure().PlaySfx("tick");
@@ -1666,19 +1560,28 @@ namespace ThreeDragons.UI
         }
 
         /// <summary>순찰 경로(건물 주변 웨이포인트 루트) 위인지.</summary>
+        private Vector2 NearestRoadNode(Vector2 pos)
+        {
+            Vector2 best = pos;
+            float bd = float.MaxValue;
+            if (_layout != null)
+                foreach (Vector2 node in _layout.RoadNodes)
+                {
+                    float d = Vector2.Distance(node, pos);
+                    if (d < bd) { bd = d; best = node; }
+                }
+            return best;
+        }
+
         private bool OnPatrolRoute(Vector2 pos)
         {
-            foreach (Patrol p in _patrols)
+            // 도로 위(간선 46 이내)에 버린 시체는 발견됩니다.
+            if (_layout == null) return false;
+            foreach (int[] e in _layout.RoadEdges)
             {
-                if (p.Waypoints.Count < 2) continue;
-                for (int i = 0; i < p.Waypoints.Count; i++)
-                {
-                    Vector2 a = p.Waypoints[i];
-                    Vector2 b = p.Waypoints[
-                        (i + 1) % p.Waypoints.Count];
-                    if (DistanceToSegment(pos, a, b) <= 46f)
-                        return true;
-                }
+                if (DistanceToSegment(pos, _layout.RoadNodes[e[0]],
+                        _layout.RoadNodes[e[1]]) <= 46f)
+                    return true;
             }
             return false;
         }

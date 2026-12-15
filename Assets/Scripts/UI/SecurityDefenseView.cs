@@ -169,6 +169,21 @@ namespace ThreeDragons.UI
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.09f, 0.10f, 0.08f, 0.98f);
 
+            // 도시 쿼터뷰 템플릿을 배경으로 (격자 뒤 도시 전경)
+            if (_city != null)
+            {
+                CityQuarterLayout quarter = CityQuarterView.Generate(
+                    _city, _cs, false);
+                RectTransform quarterRoot = CityQuarterView.Render(
+                    root, quarter,
+                    new CityQuarterView.RenderOptions
+                    {
+                        Night = true, ShowLabels = false,
+                    });
+                quarterRoot.anchoredPosition = new Vector2(0, -30);
+                quarterRoot.localScale = new Vector3(0.96f, 0.96f, 1f);
+            }
+
             Text title = UiFactory.CreateText(root, "Title",
                 L.F("td_title", _city != null ? L.Name(_city) : "",
                     _cs != null ? _cs.Security : 0),

@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""전 도시 쿼터뷰 레이아웃 전수 검증.
+
+CityQuarterView.Generate와 같은 규칙(슬롯/지터/크기 상한)을 재현해
+120개 도시 x 수치 조합(최소/중간/최대)에서 건물 범위·겹침을 검사한다.
+슬롯 좌표를 바꾸면 CityQuarterView.cs와 이 파일을 함께 바꿀 것.
+"""
+import json
+import os
+import sys
+
+ARENA_W, ARENA_H = 1180.0, 600.0
+SLOT_POS = [
+    (0, 160), (-402, 160), (402, 160), (-402, -20), (402, -20),
+    (-150, -20), (150, -20), (-402, -160), (402, -160),
+    (-150, -160), (150, -160), (0, -256),
+]
+SLOT_MAX = [
+    (280, 170), (260, 170), (260, 170), (260, 110), (260, 110),
+    (180, 110), (180, 110), (260, 90), (260, 90),
+    (180, 90), (180, 90), (150, 52),
+]
+# 슬롯별 순찰 루프 (minX, minY, maxX, maxY): 전부 도로 회랑 위
+SLOT_ROUTE = [
+    (-256, 55, 256, 262), (-545, 55, -256, 262),
+    (256, 55, 545, 262), (-545, -95, -256, 55),
+    (256, -95, 545, 55), (-256, -95, 0, 55),
+    (0, -95, 256, 55), (-545, -218, -256, -95),
+    (256, -218, 545, -95), (-256, -218, 0, -95),
+    (0, -218, 256, -95), (-256, -218, 256, -218),
+]
+SOLID = {"Barracks", "Warehouse", "Market", "Tavern", "Residence",
+         "Houses", "Landmark", "Gate"}
+LANDMARKS = {
+    "luoyang", "changan", "xuchang", "ye", "chengdu", "jianye",
+    "wuchang", "xiangyang", "hanzhong", "tongguan", "hulao",
+    "jiameng", "jiangling", "chaisang", "beiping", "dunhuang",
+    "nanzhong", "liaodong",
+}
+
+
+def hash_seed(city_id):
+    h = 2166136261
+    for ch in city_id:
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h & 0x7FFFFFFF
+
+
+class Rng:
+    def __init__(self, seed):
+        self.s = seed
+
+    def next(self, maxv):
+        self.s = (self.s * 1103515245 + 12345) & 0x7FFFFFFF
+        return self.s % maxv if maxv > 0 else 0
+
+
+def template_for(city, is_capital):
+    t = city.get("terrain") or []
+    if is_capital or "capital" in t:
+        return "CapitalPalace"
+    if "desert" in t or "oasis" in t:
+        return "DesertOasis"
+    if "coast" in t or "island" in t:
+        return "CoastalPort"
+    if any(x in t for x in ("mountain", "pass", "gorge", "plateau")):
+        return "MountainFortress"
+    if "lake" in t or "basin" in t:
+        return "LakeBasin"
+    if "frontier" in t or "steppe" in t or city["importance"] <= 2:
+        return "FrontierTown"
+    if "river" in t:
+        return "Riverbank"
+    return "PlainMetropolis"
+
+
+def generate(city, stats, is_capital):
+    imp = max(1, min(5, city["importance"]))
+    cult, com, sec, train, dev, morale, troops = stats
+    template = template_for(city, is_capital)
+    rng = Rng(hash_seed(city["id"]))
+    swap = template in ("Riverbank", "CoastalPort") and rng.next(2) == 0
+    buildings = []
+
+    def add(slot, kind, w, h):
+        w = min(w, SLOT_MAX[slot][0])
+        h = min(h, SLOT_MAX[slot][1])
+        x = SLOT_POS[slot][0] + rng.next(9) - 4
+        y = SLOT_POS[slot][1] + rng.next(7) - 3
+        buildings.append((kind, x, y, w, h, slot))
+
+    add(0, "Palace" if is_capital else "Office",
+        (235 if is_capital else 195) + imp * 9,
+        (140 if is_capital else 115) + imp * 6)
+    add(2 if swap else 1, "Farm", 185 + cult * 0.75, 115 + cult * 0.55)
+    add(1 if swap else 2, "Shops", 185 + com * 0.75, 115 + com * 0.55)
+    add(3, "Barracks", 175 + train * 0.6 + min(25, troops // 400),
+        80 + train * 0.3)
+    add(4, "Warehouse", 170 + (com + dev) * 0.4, 80 + dev * 0.3)
+    add(5, "Market", 125 + com * 0.55, 75 + com * 0.35)
+    add(6, "Tavern", 120 + morale * 0.45 + com * 0.15, 75 + morale * 0.3)
+    add(7, "Residence", 170 + imp * 14, 70 + imp * 4)
+    add(8, "Houses", 170 + dev * 0.8, 68 + dev * 0.22)
+    add(9, "Houses", 130 + dev * 0.5, 62 + dev * 0.22)
+    if city["id"] in LANDMARKS:
+        add(10, "Landmark", 150 + imp * 6, 80)
+    else:
+        add(10, "Houses", 130 + dev * 0.5, 62 + dev * 0.22)
+    add(11, "Gate", 130 + sec * 0.2, 52)
+    return template, buildings
+
+
+def main():
+    path = os.path.join(os.path.dirname(__file__), "..",
+                        "Assets", "Data", "cities.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    cities = data["cities"] if isinstance(data, dict) else data
+    # (개간, 상업, 치안, 훈련, 개발, 민심, 병력)
+    stat_sets = [
+        (0, 0, 0, 0, 0, 0, 0),
+        (50, 50, 50, 50, 50, 65, 3000),
+        (100, 100, 100, 100, 100, 100, 20000),
+        (100, 0, 100, 0, 100, 0, 20000),
+        (0, 100, 0, 100, 0, 100, 0),
+    ]
+    errors = []
+    templates = {}
+    for city in cities:
+        for is_capital in (False, True):
+            for stats in stat_sets:
+                template, buildings = generate(city, stats, is_capital)
+                templates[template] = templates.get(template, 0) + 1
+                for kind, x, y, w, h, slot in buildings:
+                    if abs(x) + w / 2 > ARENA_W / 2 or \
+                            abs(y) + h / 2 > ARENA_H / 2:
+                        errors.append(
+                            f"{city['id']} {kind} out of bounds")
+                for i in range(len(buildings)):
+                    for j in range(i + 1, len(buildings)):
+                        a, b = buildings[i], buildings[j]
+                        if abs(a[1] - b[1]) < (a[3] + b[3]) / 2 and \
+                                abs(a[2] - b[2]) < (a[4] + b[4]) / 2:
+                            errors.append(
+                                f"{city['id']} overlap {a[0]}/{b[0]} "
+                                f"stats={stats} capital={is_capital}")
+    # 순찰 루프/도로 간선이 건물을 가로지르는지 검사
+    def seg_rect(a, b, rect):
+        minx, miny, maxx, maxy = rect
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t0, t1 = 0.0, 1.0
+        for p, q in ((-dx, a[0] - minx), (dx, maxx - a[0]),
+                     (-dy, a[1] - miny), (dy, maxy - a[1])):
+            if abs(p) < 1e-9:
+                if q < 0:
+                    return False
+            else:
+                t = q / p
+                if p < 0:
+                    if t > t1:
+                        return False
+                    t0 = max(t0, t)
+                else:
+                    if t < t0:
+                        return False
+                    t1 = min(t1, t)
+        return t0 < t1
+
+    road_xs = [-545, -256, 0, 256, 545]
+    road_ys = [262, 55, -95, -218]
+    nodes = [(x, y) for y in road_ys for x in road_xs
+             if not (x == 0 and y > 55)]
+    edges = []
+    for (x, y) in nodes:
+        for (x2, y2) in nodes:
+            if (x2 > x and y2 == y) or (y2 < y and x2 == x):
+                # 인접 노드만 (관청 위 우회 포함)
+                between = [n for n in nodes
+                           if (n[1] == y and x < n[0] < x2) or
+                           (n[0] == x and y2 < n[1] < y)]
+                if not between:
+                    edges.append(((x, y), (x2, y2)))
+    for city in cities:
+        for is_capital in (False, True):
+            for stats in stat_sets:
+                _, buildings = generate(city, stats, is_capital)
+                rects = [(k, (x - w / 2, y - h / 2,
+                              x + w / 2, y + h / 2))
+                         for k, x, y, w, h, slot in buildings]
+                for k, x, y, w, h, slot in buildings:
+                    r = SLOT_ROUTE[slot]
+                    loop = [(r[0], r[1]), (r[2], r[1])]
+                    if r[3] > r[1]:
+                        loop += [(r[2], r[3]), (r[0], r[3])]
+                    for i in range(len(loop)):
+                        a = loop[i]
+                        b = loop[(i + 1) % len(loop)]
+                        for bk, rect in rects:
+                            if seg_rect(a, b, rect):
+                                errors.append(
+                                    f"{city['id']} patrol {k} "
+                                    f"crosses {bk}")
+                for a, b in edges:
+                    for bk, rect in rects:
+                        if bk in SOLID and seg_rect(a, b, rect):
+                            errors.append(
+                                f"{city['id']} road {a}->{b} "
+                                f"crosses solid {bk}")
+    print(f"cities={len(cities)} checks="
+          f"{len(cities) * 2 * len(stat_sets)}")
+    print("templates:", dict(sorted(templates.items())))
+    if errors:
+        print("FAIL", len(errors))
+        for e in errors[:20]:
+            print(" ", e)
+        return 1
+    print("OK: no overlaps, all in bounds")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

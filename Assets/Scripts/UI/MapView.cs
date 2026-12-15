@@ -784,6 +784,97 @@ namespace ThreeDragons.UI
             return label;
         }
 
+
+        /// <summary>
+        /// 도시 쿼터뷰 전경: 템플릿 레이아웃으로 그리고 시장·주점·
+        /// 자택 건물을 누르면 해당 화면으로 진입합니다.
+        /// </summary>
+        private void ShowCityQuarter(City c)
+        {
+            RectTransform parent =
+                transform.parent as RectTransform ??
+                GetComponent<RectTransform>();
+            CityState cs;
+            _state.Cities.TryGetValue(c.id, out cs);
+            bool isCapital = _state.PlayerFaction != null &&
+                _state.PlayerFaction.Def != null &&
+                _state.PlayerFaction.Def.capital_city_id == c.id;
+            CityQuarterLayout layout = CityQuarterView.Generate(
+                c, cs, isCapital);
+
+            GameObject go = new GameObject("CityQuarterModal",
+                typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform root = go.GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = go.AddComponent<Image>();
+            bg.color = new Color(0.05f, 0.06f, 0.10f, 0.98f);
+
+            Text title = UiFactory.CreateText(root, "Title",
+                L.Name(c) + " — " + L.Get("quarter_city_view"),
+                27, UiFactory.Accent, TextAnchor.MiddleCenter);
+            title.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            title.rectTransform.anchoredPosition =
+                new Vector2(0, 338);
+            title.rectTransform.sizeDelta = new Vector2(1150, 38);
+
+            RectTransform arena = UiFactory.CreatePanel(root,
+                "QuarterArena", new Color(0, 0, 0, 0));
+            arena.anchorMin = new Vector2(0.5f, 0.5f);
+            arena.anchorMax = new Vector2(0.5f, 0.5f);
+            arena.pivot = new Vector2(0.5f, 0.5f);
+            arena.anchoredPosition = new Vector2(0, -16);
+            arena.sizeDelta = new Vector2(
+                CityQuarterView.ArenaW, CityQuarterView.ArenaH);
+            Image arenaImg = arena.GetComponent<Image>();
+            if (arenaImg != null) arenaImg.raycastTarget = false;
+
+            City captured = c;
+            CityQuarterView.Render(arena, layout,
+                new CityQuarterView.RenderOptions
+                {
+                    ShowLabels = true,
+                    Clickable = kind =>
+                        kind == QuarterBuilding.Market ||
+                        kind == QuarterBuilding.Tavern ||
+                        kind == QuarterBuilding.Residence,
+                    OnBuildingClick = kind =>
+                    {
+                        Destroy(go);
+                        if (kind == QuarterBuilding.Residence)
+                            ResidenceView.Show(parent, _state,
+                                captured, msg =>
+                                {
+                                    if (_onStateChanged != null)
+                                        _onStateChanged();
+                                    ShowCity(captured);
+                                });
+                        else
+                            CityLifeView.Show(parent, _state,
+                                captured,
+                                kind == QuarterBuilding.Tavern,
+                                msg =>
+                                {
+                                    RefreshColors();
+                                    if (_onStateChanged != null)
+                                        _onStateChanged();
+                                    ShowCity(captured);
+                                });
+                    },
+                });
+
+            Text hint = UiFactory.CreateText(root, "Hint",
+                L.Get("quarter_hint"), 16, UiFactory.TextSub,
+                TextAnchor.MiddleCenter);
+            hint.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            hint.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            hint.rectTransform.anchoredPosition =
+                new Vector2(0, -338);
+            hint.rectTransform.sizeDelta = new Vector2(1150, 30);
+            UiFactory.CreateBackButton(root, () => Destroy(go));
+        }
+
         private void ShowCity(City c)
         {
             _selected = c;
@@ -1356,6 +1447,20 @@ namespace ThreeDragons.UI
                             new Vector2(16f, y), new Vector2(-16f, 46f),
                             true);
                         y -= 52f;
+                    }
+                    // 도시 전경 (쿼터뷰): 건물 클릭으로 진입
+                    {
+                        City capturedCity = c;
+                        Button qb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Quarter", MenuIcon.Map,
+                            L.Get("quarter_city_view"), 16,
+                            new Color(0.30f, 0.45f, 0.40f),
+                            () => ShowCityQuarter(capturedCity));
+                        UiFactory.SetRect(qb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 40f),
+                            true);
+                        y -= 46f;
                     }
                     // 시장(명품 구입) / 주점(장수 만남): 장수 생활
                     {
