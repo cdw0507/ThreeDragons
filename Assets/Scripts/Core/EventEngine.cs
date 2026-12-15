@@ -262,8 +262,8 @@ namespace ThreeDragons.Core
                         if (faction != null && faction.Alive && target != null &&
                             state.Factions.TryGetValue(target, out tf) && tf.Alive)
                         {
+                            state.RegisterAlliance(fid, target);
                             string pair = GameState.PairKey(fid, target);
-                            state.Alliances.Add(pair);
                             state.WarUntilTurn.Remove(pair);
                         }
                         break;
@@ -300,9 +300,8 @@ namespace ThreeDragons.Core
                             ef.target_faction_id, actor);
                         if (fid != null && target != null)
                         {
+                            state.RegisterAlliance(fid, target, true);
                             string pair = GameState.PairKey(fid, target);
-                            state.Alliances.Add(pair);
-                            state.MarriageAlliances.Add(pair);
                             state.WarUntilTurn.Remove(pair);
                             state.AddRelation(fid, target, 25);
                         }

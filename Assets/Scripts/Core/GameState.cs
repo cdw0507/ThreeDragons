@@ -162,6 +162,15 @@ namespace ThreeDragons.Core
         // 혼인동맹 쌍 (동맹의 하위: 파기/배신 반발이 더 큼)
         public HashSet<string> MarriageAlliances =
             new HashSet<string>();
+        // 동맹 기간: pair -> 체결 턴 / 만료 턴. 기간을 지키면
+        // 신뢰도가 오르고, 만료 전 파기하면 남은 기간만큼 더
+        // 크게 떨어집니다.
+        public Dictionary<string, int> AllianceStartTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> AllianceUntilTurn =
+            new Dictionary<string, int>();
+        public const int AllianceMonths = 24;
+        public const int MarriageAllianceMonths = 36;
         // 동맹 파기 기록 pair -> "파기자세력|턴" (파기 후 공격 배신 판정)
         public Dictionary<string, string> BrokenAllianceRecord =
             new Dictionary<string, string>();
@@ -2136,6 +2145,97 @@ namespace ThreeDragons.Core
             return Alliances.Contains(PairKey(a, b));
         }
 
+        /// <summary>동맹 체결/갱신. 일반 동맹 24개월, 혼인동맹
+        /// 36개월 기간이 정해지고 갱신하면 만료가 연장됩니다.</summary>
+        public void RegisterAlliance(string a, string b,
+            bool marriage = false)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) ||
+                a == b) return;
+            string key = PairKey(a, b);
+            bool isNew = Alliances.Add(key);
+            if (marriage) MarriageAlliances.Add(key);
+            if (isNew || !AllianceStartTurn.ContainsKey(key))
+                AllianceStartTurn[key] = TurnCount;
+            int months = MarriageAlliances.Contains(key)
+                ? MarriageAllianceMonths : AllianceMonths;
+            int until;
+            AllianceUntilTurn.TryGetValue(key, out until);
+            AllianceUntilTurn[key] = Math.Max(until,
+                TurnCount + months);
+            WarUntilTurn.Remove(key);
+        }
+
+        public int AllianceMonthsLeft(string a, string b)
+        {
+            int until;
+            return AllianceUntilTurn.TryGetValue(PairKey(a, b),
+                out until) ? Math.Max(0, until - TurnCount) : 0;
+        }
+
+        public void ClearAlliancePeriod(string key)
+        {
+            AllianceStartTurn.Remove(key);
+            AllianceUntilTurn.Remove(key);
+        }
+
+        /// <summary>
+        /// 동맹 기간 유지 보상: 6개월마다 양쪽 군주 신뢰도 +1,
+        /// 만료까지 지키면 양쪽 +6(혼인동맹 +9)과 관계 +5를
+        /// 받고 동맹이 기간 만료로 종료됩니다(파기 아님).
+        /// </summary>
+        public void ProcessMonthlyAlliances()
+        {
+            foreach (string key in new List<string>(Alliances))
+            {
+                string[] parts = (key ?? "").Split('|');
+                if (parts.Length < 2) continue;
+                int until;
+                if (!AllianceUntilTurn.TryGetValue(key, out until))
+                {
+                    // 구버전 저장의 무기한 동맹은 지금부터 기간 부여
+                    AllianceStartTurn[key] = TurnCount;
+                    AllianceUntilTurn[key] = TurnCount +
+                        (MarriageAlliances.Contains(key)
+                            ? MarriageAllianceMonths : AllianceMonths);
+                    continue;
+                }
+                int start;
+                if (!AllianceStartTurn.TryGetValue(key, out start))
+                {
+                    start = until - AllianceMonths;
+                    AllianceStartTurn[key] = start;
+                }
+                bool marriage = MarriageAlliances.Contains(key);
+                Officer rulerA = RulerOf(parts[0]);
+                Officer rulerB = RulerOf(parts[1]);
+                if (TurnCount >= until)
+                {
+                    Alliances.Remove(key);
+                    MarriageAlliances.Remove(key);
+                    ClearAlliancePeriod(key);
+                    int bonus = marriage ? 9 : 6;
+                    if (rulerA != null) AddTrust(rulerA.id, bonus);
+                    if (rulerB != null) AddTrust(rulerB.id, bonus);
+                    AddRelation(parts[0], parts[1], 5);
+                    string msg = L.F("log_alliance_expired",
+                        FactionName(parts[0]), FactionName(parts[1]),
+                        bonus);
+                    AddLog(msg);
+                    if (parts[0] == PlayerFactionId ||
+                        parts[1] == PlayerFactionId)
+                        Alerts.Add(msg);
+                    continue;
+                }
+                int elapsed = TurnCount - start;
+                if (elapsed > 0 && elapsed % 6 == 0)
+                {
+                    if (rulerA != null) AddTrust(rulerA.id, 1);
+                    if (rulerB != null) AddTrust(rulerB.id, 1);
+                }
+            }
+        }
+
         public const int GiftCost = 500;
 
         /// <summary>자금 선물로 우호도 +15와 호의 누적. 호의는 외교
@@ -2193,7 +2293,7 @@ namespace ThreeDragons.Core
                 string key = PairKey(fromId, toId);
                 if (kind == DiplomacyKind.Alliance)
                 {
-                    Alliances.Add(key);
+                    RegisterAlliance(fromId, toId);
                     WarUntilTurn.Remove(key);
                     AddRelation(fromId, toId, 10);
                 }
@@ -2372,7 +2472,7 @@ namespace ThreeDragons.Core
             string key = PairKey(fromId, toId);
             if (kind == DiplomacyKind.Alliance)
             {
-                Alliances.Add(key);
+                RegisterAlliance(fromId, toId, offer.Marriage > 0);
                 WarUntilTurn.Remove(key);
                 AddRelation(fromId, toId, 10);
             }
@@ -2412,6 +2512,11 @@ namespace ThreeDragons.Core
             string key = PairKey(fromId, toId);
             if (!Alliances.Remove(key)) return null;
             bool marriage = MarriageAlliances.Remove(key);
+            int untilTurn;
+            int remaining = AllianceUntilTurn.TryGetValue(key,
+                out untilTurn)
+                ? Math.Max(0, untilTurn - TurnCount) : 0;
+            ClearAlliancePeriod(key);
             AddRelation(fromId, toId, marriage ? -45 : -30);
             DiplomaticGoodwill.Remove(key);
             // 파기 기록: 12개월 안에 공격하면 동맹 배신으로
@@ -2420,12 +2525,24 @@ namespace ThreeDragons.Core
                 (marriage ? "|m" : "");
             Officer breakRuler = RulerOf(fromId);
             if (breakRuler != null)
-                RecordBetrayal(breakRuler.id, marriage ? 14 : 8,
+            {
+                // 기간 만료 전 조기 파기: 남은 기간이 길수록
+                // 신뢰도 패널티가 커집니다(일반 최대 +12,
+                // 혼인동맹 최대 +18 추가).
+                int earlyPenalty = remaining <= 0 ? 0 : marriage
+                    ? Math.Min(18, (remaining * 2 + 2) / 3)
+                    : Math.Min(12, (remaining + 1) / 2);
+                RecordBetrayal(breakRuler.id,
+                    (marriage ? 14 : 8) + earlyPenalty,
                     "trust_reason_break_alliance");
+            }
             string msg = L.F(marriage
                     ? "log_marriage_alliance_broken"
                     : "log_alliance_broken",
                 FactionName(fromId), FactionName(toId));
+            if (remaining > 0)
+                msg += " " + L.F("log_alliance_broken_early",
+                    remaining);
             AddLog(msg);
             Alerts.Add(msg);
             return msg;
@@ -3043,6 +3160,7 @@ namespace ThreeDragons.Core
         /// </summary>
         public void ProcessMonthlyTrust()
         {
+            ProcessMonthlyAlliances();
             var ids = new HashSet<string>(OfficerTrust.Keys);
             foreach (string id in OfficerFaction.Keys) ids.Add(id);
             foreach (string id in ids)

@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 39;
+        public int version = 40;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -258,6 +258,11 @@ namespace ThreeDragons.Core
         public List<string> alliances = new List<string>();
         // v30: 혼인동맹 / 동맹 파기 기록 (구버전은 빈 값)
         public List<string> marriage_alliances = new List<string>();
+        // v40: 동맹 체결/만료 턴 (구버전은 로드 후 기간 부여)
+        public List<SaveRelation> alliance_start =
+            new List<SaveRelation>();
+        public List<SaveRelation> alliance_until =
+            new List<SaveRelation>();
         public List<SaveRelation> broken_alliances =
             new List<SaveRelation>();
         public List<string> log = new List<string>();
@@ -511,6 +516,14 @@ namespace ThreeDragons.Core
                 d.relations.Add(new SaveRelation { pair = kv.Key, value = kv.Value });
             d.alliances.AddRange(state.Alliances);
             d.marriage_alliances.AddRange(state.MarriageAlliances);
+            foreach (KeyValuePair<string, int> kv in
+                     state.AllianceStartTurn)
+                d.alliance_start.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.AllianceUntilTurn)
+                d.alliance_until.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, string> kv in
                      state.BrokenAllianceRecord)
             {
@@ -1547,6 +1560,19 @@ namespace ThreeDragons.Core
                 foreach (string pair in d.alliances)
                     if (!string.IsNullOrEmpty(pair)) state.Alliances.Add(pair);
             state.MarriageAlliances.Clear();
+            state.AllianceStartTurn.Clear();
+            state.AllianceUntilTurn.Clear();
+            if (d.version >= 40)
+            {
+                if (d.alliance_start != null)
+                    foreach (SaveRelation sr in d.alliance_start)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.AllianceStartTurn[sr.pair] = sr.value;
+                if (d.alliance_until != null)
+                    foreach (SaveRelation sr in d.alliance_until)
+                        if (sr != null && !string.IsNullOrEmpty(sr.pair))
+                            state.AllianceUntilTurn[sr.pair] = sr.value;
+            }
             state.BrokenAllianceRecord.Clear();
             if (d.version >= 30)
             {

@@ -849,7 +849,8 @@ namespace ThreeDragons.Core
                 {
                     string pair = GameState.PairKey(
                         FamilyWinnerFactionId, FamilyOriginFactionId);
-                    State.Alliances.Add(pair);
+                    State.RegisterAlliance(FamilyWinnerFactionId,
+                        FamilyOriginFactionId, true);
                     int until;
                     State.NonAggressionUntilTurn.TryGetValue(pair,
                         out until);

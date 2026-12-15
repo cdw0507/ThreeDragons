@@ -3173,7 +3173,10 @@ namespace ThreeDragons.UI
                 }, 44f);
                 if (_state.AreAllied(_state.PlayerFactionId, other.Id))
                 {
-                    AddRow(content, L.Get("break_alliance_button"), UiFactory.PanelLight,
+                    AddRow(content, L.F("break_alliance_button_months",
+                        _state.AllianceMonthsLeft(
+                            _state.PlayerFactionId, other.Id)),
+                        UiFactory.PanelLight,
                         () =>
                         {
                             _state.BreakAlliance(_state.PlayerFactionId, captured.Id);

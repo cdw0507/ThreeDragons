@@ -3491,8 +3491,7 @@ namespace ThreeDragons.Core
                 state.OfficerCity[bride.id] = targetCity;
             state.OfficerLoyalty[bride.id] = 70;
             string key = GameState.PairKey(fromId, toId);
-            state.Alliances.Add(key);
-            state.MarriageAlliances.Add(key);
+            state.RegisterAlliance(fromId, toId, true);
             state.WarUntilTurn.Remove(key);
             state.AddRelation(fromId, toId, 30);
             string msg = L.F("log_marriage_alliance",
@@ -3532,7 +3531,7 @@ namespace ThreeDragons.Core
                 state.OfficerCity[bride.id] = targetCity;
             state.OfficerLoyalty[bride.id] = 70;
             string key = GameState.PairKey(fromId, toId);
-            state.MarriageAlliances.Add(key);
+            state.RegisterAlliance(fromId, toId, true);
             state.AddRelation(fromId, toId, rank == "primary" ? 25 : 15);
             return true;
         }
@@ -3685,6 +3684,7 @@ namespace ThreeDragons.Core
                 {
                     marriageAllianceBroken = true;
                     state.Alliances.Remove(key);
+                    state.ClearAlliancePeriod(key);
                     if (detected)
                     {
                         // 발각: 계략자 세력에 전 세력 적대감
