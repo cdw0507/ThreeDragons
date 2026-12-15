@@ -32,7 +32,12 @@ namespace ThreeDragons.UI
     ///   빨간 경계 상태가 되어 건물 주변 순찰 병력이 늘고
     ///   속도가 빨라지며, 그 사이 발각되면 바로 순찰자들이
     ///   그물을 포함해 몰려옵니다. 10초가 지나면 일반 순찰로
-    ///   복귀합니다.
+    ///   복귀합니다. 급습 처리한 시체 위에는 옷 줍기 아이콘이
+    ///   뜨고, 누르면 그 순찰병 옷으로 변복합니다. 옷 벗은
+    ///   시체는 들쳐업기 아이콘으로 들쳐업을 수 있고(이동
+    ///   느려짐), 손/발 키(J/Z/F)로 순찰 경로가 아닌 곳에
+    ///   내려놓으면 순찰병력이 발견하지 못합니다. 순찰 경로
+    ///   위에 내려놓으면 발견되어 경계 상태가 됩니다.
     /// - 패스(자동 처리)와 뒤로(시작 전 취소/진행 중 현재 정보로
     ///   탈출 정산)를 유지합니다. 자문 성공확률은 도시 패널의
     ///   첩보 자문(AdvisorCounsel.Spy)에 잠입 예상치가 함께
@@ -91,7 +96,13 @@ namespace ThreeDragons.UI
         private class Corpse
         {
             public Vector2 Pos;
+            public Patrol PatrolRef;
             public bool Discovered; // 이미 경계를 일으켰는지
+            public bool HasClothes = true;
+            public bool Concealed;  // 경로 아닌 곳에 숨겨 발견 불가
+            public bool Carried;
+            public RectTransform IconRoot;
+            public Text IconLabel;
         }
 
         private class Net
@@ -141,7 +152,10 @@ namespace ThreeDragons.UI
         private float _slowTimer;
         private float _exitArmTimer;
         private BuildingKind _disguise = BuildingKind.Farm;
+        private bool _uniformDisguise; // 시체 옷(순찰병복) 착용 중
         private bool _inBuildingZone;
+        private Building _zoneBuilding;
+        private Corpse _carrying;      // 들쳐업은 시체
         private Vector2 _exitPos;
 
         private readonly List<Building> _buildings =
@@ -630,6 +644,8 @@ namespace ThreeDragons.UI
         {
             if (_intel >= 100)
                 return new Color(0.72f, 0.58f, 0.22f); // 궁전호위병
+            if (_uniformDisguise)
+                return new Color(0.30f, 0.38f, 0.62f); // 순찰병복
             switch (_disguise)
             {
                 case BuildingKind.Farm:
@@ -644,6 +660,8 @@ namespace ThreeDragons.UI
         private string DisguiseName()
         {
             if (_intel >= 100) return L.Get("spy_inf_guard");
+            if (_uniformDisguise)
+                return L.F("spy_inf_uniform", BuildingName(_disguise));
             switch (_disguise)
             {
                 case BuildingKind.Farm:
@@ -653,6 +671,16 @@ namespace ThreeDragons.UI
                 default:
                     return L.Get("spy_inf_office_guard");
             }
+        }
+
+        private string BuildingName(BuildingKind kind)
+        {
+            return kind == BuildingKind.Farm
+                ? L.Get("spy_inf_farm")
+                : kind == BuildingKind.Market
+                    ? L.Get("spy_inf_market")
+                    : _isCapital ? L.Get("spy_inf_palace")
+                                 : L.Get("spy_inf_office");
         }
 
         private void RefreshDisguiseLabel()
@@ -691,6 +719,7 @@ namespace ThreeDragons.UI
             if (_exitArmTimer < 3f) _exitArmTimer += dt;
 
             UpdatePlayer(dt);
+            UpdateCorpses();
             UpdateBuildings(dt);
             UpdatePatrols(dt);
             UpdateRedAlert(dt);
@@ -727,7 +756,8 @@ namespace ThreeDragons.UI
                 move = move.normalized;
                 _playerFacing = move;
                 float speed = (running ? RunSpeed : PlayerSpeed) *
-                              (_slowTimer > 0f ? 0.45f : 1f);
+                              (_slowTimer > 0f ? 0.45f : 1f) *
+                              (_carrying != null ? 0.55f : 1f);
                 _playerPos += move * speed * dt;
                 _playerPos.x = Mathf.Clamp(_playerPos.x,
                     -ArenaW / 2f + 30, ArenaW / 2f - 30);
@@ -761,10 +791,18 @@ namespace ThreeDragons.UI
                 _playerLabel.rectTransform.localRotation =
                     Quaternion.Inverse(_playerRoot.localRotation);
 
-            if ((Input.GetKeyDown(KeyCode.J) ||
-                 Input.GetKeyDown(KeyCode.Z) ||
-                 Input.GetKeyDown(KeyCode.F)) &&
-                _attackCooldown <= 0f)
+            bool handFootKey = Input.GetKeyDown(KeyCode.J) ||
+                               Input.GetKeyDown(KeyCode.Z) ||
+                               Input.GetKeyDown(KeyCode.F);
+            if (_carrying != null)
+            {
+                // 들쳐업은 상태: 손/발 키로 내려놓기
+                if (handFootKey || Input.GetKeyDown(KeyCode.E))
+                    DropCorpse();
+            }
+            else if (Input.GetKeyDown(KeyCode.E))
+                InteractCorpse();
+            else if (handFootKey && _attackCooldown <= 0f)
                 Attack();
         }
 
@@ -785,7 +823,8 @@ namespace ThreeDragons.UI
         {
             Building zone = ZoneOf(_playerPos);
             _inBuildingZone = zone != null;
-            if (zone != null && _intel < 100 &&
+            _zoneBuilding = zone;
+            if (zone != null && _intel < 100 && !_uniformDisguise &&
                 _disguise != zone.Kind)
             {
                 _disguise = zone.Kind;
@@ -928,7 +967,8 @@ namespace ThreeDragons.UI
                 {
                     Corpse seenCorpse = null;
                     foreach (Corpse corpse in _corpses)
-                        if (!corpse.Discovered &&
+                        if (!corpse.Discovered && !corpse.Concealed &&
+                            !corpse.Carried &&
                             InCone(p, corpse.Pos))
                             seenCorpse = corpse;
                     if (seenCorpse != null)
@@ -1002,14 +1042,22 @@ namespace ThreeDragons.UI
                 if (p.Exposure >= 1f) p.Alerted = true;
                 return;
             }
-            if (!_inBuildingZone)
+            // 변복 유효 구간: 건물별 변복은 그 건물 구역에서만,
+            // 순찰병복은 거리와 해당 건물 구역에서 통합니다.
+            bool disguiseValid = _uniformDisguise
+                ? (!_inBuildingZone ||
+                   (_zoneBuilding != null &&
+                    _zoneBuilding.Kind == _disguise))
+                : _inBuildingZone;
+            if (!disguiseValid)
             {
-                // 거리에서 1초 이상 노출 → 빨간 경보, 주변 몰려옴
+                // 거리(또는 옷과 다른 건물 구역)에서 1초 이상
+                // 노출 → 빨간 경보, 주변 몰려옴
                 if (p.Exposure >= 1f)
                     RaiseAlarm(p, L.Get("spy_inf_spotted_street"));
                 return;
             }
-            // 건물 구역: 변복이 통하는 구간
+            // 변복이 통하는 구간
             if (p.Exposure < 2f) return;
             if (!p.Talked)
             {
@@ -1386,7 +1434,8 @@ namespace ThreeDragons.UI
         {
             p.Dead = true;
             _kills++;
-            _corpses.Add(new Corpse { Pos = p.Pos });
+            var corpse = new Corpse { Pos = p.Pos, PatrolRef = p };
+            _corpses.Add(corpse);
             if (p.Cone != null) p.Cone.gameObject.SetActive(false);
             if (p.BodyImage != null)
                 p.BodyImage.color = new Color(0.35f, 0.32f, 0.32f);
@@ -1394,6 +1443,163 @@ namespace ThreeDragons.UI
             p.Root.localRotation = Quaternion.Euler(0, 0, 90);
             MinigameFx.Burst(_arena, p.Pos,
                 new Color(0.85f, 0.35f, 0.30f), 14, 200f);
+            CreateCorpseIcon(corpse);
+        }
+
+        /// <summary>시체 위 아이콘: 옷 있으면 옷 줍기, 옷 벗은
+        /// 시체는 들쳐업기. 클릭하거나 가까이서 E 키.</summary>
+        private void CreateCorpseIcon(Corpse corpse)
+        {
+            Corpse captured = corpse;
+            Button icon = UiFactory.CreateButton(_arena, "CorpseIcon",
+                "", 16, new Color(0.16f, 0.20f, 0.30f, 0.94f),
+                () =>
+                {
+                    if (_phase != Phase.Playing) return;
+                    if (Vector2.Distance(_playerPos, captured.Pos) >
+                        110f)
+                    {
+                        _status.text =
+                            L.Get("spy_inf_corpse_too_far");
+                        return;
+                    }
+                    UseCorpse(captured);
+                });
+            corpse.IconRoot = icon.GetComponent<RectTransform>();
+            corpse.IconLabel = icon.GetComponentInChildren<Text>();
+            RefreshCorpseIcon(corpse);
+        }
+
+        private void RefreshCorpseIcon(Corpse corpse)
+        {
+            if (corpse.IconRoot == null) return;
+            corpse.IconRoot.gameObject.SetActive(!corpse.Carried);
+            if (corpse.IconLabel != null)
+                corpse.IconLabel.text = corpse.HasClothes
+                    ? L.Get("spy_inf_pick_clothes")
+                    : L.Get("spy_inf_carry_body");
+            Place(corpse.IconRoot, corpse.Pos.x, corpse.Pos.y + 46,
+                132, 38);
+            corpse.IconRoot.SetAsLastSibling();
+        }
+
+        private void InteractCorpse()
+        {
+            Corpse best = null;
+            float bestDist = 78f;
+            foreach (Corpse corpse in _corpses)
+            {
+                if (corpse.Carried) continue;
+                float dist = Vector2.Distance(_playerPos, corpse.Pos);
+                if (dist < bestDist)
+                {
+                    best = corpse;
+                    bestDist = dist;
+                }
+            }
+            if (best != null) UseCorpse(best);
+        }
+
+        private void UseCorpse(Corpse corpse)
+        {
+            if (corpse.HasClothes)
+            {
+                // 그 옷으로 변복: 순찰병 소속 건물 복장
+                corpse.HasClothes = false;
+                if (corpse.PatrolRef != null &&
+                    corpse.PatrolRef.Home != null)
+                    _disguise = corpse.PatrolRef.Home.Kind;
+                _uniformDisguise = true;
+                RefreshDisguiseLabel();
+                if (corpse.PatrolRef != null &&
+                    corpse.PatrolRef.BodyImage != null)
+                    corpse.PatrolRef.BodyImage.color =
+                        new Color(0.78f, 0.72f, 0.66f); // 옷 벗은 시체
+                _status.text = L.F("spy_inf_uniform_worn",
+                    DisguiseName());
+                SoundManager.Ensure().PlaySfx("tick");
+                MinigameFx.Burst(_arena, _playerPos,
+                    new Color(0.55f, 0.75f, 1f), 12, 180f);
+                RefreshCorpseIcon(corpse);
+            }
+            else if (_carrying == null)
+            {
+                // 옷 벗은 시체 들쳐업기 (이동 느려짐)
+                _carrying = corpse;
+                corpse.Carried = true;
+                corpse.Concealed = false;
+                _status.text = L.Get("spy_inf_carrying");
+                SoundManager.Ensure().PlaySfx("thud");
+                RefreshCorpseIcon(corpse);
+            }
+        }
+
+        private void UpdateCorpses()
+        {
+            if (_carrying == null) return;
+            _carrying.Pos = _playerPos - _playerFacing * 36f;
+            if (_carrying.PatrolRef != null)
+                Place(_carrying.PatrolRef.Root, _carrying.Pos.x,
+                    _carrying.Pos.y, 40, 40);
+        }
+
+        /// <summary>순찰 경로(건물 주변 웨이포인트 루트) 위인지.</summary>
+        private bool OnPatrolRoute(Vector2 pos)
+        {
+            foreach (Patrol p in _patrols)
+            {
+                if (p.Waypoints.Count < 2) continue;
+                for (int i = 0; i < p.Waypoints.Count; i++)
+                {
+                    Vector2 a = p.Waypoints[i];
+                    Vector2 b = p.Waypoints[
+                        (i + 1) % p.Waypoints.Count];
+                    if (DistanceToSegment(pos, a, b) <= 46f)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static float DistanceToSegment(Vector2 point,
+            Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float lenSq = Vector2.Dot(ab, ab);
+            float t = lenSq < 0.01f ? 0f
+                : Mathf.Clamp01(Vector2.Dot(point - a, ab) / lenSq);
+            return Vector2.Distance(point, a + ab * t);
+        }
+
+        private void DropCorpse()
+        {
+            if (_carrying == null) return;
+            Corpse corpse = _carrying;
+            _carrying = null;
+            corpse.Carried = false;
+            corpse.Pos = _playerPos + _playerFacing * 40f;
+            corpse.Pos.x = Mathf.Clamp(corpse.Pos.x,
+                -ArenaW / 2f + 26, ArenaW / 2f - 26);
+            corpse.Pos.y = Mathf.Clamp(corpse.Pos.y,
+                -ArenaH / 2f + 26, ArenaH / 2f - 26);
+            if (corpse.PatrolRef != null)
+                Place(corpse.PatrolRef.Root, corpse.Pos.x,
+                    corpse.Pos.y, 40, 40);
+            if (OnPatrolRoute(corpse.Pos))
+            {
+                // 순찰 경로 위: 순찰병력이 발견하면 경계 상태
+                corpse.Concealed = false;
+                corpse.Discovered = false;
+                _status.text = L.Get("spy_inf_dropped_route");
+            }
+            else
+            {
+                // 순찰 경로 아닌 곳: 발견되지 않음
+                corpse.Concealed = true;
+                _status.text = L.Get("spy_inf_dropped_hidden");
+            }
+            SoundManager.Ensure().PlaySfx("thud");
+            RefreshCorpseIcon(corpse);
         }
 
         private void CheckExit()
@@ -1521,7 +1727,10 @@ namespace ThreeDragons.UI
             }
             _hud.text = L.F("spy_inf_hud",
                 _executor != null ? L.Name(_executor) : "-",
-                _intel, DisguiseName(), checks,
+                _intel, DisguiseName() +
+                    (_carrying != null
+                        ? " · " + L.Get("spy_inf_carrying_short")
+                        : ""), checks,
                 _alarm ? L.Get("spy_inf_alarm_on")
                        : _redAlert
                            ? L.F("spy_inf_red_alert_hud",
