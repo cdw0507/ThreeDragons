@@ -427,7 +427,8 @@ namespace ThreeDragons.UI
                 return;
             }
             // 도중 패스: 자동 성과 수준 하한으로 즉시 판정
-            Finish(GameState.PassScore(Score()));
+            Finish(GameState.PassScore(Score(), _executor != null
+                ? _state.EffectiveStat(_executor, "leadership") : 50));
         }
 
         private void Finish(float score)

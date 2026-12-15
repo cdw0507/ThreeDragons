@@ -833,7 +833,8 @@ namespace ThreeDragons.UI
                 killRatio * 0.7f + (_gateHp / 100f) * 0.3f);
             if (_passFloor)
             {
-                score = GameState.PassScore(score);
+                score = GameState.PassScore(score,
+                    _executor != null ? _state.EffectiveMight(_executor) : 50);
                 damage01 = Math.Min(damage01, 0.35f);
             }
             int before = _cs != null ? _cs.Security : 0;

@@ -478,7 +478,11 @@ namespace ThreeDragons.UI
                 ? baseScore * 0.92f + (_timeLeft / TimeLimit) * 0.08f
                 : baseScore * 0.9f;
             score = Mathf.Clamp01(score);
-            return _passFloor ? GameState.PassScore(score) : score;
+            if (!_passFloor) return score;
+            Officer ex = _state != null && _city != null
+                ? DialogueLines.Executor(_state, _city, "politics") : null;
+            return GameState.PassScore(score, ex != null
+                ? _state.EffectiveStat(ex, "politics") : 50);
         }
 
         private void BeginGrow()

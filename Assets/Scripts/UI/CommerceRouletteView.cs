@@ -757,7 +757,7 @@ namespace ThreeDragons.UI
             if (_totalWagered <= 0)
             {
                 // 시작 전 패스: 자동 상업 명령으로 처리
-                score = GameState.MinigamePassScore;
+                score = GameState.PassFloorForStat(_intel);
                 msg = _state.PassMinigame(_state.PlayerFactionId,
                     _city.id, GameState.CityCommand.Commerce, _rng);
             }
@@ -765,7 +765,7 @@ namespace ThreeDragons.UI
             {
                 // 도중 패스: 성과 하한 보장(베팅 손익은 이미 확정)
                 score = GameState.PassScore(Mathf.Clamp01(
-                    0.15f + ratio * 0.45f + _bestMultiplier / 25f));
+                    0.15f + ratio * 0.45f + _bestMultiplier / 25f), _intel);
                 msg = _state.ApplyCommerceRouletteResult(
                     _state.PlayerFactionId, _city.id, score,
                     _factionNet, _personalNet, _rng);

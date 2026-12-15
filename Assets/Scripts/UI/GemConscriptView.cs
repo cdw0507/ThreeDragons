@@ -593,7 +593,7 @@ namespace ThreeDragons.UI
         private void OnBack()
         {
             if (_applied || _shotsFired == 0) { Close(); return; }
-            Settle(GameState.PassScore(Score()));
+            Settle(GameState.PassScore(Score(), _leadership));
         }
 
         private bool _autoShown;
@@ -602,7 +602,7 @@ namespace ThreeDragons.UI
             if (_applied) return;
             if (_shotsFired > 0)
             {
-                Settle(GameState.PassScore(Score()));
+                Settle(GameState.PassScore(Score(), _leadership));
                 return;
             }
             if (_autoShown) { PassAuto(); return; }

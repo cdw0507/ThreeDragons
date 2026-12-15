@@ -624,7 +624,7 @@ namespace ThreeDragons.UI
             }
             // 도중 패스: 베팅금은 돌려받고 자동 성과 하한으로 판정
             RefundBet();
-            Finish(GameState.PassScore(Score()), true);
+            Finish(GameState.PassScore(Score(), _leadership), true);
         }
 
         private void RefundBet()

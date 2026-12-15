@@ -564,7 +564,7 @@ namespace ThreeDragons.UI
         private void OnBack()
         {
             if (_applied || _moves == 0) { Close(); return; }
-            Settle(GameState.PassScore(Score()));
+            Settle(GameState.PassScore(Score(), _politics));
         }
 
         private bool _autoShown;
@@ -573,7 +573,7 @@ namespace ThreeDragons.UI
             if (_applied) return;
             if (_moves > 0)
             {
-                Settle(GameState.PassScore(Score()));
+                Settle(GameState.PassScore(Score(), _politics));
                 return;
             }
             if (_autoShown) { PassAuto(); return; }

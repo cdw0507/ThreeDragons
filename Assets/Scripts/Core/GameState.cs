@@ -3968,11 +3968,17 @@ namespace ThreeDragons.Core
         // 도중에는 자동 성과 수준(score 하한)으로 언제든 넘길 수
         // 있어 반복 플레이 피로를 강제하지 않습니다. 퍼펙트급
         // 경험치·수동 상한은 직접 플레이의 보상으로만 남습니다.
-        public const float MinigamePassScore = 0.55f;
-
-        public static float PassScore(float currentScore)
+        // 패스 하한은 담당 능력치 비례: 0→0.15, 50→0.525,
+        // 90→0.825, 100→0.90. 수동 퍼펙트(1.0)는 직접 플레이 보상.
+        public static float PassFloorForStat(float stat)
         {
-            return Math.Max(MinigamePassScore,
+            float s = Math.Max(0f, Math.Min(100f, stat));
+            return Math.Min(0.90f, 0.15f + s * 0.0075f);
+        }
+
+        public static float PassScore(float currentScore, float stat)
+        {
+            return Math.Max(PassFloorForStat(stat),
                 Math.Max(0f, Math.Min(1f, currentScore)));
         }
 

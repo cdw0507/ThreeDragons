@@ -74,6 +74,12 @@ namespace ThreeDragons.UI
         private readonly System.Random _rng = new System.Random();
 
         private Officer _executor;
+        private float SearchStat()
+        {
+            return _executor != null && _state != null
+                ? _state.EffectiveIntelligence(_executor) * 0.7f +
+                  _state.EffectiveStat(_executor, "charm") * 0.3f : 50f;
+        }
         private int _spinsLeft = 3;
         private int _bet = 10;
         private int _crowd = 5;
@@ -1410,7 +1416,7 @@ namespace ThreeDragons.UI
             if (!_started)
             {
                 // 시작 전 패스: 자동 수색 명령으로 처리
-                score = GameState.MinigamePassScore;
+                score = GameState.PassFloorForStat(SearchStat());
                 msg = _state.PassMinigame(_state.PlayerFactionId,
                     _city.id, GameState.CityCommand.Search, _rng);
             }
@@ -1421,7 +1427,7 @@ namespace ThreeDragons.UI
                 score = GameState.PassScore(Mathf.Clamp01(
                     _crowd / 120f +
                     (_bestMatch >= 3 ? 0.3f
-                        : _bestMatch == 2 ? 0.15f : 0f)));
+                        : _bestMatch == 2 ? 0.15f : 0f)), SearchStat());
                 msg = _state.ApplySearchSlotResult(
                     _state.PlayerFactionId, _city.id, _crowd, score,
                     _rng);
