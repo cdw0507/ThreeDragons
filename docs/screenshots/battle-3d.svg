@@ -44,27 +44,36 @@
       <path d="M21-51 L38-34" fill="none" stroke="#e8e4d4" stroke-width="1.5"/>
     </g>
     <g id="horse" stroke="#20252a" stroke-width="2.2" stroke-linejoin="round">
-      <ellipse cx="0" cy="0" rx="42" ry="7" fill="#111" opacity=".4" stroke="none"/>
-      <path d="M-38-22 L-27-39 L8-40 L28-27 L43-32 L49-22 L39-16 L-27-15 Z" fill="#796246"/>
-      <path d="M-27-37 L-4-42 L10-34 L1-22 L-29-20 Z" fill="url(#steel)"/>
-      <path d="M-20-34 L-15-22 M-8-38 L-5-21 M4-37 L7-22 M17-32 L18-20" fill="none" stroke="#d9bd70" stroke-width="2"/>
-      <path d="M-29-17 L-31-2 L-24 0 L-18-17 M-12-17 L-9-1 L-3 0 L-2-17 M18-18 L21-2 L27 0 L27-20 M33-22 L37-4 L43-2 L41-26" fill="#5f4b39"/>
-      <path d="M42-31 L51-39 L56-35 L50-22 L40-18 Z" fill="#8b7050"/>
-      <path d="M51-39 L57-42 L58-37 L54-34 Z" fill="#d2c2a0"/>
-      <path d="M-40-23 Q-51-27-48-38" fill="none" stroke="#5f4b39" stroke-width="4"/>
-      <path d="M-16-40 L-17-48 L-10-45 Z M0-42 L3-50 L8-41 Z" fill="#6a523b"/>
-      <path d="M-24-36 L0-41 L17-31 L20-22 L-23-20 Z" fill="currentColor"/>
-      <path d="M-18-33 L-13-21 M-6-37 L-3-21 M7-35 L10-21" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <ellipse cx="0" cy="0" rx="39" ry="6" fill="#111" opacity=".4" stroke="none"/>
+      <path d="M-31-30 Q-42-34-45-48 Q-39-43-34-40" fill="none" stroke="#51402f" stroke-width="4"/>
+      <path d="M-25-24 L-31-11 L-29-2 L-25 0 L-21-2 L-23-7 L-18-19 M10-24 L7-11 L3-3 L7 0 L12-2 L14-7 L17-22" fill="#71583f"/>
+      <path d="M-18-24 L-15-11 L-19-3 L-15 0 L-9-1 L-9-5 L-10-14 L-6-24 M20-26 L24-13 L22-4 L26 0 L31-1 L29-6 L30-17 L26-28" fill="#5d4834"/>
+      <path d="M-32-31 Q-29-45-8-48 Q12-50 26-38 L29-29 Q23-19 1-19 Q-22-20-32-26 Z" fill="#796246"/>
+      <path d="M-30-35 Q-23-46-7-46 L16-41 L25-34 L21-24 Q0-21-25-25 Z" fill="url(#steel)"/>
+      <path d="M-22-39 Q-9-45 5-42 M-25-33 Q-9-39 21-33 M-21-27 Q-5-32 22-28" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M13-43 Q24-48 30-62 L39-72 L47-69 Q47-59 40-49 L32-33 L22-26 L13-30 Z" fill="#796246"/>
+      <path d="M19-42 Q27-51 32-64 L41-70 L45-66 Q40-52 31-39 L22-32 Z" fill="url(#steel)"/>
+      <path d="M27-49 Q35-56 39-66 M23-43 Q31-49 36-58" fill="none" stroke="#d9bd70" stroke-width="1.8"/>
+      <path d="M39-70 L48-76 L47-68 L43-64 Z M45-70 L53-73 L49-66 Z" fill="#6a523b"/>
+      <path d="M42-68 Q49-71 56-66 L61-59 L57-54 L48-56 L41-61 Z" fill="#8b7050"/>
+      <path d="M56-62 L63-60 L59-56 L54-57 Z" fill="#d2c2a0"/>
+      <circle cx="51" cy="-65" r="1.5" fill="#1b1714" stroke="none"/>
+      <path d="M30-63 Q23-53 24-43" fill="none" stroke="#342a22" stroke-width="5"/>
+      <path d="M-26-29 L-29-12 M-17-29 L-14-13 M10-28 L8-12 M20-30 L25-14" fill="none" stroke="#d9bd70" stroke-width="1.8"/>
+      <path d="M-29-2 L-21-2 M3-2 L12-2 M-19-2 L-9-2 M22-2 L31-2" fill="none" stroke="#302820" stroke-width="3.5"/>
     </g>
     <g id="fallenHorse" stroke="#20252a" stroke-width="2.2" stroke-linejoin="round">
       <ellipse cx="0" cy="-2" rx="39" ry="6" fill="#111" opacity=".42" stroke="none"/>
-      <path d="M-39-22 L-27-37 L7-35 L26-26 L39-29 L46-20 L34-12 L-29-12 Z" fill="#796246"/>
-      <path d="M-26-34 L-5-39 L10-31 L4-18 L-29-17 Z" fill="url(#steel)"/>
-      <path d="M-19-31 L-15-18 M-7-35 L-5-17 M5-33 L9-17 M17-29 L19-17" fill="none" stroke="#d9bd70" stroke-width="2"/>
-      <path d="M-27-14 L-39-7 L-33-2 L-17-12 M-9-13 L-17-2 L-10 1 L1-11 M14-14 L7-4 L14 0 L23-12 M29-17 L35-7 L42-8 L37-22" fill="#5f4b39"/>
-      <path d="M-39-22 L-47-17 L-42-12" fill="none" stroke="#5f4b39" stroke-width="4"/>
-      <path d="M38-28 L46-34 L51-31 L45-19 L36-16 Z" fill="#8b7050"/>
-      <path d="M46-34 L53-37 L54-32 L49-29 Z" fill="#d2c2a0"/>
+      <path d="M-33-19 Q-27-33-7-34 Q14-34 28-25 Q32-19 23-14 Q2-8-21-13 Z" fill="#796246"/>
+      <path d="M-27-23 Q-17-33-3-31 L20-25 L22-17 Q2-12-23-16 Z" fill="url(#steel)"/>
+      <path d="M-18-26 Q-7-31 6-27 M-21-20 Q-4-25 20-20" fill="none" stroke="#d9bd70" stroke-width="2"/>
+      <path d="M15-27 Q25-31 32-39 L39-40 L43-34 L38-27 L32-19 L23-15 Z" fill="#796246"/>
+      <path d="M34-39 L43-42 L48-37 L45-32 L38-32 Z" fill="#8b7050"/>
+      <path d="M41-41 L45-47 L49-40 M46-40 L53-43 L49-37" fill="#6a523b"/>
+      <circle cx="43" cy="-38" r="1.4" fill="#1b1714" stroke="none"/>
+      <path d="M-29-17 L-41-12 L-43-7 L-38-6 L-31-11 M-13-13 L-19-5 L-18-1 L-13 0 L-10-5 L-7-12 M8-14 L3-7 L6-3 L11-3 L14-7 L19-15 M24-18 L33-13 L35-8 L31-6 L25-10" fill="#5f4b39"/>
+      <path d="M-33-19 Q-43-21-46-30" fill="none" stroke="#51402f" stroke-width="4"/>
+      <path d="M-27-21 L-31-13 M-16-19 L-19-12 M0-18 L-2-11 M14-20 L15-13" fill="none" stroke="#d9bd70" stroke-width="1.8"/>
     </g>
   </defs>
 
