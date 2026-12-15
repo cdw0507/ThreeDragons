@@ -32,7 +32,9 @@ Unity가 기본 설정으로 생성합니다. 아래 체크리스트대로 설�
       출시 시점에 Play Console 정책 페이지에서 다시 확인)
 - [ ] 16KB 메모리 페이지 크기 지원: Target API 35+ 앱 요구 사항.
       최신 Unity LTS + ARM64 빌드로 대응되는지 빌드 후 확인
-- [ ] Scripting Backend: IL2CPP, Target Architectures: ARM64 (필수) + ARMv7(선택)
+- [ ] Unity 메뉴 `ThreeDragons > Build Android APK`로 빌드하면 IL2CPP와
+      ARM64/ARMv7을 설정합니다. Android 16 등 64비트 전용 기기 호환을 위해
+      결과 APK의 `lib/arm64-v8a/` 포함 여부를 확인
 - [ ] 화면 방향: Landscape 고정 (지도 UI가 가로 기준).
       Resolution and Presentation > Default Orientation = Landscape Left/Right,
       Auto Rotation 사용 시 가로만 허용

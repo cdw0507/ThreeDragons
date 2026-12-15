@@ -9,6 +9,7 @@ namespace ThreeDragons.EditorTools
     /// <summary>Builds the sideloadable Android APK used by GitHub Releases.</summary>
     public static class AndroidReleaseBuild
     {
+        [MenuItem("ThreeDragons/Build Android APK")]
         public static void BuildApk()
         {
             const string identifier = "com.cdw0507.threedragons";
@@ -16,6 +17,8 @@ namespace ThreeDragons.EditorTools
             PlayerSettings.productName = "ThreeDragons";
             PlayerSettings.SetApplicationIdentifier(
                 BuildTargetGroup.Android, identifier);
+            PlayerSettings.SetScriptingBackend(
+                BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.minSdkVersion =
                 AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetSdkVersion =

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#11151a"/>
+  <rect x="0" y="0" width="1280" height="82" fill="#252b32"/>
+  <text x="32" y="52" fill="#f1f2f3" font-family="Noto Sans CJK KR, sans-serif" font-size="28" font-weight="700">장수 도감</text>
+  <rect x="760" y="24" width="220" height="42" rx="8" fill="#303841"/>
+  <text x="870" y="51" text-anchor="middle" fill="#bbb" font-family="Noto Sans CJK KR, sans-serif" font-size="18">이름 검색</text>
+  <rect x="1000" y="24" width="240" height="42" rx="8" fill="#303841"/>
+  <text x="1120" y="51" text-anchor="middle" fill="#bbb" font-family="Noto Sans CJK KR, sans-serif" font-size="18">세력 필터 · 능력치</text>
+  <g transform="translate(32 108)">
+    <rect width="720" height="108" rx="10" fill="#1c2329"/>
+    <circle cx="64" cy="54" r="42" fill="#b84c45"/>
+    <text x="64" y="68" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="44" font-weight="700">조</text>
+    <text x="124" y="48" fill="#f4d27b" font-family="Noto Sans CJK KR, sans-serif" font-size="28" font-weight="700">조조</text>
+    <text x="124" y="78" fill="#c9cdd1" font-family="Noto Sans CJK KR, sans-serif" font-size="18">위 · 군주 · 통솔 96 · 무력 82 · 지력 95</text>
+  </g>
+  <g transform="translate(32 232)">
+    <rect width="720" height="108" rx="10" fill="#1c2329"/>
+    <circle cx="64" cy="54" r="42" fill="#597f43"/>
+    <text x="64" y="68" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="44" font-weight="700">제</text>
+    <text x="124" y="48" fill="#f4d27b" font-family="Noto Sans CJK KR, sans-serif" font-size="28" font-weight="700">제갈량</text>
+    <text x="124" y="78" fill="#c9cdd1" font-family="Noto Sans CJK KR, sans-serif" font-size="18">촉 · 군사 · 통솔 91 · 무력 50 · 지력 100</text>
+  </g>
+  <g transform="translate(32 356)">
+    <rect width="720" height="108" rx="10" fill="#1c2329"/>
+    <circle cx="64" cy="54" r="42" fill="#3e72a1"/>
+    <text x="64" y="68" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="44" font-weight="700">주</text>
+    <text x="124" y="48" fill="#f4d27b" font-family="Noto Sans CJK KR, sans-serif" font-size="28" font-weight="700">주유</text>
+    <text x="124" y="78" fill="#c9cdd1" font-family="Noto Sans CJK KR, sans-serif" font-size="18">오 · 군사 · 통솔 87 · 무력 54 · 지력 96</text>
+  </g>
+  <rect x="784" y="108" width="464" height="356" rx="12" fill="#1c2329"/>
+  <circle cx="1016" cy="230" r="86" fill="#b84c45"/>
+  <text x="1016" y="258" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="84" font-weight="700">조</text>
+  <text x="1016" y="370" text-anchor="middle" fill="#f4d27b" font-family="Noto Sans CJK KR, sans-serif" font-size="34" font-weight="700">조조</text>
+  <text x="1016" y="408" text-anchor="middle" fill="#c9cdd1" font-family="Noto Sans CJK KR, sans-serif" font-size="20">위 · 군주 · 사기통솔의 위업</text>
+  <g fill="#303841">
+    <rect x="784" y="480" width="464" height="54" rx="8"/>
+    <rect x="784" y="546" width="464" height="54" rx="8"/>
+  </g>
+  <text x="1016" y="514" text-anchor="middle" fill="#ddd" font-family="Noto Sans CJK KR, sans-serif" font-size="20">능력치 비교</text>
+  <text x="1016" y="580" text-anchor="middle" fill="#ddd" font-family="Noto Sans CJK KR, sans-serif" font-size="20">보유 무기 · 전법 · 특기</text>
+</svg>

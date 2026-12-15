@@ -24,6 +24,8 @@ namespace ThreeDragons.UI
         public Color AttackerColor = Color.blue;
         public Color DefenderColor = Color.red;
         public bool IsNaval;
+        public bool AutoBattle;
+        public Action OnAutoComplete;
         public Action<BattleResult> OnComplete;
     }
 
@@ -236,9 +238,11 @@ namespace ThreeDragons.UI
         private Mode _mode = Mode.Squad;
         private readonly List<Squad> _squads = new List<Squad>();
         private readonly List<Arrow> _arrows = new List<Arrow>();
+        private readonly List<Text> _speedLabels = new List<Text>();
         private readonly System.Random _rng = new System.Random();
 
         private RectTransform _field;
+        private RectTransform _startOverlay;
         private Text _title;
         private Text _status;
         private Text _controlsHint;
@@ -257,6 +261,7 @@ namespace ThreeDragons.UI
         private float _atkHp, _atkMaxHp, _defHp, _defMaxHp;
         private float _elapsed;
         private float _speed = 1f;
+        private bool _battleStarted;
         private bool _duelFought;
         private bool _duelPlayerWon;
         private bool _duelAuto;
@@ -365,7 +370,8 @@ namespace ThreeDragons.UI
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
             Place(_status.rectTransform, 0, -222, 1100, 30);
             _controlsHint = UiFactory.CreateText(root, "Hint",
-                L.Get("bs_squad_controls"), 15, UiFactory.TextSub,
+                setup.AutoBattle ? L.Get("bs_auto_progress")
+                    : L.Get("bs_squad_controls"), 15, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
             Place(_controlsHint.rectTransform, 0, -248, 1100, 26);
 
@@ -399,6 +405,9 @@ namespace ThreeDragons.UI
                 (int)Math.Round(BattleResolver.FormationSpeedFactor(
                     setup.Defender) * 100f)));
             RefreshInfo();
+            CreateSpeedButton(root, "BattleSpeed", 520f, 330f, 130f,
+                44f);
+            BuildStartOverlay(root);
         }
 
         private static void Place(RectTransform rt, float x, float y,
@@ -438,6 +447,69 @@ namespace ThreeDragons.UI
             return b;
         }
 
+        private Button CreateSpeedButton(RectTransform parent, string name,
+            float x, float y, float width, float height)
+        {
+            Button button = UiFactory.CreateButton(parent, name,
+                SpeedLabel(), 17, UiFactory.PanelLight, CycleSpeed);
+            Place(button.GetComponent<RectTransform>(), x, y, width, height);
+            Text label = button.GetComponentInChildren<Text>();
+            if (label != null) _speedLabels.Add(label);
+            return button;
+        }
+
+        private string SpeedLabel()
+        {
+            return L.Get("bs_speed") + " x" + (int)_speed;
+        }
+
+        private void CycleSpeed()
+        {
+            _speed = _speed >= 3f ? 1f : _speed + 1f;
+            string label = SpeedLabel();
+            foreach (Text speedLabel in _speedLabels)
+                if (speedLabel != null) speedLabel.text = label;
+        }
+
+        private void BuildStartOverlay(RectTransform root)
+        {
+            _startOverlay = UiFactory.CreateFullPanel(root,
+                "BattleStartOverlay", new Color(0f, 0f, 0f, 0.78f));
+            RectTransform panel = UiFactory.CreatePanel(_startOverlay,
+                "BattleStartPanel", UiFactory.Panel);
+            Place(panel, 0f, 0f, 500f, 250f);
+            Text ready = UiFactory.CreateText(panel, "Ready",
+                L.Get("bs_ready"), 20, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            Place(ready.rectTransform, 0f, 72f, 460f, 48f);
+            CreateSpeedButton(panel, "BattleStartSpeed", 0f, 12f, 220f,
+                48f);
+            Button start = UiFactory.CreateButton(panel, "StartBattle",
+                L.Get("bs_start_battle"), 21, UiFactory.Accent,
+                StartBattle);
+            Place(start.GetComponent<RectTransform>(), 0f, -66f, 280f, 56f);
+        }
+
+        private void StartBattle()
+        {
+            if (_battleStarted) return;
+            _battleStarted = true;
+            if (_setup.AutoBattle)
+            {
+                foreach (Squad squad in _squads)
+                {
+                    if (!squad.PlayerSide) continue;
+                    squad.Charge = true;
+                    squad.TransitionTimer = 2.4f /
+                        BattleResolver.FormationSpeedFactor(
+                            _setup.Attacker);
+                }
+                SetStatus(L.Get("bs_auto_progress"));
+            }
+            if (_startOverlay != null)
+                Destroy(_startOverlay.gameObject);
+        }
+
         private void BuildSquadBar(RectTransform root)
         {
             _squadBar = UiFactory.CreatePanel(root, "SquadBar",
@@ -456,11 +528,6 @@ namespace ThreeDragons.UI
                 () => OrderSelected(true));
             BarButton(_squadBar, "Duel", L.Get("bs_duel_challenge"), 10,
                 190, ChallengeDuel);
-            BarButton(_squadBar, "Speed", L.Get("bs_speed") + " x1", 185,
-                130, () =>
-                {
-                    _speed = _speed >= 3f ? 1f : _speed + 1f;
-                });
             BarButton(_squadBar, "Auto", L.Get("battle_auto"), 340, 170,
                 () => FinishByAuto());
         }
@@ -579,6 +646,7 @@ namespace ThreeDragons.UI
                 {
                     Button b = rt.gameObject.AddComponent<Button>();
                     b.targetGraphic = s.Body;
+                    b.interactable = !_setup.AutoBattle;
                     Squad captured = s;
                     b.onClick.AddListener(() =>
                     {
@@ -693,6 +761,7 @@ namespace ThreeDragons.UI
 
         private void Update()
         {
+            if (!_battleStarted) return;
             float dt = Time.deltaTime * _speed;
             if (_cutInTimer > 0f)
             {
@@ -790,8 +859,11 @@ namespace ThreeDragons.UI
 
             // 피해: 병력 규모가 커도 전투 화면에서 교전 장면을 볼 수
             // 있도록 자동전투 라운드보다 느린 실시간 계수를 씁니다.
-            ApplySquadDamage(true, dt);
-            ApplySquadDamage(false, dt);
+            if (!_setup.AutoBattle)
+            {
+                ApplySquadDamage(true, dt);
+                ApplySquadDamage(false, dt);
+            }
 
             // AI 수비: 열세면 진형, 우세하면 돌격
             bool defCharge = SideTroops(false) > SideTroops(true) * 1.1f;
@@ -803,7 +875,20 @@ namespace ThreeDragons.UI
                         BattleResolver.FormationSpeedFactor(_setup.Defender);
                 }
 
-            CheckSquadEnd();
+            if (_setup.AutoBattle)
+            {
+                if (_elapsed >= 8f) FinishAutoPreview();
+            }
+            else CheckSquadEnd();
+        }
+
+        private void FinishAutoPreview()
+        {
+            if (_mode == Mode.Done) return;
+            _mode = Mode.Done;
+            Action callback = _setup.OnAutoComplete;
+            Destroy(gameObject);
+            if (callback != null) callback();
         }
 
         private void ApplySquadDamage(bool attackerSide, float dt)
@@ -3471,7 +3556,7 @@ namespace ThreeDragons.UI
                 DefenderHpRatio = Mathf.Clamp01(
                     _defHp / Math.Max(1f, _defMaxHp)),
                 IsNaval = _setup.IsNaval,
-                ManualBattle = true,
+                ManualBattle = !_setup.AutoBattle,
                 DuelFought = _duelFought,
                 DuelPlayerWon = _duelPlayerWon,
                 RetreatBattle = viaRetreat,

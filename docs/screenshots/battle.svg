@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#101318"/>
+  <rect width="1280" height="720" fill="#162019" opacity=".98"/>
+  <text x="640" y="58" text-anchor="middle" fill="#dfc270" font-family="Noto Sans CJK KR, sans-serif" font-size="30" font-weight="700">전투 — 허창</text>
+  <rect x="70" y="82" width="1140" height="18" rx="9" fill="#2b3035"/>
+  <rect x="70" y="82" width="630" height="18" rx="9" fill="#547eb5"/>
+  <rect x="580" y="82" width="630" height="18" rx="9" fill="#b84c45"/>
+  <text x="80" y="130" fill="#ddd" font-family="Noto Sans CJK KR, sans-serif" font-size="19">조조군 · 8,400명</text>
+  <text x="1200" y="130" text-anchor="end" fill="#ddd" font-family="Noto Sans CJK KR, sans-serif" font-size="19">유표군 · 7,200명</text>
+  <rect x="70" y="150" width="1140" height="430" rx="8" fill="#253223"/>
+  <rect x="638" y="150" width="4" height="430" fill="#9da58f" opacity=".55"/>
+  <g fill="#507fb0">
+    <rect x="220" y="210" width="120" height="54" rx="26"/>
+    <rect x="160" y="310" width="120" height="54" rx="26"/>
+    <rect x="260" y="410" width="120" height="54" rx="26"/>
+  </g>
+  <g fill="#b6534d">
+    <rect x="940" y="210" width="120" height="54" rx="26"/>
+    <rect x="1000" y="310" width="120" height="54" rx="26"/>
+    <rect x="900" y="410" width="120" height="54" rx="26"/>
+  </g>
+  <text x="280" y="244" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">보병 ▶</text>
+  <text x="220" y="344" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">궁병 ■</text>
+  <text x="320" y="444" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">기병 ▶</text>
+  <text x="1000" y="244" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">보병 ■</text>
+  <text x="1060" y="344" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">궁병 ■</text>
+  <text x="960" y="444" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="18">기병 ▶</text>
+  <text x="640" y="655" text-anchor="middle" fill="#f1d78a" font-family="Noto Sans CJK KR, sans-serif" font-size="22">진형 유지 · 돌격 · 일기토 · 후퇴전</text>
+  <rect x="1002" y="616" width="128" height="48" rx="8" fill="#4a535c"/>
+  <text x="1066" y="647" text-anchor="middle" fill="#fff" font-family="Noto Sans CJK KR, sans-serif" font-size="20">배속 x2</text>
+  <rect x="1140" y="616" width="138" height="48" rx="8" fill="#c69b45"/>
+  <text x="1209" y="647" text-anchor="middle" fill="#17100a" font-family="Noto Sans CJK KR, sans-serif" font-size="20" font-weight="700">자동전투</text>
+</svg>

@@ -1721,7 +1721,7 @@ namespace ThreeDragons.UI
                 new Vector2(1f, 1f), new Vector2(16f, -24f),
                 new Vector2(-16f, 36f), true);
             Text hint = UiFactory.CreateText(panel, "Hint",
-                L.Get("battle_manual_hint"), 16, UiFactory.TextSub,
+                L.Get("battle_choice_hint"), 16, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
             UiFactory.SetRect(hint.rectTransform, new Vector2(0f, 1f),
                 new Vector2(1f, 1f), new Vector2(16f, -68f),
@@ -1730,7 +1730,7 @@ namespace ThreeDragons.UI
                 L.Get("battle_auto"), 19, UiFactory.PanelLight, () =>
                 {
                     Destroy(dim.gameObject);
-                    ExecuteOrder(from, to, null);
+                    StartAutoBattle(from, to);
                 });
             UiFactory.SetRect(auto.GetComponent<RectTransform>(),
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -1752,53 +1752,64 @@ namespace ThreeDragons.UI
                 new Vector2(40f, -252f), new Vector2(-40f, 40f), true);
         }
 
-        /// <summary>와룡전식 전투 화면을 열고 결과를 기존 적용 경로로 넘깁니다.</summary>
-        private void StartManualBattle(City from, City to)
+        /// <summary>자동 판정 전, 시작 버튼을 누른 뒤 진격 장면을 보여줍니다.</summary>
+        private void StartAutoBattle(City from, City to)
+        {
+            ManualBattleSetup setup = CreateBattleSetup(from, to);
+            setup.AutoBattle = true;
+            setup.OnAutoComplete = () => ExecuteOrder(from, to, null);
+            BattleScreenView.Show(GetComponent<RectTransform>(), setup);
+        }
+
+        private ManualBattleSetup CreateBattleSetup(City from, City to)
         {
             CityState fromState = _state.Cities[from.id];
             CityState toState = _state.Cities[to.id];
             string defenderId = toState.OwnerFactionId;
             int sent = Math.Max(1, fromState.Troops * 2 / 3);
-            Officer manualAttacker = _state.BestOfficerIn(from.id,
-                _state.PlayerFactionId, true);
-            Officer manualDefender = _state.BestOfficerIn(to.id,
-                defenderId);
+            Officer attacker = _state.BestOfficerIn(
+                from.id, _state.PlayerFactionId, true);
+            Officer defender = _state.BestOfficerIn(to.id, defenderId);
             FactionState atkFaction, defFaction;
             _state.Factions.TryGetValue(_state.PlayerFactionId,
                 out atkFaction);
             _state.Factions.TryGetValue(defenderId, out defFaction);
-            BattleScreenView.Show(GetComponent<RectTransform>(),
-                new ManualBattleSetup
-                {
-                    State = _state,
-                    CityName = L.Name(to),
-                    Attacker = manualAttacker,
-                    Defender = manualDefender,
-                    // 정예 사병은 기본 편성 총원 안에서 일반
-                    // 병사를 대체합니다(총원은 늘지 않음).
-                    AttackerTroops = sent,
-                    DefenderTroops = Math.Max(1, toState.OwnerFactionId == "Neutral" ? GameState.MilitiaTroops(toState) : toState.Troops),
-                    AttackerPrivateTroops = manualAttacker != null
-                        ? OfficerLife.PrivateTroopsInFormation(
-                            OfficerLife.PrivateTroopsOf(_state,
-                                manualAttacker.id), sent) : 0,
-                    DefenderPrivateTroops = manualDefender != null
-                        ? OfficerLife.PrivateTroopsInFormation(
-                            OfficerLife.PrivateTroopsOf(_state,
-                                manualDefender.id),
-                            Math.Max(1, toState.Troops)) : 0,
-                    AttackerComp = atkFaction != null
-                        ? atkFaction.EffectiveUnitRatios : null,
-                    DefenderComp = defFaction != null
-                        ? defFaction.EffectiveUnitRatios : null,
-                    AttackerColor =
-                        _state.FactionColor(_state.PlayerFactionId),
-                    DefenderColor = _state.FactionColor(defenderId),
-                    IsNaval = EconomyUnits.IsNavalCrossing(
-                        _state.ConnectionCrossing(from.id, to.id)),
-                    OnComplete = result =>
-                        ExecuteOrder(from, to, result),
-                });
+            return new ManualBattleSetup
+            {
+                State = _state,
+                CityName = L.Name(to),
+                Attacker = attacker,
+                Defender = defender,
+                AttackerTroops = sent,
+                DefenderTroops = Math.Max(1,
+                    toState.OwnerFactionId == "Neutral"
+                        ? GameState.MilitiaTroops(toState)
+                        : toState.Troops),
+                AttackerPrivateTroops = attacker != null
+                    ? OfficerLife.PrivateTroopsInFormation(
+                        OfficerLife.PrivateTroopsOf(_state, attacker.id),
+                        sent) : 0,
+                DefenderPrivateTroops = defender != null
+                    ? OfficerLife.PrivateTroopsInFormation(
+                        OfficerLife.PrivateTroopsOf(_state, defender.id),
+                        Math.Max(1, toState.Troops)) : 0,
+                AttackerComp = atkFaction != null
+                    ? atkFaction.EffectiveUnitRatios : null,
+                DefenderComp = defFaction != null
+                    ? defFaction.EffectiveUnitRatios : null,
+                AttackerColor = _state.FactionColor(_state.PlayerFactionId),
+                DefenderColor = _state.FactionColor(defenderId),
+                IsNaval = EconomyUnits.IsNavalCrossing(
+                    _state.ConnectionCrossing(from.id, to.id)),
+            };
+        }
+
+        /// <summary>와룡전식 전투 화면을 열고 결과를 기존 적용 경로로 넘깁니다.</summary>
+        private void StartManualBattle(City from, City to)
+        {
+            ManualBattleSetup setup = CreateBattleSetup(from, to);
+            setup.OnComplete = result => ExecuteOrder(from, to, result);
+            BattleScreenView.Show(GetComponent<RectTransform>(), setup);
         }
 
         /// <summary>이동/공격 실행 + 전투 결과 패널. preset이 있으면
