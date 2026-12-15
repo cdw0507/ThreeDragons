@@ -1098,7 +1098,7 @@ namespace ThreeDragons.UI
             float mountHeight = mounted ? 0.59f : 0f;
             soldier.Model = CreateBattleObject(soldier.Root, "ArmoredModel");
             soldier.Model.localPosition = Vector3.up * mountHeight;
-            soldier.Model.localScale = Vector3.one * (mounted ? 0.90f : 1f);
+            soldier.Model.localScale = Vector3.one;
             soldier.Model.localRotation = mounted
                 ? Quaternion.Euler(5f, 0f, 0f) : Quaternion.identity;
             soldier.MountedModelPosition = soldier.Model.localPosition;
@@ -1209,11 +1209,11 @@ namespace ThreeDragons.UI
 
             soldier.LeftLeg = CreateBattleObject(soldier.Model, "LeftLeg");
             soldier.LeftLeg.localPosition = mounted
-                ? new Vector3(-0.10f, 0.70f, 0.02f)
+                ? new Vector3(-0.10f, 0.67f, 0.02f)
                 : new Vector3(-0.17f, 0.62f, 0f);
             soldier.RightLeg = CreateBattleObject(soldier.Model, "RightLeg");
             soldier.RightLeg.localPosition = mounted
-                ? new Vector3(0.10f, 0.70f, 0.02f)
+                ? new Vector3(0.10f, 0.67f, 0.02f)
                 : new Vector3(0.17f, 0.62f, 0f);
             BuildBattleLeg(soldier.LeftLeg, leather, darkArmor, steel,
                 mounted, -1);
@@ -1291,26 +1291,26 @@ namespace ThreeDragons.UI
             if (mounted)
             {
                 CreateBattleEllipsoid(leg, "ArmoredThigh",
-                    new Vector3(side * 0.12f, -0.02f, 0.12f),
-                    new Vector3(0.20f, 0.30f, 0.20f), darkArmor,
-                    new Vector3(0f, 0f, -side * 32f));
+                    new Vector3(side * 0.12f, -0.07f, 0.10f),
+                    new Vector3(0.16f, 0.14f, 0.16f), darkArmor,
+                    new Vector3(0f, 0f, -side * 28f));
                 CreateBattleEllipsoid(leg, "RidingKnee",
-                    new Vector3(side * 0.25f, -0.20f, 0.20f),
-                    new Vector3(0.22f, 0.19f, 0.20f), steel,
-                    new Vector3(0f, 0f, -side * 18f));
+                    new Vector3(side * 0.24f, -0.21f, 0.18f),
+                    new Vector3(0.14f, 0.12f, 0.15f), steel,
+                    new Vector3(0f, 0f, -side * 14f));
                 CreateBattleEllipsoid(leg, "RidingGreave",
-                    new Vector3(side * 0.30f, -0.39f, 0.10f),
-                    new Vector3(0.13f, 0.27f, 0.14f), darkArmor,
-                    new Vector3(0f, 0f, side * 12f));
+                    new Vector3(side * 0.30f, -0.37f, 0.10f),
+                    new Vector3(0.10f, 0.17f, 0.12f), darkArmor,
+                    new Vector3(0f, 0f, side * 10f));
                 CreateBattlePart(leg, "RidingShinPlate",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.30f, -0.39f, -0.015f),
-                    new Vector3(0.12f, 0.27f, 0.035f), steel,
-                    new Vector3(0f, 0f, side * 12f));
+                    new Vector3(side * 0.30f, -0.37f, -0.005f),
+                    new Vector3(0.095f, 0.20f, 0.035f), steel,
+                    new Vector3(0f, 0f, side * 10f));
                 CreateBattlePart(leg, "RidingBoot",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.30f, -0.72f, 0.18f),
-                    new Vector3(0.18f, 0.12f, 0.32f), leather,
+                    new Vector3(side * 0.30f, -0.48f, 0.18f),
+                    new Vector3(0.20f, 0.12f, 0.32f), leather,
                     new Vector3(8f, 0f, 0f));
                 return;
             }
@@ -1500,17 +1500,17 @@ namespace ThreeDragons.UI
             {
                 CreateBattlePart(soldier.HorseRoot, "StirrupStrap",
                     PrimitiveType.Cylinder,
-                    new Vector3(side * 0.34f, 0.88f, -0.08f),
+                    new Vector3(side * 0.34f, 0.88f, 0.18f),
                     new Vector3(0.025f, 0.16f, 0.025f),
                     new Color(0.25f, 0.16f, 0.11f), Vector3.zero);
                 CreateBattlePart(soldier.HorseRoot, "StirrupOuter",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.41f, 0.65f, -0.08f),
+                    new Vector3(side * 0.41f, 0.79f, 0.18f),
                     new Vector3(0.035f, 0.17f, 0.035f),
                     new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
                 CreateBattlePart(soldier.HorseRoot, "StirrupFootplate",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.38f, 0.56f, -0.08f),
+                    new Vector3(side * 0.38f, 0.70f, 0.18f),
                     new Vector3(0.16f, 0.035f, 0.14f),
                     new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
             }
