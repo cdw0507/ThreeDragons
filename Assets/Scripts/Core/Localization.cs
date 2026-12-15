@@ -577,6 +577,7 @@ namespace ThreeDragons.Core
             { "formation_speed_detail", new[] { "진형 완성 속도 공격 {0}%({1}라운드) · 수비 {2}%({3}라운드)", "Formation speed attacker {0}% ({1} rounds) · defender {2}% ({3} rounds)" } },
             { "bs_reinforce", new[] { "보충병 충원 중 (진형 갖추기 전 취약)", "Reinforcements arriving (vulnerable before forming up)" } },
             { "bs_reinforce_cut", new[] { "수비 보충병이 끊기고 있습니다! 진형 붕괴", "Defender reinforcements are being cut off! Formation broken" } },
+            { "bs_horse_downed", new[] { "화살이 말을 맞혔습니다! 기병이 낙마해 보병으로 싸웁니다.", "An arrow struck the horse! The rider falls and continues on foot." } },
             { "bs_retreat_start", new[] { "후퇴전! {0}이(가) 퇴각로를 향해 물러납니다", "Retreat battle! {0} falls back toward the escape route" } },
             { "bs_retreat_escape", new[] { "퇴각 성공!", "Escape successful!" } },
             { "bs_retreat_caught", new[] { "퇴각 실패 — 사로잡히거나 쓰러졌습니다", "Escape failed — captured or fallen" } },

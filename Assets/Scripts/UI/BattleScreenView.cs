@@ -77,8 +77,10 @@ namespace ThreeDragons.UI
     ///    추가 피해를 입습니다. 자기 진영 후방 엄폐 지대에서는
     ///    궁수가 화살을 쏘지 못해 안전하게 기를 모을 수 있습니다.
     ///
-    /// 장수 얼굴은 기존 초상화(ArtLoader)를 몸통 스프라이트 머리에
-    /// 얹고 체력바 옆 아이콘 + 필살기 컷인으로 반영합니다.
+    /// 병종별 저폴리 3D 유닛을 RenderTexture로 전장 UI에 표시합니다.
+    /// 궁수 발사체는 포물선으로 이동하고 말 피격 시 기병이 낙마합니다.
+    /// 장수 얼굴은 기존 초상화(ArtLoader)를 체력바 옆 아이콘과
+    /// 필살기 컷인으로 반영합니다.
     /// 유명 무기는 WeaponVisualFor의 교체 지점에서 무기 모양/색/길이가
     /// 바뀌며, 전용 스프라이트가 생기면 그 지점에서 갈아 끼우면 됩니다.
     /// 피해 수치는 자동전투와 같은 병종 DPS·장수 체력 공식을 씁니다.
@@ -104,11 +106,51 @@ namespace ThreeDragons.UI
             public Vector2 Pos;
             public Vector2 Home;
             public RectTransform Root;
+            public Image SelectRing;
             public Image[] Figures;
             public Sprite[] UnitFrames;
             public int[] AnimationFrames;
             public float AnimationTime;
-            public Image SelectRing;
+            public BattleSoldierVisual[] Soldiers;
+        }
+
+        private class BattleSoldierVisual
+        {
+            public Squad Squad;
+            public int Slot;
+            public int Unit;
+            public Transform Root;
+            public Transform Model;
+            public Transform RightArm;
+            public Transform LeftArm;
+            public Transform LeftLeg;
+            public Transform RightLeg;
+            public Transform HorseRoot;
+            public Transform[] HorseLegs;
+            public Transform SiegeAttackPart;
+            public BoxCollider HorseHitbox;
+            public GameObject Lance;
+            public GameObject Sword;
+            public bool IsMounted;
+            public bool HorseDown;
+            public bool Dismounting;
+            public float DismountTime;
+            public float AttackCooldown;
+            public float AttackTime;
+            public float AttackDuration;
+            public bool Attacking;
+            public bool ProjectileReleased;
+            public Vector3 HomePosition;
+        }
+
+        private class BattleProjectileVisual
+        {
+            public Transform Root;
+            public BattleSoldierVisual Shooter;
+            public Vector3 Start;
+            public Vector3 End;
+            public float Duration;
+            public float Elapsed;
         }
 
         private class Arrow
@@ -230,11 +272,20 @@ namespace ThreeDragons.UI
         private readonly List<Squad> _squads = new List<Squad>();
         private readonly List<Arrow> _arrows = new List<Arrow>();
         private readonly List<Text> _speedLabels = new List<Text>();
+        private readonly List<BattleSoldierVisual> _battleSoldiers =
+            new List<BattleSoldierVisual>();
+        private readonly List<BattleProjectileVisual> _battleProjectiles =
+            new List<BattleProjectileVisual>();
         private readonly List<Sprite> _unitSprites = new List<Sprite>();
         private readonly List<Texture2D> _unitTextures = new List<Texture2D>();
+        private readonly Dictionary<Color, Material> _battleMaterials =
+            new Dictionary<Color, Material>();
         private readonly System.Random _rng = new System.Random();
 
         private RectTransform _field;
+        private GameObject _battleWorld;
+        private Camera _battleCamera;
+        private RenderTexture _battleRenderTexture;
         private RectTransform _startOverlay;
         private Text _title;
         private Text _status;
@@ -355,6 +406,7 @@ namespace ThreeDragons.UI
                 coverLabel.raycastTarget = false;
                 Place(coverLabel.rectTransform, coverX, -148, 150, 22);
             }
+            CreateBattle3DField();
 
             _comboText = UiFactory.CreateText(root, "Combo", "", 24,
                 new Color(1f, 0.85f, 0.3f), TextAnchor.MiddleCenter);
@@ -401,6 +453,114 @@ namespace ThreeDragons.UI
             CreateSpeedButton(root, "BattleSpeed", 520f, 330f, 130f,
                 44f);
             BuildStartOverlay(root);
+        }
+
+        private const int Battle3DLayer = 8;
+
+        private void CreateBattle3DField()
+        {
+            _battleWorld = new GameObject("Battle3DWorld");
+            _battleWorld.layer = Battle3DLayer;
+
+            Transform ground = CreateBattlePart(_battleWorld.transform,
+                "Ground", PrimitiveType.Plane, Vector3.zero,
+                new Vector3(4.4f, 1f, 2.2f),
+                _setup.IsNaval
+                    ? new Color(0.12f, 0.30f, 0.40f)
+                    : new Color(0.20f, 0.29f, 0.16f),
+                Vector3.zero);
+            ground.name = "Battlefield";
+            CreateBattlePart(_battleWorld.transform, "CenterLine",
+                PrimitiveType.Cube, new Vector3(0f, 0.012f, 0f),
+                new Vector3(0.045f, 0.018f, 14f),
+                new Color(0.72f, 0.72f, 0.59f), Vector3.zero);
+
+            for (int side = 0; side < 2; side++)
+            {
+                float x = side == 0 ? -12f : 12f;
+                CreateBattlePart(_battleWorld.transform, "FieldMarker",
+                    PrimitiveType.Cube, new Vector3(x, 0.02f, 0f),
+                    new Vector3(0.08f, 0.035f, 13f),
+                    side == 0 ? _setup.AttackerColor : _setup.DefenderColor,
+                    Vector3.zero);
+            }
+
+            GameObject cameraObject = new GameObject("Battle3DCamera");
+            cameraObject.layer = Battle3DLayer;
+            cameraObject.transform.SetParent(_battleWorld.transform, false);
+            cameraObject.transform.position = new Vector3(0f, 23f, -16f);
+            cameraObject.transform.LookAt(new Vector3(0f, 0.3f, 0f));
+            _battleCamera = cameraObject.AddComponent<Camera>();
+            _battleCamera.clearFlags = CameraClearFlags.SolidColor;
+            _battleCamera.backgroundColor = _setup.IsNaval
+                ? new Color(0.12f, 0.30f, 0.40f)
+                : new Color(0.20f, 0.29f, 0.16f);
+            _battleCamera.orthographic = true;
+            _battleCamera.orthographicSize = 6.5f;
+            _battleCamera.nearClipPlane = 0.1f;
+            _battleCamera.farClipPlane = 100f;
+            _battleCamera.cullingMask = 1 << Battle3DLayer;
+
+            GameObject lightObject = new GameObject("Battle3DLight");
+            lightObject.layer = Battle3DLayer;
+            lightObject.transform.SetParent(_battleWorld.transform, false);
+            lightObject.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
+            Light light = lightObject.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(1f, 0.92f, 0.78f);
+            light.intensity = 1.15f;
+            light.cullingMask = 1 << Battle3DLayer;
+
+            _battleRenderTexture = new RenderTexture(1200, 440, 24,
+                RenderTextureFormat.ARGB32);
+            _battleRenderTexture.name = "Battle3DRenderTexture";
+            _battleRenderTexture.filterMode = FilterMode.Bilinear;
+            _battleRenderTexture.Create();
+            _battleCamera.targetTexture = _battleRenderTexture;
+
+            GameObject imageObject = new GameObject("Battle3DView",
+                typeof(RectTransform), typeof(RawImage));
+            imageObject.transform.SetParent(_field, false);
+            RectTransform imageRect = imageObject.GetComponent<RectTransform>();
+            UiFactory.Stretch(imageRect);
+            RawImage image = imageObject.GetComponent<RawImage>();
+            image.texture = _battleRenderTexture;
+            image.raycastTarget = false;
+        }
+
+        private Transform CreateBattlePart(Transform parent, string name,
+            PrimitiveType shape, Vector3 position, Vector3 scale,
+            Color color, Vector3 rotation)
+        {
+            GameObject part = GameObject.CreatePrimitive(shape);
+            part.name = name;
+            part.layer = Battle3DLayer;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            part.transform.localScale = scale;
+            part.transform.localRotation = Quaternion.Euler(rotation);
+            Collider collider = part.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+            part.GetComponent<Renderer>().sharedMaterial =
+                GetBattleMaterial(color);
+            return part.transform;
+        }
+
+        private Material GetBattleMaterial(Color color)
+        {
+            Material material;
+            if (_battleMaterials.TryGetValue(color, out material))
+                return material;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null)
+                throw new InvalidOperationException(
+                    "A lit shader is required to render the 3D battle field.");
+            material = new Material(shader);
+            material.color = color;
+            _battleMaterials.Add(color, material);
+            return material;
         }
 
         private static void Place(RectTransform rt, float x, float y,
@@ -632,34 +792,11 @@ namespace ThreeDragons.UI
                 ringImage.color = new Color(1f, 0.82f, 0.28f, 0.9f);
                 ringImage.raycastTarget = false;
                 s.SelectRing = ring.GetComponent<Image>();
-                s.Figures = new Image[3];
-                s.AnimationFrames = new int[s.Figures.Length];
-                Color factionColor = playerSide
-                    ? _setup.AttackerColor : _setup.DefenderColor;
-                s.UnitFrames = new[]
-                {
-                    CreateUnitSprite(i, factionColor, false),
-                    CreateUnitSprite(i, factionColor, true),
-                };
-                for (int figureIndex = 0; figureIndex < s.Figures.Length;
-                    figureIndex++)
-                {
-                    GameObject figureObject = new GameObject("UnitFigure_" +
-                        figureIndex, typeof(RectTransform), typeof(Image));
-                    figureObject.transform.SetParent(rt, false);
-                    RectTransform figureRect =
-                        figureObject.GetComponent<RectTransform>();
-                    Place(figureRect, (figureIndex - 1) * 28f,
-                        figureIndex == 1 ? 2f : -1f, 42f, 56f);
-                    figureRect.localScale = new Vector3(
-                        playerSide ? 1f : -1f, 1f, 1f);
-                    Image figure = figureObject.GetComponent<Image>();
-                    figure.sprite = s.UnitFrames[0];
-                    figure.preserveAspect = true;
-                    figure.raycastTarget = false;
-                    s.Figures[figureIndex] = figure;
-                    s.AnimationFrames[figureIndex] = -1;
-                }
+                s.Soldiers = new BattleSoldierVisual[3];
+                for (int soldierIndex = 0;
+                    soldierIndex < s.Soldiers.Length; soldierIndex++)
+                    s.Soldiers[soldierIndex] =
+                        CreateBattleSoldier(s, soldierIndex);
                 if (playerSide)
                 {
                     Button b = rt.gameObject.AddComponent<Button>();
@@ -673,6 +810,723 @@ namespace ThreeDragons.UI
                 }
                 _squads.Add(s);
             }
+        }
+
+        private BattleSoldierVisual CreateBattleSoldier(Squad squad,
+            int slot)
+        {
+            bool mounted = squad.Unit == 3 || squad.Unit == 4;
+            BattleSoldierVisual soldier = new BattleSoldierVisual
+            {
+                Squad = squad,
+                Slot = slot,
+                Unit = squad.Unit,
+                IsMounted = mounted,
+                AttackCooldown = (float)_rng.NextDouble() * 1.8f,
+            };
+            soldier.Root = CreateBattleObject(_battleWorld.transform,
+                "Soldier_" + (squad.PlayerSide ? "A" : "D") +
+                squad.Unit + "_" + slot);
+            soldier.Root.rotation = Quaternion.Euler(0f,
+                squad.PlayerSide ? 90f : -90f, 0f);
+
+            Color factionColor = squad.PlayerSide
+                ? _setup.AttackerColor : _setup.DefenderColor;
+            if (mounted) BuildBattleHorse(soldier, factionColor);
+            if (squad.Unit >= 5)
+                BuildBattleSiegeEngine(soldier, factionColor);
+            else
+                BuildBattleSoldierModel(soldier, factionColor, mounted);
+
+            _battleSoldiers.Add(soldier);
+            UpdateBattleSoldierPosition(soldier, false, 0f);
+            return soldier;
+        }
+
+        private Transform CreateBattleObject(Transform parent, string name)
+        {
+            GameObject go = new GameObject(name);
+            go.layer = Battle3DLayer;
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        private void BuildBattleSoldierModel(BattleSoldierVisual soldier,
+            Color factionColor, bool mounted)
+        {
+            Color armor = Color.Lerp(factionColor, Color.white, 0.12f);
+            Color darkArmor = new Color(0.25f, 0.30f, 0.32f);
+            Color steel = new Color(0.69f, 0.75f, 0.76f);
+            Color brightSteel = new Color(0.88f, 0.90f, 0.85f);
+            Color gold = new Color(0.88f, 0.67f, 0.29f);
+            Color leather = new Color(0.27f, 0.18f, 0.13f);
+            Color skin = new Color(0.75f, 0.50f, 0.34f);
+            float mountHeight = mounted ? 1.05f : 0f;
+            soldier.Model = CreateBattleObject(soldier.Root, "ArmoredModel");
+            soldier.Model.localPosition = Vector3.up * mountHeight;
+
+            CreateBattlePart(soldier.Model, "LamellarCoat",
+                PrimitiveType.Cube, new Vector3(0f, 1.08f, 0f),
+                new Vector3(0.58f, 0.70f, 0.38f), armor, Vector3.zero);
+            CreateBattlePart(soldier.Model, "WaistGuard",
+                PrimitiveType.Cube, new Vector3(0f, 0.72f, 0f),
+                new Vector3(0.60f, 0.18f, 0.42f), darkArmor, Vector3.zero);
+            CreateBattlePart(soldier.Model, "Belt",
+                PrimitiveType.Cube, new Vector3(0f, 0.80f, 0f),
+                new Vector3(0.62f, 0.075f, 0.44f), gold, Vector3.zero);
+            CreateBattlePart(soldier.Model, "BeltBuckle",
+                PrimitiveType.Cube, new Vector3(0f, 0.80f, -0.23f),
+                new Vector3(0.13f, 0.12f, 0.035f), brightSteel,
+                Vector3.zero);
+            for (int row = 0; row < 4; row++)
+            for (int side = -1; side <= 1; side++)
+            {
+                float y = 0.91f + row * 0.15f;
+                CreateBattlePart(soldier.Model, "LamellarPlate",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.17f, y, -0.205f),
+                    new Vector3(0.17f, 0.09f, 0.035f),
+                    row % 2 == 0 ? brightSteel : gold, Vector3.zero);
+                CreateBattlePart(soldier.Model, "LamellarPlate",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.17f, y, 0.205f),
+                    new Vector3(0.17f, 0.09f, 0.035f),
+                    row % 2 == 0 ? brightSteel : gold, Vector3.zero);
+            }
+            for (int row = 0; row < 4; row++)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBattlePart(soldier.Model, "SideLamellarPlate",
+                    PrimitiveType.Cube,
+                    new Vector3(side * 0.30f, 0.91f + row * 0.15f, 0f),
+                    new Vector3(0.035f, 0.09f, 0.30f),
+                    row % 2 == 0 ? brightSteel : gold, Vector3.zero);
+            }
+
+            CreateBattlePart(soldier.Model, "NeckGuard",
+                PrimitiveType.Cube, new Vector3(0f, 1.48f, 0f),
+                new Vector3(0.44f, 0.18f, 0.42f), darkArmor,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "HelmetFace",
+                PrimitiveType.Sphere, new Vector3(0f, 1.72f, 0f),
+                new Vector3(0.40f, 0.42f, 0.38f), skin, Vector3.zero);
+            CreateBattlePart(soldier.Model, "Helmet",
+                PrimitiveType.Sphere, new Vector3(0f, 1.88f, 0f),
+                new Vector3(0.49f, 0.31f, 0.46f), steel,
+                new Vector3(0f, 0f, 0f));
+            CreateBattlePart(soldier.Model, "HelmetBrim",
+                PrimitiveType.Cube, new Vector3(0f, 1.78f, 0f),
+                new Vector3(0.58f, 0.075f, 0.50f), gold,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "HelmetNoseGuard",
+                PrimitiveType.Cube, new Vector3(0f, 1.66f, -0.225f),
+                new Vector3(0.075f, 0.27f, 0.055f), brightSteel,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "HelmetNoseGuard",
+                PrimitiveType.Cube, new Vector3(0f, 1.66f, 0.225f),
+                new Vector3(0.075f, 0.27f, 0.055f), brightSteel,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "HelmetCrest",
+                PrimitiveType.Cube, new Vector3(0f, 2.12f, 0f),
+                new Vector3(0.12f, 0.29f, 0.10f), factionColor,
+                new Vector3(0f, 0f, mounted ? 16f : 0f));
+
+            CreateBattlePart(soldier.Model, "LeftShoulder",
+                PrimitiveType.Sphere, new Vector3(-0.37f, 1.38f, 0f),
+                new Vector3(0.31f, 0.25f, 0.43f), steel,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "RightShoulder",
+                PrimitiveType.Sphere, new Vector3(0.37f, 1.38f, 0f),
+                new Vector3(0.31f, 0.25f, 0.43f), steel,
+                Vector3.zero);
+            CreateBattlePart(soldier.Model, "VisibleArmArmor",
+                PrimitiveType.Cube, new Vector3(
+                    soldier.Squad.PlayerSide ? 0.30f : -0.30f,
+                    1.15f, 0f), new Vector3(0.10f, 0.42f, 0.40f),
+                brightSteel, Vector3.zero);
+
+            soldier.LeftLeg = CreateBattleObject(soldier.Model, "LeftLeg");
+            soldier.LeftLeg.localPosition = new Vector3(-0.17f, 0.62f, 0f);
+            soldier.RightLeg = CreateBattleObject(soldier.Model, "RightLeg");
+            soldier.RightLeg.localPosition = new Vector3(0.17f, 0.62f, 0f);
+            BuildBattleLeg(soldier.LeftLeg, leather, darkArmor, steel);
+            BuildBattleLeg(soldier.RightLeg, leather, darkArmor, steel);
+
+            soldier.LeftArm = CreateBattleObject(soldier.Model, "LeftArm");
+            soldier.LeftArm.localPosition = new Vector3(-0.34f, 1.34f, 0f);
+            soldier.RightArm = CreateBattleObject(soldier.Model, "RightArm");
+            soldier.RightArm.localPosition = new Vector3(0.34f, 1.34f, 0f);
+            BuildBattleArm(soldier.LeftArm, armor, steel, leather);
+            BuildBattleArm(soldier.RightArm, armor, steel, leather);
+
+            if (soldier.Unit == 1)
+                BuildBattleBow(soldier);
+            else if (soldier.Unit == 2)
+                BuildBattleCrossbow(soldier, steel, leather, gold);
+            else
+            {
+                soldier.Sword = BuildBattleSword(soldier.RightArm, steel,
+                    leather);
+                if (soldier.Unit == 0)
+                {
+                    BuildBattleShield(soldier.LeftArm, armor, steel, gold);
+                    soldier.Lance = BuildBattleLance(soldier.RightArm,
+                        steel, leather);
+                    soldier.Sword.SetActive(false);
+                }
+                if (mounted)
+                    soldier.Lance = BuildBattleLance(soldier.RightArm,
+                        steel, leather);
+            }
+            if (mounted)
+            {
+                soldier.Sword.SetActive(false);
+                soldier.Lance.SetActive(true);
+            }
+        }
+
+        private void BuildBattleLeg(Transform leg, Color leather,
+            Color darkArmor, Color steel)
+        {
+            CreateBattlePart(leg, "Greave",
+                PrimitiveType.Capsule, new Vector3(0f, -0.20f, 0f),
+                new Vector3(0.18f, 0.28f, 0.20f), darkArmor,
+                Vector3.zero);
+            CreateBattlePart(leg, "ShinPlate", PrimitiveType.Cube,
+                new Vector3(0f, -0.19f, -0.11f),
+                new Vector3(0.14f, 0.29f, 0.035f), steel, Vector3.zero);
+            CreateBattlePart(leg, "Boot", PrimitiveType.Cube,
+                new Vector3(0f, -0.48f, 0.055f),
+                new Vector3(0.20f, 0.12f, 0.32f), leather, Vector3.zero);
+        }
+
+        private void BuildBattleArm(Transform arm, Color armor, Color steel,
+            Color leather)
+        {
+            CreateBattlePart(arm, "ArmGuard", PrimitiveType.Capsule,
+                new Vector3(0f, -0.18f, 0f),
+                new Vector3(0.15f, 0.25f, 0.16f), armor, Vector3.zero);
+            CreateBattlePart(arm, "Bracer", PrimitiveType.Cube,
+                new Vector3(0f, -0.36f, -0.025f),
+                new Vector3(0.18f, 0.18f, 0.20f), steel, Vector3.zero);
+            CreateBattlePart(arm, "Glove", PrimitiveType.Sphere,
+                new Vector3(0f, -0.46f, 0.06f),
+                new Vector3(0.18f, 0.14f, 0.18f), leather, Vector3.zero);
+        }
+
+        private void BuildBattleHorse(BattleSoldierVisual soldier,
+            Color factionColor)
+        {
+            soldier.HorseRoot = CreateBattleObject(_battleWorld.transform,
+                "Horse_" + (soldier.Squad.PlayerSide ? "A" : "D") +
+                soldier.Slot);
+            soldier.HorseRoot.rotation = soldier.Root.rotation;
+            Color coat = new Color(0.38f, 0.23f, 0.15f);
+            Color coatLight = new Color(0.58f, 0.37f, 0.22f);
+            CreateBattlePart(soldier.HorseRoot, "HorseBody",
+                PrimitiveType.Capsule, new Vector3(0f, 0.83f, 0f),
+                new Vector3(0.52f, 0.45f, 0.92f), coat,
+                new Vector3(90f, 0f, 0f));
+            CreateBattlePart(soldier.HorseRoot, "HorseNeck",
+                PrimitiveType.Capsule, new Vector3(0f, 1.12f, 0.55f),
+                new Vector3(0.34f, 0.49f, 0.35f), coatLight,
+                new Vector3(35f, 0f, 0f));
+            CreateBattlePart(soldier.HorseRoot, "HorseHead",
+                PrimitiveType.Sphere, new Vector3(0f, 1.25f, 0.88f),
+                new Vector3(0.33f, 0.35f, 0.40f), coat, Vector3.zero);
+            CreateBattlePart(soldier.HorseRoot, "HorseMuzzle",
+                PrimitiveType.Sphere, new Vector3(0f, 1.08f, 1.05f),
+                new Vector3(0.29f, 0.20f, 0.28f), coatLight,
+                Vector3.zero);
+            soldier.HorseLegs = new Transform[4];
+            for (int i = 0; i < soldier.HorseLegs.Length; i++)
+            {
+                float x = i < 2 ? -0.18f : 0.18f;
+                float z = i % 2 == 0 ? -0.48f : 0.48f;
+                soldier.HorseLegs[i] = CreateBattlePart(
+                    soldier.HorseRoot, "HorseLeg",
+                    PrimitiveType.Capsule, new Vector3(x, 0.40f, z),
+                    new Vector3(0.14f, 0.34f, 0.14f), coat,
+                    Vector3.zero);
+                CreateBattlePart(soldier.HorseLegs[i], "Hoof",
+                    PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.02f),
+                    new Vector3(0.17f, 0.10f, 0.20f),
+                    new Color(0.18f, 0.16f, 0.14f), Vector3.zero);
+            }
+            CreateBattlePart(soldier.HorseRoot, "Saddle",
+                PrimitiveType.Cube, new Vector3(0f, 1.12f, -0.06f),
+                new Vector3(0.66f, 0.14f, 0.62f),
+                new Color(0.31f, 0.17f, 0.10f), Vector3.zero);
+            Color barding = soldier.Unit == 4
+                ? new Color(0.61f, 0.68f, 0.70f)
+                : Color.Lerp(factionColor, coat, 0.4f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBattlePart(soldier.HorseRoot, "HorseBarding",
+                    PrimitiveType.Cube, new Vector3(side * 0.29f, 0.82f, 0f),
+                    new Vector3(0.065f, 0.44f, 0.82f), barding,
+                    new Vector3(0f, 0f, side * -4f));
+                if (soldier.Unit == 4)
+                    for (int row = 0; row < 3; row++)
+                        CreateBattlePart(soldier.HorseRoot, "BardingRidge",
+                            PrimitiveType.Cube,
+                            new Vector3(side * 0.33f, 0.68f + row * 0.14f,
+                                0f),
+                            new Vector3(0.025f, 0.035f, 0.70f),
+                            new Color(0.88f, 0.74f, 0.43f), Vector3.zero);
+            }
+            soldier.HorseHitbox =
+                soldier.HorseRoot.gameObject.AddComponent<BoxCollider>();
+            soldier.HorseHitbox.isTrigger = true;
+            soldier.HorseHitbox.center = new Vector3(0f, 0.80f, 0.20f);
+            soldier.HorseHitbox.size = new Vector3(0.94f, 1.26f, 1.84f);
+        }
+
+        private void BuildBattleBow(BattleSoldierVisual soldier)
+        {
+            Transform bow = CreateBattleObject(soldier.LeftArm, "Bow");
+            bow.localPosition = new Vector3(0f, -0.24f, 0.18f);
+            Color wood = new Color(0.55f, 0.35f, 0.17f);
+            CreateBattlePart(bow, "BowUpper", PrimitiveType.Capsule,
+                new Vector3(0f, 0.17f, 0f),
+                new Vector3(0.035f, 0.25f, 0.035f), wood,
+                new Vector3(0f, 0f, -18f));
+            CreateBattlePart(bow, "BowLower", PrimitiveType.Capsule,
+                new Vector3(0f, -0.17f, 0f),
+                new Vector3(0.035f, 0.25f, 0.035f), wood,
+                new Vector3(0f, 0f, 18f));
+            CreateBattlePart(bow, "BowString", PrimitiveType.Cube,
+                new Vector3(0f, 0f, 0.025f),
+                new Vector3(0.015f, 0.47f, 0.015f), Color.white,
+                Vector3.zero);
+        }
+
+        private void BuildBattleCrossbow(BattleSoldierVisual soldier,
+            Color steel, Color leather, Color gold)
+        {
+            Transform crossbow = CreateBattleObject(soldier.RightArm,
+                "RepeatingCrossbow");
+            crossbow.localPosition = new Vector3(0f, -0.30f, 0.26f);
+            CreateBattlePart(crossbow, "Stock", PrimitiveType.Cube,
+                new Vector3(0f, 0f, 0.05f),
+                new Vector3(0.11f, 0.11f, 0.52f), leather, Vector3.zero);
+            CreateBattlePart(crossbow, "BowLimbs", PrimitiveType.Cube,
+                new Vector3(0f, 0.04f, 0.28f),
+                new Vector3(0.62f, 0.07f, 0.08f), steel, Vector3.zero);
+            CreateBattlePart(crossbow, "BoltMagazine", PrimitiveType.Cube,
+                new Vector3(0f, 0.12f, 0.02f),
+                new Vector3(0.16f, 0.19f, 0.36f), gold, Vector3.zero);
+        }
+
+        private GameObject BuildBattleSword(Transform arm, Color steel,
+            Color leather)
+        {
+            Transform sword = CreateBattleObject(arm, "Sword");
+            sword.localPosition = new Vector3(0f, -0.48f, 0.15f);
+            CreateBattlePart(sword, "SwordBlade", PrimitiveType.Cube,
+                new Vector3(0f, -0.34f, 0.04f),
+                new Vector3(0.055f, 0.66f, 0.08f), steel,
+                new Vector3(0f, 0f, -8f));
+            CreateBattlePart(sword, "SwordGuard", PrimitiveType.Cube,
+                new Vector3(0f, 0f, 0.04f),
+                new Vector3(0.23f, 0.06f, 0.10f),
+                new Color(0.85f, 0.67f, 0.31f), Vector3.zero);
+            CreateBattlePart(sword, "SwordGrip", PrimitiveType.Cube,
+                new Vector3(0f, 0.12f, 0.04f),
+                new Vector3(0.08f, 0.22f, 0.08f), leather, Vector3.zero);
+            return sword.gameObject;
+        }
+
+        private GameObject BuildBattleLance(Transform arm, Color steel,
+            Color leather)
+        {
+            Transform lance = CreateBattleObject(arm, "Lance");
+            lance.localPosition = new Vector3(0f, -0.10f, 0.38f);
+            lance.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreateBattlePart(lance, "LanceShaft", PrimitiveType.Cylinder,
+                Vector3.zero, new Vector3(0.035f, 0.72f, 0.035f), leather,
+                Vector3.zero);
+            CreateBattlePart(lance, "LanceHead", PrimitiveType.Sphere,
+                new Vector3(0f, 0f, 0.78f),
+                new Vector3(0.10f, 0.22f, 0.10f), steel,
+                Vector3.zero);
+            return lance.gameObject;
+        }
+
+        private void BuildBattleShield(Transform arm, Color armor,
+            Color steel, Color gold)
+        {
+            Transform shield = CreateBattleObject(arm, "Shield");
+            shield.localPosition = new Vector3(-0.10f, -0.28f, 0.15f);
+            CreateBattlePart(shield, "ShieldFace", PrimitiveType.Cube,
+                Vector3.zero, new Vector3(0.43f, 0.60f, 0.09f), armor,
+                Vector3.zero);
+            CreateBattlePart(shield, "ShieldBoss", PrimitiveType.Sphere,
+                new Vector3(0f, 0f, -0.06f),
+                new Vector3(0.16f, 0.18f, 0.08f), steel, Vector3.zero);
+            CreateBattlePart(shield, "ShieldRim", PrimitiveType.Cube,
+                new Vector3(0f, 0f, -0.05f),
+                new Vector3(0.06f, 0.55f, 0.035f), gold, Vector3.zero);
+        }
+
+        private void BuildBattleSiegeEngine(BattleSoldierVisual soldier,
+            Color factionColor)
+        {
+            Color wood = new Color(0.34f, 0.23f, 0.13f);
+            if (soldier.Unit == 5)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    CreateBattlePart(soldier.Root, "CatapultWheel",
+                        PrimitiveType.Cylinder,
+                        new Vector3(side * 0.46f, 0.42f, -0.1f),
+                        new Vector3(0.12f, 0.12f, 0.60f), wood,
+                        new Vector3(90f, 0f, 0f));
+                    CreateBattlePart(soldier.Root, "CatapultBeam",
+                        PrimitiveType.Cube,
+                        new Vector3(side * 0.36f, 0.78f, 0f),
+                        new Vector3(0.12f, 0.12f, 1.22f), factionColor,
+                        new Vector3(-24f, 0f, 0f));
+                }
+                CreateBattlePart(soldier.Root, "CatapultFrame",
+                    PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(0.20f, 0.92f, 0.18f), wood,
+                    Vector3.zero);
+                soldier.SiegeAttackPart = CreateBattlePart(
+                    soldier.Root, "CatapultArm",
+                    PrimitiveType.Cube, new Vector3(0f, 1.15f, 0.16f),
+                    new Vector3(0.13f, 0.13f, 1.50f), wood,
+                    new Vector3(-22f, 0f, 0f));
+            }
+            else
+            {
+                CreateBattlePart(soldier.Root, "RamCanopy",
+                    PrimitiveType.Cube, new Vector3(0f, 1.25f, 0f),
+                    new Vector3(1.05f, 0.20f, 1.65f), factionColor,
+                    Vector3.zero);
+                soldier.SiegeAttackPart = CreateBattlePart(
+                    soldier.Root, "RamBeam",
+                    PrimitiveType.Cylinder, new Vector3(0f, 0.82f, 0.45f),
+                    new Vector3(0.12f, 0.90f, 0.12f), wood,
+                    new Vector3(90f, 0f, 0f));
+                CreateBattlePart(soldier.Root, "RamHead",
+                    PrimitiveType.Sphere, new Vector3(0f, 0.82f, 1.38f),
+                    new Vector3(0.35f, 0.30f, 0.30f),
+                    new Color(0.64f, 0.69f, 0.69f), Vector3.zero);
+                for (int side = -1; side <= 1; side += 2)
+                    CreateBattlePart(soldier.Root, "RamWheel",
+                        PrimitiveType.Cylinder,
+                        new Vector3(side * 0.48f, 0.35f, 0f),
+                        new Vector3(0.14f, 0.14f, 0.55f), wood,
+                        new Vector3(90f, 0f, 0f));
+            }
+        }
+
+        private void UpdateBattleSoldiers(Squad squad, float dt, bool moving)
+        {
+            bool alive = squad.Troops + squad.Marching + squad.Reserve > 1f;
+            foreach (BattleSoldierVisual soldier in squad.Soldiers)
+            {
+                if (soldier == null || soldier.Root == null) continue;
+                soldier.Root.gameObject.SetActive(alive);
+                if (soldier.HorseRoot != null)
+                    soldier.HorseRoot.gameObject.SetActive(alive);
+                if (!alive) continue;
+
+                UpdateBattleSoldierPosition(soldier, moving, dt);
+                if (soldier.Dismounting)
+                    UpdateDismount(soldier, dt);
+                if (soldier.HorseDown)
+                    UpdateFallenHorse(soldier);
+                else if (soldier.IsMounted)
+                    AnimateHorse(soldier, moving);
+
+                soldier.AttackCooldown -= dt;
+                if (soldier.Attacking)
+                    UpdateBattleAttack(soldier, dt);
+                else if (soldier.AttackCooldown <= 0f &&
+                         HasBattleTarget(soldier))
+                    BeginBattleAttack(soldier);
+            }
+        }
+
+        private void UpdateBattleSoldierPosition(BattleSoldierVisual soldier,
+            bool moving, float dt)
+        {
+            Squad squad = soldier.Squad;
+            float x = squad.Pos.x * 0.03f + (soldier.Slot - 1) * 0.72f;
+            float z = squad.Pos.y * 0.024f + (soldier.Slot - 1) * 0.16f;
+            Vector3 position = new Vector3(x, 0f, z);
+            soldier.Root.position = position;
+            if (soldier.HorseRoot != null)
+                soldier.HorseRoot.position = position;
+
+            float gait = moving
+                ? Mathf.Sin(_elapsed * 10f + soldier.Slot * 2.3f) : 0f;
+            if (soldier.LeftLeg != null && !soldier.Dismounting)
+                soldier.LeftLeg.localRotation =
+                    Quaternion.Euler(gait * 28f, 0f, 0f);
+            if (soldier.RightLeg != null && !soldier.Dismounting)
+                soldier.RightLeg.localRotation =
+                    Quaternion.Euler(-gait * 28f, 0f, 0f);
+            if (soldier.LeftArm != null && !soldier.Attacking)
+                soldier.LeftArm.localRotation =
+                    Quaternion.Euler(-gait * 14f, 0f, 0f);
+            if (soldier.RightArm != null && !soldier.Attacking)
+                soldier.RightArm.localRotation =
+                    Quaternion.Euler(gait * 14f, 0f, 0f);
+
+            if (soldier.Unit >= 5 && soldier.SiegeAttackPart != null &&
+                soldier.Attacking)
+            {
+                float swing = Mathf.Sin(soldier.AttackTime * 10f) * 15f;
+                soldier.SiegeAttackPart.localRotation =
+                    Quaternion.Euler(-22f + swing, 0f, 0f);
+            }
+        }
+
+        private void AnimateHorse(BattleSoldierVisual soldier, bool moving)
+        {
+            float gait = moving
+                ? Mathf.Sin(_elapsed * 12f + soldier.Slot * 2.1f) : 0f;
+            if (soldier.HorseLegs == null) return;
+            for (int i = 0; i < soldier.HorseLegs.Length; i++)
+                soldier.HorseLegs[i].localRotation =
+                    Quaternion.Euler((i % 2 == 0 ? gait : -gait) * 30f,
+                        0f, 0f);
+        }
+
+        private void UpdateFallenHorse(BattleSoldierVisual soldier)
+        {
+            if (soldier.HorseRoot == null) return;
+            float fall = soldier.Dismounting
+                ? Mathf.Clamp01(soldier.DismountTime / 0.55f) : 1f;
+            float facing = soldier.Squad.PlayerSide ? 1f : -1f;
+            soldier.HorseRoot.localRotation = Quaternion.Euler(0f,
+                facing * 90f, facing * 78f * fall);
+            soldier.HorseRoot.position = new Vector3(
+                soldier.Root.position.x, 0.42f, soldier.Root.position.z);
+            if (soldier.HorseHitbox != null)
+                soldier.HorseHitbox.enabled = false;
+        }
+
+        private void UpdateDismount(BattleSoldierVisual soldier, float dt)
+        {
+            soldier.DismountTime += dt;
+            float progress = Mathf.Clamp01(soldier.DismountTime / 0.62f);
+            soldier.Model.localPosition = Vector3.Lerp(
+                Vector3.up * 1.05f, Vector3.zero, progress);
+            soldier.Model.localRotation = Quaternion.Euler(
+                -68f * (1f - progress), 0f,
+                (soldier.Slot - 1) * 8f * (1f - progress));
+            if (progress < 1f) return;
+            soldier.Dismounting = false;
+            soldier.Model.localPosition = Vector3.zero;
+            soldier.Model.localRotation = Quaternion.identity;
+        }
+
+        private bool HasBattleTarget(BattleSoldierVisual soldier)
+        {
+            foreach (BattleSoldierVisual enemy in _battleSoldiers)
+            {
+                if (enemy.Squad.PlayerSide == soldier.Squad.PlayerSide ||
+                    enemy.Root == null || !enemy.Root.gameObject.activeSelf)
+                    continue;
+                float distance = Vector3.Distance(soldier.Root.position,
+                    enemy.Root.position);
+                if (soldier.Unit == 1 || soldier.Unit == 2 ||
+                    soldier.Unit >= 5 || distance <= 4.5f)
+                    return true;
+            }
+            return false;
+        }
+
+        private void BeginBattleAttack(BattleSoldierVisual soldier)
+        {
+            soldier.Attacking = true;
+            soldier.AttackTime = 0f;
+            soldier.ProjectileReleased = false;
+            soldier.AttackDuration = soldier.Unit == 1 ? 1.05f :
+                soldier.Unit == 2 ? 0.80f :
+                soldier.Unit >= 5 ? 2.1f : 0.72f;
+        }
+
+        private void UpdateBattleAttack(BattleSoldierVisual soldier, float dt)
+        {
+            soldier.AttackTime += dt;
+            float phase = Mathf.Clamp01(
+                soldier.AttackTime / soldier.AttackDuration);
+            if (soldier.Unit == 1 || soldier.Unit == 2)
+            {
+                float draw = phase < 0.45f
+                    ? phase / 0.45f
+                    : 1f - Mathf.Clamp01((phase - 0.45f) / 0.40f);
+                if (soldier.RightArm != null)
+                    soldier.RightArm.localRotation = Quaternion.Euler(
+                        -18f * draw, 24f * draw, -12f * draw);
+                if (soldier.LeftArm != null)
+                    soldier.LeftArm.localRotation = Quaternion.Euler(
+                        10f * draw, -18f * draw, 16f * draw);
+                if (phase >= 0.45f && !soldier.ProjectileReleased)
+                {
+                    soldier.ProjectileReleased = true;
+                    SpawnBattleArrow(soldier);
+                }
+            }
+            else if (soldier.Unit < 5)
+            {
+                float windup = phase < 0.36f
+                    ? phase / 0.36f
+                    : Mathf.Clamp01((1f - phase) / 0.64f);
+                float strike = phase >= 0.36f && phase < 0.70f
+                    ? Mathf.Sin((phase - 0.36f) / 0.34f * Mathf.PI) : 0f;
+                if (soldier.RightArm != null)
+                    soldier.RightArm.localRotation = Quaternion.Euler(
+                        -48f * windup - 72f * strike, 18f * strike,
+                        -20f * windup);
+            }
+            else if (soldier.SiegeAttackPart != null)
+            {
+                float recoil = Mathf.Sin(phase * Mathf.PI);
+                soldier.SiegeAttackPart.localRotation =
+                    Quaternion.Euler(-22f - 18f * recoil, 0f, 0f);
+            }
+
+            if (phase < 1f) return;
+            soldier.Attacking = false;
+            soldier.AttackCooldown = soldier.Unit == 1 ? 1.4f :
+                soldier.Unit == 2 ? 1.0f :
+                soldier.Unit >= 5 ? 1.8f :
+                soldier.IsMounted ? 0.9f : 1.15f;
+            if (soldier.RightArm != null)
+                soldier.RightArm.localRotation = Quaternion.identity;
+            if (soldier.LeftArm != null)
+                soldier.LeftArm.localRotation = Quaternion.identity;
+            if (soldier.SiegeAttackPart != null)
+                soldier.SiegeAttackPart.localRotation =
+                    soldier.Unit == 5
+                        ? Quaternion.Euler(-22f, 0f, 0f)
+                        : Quaternion.Euler(90f, 0f, 0f);
+        }
+
+        private void SpawnBattleArrow(BattleSoldierVisual shooter)
+        {
+            BattleSoldierVisual target = FindBattleTarget(shooter);
+            if (target == null) return;
+            bool aimsAtHorse = target.IsMounted &&
+                               _rng.NextDouble() < 0.58;
+            Vector3 start = shooter.Root.TransformPoint(
+                new Vector3(0f, 1.40f, 0.48f));
+            Vector3 end = aimsAtHorse
+                ? target.HorseRoot.TransformPoint(new Vector3(0f, 0.83f,
+                    0.22f))
+                : target.Root.TransformPoint(new Vector3(0f, 1.30f, 0f));
+
+            Transform arrow = CreateBattleObject(_battleWorld.transform,
+                "ArrowProjectile");
+            arrow.position = start;
+            CreateBattlePart(arrow, "ArrowShaft", PrimitiveType.Cube,
+                Vector3.zero, new Vector3(0.035f, 0.035f, 0.82f),
+                new Color(0.62f, 0.45f, 0.26f), Vector3.zero);
+            CreateBattlePart(arrow, "ArrowHead", PrimitiveType.Sphere,
+                new Vector3(0f, 0f, 0.43f),
+                new Vector3(0.07f, 0.07f, 0.13f),
+                new Color(0.76f, 0.80f, 0.79f), Vector3.zero);
+            float distance = Vector3.Distance(start, end);
+            _battleProjectiles.Add(new BattleProjectileVisual
+            {
+                Root = arrow,
+                Shooter = shooter,
+                Start = start,
+                End = end,
+                Duration = Mathf.Clamp(distance / 20f, 0.45f, 1.7f),
+            });
+        }
+
+        private BattleSoldierVisual FindBattleTarget(
+            BattleSoldierVisual shooter)
+        {
+            BattleSoldierVisual nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (BattleSoldierVisual candidate in _battleSoldiers)
+            {
+                if (candidate.Squad.PlayerSide == shooter.Squad.PlayerSide ||
+                    candidate.Root == null ||
+                    !candidate.Root.gameObject.activeSelf)
+                    continue;
+                float distance = (candidate.Root.position -
+                                  shooter.Root.position).sqrMagnitude;
+                if (distance >= nearestDistance) continue;
+                nearest = candidate;
+                nearestDistance = distance;
+            }
+            return nearest;
+        }
+
+        private void UpdateBattleProjectiles(float dt)
+        {
+            for (int i = _battleProjectiles.Count - 1; i >= 0; i--)
+            {
+                BattleProjectileVisual projectile = _battleProjectiles[i];
+                projectile.Elapsed += dt;
+                float t = Mathf.Clamp01(
+                    projectile.Elapsed / projectile.Duration);
+                Vector3 position = Vector3.Lerp(projectile.Start,
+                    projectile.End, t) + Vector3.up * (2.8f * 4f * t *
+                    (1f - t));
+                projectile.Root.position = position;
+                Vector3 tangent = projectile.End - projectile.Start +
+                                  Vector3.up * (2.8f * 4f * (1f - 2f * t));
+                if (tangent.sqrMagnitude > 0.001f)
+                    projectile.Root.rotation =
+                        Quaternion.LookRotation(tangent);
+
+                bool hit = false;
+                foreach (BattleSoldierVisual target in _battleSoldiers)
+                {
+                    if (target.Squad.PlayerSide ==
+                        projectile.Shooter.Squad.PlayerSide)
+                        continue;
+                    if (target.IsMounted && target.HorseHitbox != null &&
+                        target.HorseHitbox.enabled)
+                    {
+                        Vector3 closest =
+                            target.HorseHitbox.ClosestPoint(position);
+                        if ((closest - position).sqrMagnitude <= 0.025f)
+                        {
+                            HitBattleHorse(target);
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (target.Root != null &&
+                        (target.Root.position + Vector3.up * 1.25f -
+                         position).sqrMagnitude <= 0.10f)
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit || t >= 1f)
+                {
+                    Destroy(projectile.Root.gameObject);
+                    _battleProjectiles.RemoveAt(i);
+                }
+            }
+        }
+
+        private void HitBattleHorse(BattleSoldierVisual soldier)
+        {
+            if (!soldier.IsMounted || soldier.HorseDown) return;
+            soldier.IsMounted = false;
+            soldier.HorseDown = true;
+            soldier.Dismounting = true;
+            soldier.DismountTime = 0f;
+            if (soldier.HorseHitbox != null)
+                soldier.HorseHitbox.enabled = false;
+            if (soldier.Lance != null) soldier.Lance.SetActive(false);
+            if (soldier.Sword != null) soldier.Sword.SetActive(true);
+            SetStatus(L.Get("bs_horse_downed"));
         }
 
         private static Sprite _selectionRing;
@@ -1132,6 +1986,17 @@ namespace ThreeDragons.UI
                 if (sprite != null) Destroy(sprite);
             foreach (Texture2D texture in _unitTextures)
                 if (texture != null) Destroy(texture);
+            if (_battleCamera != null)
+                _battleCamera.targetTexture = null;
+            if (_battleRenderTexture != null)
+            {
+                _battleRenderTexture.Release();
+                Destroy(_battleRenderTexture);
+            }
+            if (_battleWorld != null) Destroy(_battleWorld);
+            foreach (Material material in _battleMaterials.Values)
+                if (material != null) Destroy(material);
+            _battleMaterials.Clear();
         }
 
         private float SideTroops(bool playerSide)
@@ -1325,10 +2190,11 @@ namespace ThreeDragons.UI
                 s.Pos.x = Mathf.MoveTowards(s.Pos.x, targetX, speed * dt);
                 s.Root.anchoredPosition = s.Pos;
                 s.SelectRing.enabled = s.PlayerSide && s.Selected;
-                AnimateSquad(s, dt, moving);
+                UpdateBattleSoldiers(s, dt, moving);
                 s.Root.gameObject.SetActive(
                     s.Troops + s.Marching + s.Reserve > 1f);
             }
+            UpdateBattleProjectiles(dt);
 
             // 피해: 병력 규모가 커도 전투 화면에서 교전 장면을 볼 수
             // 있도록 자동전투 라운드보다 느린 실시간 계수를 씁니다.
