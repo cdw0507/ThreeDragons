@@ -9,8 +9,12 @@ namespace ThreeDragons.UI
 {
     /// <summary>
     /// 첩자 잠입 액션 미니게임. 상대 도시(수도면 궁전)에 직접
-    /// 들어가 농지·상가·관청/궁전 건물에 2초 머물러 정보를
-    /// 획득하고 도시 밖 출구로 탈출합니다.
+    /// 들어가 농지→상가→관청/궁전 순차로 건물에 2초 머물러
+    /// 정보를 획득하고 도시 밖 출구로 탈출합니다. 앞 건물을
+    /// 완료해야 다음 건물이 열리며, 난이도는 농지가 가장 쉽고
+    /// 상가, 관청/궁전 순으로 올라갑니다(순찰 추가 배정 순서,
+    /// 감시 범위·노출 누적·변명 엄격도 차등). 정보 단계는
+    /// 농지=1, +상가=2, +관청=3, 전부+탈출=4입니다.
     ///
     /// - 건물 배치/크기는 도시 중요도·지형·발전도(개간/상업 수치)에
     ///   따라 달라지고, 건물마다 순찰병이 부채꼴 감시범위(손전등)를
@@ -92,6 +96,8 @@ namespace ThreeDragons.UI
             public Vector2 Size;
             public RectTransform Root;
             public Text Check;
+            public Text Lock;
+            public Text NameLabel;
             public RectTransform ProgressBar;
             public float Dwell;
             public bool Done;
@@ -292,6 +298,7 @@ namespace ThreeDragons.UI
                     ShowPatrolRoutes = _intel >= 70,
                 });
             BuildBuildings(layout);
+            RefreshLocks();
             BuildExit();
             BuildPatrols();
             BuildPlayer();
@@ -379,6 +386,12 @@ namespace ThreeDragons.UI
                 UiFactory.Accent, TextAnchor.MiddleCenter);
             Place(name.rectTransform, 0, size.y / 2f - 20,
                 size.x, 34);
+            // 순차 잠금 표시: 앞 건물 완료 전에는 🔒
+            Text lockLabel = UiFactory.CreateText(root, "Lock",
+                "🔒", 40, new Color(1f, 0.85f, 0.4f),
+                TextAnchor.MiddleCenter);
+            Place(lockLabel.rectTransform, 0, 8, 80, 64);
+            lockLabel.gameObject.SetActive(false);
             // 완료 녹색 체크 (처음엔 숨김)
             Text check = UiFactory.CreateText(root, "Check", "✔", 54,
                 new Color(0.35f, 1f, 0.45f),
@@ -419,6 +432,7 @@ namespace ThreeDragons.UI
             {
                 Kind = kind, Pos = pos, Size = size, Root = root,
                 Check = check, ProgressBar = bar,
+                Lock = lockLabel, NameLabel = name,
             };
             _buildings.Add(b);
             return b;
@@ -715,6 +729,95 @@ namespace ThreeDragons.UI
                                  : L.Get("spy_inf_office");
         }
 
+        // ---- 순차 순서/난이도: 농지(쉬움)→상가→관청/궁전(어려움)
+        private static int OrderIndex(BuildingKind kind)
+        {
+            return kind == BuildingKind.Farm ? 0
+                : kind == BuildingKind.Market ? 1 : 2;
+        }
+
+        private bool IsUnlocked(Building b)
+        {
+            // 앞 건물을 완료해야 다음 건물이 열립니다.
+            foreach (Building other in _buildings)
+                if (OrderIndex(other.Kind) <
+                        OrderIndex(b.Kind) && !other.Done)
+                    return false;
+            return true;
+        }
+
+        private Building NextTarget()
+        {
+            Building best = null;
+            foreach (Building b in _buildings)
+                if (!b.Done && IsUnlocked(b) &&
+                    (best == null ||
+                     OrderIndex(b.Kind) < OrderIndex(best.Kind)))
+                    best = b;
+            return best;
+        }
+
+        // 현재 정보 단계: 농지=1, +상가=2, +관청=3 (전부+탈출=4)
+        private int CurrentInfoLevel()
+        {
+            int level = 0;
+            foreach (BuildingKind kind in new[]
+                     { BuildingKind.Farm, BuildingKind.Market,
+                       BuildingKind.Office })
+            {
+                bool done = false;
+                foreach (Building b in _buildings)
+                    if (b.Kind == kind) done = b.Done;
+                if (!done) break;
+                level++;
+            }
+            return level;
+        }
+
+        private void RefreshLocks()
+        {
+            foreach (Building b in _buildings)
+            {
+                bool locked = !b.Done && !IsUnlocked(b);
+                if (b.Lock != null)
+                    b.Lock.gameObject.SetActive(locked);
+                if (b.NameLabel != null)
+                    b.NameLabel.text =
+                        (locked ? "🔒 " : "") +
+                        BuildingName(b.Kind) +
+                        " " + (OrderIndex(b.Kind) + 1) + "/3";
+            }
+        }
+
+        // 건물 난이도: 감시 범위 배율 (농지 좁게, 관청 넓게)
+        private float ConeRangeFor(Patrol p)
+        {
+            float mul = p.Home == null ? 1f
+                : p.Home.Kind == BuildingKind.Farm ? 0.85f
+                : p.Home.Kind == BuildingKind.Market ? 1f
+                : _isCapital ? 1.18f : 1.12f;
+            return ConeRange * mul;
+        }
+
+        // 노출 누적 배율: 농지 느리게, 관청 빠르게
+        private float ExposureMul(Patrol p)
+        {
+            return p.Home == null ? 1f
+                : p.Home.Kind == BuildingKind.Farm ? 0.75f
+                : p.Home.Kind == BuildingKind.Market ? 1f
+                : 1.3f;
+        }
+
+        // 변명 엄격도: 질문까지 걸리는 노출 시간
+        // (농지 너그럽게 2.6초, 상가 2초, 관청/궁전 1.5초)
+        private float ExcuseTriggerSeconds(Patrol p)
+        {
+            return p.Home == null ? 2f
+                : p.Home.Kind == BuildingKind.Farm ? 2.6f
+                : p.Home.Kind == BuildingKind.Market ? 2f
+                : 1.5f;
+        }
+
         private void RefreshDisguiseLabel()
         {
             if (_playerLabel != null)
@@ -925,10 +1028,16 @@ namespace ThreeDragons.UI
                 _status.text = L.F("spy_inf_disguise_changed",
                     DisguiseName());
             }
+            if (zone != null && !zone.Done && !IsUnlocked(zone))
+                _status.text = L.F("spy_inf_locked",
+                    BuildingName(zone.Kind),
+                    BuildingName(NextTarget() != null
+                        ? NextTarget().Kind
+                        : BuildingKind.Farm));
             foreach (Building b in _buildings)
             {
                 if (b.Done) continue;
-                if (zone == b)
+                if (zone == b && IsUnlocked(b))
                 {
                     // 중심점에서 2초, 구역 가장자리는 느리게 조사
                     float centerDist =
@@ -958,7 +1067,12 @@ namespace ThreeDragons.UI
                 new Color(0.45f, 1f, 0.55f), b.Size.x * 0.9f);
             SoundManager.Ensure().PlaySfx("chime");
             b.InfoText = BuildingInfo(b.Kind);
-            _status.text = b.InfoText;
+            RefreshLocks();
+            Building next = NextTarget();
+            _status.text = b.InfoText + (next != null
+                ? " " + L.F("spy_inf_next_target",
+                      BuildingName(next.Kind))
+                : " " + L.Get("spy_inf_all_done_escape"));
             MinigameFx.FloatingText(_arena,
                 b.Pos + new Vector2(0, b.Size.y / 2f + 44),
                 L.Get("spy_inf_info_got"),
@@ -1020,7 +1134,7 @@ namespace ThreeDragons.UI
         {
             Vector2 to = point - p.Pos;
             float dist = to.magnitude;
-            if (dist > ConeRange || dist < 1f) return false;
+            if (dist > ConeRangeFor(p) || dist < 1f) return false;
             float angle = Vector2.Angle(p.Facing, to);
             if (angle > ConeHalfAngle) return false;
             // 건물 본체가 시야를 가림 (자기 건물은 제외)
@@ -1138,7 +1252,7 @@ namespace ThreeDragons.UI
             float exposureRate = _intel >= 90 ? 0.35f
                 : _intel >= 80 ? 0.55f
                 : _intel >= 70 ? 0.75f : 1f;
-            p.Exposure += dt * exposureRate;
+            p.Exposure += dt * exposureRate * ExposureMul(p);
 
             if (_alarm)
             {
@@ -1161,8 +1275,8 @@ namespace ThreeDragons.UI
                     RaiseAlarm(p, L.Get("spy_inf_spotted_street"));
                 return;
             }
-            // 변복이 통하는 구간
-            if (p.Exposure < 2f) return;
+            // 변복이 통하는 구간 (건물별 엄격도 차등)
+            if (p.Exposure < ExcuseTriggerSeconds(p)) return;
             if (p.ExcuseCount < ExcuseLimit)
             {
                 // 둘러대기 성공. 지력 95+는 매번 다른 대사로
@@ -1213,9 +1327,9 @@ namespace ThreeDragons.UI
                                     ? 3 : 0)),
                         });
             }
-            else if (p.Exposure >= 2f)
+            else if (p.Exposure >= ExcuseTriggerSeconds(p))
             {
-                // 의심 단계에서 2초 더 버티면 경보
+                // 의심 단계에서 더 버티면 경보
                 RaiseAlarm(p, L.Get("spy_inf_suspicion_alarm"));
             }
         }
@@ -1819,8 +1933,8 @@ namespace ThreeDragons.UI
 
         /// <summary>패스/오토: 완료율 스탑와치가 기본 화면이고,
         /// 클릭하면 실제 잠입을 능력치대로 수행하는 AI를 엿볼 수
-        /// 있습니다. 자동 상한만큼만 건물을 조사합니다(지력 90+
-        /// 2곳, 그 아래 1곳 — 패스 1단계 정보 규칙 유지).
+        /// 있습니다. 자동 상한만큼 농지→상가 순차로 조사합니다
+        /// (지력 90+ 2곳=정보 2단계, 그 아래 1곳=1단계).
         /// 발각되어 순찰 강화(빨간 경계/경보)가 발생하면 잡히지
         /// 않은 채 성 바깥으로 도망가며, 건물 조사 완료분만
         /// 정보 단계에 반영되고 미완료 건물 정보는 없습니다.</summary>
@@ -1844,11 +1958,11 @@ namespace ThreeDragons.UI
         {
             if (_autoFlee || _alarm || _redAlert) return null;
             if (DoneCount() >= _autoCapBuildings) return null;
-            // 관청/궁전 우선, 그다음 상가, 농지
+            // 농지→상가→관청/궁전 순차 (쉬운 것부터)
             BuildingKind[] order =
             {
-                BuildingKind.Office, BuildingKind.Market,
-                BuildingKind.Farm,
+                BuildingKind.Farm, BuildingKind.Market,
+                BuildingKind.Office,
             };
             foreach (BuildingKind kind in order)
                 foreach (Building b in _buildings)
@@ -2152,7 +2266,9 @@ namespace ThreeDragons.UI
                         ? L.Get("spy_inf_market")
                         : _isCapital ? L.Get("spy_inf_palace")
                                      : L.Get("spy_inf_office");
-                checks += (b.Done ? "✔" : "○") + name + "  ";
+                checks += (b.Done ? "✔"
+                    : IsUnlocked(b) ? "◎" : "🔒") +
+                    name + (OrderIndex(b.Kind) < 2 ? " → " : "");
             }
             _hud.text = L.F("spy_inf_hud",
                 _executor != null ? L.Name(_executor) : "-",
@@ -2166,6 +2282,8 @@ namespace ThreeDragons.UI
                            ? L.F("spy_inf_red_alert_hud",
                                  (int)Math.Ceiling(_redAlertTimer))
                            : L.Get("spy_inf_alarm_off"));
+            _hud.text += " · " + L.F("spy_inf_hud_level",
+                CurrentInfoLevel());
             if (PerfectIntel)
                 _hud.text += " · " +
                     L.Get("spy_inf_perk_hud_intel100");

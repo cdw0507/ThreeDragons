@@ -4520,10 +4520,10 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 수동 첩자 잠입 액션 결과 적용. 농지/상가/관청(궁전)
-        /// 건물 조사 완료 여부로 정보 단계가 정해집니다
-        /// (1개=1단계, 2개=2단계, 관청/궁전 포함 3개 또는
-        /// 궁전 단독=4단계 금·쌀·장수). caught=true(그물에
+        /// 수동 첩자 잠입 액션 결과 적용. 농지→상가→관청(궁전)
+        /// 순차 조사 완료 여부로 정보 단계가 정해집니다
+        /// (농지=1단계, +상가=2단계, +관청=3단계,
+        /// 전부 완료+탈출=4단계 모든 정보). caught=true(그물에
         /// 잡힘)면 실행 장수가 포로가 됩니다(군주는 제외, 대신
         /// 충성·기력 패널티). autoPass면 자동 처리 수준
         /// (1단계, 안전 기준 발각 판정)으로 제한됩니다.
@@ -4552,11 +4552,14 @@ namespace ThreeDragons.Core
             int doneCount = (farmDone ? 1 : 0) +
                             (marketDone ? 1 : 0) +
                             (officeDone ? 1 : 0);
-            int level = autoPass ? 1
-                : officeDone && doneCount >= 3 ? 4
-                : officeDone ? 3
-                : doneCount >= 2 ? 2
-                : doneCount >= 1 ? 1 : 0;
+            // 순차 접두사만 인정: 농지 없이 상가/관청만으로는
+            // 단계가 오르지 않습니다.
+            int prefix = !farmDone ? 0
+                : !marketDone ? 1
+                : !officeDone ? 2 : 3;
+            int level = autoPass ? Math.Min(1, prefix)
+                : prefix >= 3 && !caught ? 4
+                : prefix;
             string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
             if (autoPass)
             {
