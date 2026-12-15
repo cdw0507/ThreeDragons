@@ -98,6 +98,19 @@ namespace ThreeDragons.UI
         private bool _guestPledgeOfferPending;
         private string _pendingGuestKind = "";
         private int _playerWarningStage;
+        // 대결 구조: 손님이 무조건 대결하지 않고, 플레이어가 돈이
+        // 많아 보일 때 확률로 제의합니다. 수락하면 판돈이 단계로
+        // 오르며 한쪽이 오링나거나 담보가 정산될 때까지 갑니다.
+        private bool _duelActive;
+        private bool _duelOfferPending;
+        private bool _duelOfferedThisGuest;
+        private bool _duelPlayerBustPending;
+        private int _duelStage;
+        private int _duelStake;
+        private int _duelRounds;
+        private int _duelNet;
+        private readonly System.Collections.Generic.List<Button>
+            _betButtons = new System.Collections.Generic.List<Button>();
 
         public static TavernGamblingView Show(RectTransform parent,
             GameState state, City city, Officer gambler,
@@ -199,7 +212,7 @@ namespace ThreeDragons.UI
                 170, 35, 300, 46);
             _gamblingControls.Add(rouletteTab.gameObject);
 
-            int[] bets = { 5, 10, 30, 50, 100 };
+            int[] bets = BetTiers();
             for (int i = 0; i < bets.Length; i++)
             {
                 int captured = bets[i];
@@ -207,12 +220,14 @@ namespace ThreeDragons.UI
                     "Bet_" + captured, L.F("gambling_bet", captured),
                     16, UiFactory.PanelLight, () =>
                     {
+                        if (_duelActive) return;
                         _bet = captured;
                         RefreshInfo();
                     });
                 Place(betButton.GetComponent<RectTransform>(),
                     (i - 2f) * 190f, -35, 170, 44);
                 _gamblingControls.Add(betButton.gameObject);
+                _betButtons.Add(betButton);
             }
 
             _playButton = UiFactory.CreateButton(root, "Play",
@@ -294,7 +309,17 @@ namespace ThreeDragons.UI
 
         private void Play()
         {
-            if (_gambler == null || _guestDecisionPending) return;
+            if (_gambler == null || _guestDecisionPending ||
+                _duelOfferPending || _duelPlayerBustPending) return;
+            if (_duelActive) _bet = _duelStake;
+            if (_duelActive &&
+                _state.PersonalGoldOf(_gambler.id) < _duelStake &&
+                string.IsNullOrEmpty(_playerPledgedKind))
+            {
+                DuelAfterRound(0, false);
+                RefreshInfo();
+                return;
+            }
             if (!_state.SpendPersonalGold(_gambler.id, _bet))
             {
                 _resultText.text = L.Get("gambling_no_gold");
@@ -329,6 +354,10 @@ namespace ThreeDragons.UI
             _lastNet = net;
             _hasLastNet = true;
             string guestMsg = UpdateGuest(net);
+            string duelMsg = DuelAfterRound(net, true);
+            if (duelMsg != null)
+                guestMsg = guestMsg == null ? duelMsg
+                    : guestMsg + "\n" + duelMsg;
             ShowGuestReaction(net);
             _resultText.text = (net > 0
                 ? L.F("gambling_win", _bet, payout, net)
@@ -383,6 +412,83 @@ namespace ThreeDragons.UI
                 _decisionDesc != null)
                 _decisionDesc.text = _resultText.text;
             RefreshInfo();
+            MaybeOfferDuel();
+        }
+
+        // 플레이어가 상대보다 돈이 많아 보일 때만, 상대가 그 돈을
+        // 탐내 확률로 오링 대결을 제의합니다. 무조건 대결이 아닙니다.
+        private void MaybeOfferDuel()
+        {
+            if (_duelActive || _duelOfferPending ||
+                _duelOfferedThisGuest || _guestDecisionPending ||
+                _guestPledgeOfferPending ||
+                !string.IsNullOrEmpty(_guestPledgedKind) ||
+                _gambler == null || _sessionPlays < 1) return;
+            int gold = _state.PersonalGoldOf(_gambler.id);
+            if (gold < 200 || gold <= _guestPurse * 1.4f) return;
+            double ratio = _guestPurse > 0
+                ? (double)gold / _guestPurse : 3.0;
+            double prob = 0.18 + Math.Min(0.35, (ratio - 1.4) * 0.15)
+                + (_guestIntel < 60 ? 0.10
+                   : _guestIntel > 90 ? -0.15 : 0.0);
+            if (_rng.NextDouble() >= prob) return;
+            _duelOfferedThisGuest = true;
+            _duelOfferPending = true;
+            _duelStake = Math.Max(30, Math.Min(CityStakeCap(),
+                (int)Math.Round(gold * 0.08 / 10.0) * 10));
+            SpeakGuest(L.F("gambling_duel_offer_line", gold,
+                _duelStake));
+            ShowDecisionButtons(L.Get("gambling_duel_accept"),
+                L.Get("gambling_duel_decline"), null, null);
+            if (_decisionDesc != null)
+                _decisionDesc.text = L.F("gambling_duel_offer",
+                    GuestName(), gold, Math.Max(0, _guestPurse),
+                    _duelStake, CityStakeCap());
+        }
+
+        private string DuelAfterRound(int net, bool countRound)
+        {
+            if (!_duelActive) return null;
+            if (countRound) _duelRounds++;
+            _duelNet += net;
+            // 플레이어 오링 직전: 담보를 걸거나 포기해야 합니다.
+            if (_state.PersonalGoldOf(_gambler.id) < _duelStake &&
+                string.IsNullOrEmpty(_playerPledgedKind) &&
+                !_guestDecisionPending && !_guestPledgeOfferPending)
+            {
+                _duelPlayerBustPending = true;
+                SpeakGuest(L.Get("gambling_duel_player_bust_line"));
+                ShowDecisionButtons(
+                    L.Get("gambling_player_pledge"),
+                    L.Get("gambling_duel_surrender"), null, null);
+                if (_decisionDesc != null)
+                    _decisionDesc.text = L.F(
+                        "gambling_duel_player_bust",
+                        _state.PersonalGoldOf(_gambler.id),
+                        _duelStake);
+                return null;
+            }
+            // 3판마다 판돈 단계 상승 (도시 상한까지)
+            if (_duelRounds % 3 == 0 && _duelStake < CityStakeCap())
+            {
+                _duelStage++;
+                _duelStake = Math.Min(CityStakeCap(), _duelStake * 2);
+                _bet = _duelStake;
+                SpeakGuest(L.F("gambling_duel_raise_line",
+                    _duelStage, _duelStake));
+                return L.F("gambling_duel_raise", _duelStage,
+                    _duelStake, CityStakeCap());
+            }
+            return null;
+        }
+
+        private void EndDuel()
+        {
+            _duelActive = false;
+            _duelStage = 0;
+            _duelRounds = 0;
+            _duelNet = 0;
+            _bet = BetTiers()[1];
         }
 
         private void ShowSymbolIcons(int[] result)
@@ -571,6 +677,39 @@ namespace ThreeDragons.UI
             return L.IsEnglish ? _guestNameEn : _guestNameKo;
         }
 
+        // 도시 발전도(개발+상업+중요도)에 따라 판돈 상한이 커집니다.
+        // 발전한 도시일수록 손님 주머니도 두둑합니다.
+        private int CityStakeCap()
+        {
+            CityState cs = null;
+            if (_city != null && _state != null)
+                _state.Cities.TryGetValue(_city.id, out cs);
+            int dev = cs != null ? cs.Development : 50;
+            int commerce = cs != null ? cs.Commerce : 50;
+            int importance = _city != null ? _city.importance : 3;
+            int score = dev + commerce + importance * 10;
+            if (score >= 190) return 500;
+            if (score >= 160) return 300;
+            if (score >= 120) return 200;
+            if (score >= 90) return 100;
+            return 50;
+        }
+
+        private int[] BetTiers()
+        {
+            int cap = CityStakeCap();
+            if (cap >= 500) return new[] { 10, 50, 100, 300, 500 };
+            if (cap >= 300) return new[] { 5, 30, 100, 200, 300 };
+            if (cap >= 200) return new[] { 5, 10, 50, 100, 200 };
+            if (cap >= 100) return new[] { 5, 10, 30, 50, 100 };
+            return new[] { 5, 10, 20, 30, 50 };
+        }
+
+        private float StakeScale()
+        {
+            return Math.Max(0.6f, _guestInitialPurse / 550f);
+        }
+
         private void NewGuest()
         {
             string[,] surnames =
@@ -599,7 +738,10 @@ namespace ThreeDragons.UI
             // 드물게 지력 90 초과 손님: 판돈 커지기 전에 떠납니다.
             _guestIntel = _rng.Next(100) < 10
                 ? 91 + _rng.Next(6) : 35 + _rng.Next(55);
-            _guestInitialPurse = 400 + _rng.Next(301);
+            float cityFactor = 0.55f + CityStakeCap() / 500f;
+            _guestInitialPurse = (int)((400 + _rng.Next(301)) *
+                cityFactor);
+            _duelOfferedThisGuest = false;
             _guestPurse = _guestInitialPurse;
             _guestPledgedKind = "";
             _guestPledgeAtLoss = 0;
@@ -749,7 +891,8 @@ namespace ThreeDragons.UI
             }
 
             // 지력 90 초과 손님 조기 이탈(판돈 커지기 전)
-            if (string.IsNullOrEmpty(_guestPledgedKind) &&
+            if (!_duelActive &&
+                string.IsNullOrEmpty(_guestPledgedKind) &&
                 !_guestPledgeOfferPending &&
                 _guestIntel > 90 && loss >= 120)
             {
@@ -766,8 +909,10 @@ namespace ThreeDragons.UI
             if (string.IsNullOrEmpty(_guestPledgedKind) &&
                 !_guestPledgeOfferPending)
             {
-                int stage = loss >= 240 ? 3
-                    : loss >= 160 ? 2 : loss >= 80 ? 1 : 0;
+                float scale = StakeScale();
+                int stage = loss >= 240 * scale ? 3
+                    : loss >= 160 * scale ? 2
+                    : loss >= 80 * scale ? 1 : 0;
                 if (stage > _guestWarningStage)
                 {
                     _guestWarningStage = stage;
@@ -811,7 +956,7 @@ namespace ThreeDragons.UI
             }
             if (!string.IsNullOrEmpty(_guestPledgedKind) &&
                 (_guestPurse <= 0 ||
-                 loss - _guestPledgeAtLoss >= 160))
+                 loss - _guestPledgeAtLoss >= 160 * StakeScale()))
             {
                 _guestDecisionPending = true;
                 if (_guestWomanProfile == null)
@@ -846,9 +991,9 @@ namespace ThreeDragons.UI
             }
 
             // 플레이어가 크게 지면 반대 상황: 가족 담보 제안
-            if (!_playerPledgeOffered &&
+            if (!_duelActive && !_playerPledgeOffered &&
                 string.IsNullOrEmpty(_playerPledgedKind) &&
-                _sessionNet <= -300)
+                _sessionNet <= -300 * StakeScale())
             {
                 _playerPledgeOffered = true;
                 string kind = PlayerNextFamilyKind();
@@ -953,6 +1098,81 @@ namespace ThreeDragons.UI
         private void OnDecision(int index)
         {
             if (_gambler == null) return;
+            if (_duelOfferPending)
+            {
+                _duelOfferPending = false;
+                HideDecisionButtons();
+                if (index == 0)
+                {
+                    _duelActive = true;
+                    _duelStage = 1;
+                    _duelRounds = 0;
+                    _duelNet = 0;
+                    _bet = _duelStake;
+                    _resultText.text = L.F("gambling_duel_started",
+                        GuestName(), _duelStake, CityStakeCap());
+                    SpeakGuest(L.Get("gambling_duel_accept_line"));
+                }
+                else
+                {
+                    _resultText.text = L.F(
+                        "gambling_duel_declined", GuestName());
+                    SpeakGuest(L.Get(
+                        "gambling_duel_decline_line"));
+                }
+                PopResult();
+                RefreshInfo();
+                return;
+            }
+            if (_duelPlayerBustPending)
+            {
+                _duelPlayerBustPending = false;
+                HideDecisionButtons();
+                if (index == 0)
+                {
+                    string kind = PlayerNextFamilyKind();
+                    if (kind != null)
+                    {
+                        _playerPledgedKind = kind;
+                        _playerPledgeAtNet = _sessionNet;
+                        _state.AddPersonalGold(_gambler.id, 300);
+                        _resultText.text = L.F(
+                            "gambling_player_pledged",
+                            SpyStakeDuel.FamilyKindName(kind));
+                        SpeakGuest(L.Get(
+                            "gambling_duel_pledge_line"));
+                    }
+                    else
+                    {
+                        _resultText.text = L.Get(
+                            "gambling_duel_no_family");
+                        EndDuel();
+                        LeaveGuestSeat();
+                        NewGuest();
+                    }
+                }
+                else
+                {
+                    // 대결 포기: 남은 돈으로 위약금을 치르고 종료
+                    int fee = Math.Min(_duelStake,
+                        _state.PersonalGoldOf(_gambler.id));
+                    if (fee > 0)
+                        _state.SpendPersonalGold(_gambler.id, fee);
+                    _guestPurse += fee;
+                    _sessionNet -= fee;
+                    _resultText.text = L.F(
+                        "gambling_duel_surrendered", GuestName(),
+                        fee, _duelNet - fee);
+                    SpeakGuest(L.Get(
+                        "gambling_duel_surrender_line"));
+                    EndDuel();
+                    LeaveGuestSeat();
+                    NewGuest();
+                }
+                PopResult();
+                RefreshInfo();
+                return;
+            }
             if (_guestPledgeOfferPending)
             {
                 _guestPledgeOfferPending = false;
@@ -1025,6 +1245,12 @@ namespace ThreeDragons.UI
                         GuestWomanName(kind));
                 }
                 _state.AddLog(msg);
+                if (_duelActive)
+                {
+                    msg += " " + L.F("gambling_duel_ended",
+                        _duelNet);
+                    EndDuel();
+                }
                 _resultText.text = msg;
                 SoundManager.Ensure().PlaySfx(
                     index <= 1 ? "seal" : index == 2 ? "coin" : "chime");
@@ -1091,6 +1317,50 @@ namespace ThreeDragons.UI
 
         private void Quit()
         {
+            if (_duelOfferPending)
+            {
+                OnDecision(1);
+                return;
+            }
+            if (_duelActive)
+            {
+                // 대결 중단 조건: 담보가 걸렸으면 정산 전 중단 불가.
+                // 아니면 현재 판돈을 위약금으로 내야 떠날 수 있습니다.
+                if (!string.IsNullOrEmpty(_guestPledgedKind) ||
+                    !string.IsNullOrEmpty(_playerPledgedKind) ||
+                    _guestPledgeOfferPending ||
+                    _guestDecisionPending)
+                {
+                    _resultText.text = L.Get(
+                        "gambling_duel_stop_locked");
+                    SpeakGuest(L.Get(
+                        "gambling_duel_stop_locked_line"));
+                    PopResult();
+                    return;
+                }
+                int fee = _duelStake;
+                if (_state.PersonalGoldOf(_gambler.id) < fee)
+                {
+                    _resultText.text = L.F(
+                        "gambling_duel_stop_no_gold", fee);
+                    SpeakGuest(L.Get(
+                        "gambling_duel_stop_locked_line"));
+                    PopResult();
+                    return;
+                }
+                _state.SpendPersonalGold(_gambler.id, fee);
+                _guestPurse += fee;
+                _sessionNet -= fee;
+                _resultText.text = L.F("gambling_duel_stopped",
+                    GuestName(), fee, _duelNet - fee);
+                SpeakGuest(L.Get("gambling_duel_stop_line"));
+                EndDuel();
+                LeaveGuestSeat();
+                NewGuest();
+                PopResult();
+                RefreshInfo();
+                return;
+            }
             string msg = null;
             if (_gambler != null && _sessionPlays > 0)
             {
@@ -1119,11 +1389,19 @@ namespace ThreeDragons.UI
                     (!string.IsNullOrEmpty(_guestPledgedKind)
                         ? " · " + SpyStakeDuel.FamilyKindName(
                             _guestPledgedKind)
+                        : "") +
+                    "\n" + L.F("gambling_stake_cap", CityStakeCap()) +
+                    (_duelActive
+                        ? " · " + L.F("gambling_duel_info",
+                            _duelStage, _duelStake, _duelRounds,
+                            (_duelNet >= 0 ? "+" : "") + _duelNet)
                         : "")
                 : L.Get("life_no_officer");
             if (_borrowButton != null)
                 _borrowButton.interactable = _gambler != null &&
                     _state.GamblingDebtOf(_gambler.id) < 200;
+            foreach (Button b in _betButtons)
+                if (b != null) b.interactable = !_duelActive;
             RefreshSeats();
         }
 
