@@ -52,7 +52,8 @@ namespace ThreeDragons.UI
         private Scenario _pendingScenario;
         private string _pendingFactionId = "";
         private bool _customForStart; // 신무장 폼을 시작 화면에서 연 경우
-        private bool _recruitBannerTab; // 등용 패널 탭: false=재야 등용, true=거병
+        private bool _recruitBannerTab;
+        private int _lastPlayerRankTier = -1; // 승진 대사 감지 // 등용 패널 탭: false=재야 등용, true=거병
         // 상단 메뉴 역할 태그: ""=공통, "nation"=국가 열람 가능자,
         // "ruler"=군주만. 역할에 맞지 않는 메뉴는 숨깁니다.
         private readonly List<Button> _menuButtons = new List<Button>();
@@ -738,6 +739,15 @@ namespace ThreeDragons.UI
             _personalNums = personalNums;
             // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
             RefreshMenuVisibility();
+            // 플레이어 장수 승진 시 축하 대사 (최초 기록 시 제외)
+            if (_state.PlayerOfficer != null)
+            {
+                int tier = _state.RankTierOf(_state.PlayerOfficerId);
+                if (_lastPlayerRankTier >= 0 && tier > _lastPlayerRankTier)
+                    DialogueScroll.ShowContext(_bg, "promotion",
+                        _state.PlayerOfficer);
+                _lastPlayerRankTier = tier;
+            }
             if (_state.GameOver && !_resultShown) ShowResult();
             else CheckEventPanels();
         }
@@ -1244,6 +1254,18 @@ namespace ThreeDragons.UI
                 officerIds.RemoveRange(5, officerIds.Count - 5);
 
             string description = EventEngine.Description(ev);
+            Officer eventSpeaker = null;
+            if (officerIds.Count > 0)
+                _state.Data.OfficerById.TryGetValue(officerIds[0],
+                    out eventSpeaker);
+            if (eventSpeaker != null)
+                DialogueScroll.Show(_bg,
+                    new List<DialogueLine>
+                    {
+                        new DialogueLine(eventSpeaker,
+                            EventEngine.Title(ev) + " — " +
+                            DialogueLines.Pick("event", eventSpeaker).Text),
+                    });
             int choiceCount = ev.choices != null && ev.choices.Count > 0
                 ? ev.choices.Count : 1;
             int descLines = Mathf.Clamp(
@@ -2107,6 +2129,13 @@ namespace ThreeDragons.UI
                                 SoundManager.Ensure().PlaySfx("recruit");
                                 UiPolish.Toast(_bg, result);
                             }
+                            if (result != null)
+                                DialogueScroll.ShowContext(_bg,
+                                    _state.OfficerFaction.ContainsKey(
+                                        capturedFa.id)
+                                        ? "recruit_success"
+                                        : "recruit_fail",
+                                    capturedFa);
                             RefreshStatus();
                             RectTransform newContent = ShowRecruitPanel();
                             if (result == null && newContent != null)
@@ -2150,6 +2179,11 @@ namespace ThreeDragons.UI
                         SoundManager.Ensure().PlaySfx("recruit");
                         UiPolish.Toast(_bg, result);
                     }
+                    if (result != null)
+                        DialogueScroll.ShowContext(_bg,
+                            _state.OfficerFaction.ContainsKey(captured.id)
+                                ? "recruit_success" : "recruit_fail",
+                            captured);
                     RefreshStatus();
                     RectTransform newContent = ShowRecruitPanel();
                     if (result == null && newContent != null)
@@ -2461,6 +2495,8 @@ namespace ThreeDragons.UI
             RectTransform content = OpenPanel(L.Get("diplomacy_title") + " (" +
                 L.Get("gold") + " " + faction.Gold + ")",
                 CommandKind.Diplomacy);
+            DialogueScroll.ShowContext(_bg, "diplomacy",
+                _state.PlayerOfficer ?? _state.RulerOf(faction.Id));
 
             // 칭왕/칭제와 왕의 혼인 조정 권한
             AddInfoRow(content, L.F("title_status_row",

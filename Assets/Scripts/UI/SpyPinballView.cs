@@ -87,7 +87,22 @@ namespace ThreeDragons.UI
                 typeof(RectTransform));
             go.transform.SetParent(parent, false);
             SpyPinballView view = go.AddComponent<SpyPinballView>();
-            view.Build(state, city, onComplete);
+            Officer dialogueSpeaker =
+                DialogueLines.Executor(state, city, "intelligence");
+            Action<string> wrappedComplete = msg =>
+            {
+                bool good = msg != null &&
+                    (msg.Contains("성공") || msg.Contains("대박") ||
+                     msg.Contains("승리") || msg.Contains("풍년") ||
+                     msg.Contains("잭팟") || msg.Contains("당첨"));
+                DialogueScroll.ShowContext(parent,
+                    good ? "result_good" : "result_bad",
+                    dialogueSpeaker,
+                    () => { if (onComplete != null) onComplete(msg); });
+            };
+            view.Build(state, city, wrappedComplete);
+            DialogueScroll.ShowContext(parent, "spy",
+                dialogueSpeaker);
             return view;
         }
 

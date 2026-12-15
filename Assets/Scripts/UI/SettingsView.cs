@@ -117,6 +117,16 @@ namespace ThreeDragons.UI
             PlaceRow(fullscreen.GetComponent<RectTransform>(), y);
             y -= 56f;
 
+            // 두루마리 대사 표시 on/off (반복 대사가 번거로울 때)
+            Toggle dialogue = UiFactory.CreateToggle(root, "DialogueToggle",
+                "대사 표시 (두루마리)", GameSettings.DialogueEnabled, on =>
+                {
+                    GameSettings.DialogueEnabled = on;
+                    GameSettings.Save();
+                });
+            PlaceRow(dialogue.GetComponent<RectTransform>(), y);
+            y -= 56f;
+
             Text note = UiFactory.CreateText(root, "ResolutionNote",
                 L.Get("resolution_note"), 16, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);

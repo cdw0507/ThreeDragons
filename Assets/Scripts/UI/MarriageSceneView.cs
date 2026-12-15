@@ -35,6 +35,23 @@ namespace ThreeDragons.UI
             MarriageSceneView view =
                 go.AddComponent<MarriageSceneView>();
             view.Build(state, scene, onClose);
+            Officer spouse = null;
+            if (state != null && state.Data != null &&
+                !string.IsNullOrEmpty(scene.SpouseOfficerId))
+                state.Data.OfficerById.TryGetValue(
+                    scene.SpouseOfficerId, out spouse);
+            if (spouse != null)
+                DialogueScroll.ShowContext(parent, "marriage", spouse);
+            else
+                DialogueScroll.Show(parent,
+                    new List<DialogueLine> { new DialogueLine(
+                        MarriageSystem.SceneSpouseName(state, scene),
+                        DialogueLines.Pick("marriage", null).Text,
+                        new CommonWomanProfile
+                        {
+                            FaceSeed = (scene.SpouseNameKey ?? "wife")
+                                .GetHashCode(),
+                        }) });
             return view;
         }
 

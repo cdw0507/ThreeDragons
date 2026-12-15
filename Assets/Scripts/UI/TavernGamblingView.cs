@@ -30,7 +30,6 @@ namespace ThreeDragons.UI
             { "용", "호", "봉", "귀", "금", "쌀" };
 
         private GameState _state;
-        private MainScreen _mainScreen;
         private City _city;
         private Officer _gambler;
         private Action<string> _onClose;
@@ -91,15 +90,11 @@ namespace ThreeDragons.UI
         {
             GameObject go = new GameObject("TavernGambling",
                 typeof(RectTransform));
-            Canvas canvas = parent != null
-                ? parent.GetComponentInParent<Canvas>() : null;
-            go.transform.SetParent(canvas != null ? canvas.transform : parent,
-                false);
+            go.transform.SetParent(parent, false);
             TavernGamblingView view =
                 go.AddComponent<TavernGamblingView>();
-            view._mainScreen = UnityEngine.Object
-                .FindObjectOfType<MainScreen>();
             view.Build(state, city, gambler, onClose);
+            DialogueScroll.ShowContext(parent, "tavern", gambler);
             return view;
         }
 
@@ -112,30 +107,21 @@ namespace ThreeDragons.UI
             _onClose = onClose;
             NewGuest();
 
-            RectTransform overlay = GetComponent<RectTransform>();
-            UiFactory.Stretch(overlay);
+            RectTransform root = GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            UiFactory.FitModal(root, 0.9f, CommandKind.Tavern);
             Image bg = gameObject.AddComponent<Image>();
-            bg.color = new Color(0.025f, 0.035f, 0.055f, 0.82f);
-            bg.raycastTarget = true;
-
-            // 배경 딤과 게임 카드를 분리해 주변 UI는 차분하게 가리고,
-            // 실제 콘텐츠는 금테가 있는 독립 패널 안에서 읽히게 합니다.
-            RectTransform root = UiFactory.CreatePanel(overlay,
-                "GamblingCard", UiFactory.Panel);
-            Place(root, 0f, 0f, 1240f, 680f);
-            UiTheme.ApplyPanel(root.GetComponent<Image>(), false);
-            UiTheme.AddFrame(root, new Color(1f, 0.82f, 0.42f, 0.9f));
-            UiFactory.FitModal(root, 0.94f, CommandKind.Tavern);
+            bg.color = new Color(0.11f, 0.07f, 0.10f, 0.98f);
 
             Text title = UiFactory.CreateText(root, "Title",
                 L.F("gambling_title",
                     _city != null ? L.Name(_city) : ""),
                 28, UiFactory.Accent, TextAnchor.MiddleCenter);
-            Place(title.rectTransform, 70, 320, 860, 32);
+            Place(title.rectTransform, 70, 308, 860, 38);
 
-            _infoText = UiFactory.CreateText(root, "Info", "", 16,
+            _infoText = UiFactory.CreateText(root, "Info", "", 18,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_infoText.rectTransform, 0, 277, 1140, 38);
+            Place(_infoText.rectTransform, 0, 262, 1140, 46);
 
             _displayText = UiFactory.CreateText(root, "Display",
                 "?  ?  ?", 64, UiFactory.Accent,
@@ -146,31 +132,19 @@ namespace ThreeDragons.UI
             {
                 RectTransform frame = UiFactory.CreatePanel(root,
                     "SymbolFrame_" + i,
-                    new Color(0.08f, 0.11f, 0.17f, 1f));
-                Place(frame, (i - 1) * 190f, 186, 160, 140);
+                    new Color(0.20f, 0.14f, 0.22f));
+                Place(frame, (i - 1) * 190f, 175, 160, 140);
                 _symbolFrames[i] = frame;
                 _gamblingControls.Add(frame.gameObject);
                 frame.GetComponent<Image>().raycastTarget = false;
-                UiTheme.AddFrame(frame,
-                    new Color(1f, 0.78f, 0.34f, 0.48f));
                 RectTransform iconRt = UiFactory.CreatePanel(frame,
                     "SymbolIcon", Color.white);
                 Image icon = iconRt.GetComponent<Image>();
-                Sprite[] idleSymbols =
-                {
-                    MinigameFx.CoinSprite(), MinigameFx.DiamondSprite(),
-                    MinigameFx.StarSprite(),
-                };
-                Color[] idleColors =
-                {
-                    new Color(1f, 0.86f, 0.48f),
-                    new Color(0.52f, 0.88f, 1f),
-                    new Color(1f, 0.72f, 0.38f),
-                };
-                icon.sprite = idleSymbols[i];
-                icon.color = idleColors[i];
+                icon.sprite = MinigameFx.DiamondSprite();
+                icon.color = new Color(0.5f, 0.5f, 0.55f);
                 icon.raycastTarget = false;
-                Place(iconRt, 0, 0, 80, 80);
+                Place(iconRt, 0, 0, 96, 96);
+                RealFx.AddGloss(iconRt);
                 _symbolIcons[i] = icon;
             }
             _displayText.gameObject.SetActive(false);
@@ -180,7 +154,7 @@ namespace ThreeDragons.UI
             _resultText = UiFactory.CreateText(root, "Result",
                 L.Get("gambling_hint"), 18, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
-            Place(_resultText.rectTransform, 0, 78, 1120, 44);
+            Place(_resultText.rectTransform, 0, 95, 1120, 56);
             _gamblingControls.Add(_resultText.gameObject);
             _gamblingControls.Add(_infoText.gameObject);
 
@@ -193,7 +167,7 @@ namespace ThreeDragons.UI
                     RefreshInfo();
                 });
             Place(slotTab.GetComponent<RectTransform>(),
-                -170, 20, 300, 46);
+                -170, 35, 300, 46);
             _gamblingControls.Add(slotTab.gameObject);
             Button rouletteTab = UiFactory.CreateButton(root,
                 "RouletteTab", L.Get("gambling_roulette"), 18,
@@ -205,7 +179,7 @@ namespace ThreeDragons.UI
                     RefreshInfo();
                 });
             Place(rouletteTab.GetComponent<RectTransform>(),
-                170, 20, 300, 46);
+                170, 35, 300, 46);
             _gamblingControls.Add(rouletteTab.gameObject);
 
             int[] bets = { 10, 30, 50, 100 };
@@ -220,7 +194,7 @@ namespace ThreeDragons.UI
                         RefreshInfo();
                     });
                 Place(betButton.GetComponent<RectTransform>(),
-                    (i - 1.5f) * 190f, -50, 170, 44);
+                    (i - 1.5f) * 190f, -35, 170, 44);
                 _gamblingControls.Add(betButton.gameObject);
             }
 
@@ -784,6 +758,15 @@ namespace ThreeDragons.UI
                     L.Get("gambling_guest_servant_btn"),
                     L.Get("gambling_guest_release_btn"));
                 ShowWomanProfile();
+                DialogueScroll.Show(
+                    GetComponent<RectTransform>(),
+                    new System.Collections.Generic.List<DialogueLine>
+                    {
+                        new DialogueLine(
+                            GuestWomanName(_guestPledgedKind),
+                            DialogueLines.Pick("collateral", null).Text,
+                            _guestWomanProfile),
+                    });
                 return L.F("gambling_guest_bust", GuestName(),
                     SpyStakeDuel.FamilyKindName(_guestPledgedKind),
                     GuestWomanName(_guestPledgedKind));
@@ -1008,8 +991,6 @@ namespace ThreeDragons.UI
                             _guestPledgedKind)
                         : "")
                 : L.Get("life_no_officer");
-            if (_mainScreen != null)
-                _mainScreen.RefreshPersonalFunds();
             if (_borrowButton != null)
                 _borrowButton.interactable = _gambler != null &&
                     _state.GamblingDebtOf(_gambler.id) < 200;

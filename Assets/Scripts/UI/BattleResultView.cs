@@ -48,6 +48,10 @@ namespace ThreeDragons.UI
             view.Build(root, report, onClose);
             SoundManager.Ensure().PlaySfx(
                 report.AttackerWon ? "battle_win" : "battle_lose");
+            DialogueScroll.ShowContext(parent,
+                report.AttackerWon ? "battle_win" : "battle_lose",
+                report.AttackerWon
+                    ? report.AttackerOfficer : report.DefenderOfficer);
             return view;
         }
 
@@ -163,7 +167,7 @@ namespace ThreeDragons.UI
 
         private IEnumerator AnimateTroops()
         {
-            const float duration = 2.6f;
+            const float duration = 0.9f;
             float t = 0f;
             SetTroops(0f);
             while (t < duration)
