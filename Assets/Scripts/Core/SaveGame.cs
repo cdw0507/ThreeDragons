@@ -224,6 +224,7 @@ namespace ThreeDragons.Core
         public string gender; public int birth;
         public int leadership; public int might; public int intelligence;
         public int politics; public int charm;
+        public string portrait_id;
     }
 
     [Serializable]
@@ -690,6 +691,7 @@ namespace ThreeDragons.Core
                                 ? o.stats.politics : 50,
                             charm = o.stats != null
                                 ? o.stats.charm : 50,
+                            portrait_id = o.portrait_id ?? "",
                         });
             foreach (ChildRecord child in state.OfficerChildren)
                 if (child != null)
@@ -927,6 +929,7 @@ namespace ThreeDragons.Core
                         faction = "",
                         birth = co.birth,
                         death = 0,
+                        portrait_id = co.portrait_id ?? "",
                         stats = new OfficerStats
                         {
                             leadership = Math.Max(1,

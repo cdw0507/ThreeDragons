@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using ThreeDragons.Core;
 using ThreeDragons.Data;
@@ -40,6 +41,10 @@ namespace ThreeDragons.UI
         private string _customFactionId = "";
         private readonly int[] _customStats =
             { 70, 60, 60, 60, 60 };
+        private string _customPortraitId = "male_01";
+        private int _customSlotSpinsLeft = 3;
+        private bool _customSlotSpinning;
+        private readonly Text[] _customReelTexts = new Text[5];
         private RectTransform _overlayRoot; // 설정/도움말 패널 (ESC 처리용)
         // 시작 방식 선택(군주/장수/신무장)용 미리 만든 게임 상태.
         // 장수 목록이 실제 배정과 같도록 이 상태를 그대로 시작합니다.
@@ -706,21 +711,6 @@ namespace ThreeDragons.UI
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
 
-            RefreshPersonalFunds();
-            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
-            RefreshMenuVisibility();
-            if (_state.GameOver && !_resultShown) ShowResult();
-            else CheckEventPanels();
-        }
-
-        /// <summary>개인돈 잔액이 변했을 때 상단 칩만 갱신합니다.</summary>
-        public void RefreshPersonalFunds()
-        {
-            if (_state == null || _personalChip == null ||
-                _personalText == null) return;
-            FactionState me = _state.PlayerFaction;
-            if (me == null) return;
-            Officer playerOfficer = _state.PlayerOfficer;
             // 개인돈: 장수제면 플레이어 장수, 군주 모드면 군주 본인.
             string personalOwnerId = playerOfficer != null
                 ? playerOfficer.id : me.RulerOfficerId;
@@ -746,6 +736,10 @@ namespace ThreeDragons.UI
                 UiPolish.SetTooltip(_personalChip, _fundsTooltip);
             }
             _personalNums = personalNums;
+            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
+            RefreshMenuVisibility();
+            if (_state.GameOver && !_resultShown) ShowResult();
+            else CheckEventPanels();
         }
 
         // ---------- 역할별 메뉴 / 국가 메뉴 ----------
@@ -1677,6 +1671,106 @@ namespace ThreeDragons.UI
         /// 등록하는 폼. 남성/여성 모두 가능합니다. 게임 중 메뉴와
         /// 시작 화면(신무장으로 시작)이 함께 씁니다.
         /// </summary>
+
+        private void AddCustomFaceGrid(RectTransform content,
+            string gender)
+        {
+            AddInfoRow(content, gender == "female"
+                ? T("여성 얼굴", "Female faces")
+                : T("남성 얼굴", "Male faces"));
+            for (int row = 0; row < 3; row++)
+            {
+                GameObject rowGo = new GameObject("FaceRow",
+                    typeof(RectTransform));
+                rowGo.transform.SetParent(content, false);
+                HorizontalLayoutGroup layout =
+                    rowGo.AddComponent<HorizontalLayoutGroup>();
+                layout.spacing = 4f;
+                layout.childControlWidth = true;
+                layout.childControlHeight = true;
+                rowGo.AddComponent<LayoutElement>()
+                    .preferredHeight = 72f;
+                for (int col = 0; col < 7; col++)
+                {
+                    int idx = row * 7 + col + 1;
+                    if (idx > 20) break;
+                    string pid = gender + "_" + idx.ToString("00");
+                    string captured = pid;
+                    string capturedGender = gender;
+                    Button b = UiFactory.CreateButton(rowGo.transform,
+                        "Face_" + pid, "", 12,
+                        _customPortraitId == pid
+                            ? UiFactory.Accent : UiFactory.PanelLight,
+                        () =>
+                        {
+                            _customPortraitId = captured;
+                            _customGender = capturedGender;
+                            ShowCustomOfficerForm();
+                        });
+                    b.gameObject.AddComponent<LayoutElement>()
+                        .flexibleWidth = 1f;
+                    Sprite sprite = ArtLoader.LoadSprite(
+                        "Commercial/VirtualPortraits/" + pid);
+                    if (sprite != null)
+                    {
+                        Image img = UiFactory.CreatePanel(b.transform,
+                            "FaceImg", Color.white)
+                            .GetComponent<Image>();
+                        UiFactory.Stretch(img.rectTransform);
+                        img.rectTransform.offsetMin =
+                            new Vector2(3f, 3f);
+                        img.rectTransform.offsetMax =
+                            new Vector2(-3f, -3f);
+                        img.sprite = sprite;
+                        img.preserveAspect = true;
+                        img.raycastTarget = false;
+                    }
+                }
+            }
+        }
+
+        private IEnumerator SpinCustomStatSlot()
+        {
+            _customSlotSpinning = true;
+            var rng = new System.Random();
+            int[] finalStats = new int[5];
+            int total = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                // 35~95, 평균 약 65 — 기존 장수와 균형
+                finalStats[i] = 35 + rng.Next(61);
+                total += finalStats[i];
+            }
+            if (total > 375)
+                for (int i = 0; i < 5; i++)
+                    finalStats[i] = Math.Max(30,
+                        finalStats[i] * 375 / total);
+            else if (total < 265)
+                for (int i = 0; i < 5; i++)
+                    finalStats[i] = Math.Min(98,
+                        finalStats[i] * 265 / Math.Max(1, total));
+            float elapsed = 0f;
+            while (elapsed < 2.6f)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                for (int i = 0; i < 5; i++)
+                {
+                    if (_customReelTexts[i] == null) continue;
+                    float stopAt = 0.7f + i * 0.45f;
+                    _customReelTexts[i].text = elapsed >= stopAt
+                        ? finalStats[i].ToString()
+                        : (1 + rng.Next(100)).ToString();
+                    _customReelTexts[i].color = elapsed >= stopAt
+                        ? UiFactory.Accent : Color.white;
+                }
+                yield return null;
+            }
+            for (int i = 0; i < 5; i++)
+                _customStats[i] = finalStats[i];
+            _customSlotSpinning = false;
+            ShowCustomOfficerForm();
+        }
+
         private void ShowCustomOfficerForm()
         {
             GameState state = _customForStart ? _pendingState : _state;
@@ -1704,6 +1798,27 @@ namespace ThreeDragons.UI
             nameField.onValueChanged.AddListener(
                 v => _customName = v ?? "");
 
+            AddRow(content, T("🎲 랜덤 이름", "🎲 Random name"),
+                UiFactory.PanelLight, () =>
+                {
+                    string[] surnames = { "김","이","박","최","정","강","조","윤","장","임","한","오","서","신","권","황","안","송","양","배" };
+                    string[] givenM = { "준혁","도현","민준","서준","지호","현우","태양","건우","우진","선우" };
+                    string[] givenF = { "서연","지우","하은","수아","예린","다은","채원","유나","소율","지아" };
+                    var r = new System.Random();
+                    _customName = surnames[r.Next(surnames.Length)] +
+                        (_customGender == "female"
+                            ? givenF[r.Next(givenF.Length)]
+                            : givenM[r.Next(givenM.Length)]);
+                    ShowCustomOfficerForm();
+                }, 44f);
+
+            // 얼굴 선택이 성별을 결정합니다 (남 20 / 여 20 가상 초상화)
+            AddInfoRow(content, T(
+                "얼굴 선택 — 고른 얼굴이 성별을 정합니다 (남성 20 · 여성 20)",
+                "Pick a face — it sets the gender (20 male · 20 female)"));
+            AddCustomFaceGrid(content, "male");
+            AddCustomFaceGrid(content, "female");
+
             AddRow(content, L.F("custom_officer_gender",
                     L.Get(_customGender == "female"
                         ? "child_gender_female"
@@ -1712,6 +1827,7 @@ namespace ThreeDragons.UI
                 {
                     _customGender = _customGender == "female"
                         ? "male" : "female";
+                    _customPortraitId = _customGender + "_01";
                     ShowCustomOfficerForm();
                 }, 52f);
 
@@ -1733,37 +1849,57 @@ namespace ThreeDragons.UI
                 "stat_leadership", "stat_might",
                 "stat_intelligence", "stat_politics", "stat_charm",
             };
-            for (int i = 0; i < statKeys.Length; i++)
+            // 능력치 슬롯머신: 5개 릴이 차례로 멈추며 확정
+            AddInfoRow(content, T(
+                "🎰 능력치 슬롯머신 — 레버를 당기면 5개 릴이 차례로 멈춥니다",
+                "🎰 Stat slot machine — pull the lever, 5 reels stop in turn"));
+            GameObject reelRowGo = new GameObject("StatSlotReels",
+                typeof(RectTransform));
+            reelRowGo.transform.SetParent(content, false);
+            HorizontalLayoutGroup reelLayout =
+                reelRowGo.AddComponent<HorizontalLayoutGroup>();
+            reelLayout.spacing = 6f;
+            reelLayout.childControlWidth = true;
+            reelLayout.childControlHeight = true;
+            reelRowGo.AddComponent<LayoutElement>().preferredHeight = 110f;
+            for (int i = 0; i < 5; i++)
             {
-                int captured = i;
-                AddRow(content, L.Get(statKeys[i]) + " " +
-                        _customStats[i] + "  (-10 / -1 / +1 / +10)",
-                    UiFactory.Panel, null, 40f);
-                AddRow(content, "-10", UiFactory.PanelLight, () =>
-                {
-                    _customStats[captured] = Math.Max(1,
-                        _customStats[captured] - 10);
-                    ShowCustomOfficerForm();
-                }, 40f);
-                AddRow(content, "-1", UiFactory.PanelLight, () =>
-                {
-                    _customStats[captured] = Math.Max(1,
-                        _customStats[captured] - 1);
-                    ShowCustomOfficerForm();
-                }, 40f);
-                AddRow(content, "+1", UiFactory.PanelLight, () =>
-                {
-                    _customStats[captured] = Math.Min(100,
-                        _customStats[captured] + 1);
-                    ShowCustomOfficerForm();
-                }, 40f);
-                AddRow(content, "+10", UiFactory.PanelLight, () =>
-                {
-                    _customStats[captured] = Math.Min(100,
-                        _customStats[captured] + 10);
-                    ShowCustomOfficerForm();
-                }, 40f);
+                RectTransform reel = UiFactory.CreatePanel(
+                    reelRowGo.transform, "Reel" + i,
+                    new Color(0.16f, 0.10f, 0.22f));
+                reel.gameObject.AddComponent<LayoutElement>()
+                    .flexibleWidth = 1f;
+                Text statLabel = UiFactory.CreateText(reel, "Stat",
+                    L.Get(statKeys[i]), 17, UiFactory.Accent,
+                    TextAnchor.UpperCenter);
+                UiFactory.Stretch(statLabel.rectTransform);
+                statLabel.rectTransform.offsetMax =
+                    new Vector2(-2f, -6f);
+                _customReelTexts[i] = UiFactory.CreateText(reel,
+                    "Value", _customStats[i].ToString(), 44,
+                    Color.white, TextAnchor.MiddleCenter);
+                UiFactory.Stretch(_customReelTexts[i].rectTransform);
+                _customReelTexts[i].rectTransform.offsetMin =
+                    new Vector2(2f, 6f);
             }
+            int totalStats = 0;
+            foreach (int v in _customStats) totalStats += v;
+            AddInfoRow(content, T("합계 ", "Total ") + totalStats +
+                T(" · 남은 돌리기 ", " · spins left ") +
+                _customSlotSpinsLeft + T("회", ""));
+            AddRow(content, _customSlotSpinning
+                    ? T("🎰 돌아가는 중…", "🎰 Spinning…")
+                    : T("🕹 레버 당기기 (능력치 슬롯)",
+                        "🕹 Pull lever (stat slot)"),
+                _customSlotSpinsLeft > 0 && !_customSlotSpinning
+                    ? UiFactory.Accent : UiFactory.Panel,
+                () =>
+                {
+                    if (_customSlotSpinning ||
+                        _customSlotSpinsLeft <= 0) return;
+                    _customSlotSpinsLeft--;
+                    StartCoroutine(SpinCustomStatSlot());
+                }, 56f);
 
             if (_customForStart)
             {
@@ -1828,7 +1964,8 @@ namespace ThreeDragons.UI
                             politics = _customStats[3],
                             charm = _customStats[4],
                         }, _customForStart
-                            ? _pendingFactionId : _customFactionId);
+                            ? _pendingFactionId : _customFactionId,
+                        _customPortraitId);
                     if (officer != null) _customName = "";
                     if (_customForStart)
                     {

@@ -1614,7 +1614,7 @@ namespace ThreeDragons.Core
         /// </summary>
         public Officer RegisterCustomOfficer(string name,
             string gender, int birthYear, OfficerStats stats,
-            string factionId)
+            string factionId, string portraitId = "")
         {
             if (Data == null || string.IsNullOrEmpty(
                     (name ?? "").Trim()))
@@ -1639,6 +1639,7 @@ namespace ThreeDragons.Core
                 faction = factionId ?? "",
                 birth = Math.Max(1, birthYear),
                 death = 0,
+                portrait_id = portraitId ?? "",
                 stats = new OfficerStats
                 {
                     leadership = ClampStat(stats != null

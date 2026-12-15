@@ -30,8 +30,11 @@ namespace ThreeDragons.UI
         {
             view = null;
             if (officer == null || string.IsNullOrEmpty(officer.id)) return false;
-            Sprite sprite = ArtLoader.LoadSprite(
-                "Commercial/Portraits/" + officer.id);
+            Sprite sprite = !string.IsNullOrEmpty(officer.portrait_id)
+                ? ArtLoader.LoadSprite(
+                    "Commercial/VirtualPortraits/" + officer.portrait_id)
+                : ArtLoader.LoadSprite(
+                    "Commercial/Portraits/" + officer.id);
             if (sprite == null) return false;
             view = OfficerPortraitView.Create(parent, size);
             // 등급 배지·테두리 색을 먼저 맞추고 그림을 얹습니다.
@@ -402,12 +405,17 @@ namespace ThreeDragons.UI
 
         // 생성된 가족 여성 초상화 세트. FaceSeed로 골라 같은 인물은
         // 항상 같은 얼굴을 씁니다. 파일이 없으면 절차적 얼굴로 폴백.
-        private static readonly string[] FamilyPortraitIds =
+        // 담보 일반인 딸/처·가족 여성은 가상 여성 초상화 20종 풀 사용
+        private static string[] FamilyPortraitIds
         {
-            "family_wife_1", "family_wife_2", "family_wife_3",
-            "family_concubine_1", "family_concubine_2",
-            "family_concubine_3", "family_maid_1", "family_maid_2",
-        };
+            get
+            {
+                var ids = new string[20];
+                for (int i = 0; i < 20; i++)
+                    ids[i] = "female_" + (i + 1).ToString("00");
+                return ids;
+            }
+        }
 
         private void Build(float size, CommonWomanProfile profile)
         {
@@ -418,7 +426,9 @@ namespace ThreeDragons.UI
                     + FamilyPortraitIds.Length)
                     % FamilyPortraitIds.Length];
             Sprite familySprite = ArtLoader.LoadSprite(
-                "Commercial/Portraits/" + familyId);
+                "Commercial/VirtualPortraits/" + familyId)
+                ?? ArtLoader.LoadSprite(
+                    "Commercial/Portraits/family_wife_1");
             if (familySprite != null)
             {
                 Image frameImg = gameObject.AddComponent<Image>();
