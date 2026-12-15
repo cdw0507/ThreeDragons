@@ -1757,7 +1757,18 @@ namespace ThreeDragons.Core
             PrisonerOrigin.TryGetValue(officerId, out origin);
             PrisonerOf.Remove(officerId);
             PrisonerOrigin.Remove(officerId);
-            if (rng.Next(100) < PrisonerRecruitChance(captor, o))
+            // 매력 높은 군주는 등용을 강요하지 않고 포로를
+            // 석방해 신뢰를 쌓을 때가 많고, 저매력은 거의
+            // 석방하지 않습니다.
+            if (rng.Next(100) < PrisonerReleaseChance(captor))
+            {
+                Officer captorRuler = RulerOf(captor);
+                if (captorRuler != null) AddTrust(captorRuler.id, 3);
+                if (!string.IsNullOrEmpty(origin) && origin != captor)
+                    AddRelation(captor, origin, 5);
+                AddLog(L.F("log_prisoner_released_free", L.Name(o)));
+            }
+            else if (rng.Next(100) < PrisonerRecruitChance(captor, o))
             {
                 // 가족이 잡은 세력에 의탁 중이면 의탁 관계로 충성이
                 // 더 붙습니다(가문 관계 수치).
@@ -1784,6 +1795,15 @@ namespace ThreeDragons.Core
                 }
                 AddLog(L.F("log_prisoner_released_free", L.Name(o)));
             }
+        }
+
+        /// <summary>AI 군주가 포로를 자발적으로 석방할 확률(%).
+        /// 매력 0이면 0%, 50이면 2%, 100이면 27%입니다.</summary>
+        public int PrisonerReleaseChance(string captorFaction)
+        {
+            Officer ruler = RulerOf(captorFaction);
+            int bias = CharmVirtueBias(ruler);
+            return Math.Max(0, Math.Min(30, 2 + bias));
         }
 
         /// <summary>포로 등용 성공 확률(%).</summary>
@@ -2986,6 +3006,36 @@ namespace ThreeDragons.Core
                 ? InitialTrustOf(o) : 60;
         }
 
+        /// <summary>
+        /// 매력 성향 보정(%p): 매력이 높을수록 신뢰도를 올리는
+        /// 결정을 많이 하고, 낮으면 반대입니다. 매력 0=-25,
+        /// 50=0, 100=+25입니다.
+        /// </summary>
+        public static int CharmVirtueBias(Officer o)
+        {
+            int charm = o != null && o.stats != null
+                ? o.stats.charm : 50;
+            return (Math.Max(0, Math.Min(100, charm)) - 50) / 2;
+        }
+
+        public int CharmVirtueBiasOf(string officerId)
+        {
+            Officer o;
+            return Data != null && !string.IsNullOrEmpty(officerId) &&
+                   Data.OfficerById.TryGetValue(officerId, out o)
+                ? CharmVirtueBias(o) : 0;
+        }
+
+        private static int WeightedCharmBias(Officer ruler,
+            Officer commander)
+        {
+            if (ruler == null) return CharmVirtueBias(commander);
+            if (commander == null || commander.id == ruler.id)
+                return CharmVirtueBias(ruler);
+            return (CharmVirtueBias(ruler) * 2 +
+                    CharmVirtueBias(commander)) / 3;
+        }
+
         public int BetrayalsOf(string officerId)
         {
             int v;
@@ -3071,7 +3121,8 @@ namespace ThreeDragons.Core
         public int FamilySeizeChance(string holderOfficerId,
             string kind)
         {
-            int chance = 88 - TrustOf(holderOfficerId);
+            int chance = 88 - TrustOf(holderOfficerId) -
+                CharmVirtueBiasOf(holderOfficerId);
             if (kind == "wife") chance -= 8;
             else if (kind == "daughter") chance += 4;
             else if (kind == "daughter_wife") chance += 8;
@@ -3087,7 +3138,8 @@ namespace ThreeDragons.Core
         public int CollateralKeepAllChance(string winnerOfficerId,
             string kind)
         {
-            int chance = 92 - TrustOf(winnerOfficerId);
+            int chance = 92 - TrustOf(winnerOfficerId) -
+                CharmVirtueBiasOf(winnerOfficerId);
             if (kind == "daughter_wife") chance += 8;
             return Math.Max(5, Math.Min(90, chance));
         }
@@ -3178,7 +3230,8 @@ namespace ThreeDragons.Core
             int commanderTrust = commander != null
                 ? TrustOf(commander.id) : rulerTrust;
             int trust = (rulerTrust * 2 + commanderTrust) / 3;
-            return Math.Max(0, Math.Min(85, trust - 25));
+            return Math.Max(0, Math.Min(90, trust - 25 +
+                WeightedCharmBias(ruler, commander)));
         }
 
         /// <summary>플레이어 점령 후 선택 해결:
@@ -3239,7 +3292,8 @@ namespace ThreeDragons.Core
                 ? TrustOf(commander.id) : rulerTrust;
             int trust = (rulerTrust * 2 + commanderTrust) / 3;
             return Math.Max(0, Math.Min(85,
-                (85 - trust) * 11 / 10));
+                (85 - trust) * 11 / 10 -
+                WeightedCharmBias(ruler, commander)));
         }
 
         /// <summary>

@@ -182,10 +182,17 @@ namespace ThreeDragons.Core
                     if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
                     // 불가침 세력은 보통 공격하지 않지만, 신뢰도
                     // 낮은 군주는 약속을 깨고 칠 때가 있습니다.
+                    // 동맹/불가침 유지 성향: 매력 높은 군주는
+                    // 약속을 깨는 결정을 거의 하지 않고, 저매력
+                    // 군주는 더 쉽게 파기·공격합니다.
+                    Officer ruler = state.RulerOf(faction.Id);
+                    int breakChance = Math.Max(0,
+                        40 - nationalTrust -
+                        GameState.CharmVirtueBias(ruler));
                     if (DiplomacyAdvisor.HasNonAggression(state, faction.Id,
                             to.OwnerFactionId) &&
                         !(nationalTrust < 40 &&
-                          rng.Next(100) < 40 - nationalTrust))
+                          rng.Next(100) < breakChance))
                         continue;
                     // 우호 세력 공격은 꺼림 (필요 전력 비율 상승)
                     float relationPenalty =
