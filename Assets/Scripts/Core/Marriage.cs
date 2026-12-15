@@ -1738,11 +1738,10 @@ namespace ThreeDragons.Core
                      state.PendingCaptureMarriages)
                 if (p != null && p.OriginOfficerId == originOfficerId)
                     return false;
-            // 약소 세력은 포로 가문이 배우자 확보의 주요 경로라
-            // 이벤트 발생 자체가 더 잦습니다.
-            int chance = Math.Min(90,
-                (source == "faction_fall" ? 70 : 30) +
-                state.WeakFactionMarriageBonus(holder.id));
+            // 정해진 발생 확률: 세력 크기와 무관하게 같습니다.
+            // 소국이 배우자를 더 얻는 것은 약탈·전투 같은 행위를
+            // 더 자주 하기 때문이지 확률 보너스 때문이 아닙니다.
+            int chance = source == "faction_fall" ? 70 : 30;
             if (rng.Next(100) >= chance) return false;
             string kind = wifeEligible && daughterEligible
                 ? (rng.Next(100) < 60 ? "wife" : "daughter")
@@ -2657,8 +2656,7 @@ namespace ThreeDragons.Core
                 Math.Min(25, Math.Max(0,
                     affinity - AffinityMarriageThreshold) / 4) +
                 (suitor.stats != null ? suitor.stats.charm / 10 : 0) +
-                SpyStakeDuel.FamilyBondOf(state, fatherId) / 10 +
-                state.WeakFactionMarriageBonus(suitorId);
+                SpyStakeDuel.FamilyBondOf(state, fatherId) / 10;
             string suitorFaction;
             string fatherFaction;
             if (state.OfficerFaction.TryGetValue(suitorId,
@@ -2908,7 +2906,6 @@ namespace ThreeDragons.Core
                 chance -= 20;
             if (IsInLaw(state, servant.HolderOfficerId, recipientId))
                 chance += 5;
-            chance += state.WeakFactionMarriageBonus(recipientId);
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -3128,7 +3125,6 @@ namespace ThreeDragons.Core
                 chance -= 20;
             if (IsInLaw(state, spouse.HolderOfficerId, recipientId))
                 chance += 5;
-            chance += state.WeakFactionMarriageBonus(recipientId);
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -4112,96 +4108,27 @@ namespace ThreeDragons.Core
                         ? "secondary" : "primary", rng);
             }
 
-            // 약소 AI 세력 주점 만남 혼인: 장수가 부족한 나라의
-            // 미혼 무장은 돈(녹봉)으로 아내를 사는 경로가 아니라
-            // 주점에서 만난 일반 여성과 혼인하는 경로가 열립니다.
-            // 세력당 월 1건, 확률은 약소 보정의 절반(장수 6명
-            // 이하 15%/월)이라 강대국에는 생기지 않습니다.
-            foreach (FactionState fs in
-                     new List<FactionState>(state.Factions.Values))
-            {
-                if (fs == null || !fs.Alive ||
-                    fs.Id == state.PlayerFactionId ||
-                    fs.Id == "Neutral")
-                    continue;
-                Officer candidate = null;
-                foreach (Officer o in state.OfficersOf(fs.Id))
-                {
-                    if (o == null || IsFemaleOfficer(o.id) ||
-                        SpousesOf(state, o.id).Count > 0 ||
-                        state.DeadOfficers.Contains(o.id) ||
-                        state.PrisonerOf.ContainsKey(o.id))
-                        continue;
-                    int age = state.AgeOf(o);
-                    if (age >= 0 && (age < 20 || age > 45))
-                        continue;
-                    // 무장 우선: 무력/통솔이 지력/정치보다 높은 장수
-                    bool warrior = o.stats != null &&
-                        Math.Max(o.stats.might,
-                            o.stats.leadership) >=
-                        Math.Max(o.stats.intelligence,
-                            o.stats.politics);
-                    if (candidate == null && warrior)
-                        candidate = o;
-                    else if (candidate == null &&
-                             rng.Next(100) < 30)
-                        candidate = o;
-                }
-                if (candidate == null) continue;
-                int bonus = state.WeakFactionMarriageBonus(
-                    candidate.id);
-                if (bonus <= 0 || rng.Next(100) >= bonus / 2)
-                    continue;
-                CommonWomanProfile profile =
-                    CommonWomanProfile.Roll(rng);
-                string[] namesKo = { "옥란", "수연", "명주",
-                    "채운", "은하", "지란", "소영", "연화" };
-                string[] namesEn = { "Yulan", "Xiuyan",
-                    "Mingzhu", "Caiyun", "Yinhe", "Zhilan",
-                    "Xiaoying", "Lianhua" };
-                int ni = rng.Next(namesKo.Length);
-                state.OfficerSpouses.Add(new SpouseRecord
-                {
-                    HolderOfficerId = candidate.id,
-                    SpouseNameKo = namesKo[ni],
-                    SpouseNameEn = namesEn[ni],
-                    Kind = "wife",
-                    Rank = "primary",
-                    SinceTurn = state.TurnCount,
-                    FaceSeed = profile.FaceSeed,
-                    Charm = profile.Charm,
-                    Intelligence = profile.Intelligence,
-                    Politics = profile.Politics,
-                    Housekeeping = profile.Housekeeping,
-                });
-                state.AddLoyalty(candidate.id, 3);
-                state.AddLog(L.F("log_weak_tavern_marriage",
-                    state.FactionName(fs.Id), L.Name(candidate),
-                    L.IsEnglish ? namesEn[ni] : namesKo[ni]));
-            }
+            // 주점에서 공짜로 배우자가 생기는 경로는 없습니다.
+            // 소국 장수는 약탈 같은 행위를 자주 선택하고 그
+            // 결과(상인 가족 처우 등)로 배우자를 얻습니다.
+            // (TaxCaravanSystem.ProcessMonthlyRaids)
 
             // AI 장수도 선택으로만 시작합니다(플레이어 장수는 자동 시작 없음).
-            var aiAttemptedHolders = new HashSet<string>();
+            // 부인이 여럿이면 배우자마다 따로 시도해 자식이
+            // 많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한 유지).
             foreach (SpouseRecord r in
                      new List<SpouseRecord>(state.OfficerSpouses))
             {
                 if (r == null || IsPlayerHolder(state, r.HolderOfficerId) ||
-                    aiAttemptedHolders.Contains(r.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, r))
                     continue;
-                // 출산 제한으로 기본 시도는 드물게, 다만 장수
-                // 부족한 약소 세력은 버티면 성장한 자식 장수가
-                // 생기도록 시도 확률이 두 배입니다(상한은 동일).
-                // 월 1.0%(측실 0.7%), 약소 세력은 두 배.
-                // 시뮬레이션 기준 20년 출생 약 120명 수준으로
-                // 장수 풀이 폭증하지 않습니다.
+                // 출산 시도 확률도 세력 크기와 무관하게 같습니다.
+                // 월 1.0%(측실 0.7%)로 장수 풀이 폭증하지 않게
+                // 제한합니다. 소국의 자녀 장수는 배우자를 얻는
+                // 행위 빈도에서 자연히 따라옵니다.
                 int aiChancePermille =
                     r.Rank == "primary" ? 10 : 7;
-                if (state.WeakFactionMarriageBonus(
-                        r.HolderOfficerId) >= 12)
-                    aiChancePermille *= 2;
                 if (rng.Next(1000) >= aiChancePermille) continue;
-                aiAttemptedHolders.Add(r.HolderOfficerId);
                 TryStartHeirAttempt(state, r, rng);
             }
             foreach (HouseholdServantRecord sv in
@@ -4210,14 +4137,10 @@ namespace ThreeDragons.Core
             {
                 if (sv == null ||
                     IsPlayerHolder(state, sv.HolderOfficerId) ||
-                    aiAttemptedHolders.Contains(sv.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, sv))
                     continue;
-                int svChancePermille =
-                    state.WeakFactionMarriageBonus(
-                        sv.HolderOfficerId) >= 12 ? 10 : 5;
+                int svChancePermille = 5;
                 if (rng.Next(1000) >= svChancePermille) continue;
-                aiAttemptedHolders.Add(sv.HolderOfficerId);
                 TryStartHeirAttempt(state, sv, rng);
             }
 

@@ -467,7 +467,7 @@ namespace ThreeDragons.Core
             { "family_secondary", new[] { "측실로 맞이하기", "Take as secondary wife" } },
             { "family_servant", new[] { "하인(가사 담당)으로 두기", "Keep as household servant" } },
             { "family_release", new[] { "놓아주기", "Let her go" } },
-            { "log_weak_tavern_marriage", new[] { "장수가 부족한 {0}의 {1}이(가) 주점에서 만난 {2}과(와) 혼인했습니다.", "{1} of officer-short {0} married {2}, met at a tavern." } },
+            { "faction_neutral", new[] { "중립지역", "neutral territory" } },
             { "log_tax_family_release", new[] { "{0}을(를) 놓아주었습니다.", "Let {0} go." } },
             { "log_tax_family_take", new[] { "{0}이(가) 상인 가족 {1}을(를) {2}(으)로 데려갔습니다. 상인 가문에 원한이 남았습니다.", "{0} took merchant family member {1} as {2}. A grudge remains." } },
             { "life_crowd_recruit", new[] { "술 사고 구경꾼 모집 (구경꾼 {0}명·개인돈 {1}·사병 {2}/{3})", "Buy drinks & recruit crowd ({0} crowd, {1} gold, troops {2}/{3})" } },

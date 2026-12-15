@@ -268,8 +268,14 @@ namespace ThreeDragons.Core
             }
             result.Sort((a, b) =>
             {
-                int d = state.EffectiveIntelligence(b)
-                    .CompareTo(state.EffectiveIntelligence(a));
+                // 관직 임명: 일반적인 군주는 신뢰도 낮은 장수를
+                // 꺼리되 세력 평균 대비 상대 평가라, 전반이 다
+                // 낮은 소국에서는 특정 장수만 단점을 받지 않습니다.
+                int scoreA = state.EffectiveIntelligence(a) +
+                    state.AppointmentTrustAdjustment(a.id, faction.Id);
+                int scoreB = state.EffectiveIntelligence(b) +
+                    state.AppointmentTrustAdjustment(b.id, faction.Id);
+                int d = scoreB.CompareTo(scoreA);
                 if (d != 0) return d;
                 d = state.EffectiveStat(b, "politics")
                     .CompareTo(state.EffectiveStat(a, "politics"));

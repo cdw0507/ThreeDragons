@@ -1,131 +1,319 @@
 #!/usr/bin/env python3
-"""ThreeDragons 혼인/자녀 밸런스 시뮬레이션 (약소 보정+출산 제한).
+"""ThreeDragons 혼인/자녀/소국 생존 시뮬레이션 (행위 기반 재설계).
 
-새 규칙 근사:
-- 약소 세력 혼인 보정: 소속 장수 6명 이하 +30%p, 10명 이하 +24,
-  16명 이하 +18, 25명 이하 +12, 40명 이하 +6. 배우자 1명이면
-  절반, 2명 이상이면 0 (처첩 축적에는 보정 없음).
-- 경로: 포로 가문 이벤트(발생 30%+보정, 강탈 선택 신뢰도 기반
-  평균 25%+보정), 도박 담보/행렬 약탈(미혼 무장 월 소확률,
-  보정 비례), 약소 AI 세력 주점 만남 혼인(세력당 월 보정/2 %).
-  녹봉(돈)으로 아내를 사는 경로는 없음.
-- 출산 제한: 시도 간격 12개월, 배우자당 2명, 장수당 총 3명.
-  AI 시도 월 1.0%(약소 보정 12 이상이면 2.0%), 성공 45%, 9개월 뒤
-  출산, 15세에 장성해 신무장 장수로 아버지 세력 합류.
-- 자녀 신무장은 가상 초상화 풀(남/여 각 20종)에서 가장 적게
-  쓰인 얼굴을 배정받고 이름 풀 134종 조합을 씀.
+가상 확률 보너스는 없습니다. 모든 세력에 같은 정해진 결과 확률을
+씁니다: 상인 가족 동행 35%, 포로 가문 이벤트 30%(멸망 70%),
+가족 강탈은 신뢰도·매력만으로 결정, 출산 시도 월 1.0%.
+
+소국이 배우자를 더 얻는 경로는 행위 빈도입니다:
+- 장수 부족 압박(6명 이하 30, 10명 24, 16명 18, 25명 12,
+  40명 6)이 클수록, 신뢰도가 낮을수록, 미혼일수록 AI 장수가
+  중립지역 상인 약탈/조세 행렬 약탈을 자주 선택합니다
+  (GameState.RaidActionChance와 동일식, 세력당 월 상한
+  1+장수/25, 최대 4회).
+- 약탈 대상은 적국 최우선(신뢰도 무하락), 다음 중립지역
+  상인단(85%), 그다음 평화 타국입니다. 시뮬레이션에서는
+  적국 35%/중립·평화 65%로 근사합니다.
+- 약탈 승리 시 금·사병 흡수, 가족 동행 시 처우로 배우자 획득.
+  중립/평화 대상이면 행위자 신뢰도 -8, 군주 -5.
+- 매력 낮을수록 약탈을 자주 선택하고, 소국 장수는 매력
+  평균이 낮다고 가정합니다(소국 45, 대국 58).
+- 부인이 여럿이면 배우자마다 출산 시도를 따로 굴려 자식이
+  많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한).
+- 신뢰도 회복 월 +1/3개월(상한 70) 근사.
+
+전쟁 생존: 각 세력은 이웃 세력 전력(도시·장수·사병·자금)과
+비교한 월간 멸망 위험을 받습니다. 약탈로 얻은 사병·자금은
+전력을 올려 생존에 기여하고, 자녀 장수는 15년 뒤에야 장수풀에
+합류하므로 초기 생존은 약탈 보상과 지형·동맹이 좌우합니다.
+동맹 보호는 국가 신뢰도가 높을수록 큽니다.
 
 사용법: python3 tools/simulate_marriage.py [--seeds 300] [--years 30]
 """
-import argparse, random, statistics
+import argparse, math, random, statistics
 
 FACTION_SIZES = [90, 70, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 8]
 
-def weak_bonus(officers, spouses):
-    if spouses >= 2:
-        return 0
-    b = (30 if officers <= 6 else 24 if officers <= 10 else
-         18 if officers <= 16 else 12 if officers <= 25 else
-         6 if officers <= 40 else 0)
-    return b // 2 if spouses == 1 else b
+def scarcity_pressure(officers):
+    if officers <= 0: return 0
+    return (30 if officers <= 6 else 24 if officers <= 10 else
+            18 if officers <= 16 else 12 if officers <= 25 else
+            6 if officers <= 40 else 0)
+
+def charm_bias(charm):
+    return round((charm - 50) / 2)  # 매력 0:-25, 50:0, 100:+25
+
+def raid_action_chance(trust, charm, officers, unmarried):
+    c = (1 + scarcity_pressure(officers) // 3 +
+         max(0, 60 - trust) // 6 - charm_bias(charm) * 2 // 3 +
+         (2 if unmarried else 0))
+    return max(0, min(25, c))
+
+def family_seize_chance(trust, charm):
+    # GameState.FamilySeizeChance 평균 kind 근사
+    return max(5, min(88, 88 - trust - charm_bias(charm)))
 
 class Officer:
-    __slots__ = ("faction", "spouses", "children", "last_attempt",
-                 "due", "age")
-    def __init__(self, faction, rng):
-        self.faction = faction
+    __slots__ = ("spouses", "children", "last_attempt", "due",
+                 "age", "trust", "charm", "private")
+    def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
         self.children = 0
         self.last_attempt = -999
         self.due = -1
-        self.age = rng.randint(20, 50)
+        self.age = age if age is not None else rng.randint(20, 50)
+        self.trust = max(15, min(95, rng.gauss(58, 12)))
+        self.charm = max(5, min(100, rng.gauss(charm_mean, 15)))
+        self.private = rng.randint(250, 700)
+
+class Faction:
+    __slots__ = ("officers", "cities", "treasury", "alive",
+                 "initial_officers", "initial_cities", "raids",
+                 "raid_wins", "spouses_from_raids", "born",
+                 "matured", "neighbor_power", "terrain",
+                 "fallen_month")
+    def __init__(self, n, rng):
+        # 소국에는 매력 낮은 장수가 많다고 가정
+        charm_mean = 45 if n <= 16 else 58
+        self.officers = [Officer(rng, charm_mean=charm_mean)
+                         for _ in range(n)]
+        self.cities = max(1, round(n / 3 + rng.uniform(-1, 1)))
+        self.treasury = 800 + self.cities * 300
+        self.alive = True
+        self.initial_officers = n
+        self.initial_cities = self.cities
+        self.raids = self.raid_wins = 0
+        self.spouses_from_raids = 0
+        self.born = self.matured = 0
+        # 이웃 전력: 중앙값 장수 25명 규모 세력 근사
+        nb_officers = max(6, rng.lognormvariate(math.log(25), 0.55))
+        self.neighbor_power = (nb_officers / 3 * 2500 +
+                               nb_officers * 180 +
+                               nb_officers * 800 * 0.35)
+        self.terrain = rng.uniform(0.75, 1.3)  # 험지일수록 방어 유리
+        self.fallen_month = -1
+    @property
+    def weak(self):
+        return self.initial_officers <= 16
+    def avg_trust(self):
+        return (statistics.mean(o.trust for o in self.officers)
+                if self.officers else 60)
+    def power(self):
+        priv = sum(o.private for o in self.officers)
+        return (self.cities * 2500 + len(self.officers) * 180 +
+                priv * 0.35 + max(0, self.treasury) * 0.3)
 
 def run(rng, years):
-    factions = [[Officer(i, rng) for _ in range(n)]
-                for i, n in enumerate(FACTION_SIZES)]
-    pending_children = []
-    born = matured = 0
+    factions = [Faction(n, rng) for n in FACTION_SIZES]
+    pending = []  # (mature_month, faction_index)
     snapshots = {}
     for month in range(years * 12 + 1):
         if month % 60 == 0:
-            all_o = [o for f in factions for o in f]
-            married = sum(1 for o in all_o if o.spouses > 0)
-            weak = [o for f in factions if len(f) <= 16 for o in f]
-            weak_married = sum(1 for o in weak if o.spouses > 0)
-            snapshots[month // 12] = (
-                len(all_o), married, married / max(1, len(all_o)),
-                len(weak), weak_married / max(1, len(weak)),
-                born, matured)
+            alive = [f for f in factions if f.alive]
+            all_o = [o for f in alive for o in f.officers]
+            weak_f = [f for f in factions if f.weak]
+            weak_alive = [f for f in weak_f if f.alive]
+            weak_o = [o for f in weak_alive for o in f.officers]
+            large_o = [o for f in alive if not f.weak
+                       for o in f.officers]
+            snapshots[month // 12] = dict(
+                officers=len(all_o),
+                marriage=(sum(o.spouses > 0 for o in all_o) /
+                          max(1, len(all_o))),
+                weak_survival=len(weak_alive) / len(weak_f),
+                weak_officers=(statistics.mean(
+                    len(f.officers) for f in weak_alive)
+                    if weak_alive else 0),
+                weak_marriage=(sum(o.spouses > 0 for o in weak_o) /
+                               max(1, len(weak_o))),
+                weak_trust=(statistics.mean(o.trust for o in weak_o)
+                            if weak_o else 0),
+                weak_low_trust=(sum(o.trust < 35 for o in weak_o) /
+                                max(1, len(weak_o))),
+                large_trust=(statistics.mean(
+                    o.trust for o in large_o) if large_o else 0),
+                weak_raids_per_officer_year=(
+                    sum(f.raids for f in weak_f) /
+                    max(1, sum(f.initial_officers for f in weak_f)) /
+                    max(1, month / 12)),
+                large_raids_per_officer_year=(
+                    sum(f.raids for f in factions if not f.weak) /
+                    max(1, sum(f.initial_officers
+                               for f in factions if not f.weak)) /
+                    max(1, month / 12)),
+                weak_matured=statistics.mean(
+                    f.matured for f in weak_f),
+                weak_born=statistics.mean(f.born for f in weak_f),
+            )
         if month == years * 12:
             break
+        # 자녀 장성
         still = []
-        for mature_month, fi in pending_children:
-            if month >= mature_month:
-                factions[fi].append(Officer(fi, rng))
-                factions[fi][-1].age = 15
-                matured += 1
-            else:
+        for mature_month, fi in pending:
+            if month >= mature_month and factions[fi].alive:
+                factions[fi].officers.append(Officer(rng, age=15))
+                factions[fi].matured += 1
+            elif month < mature_month:
                 still.append((mature_month, fi))
-        pending_children = still
-        for fi, members in enumerate(factions):
-            size = len(members)
-            unmarried = [o for o in members if o.spouses == 0
-                         and 20 <= o.age + month // 12 <= 45]
-            if unmarried:
-                bonus = weak_bonus(size, 0)
-                if bonus > 0 and rng.random() * 100 < bonus / 2:
-                    rng.choice(unmarried).spouses = 1
-            if rng.random() < 0.35:
-                ruler = members[0]
-                bonus = weak_bonus(size, ruler.spouses)
-                if (rng.random() * 100 < 30 + bonus and
-                        rng.random() * 100 < 25 + bonus):
-                    ruler.spouses += 1
-            for o in unmarried:
-                if o.spouses > 0:
+        pending = still
+        for fi, f in enumerate(factions):
+            if not f.alive:
+                continue
+            n = len(f.officers)
+            # --- 약탈 행위 (행위 빈도만 세력 규모에 따라 다름) ---
+            cap = min(4, 1 + n // 25)
+            done = 0
+            order = list(f.officers)
+            rng.shuffle(order)
+            for o in order:
+                if done >= cap:
+                    break
+                if o.private < 250 or not (18 <= o.age + month // 12 <= 60):
                     continue
-                bonus = weak_bonus(size, 0)
-                if rng.random() * 100 < 0.15 + bonus * 0.02:
+                if rng.random() * 100 >= raid_action_chance(
+                        o.trust, o.charm, n, o.spouses == 0):
+                    continue
+                done += 1
+                f.raids += 1
+                escort = rng.uniform(350, 850)
+                win_p = 1 / (1 + math.exp(
+                    -(o.private * 1.6 - escort) / 350))
+                enemy_target = rng.random() < 0.35
+                if rng.random() < win_p:
+                    f.raid_wins += 1
+                    loot = rng.randint(50, 160)
+                    f.treasury += loot // 2
+                    o.private = min(3000, o.private -
+                                    int(escort * rng.uniform(0.05, 0.2)) +
+                                    int(escort / 2))
+                    # 정해진 35% 가족 동행, 처우는 신뢰도 기반
+                    if rng.random() < 0.35 and rng.random() * 100 < \
+                            family_seize_chance(o.trust, o.charm):
+                        if o.spouses == 0 or rng.random() < 0.8:
+                            o.spouses += 1
+                            f.spouses_from_raids += 1
+                else:
+                    o.private = max(0, o.private -
+                                    int(o.private * rng.uniform(0.2, 0.5)))
+                if not enemy_target:
+                    o.trust = max(0, o.trust - 8)
+                    if f.officers:
+                        f.officers[0].trust = max(
+                            0, f.officers[0].trust - 5)
+            # --- 기타 혼인 경로 (전 세력 동일 확률) ---
+            if f.officers and rng.random() < 0.35:
+                ruler = f.officers[0]
+                if rng.random() < 0.30 and rng.random() * 100 < \
+                        family_seize_chance(ruler.trust, ruler.charm):
+                    ruler.spouses += 1
+            for o in f.officers:
+                if o.spouses == 0 and rng.random() < 0.0015:
                     o.spouses = 1
-            for o in members:
+            # --- 출산 (전 세력 동일, 상한 유지) ---
+            for o in f.officers:
                 if o.due == month:
                     o.due = -1
                     if o.children < 3:
                         o.children += 1
-                        born += 1
-                        pending_children.append(
-                            (month + 15 * 12, fi))
-                if (o.spouses > 0 and o.children < 3 and
-                        o.due < 0 and
+                        f.born += 1
+                        pending.append((month + 15 * 12, fi))
+                if (o.spouses > 0 and o.children < 3 and o.due < 0 and
                         month - o.last_attempt >= 12 and
-                        o.age + month // 12 <= 55):
-                    chance = 2.0 if weak_bonus(size, 0) >= 12 else 1.0
-                    if rng.random() * 100 < chance:
-                        o.last_attempt = month
-                        if rng.random() < 0.45:
-                            o.due = month + 9
-    return snapshots
+                        o.age + month // 12 <= 55 and
+                        rng.random() < 0.01 * min(o.spouses, 4)):
+                    o.last_attempt = month
+                    if rng.random() < 0.45:
+                        o.due = month + 9
+            # --- 사병 자연 성장(녹봉 자동 모집 근사)·신뢰 회복 ---
+            for o in f.officers:
+                o.private = min(1274, o.private + 18)
+                if month % 3 == 0 and o.trust < 70:
+                    o.trust += 1
+            # --- 수입/유지 ---
+            f.treasury += f.cities * 110 - n * 14
+            # --- 사망 (연초 근사) ---
+            if month % 12 == 11:
+                f.officers = [o for o in f.officers
+                              if not (o.age + month // 12 > 55 and
+                                      rng.random() <
+                                      (o.age + month // 12 - 50) / 120)]
+                if not f.officers:
+                    f.alive = False
+                    f.fallen_month = month
+                    continue
+            # --- 전쟁 멸망 위험 ---
+            f.neighbor_power *= 1.003
+            ratio = f.neighbor_power / max(1, f.power() * f.terrain)
+            if ratio > 1.5:
+                hazard = min(0.025, (ratio - 1.5) * 0.0035)
+                # 동맹 보호: 국가 신뢰도 높을수록 위험 감소
+                national = 60 + (f.officers[0].trust - 60) * 2 / 3
+                hazard *= max(0.45, 1.15 - national / 160)
+                if rng.random() < hazard:
+                    f.alive = False
+                    f.fallen_month = month
+    return snapshots, factions
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seeds", type=int, default=300)
+    ap.add_argument("--seeds", type=int, default=150)
     ap.add_argument("--years", type=int, default=30)
     args = ap.parse_args()
     runs = [run(random.Random(s), args.years)
             for s in range(args.seeds)]
-    print(f"약소 보정+출산 제한, {args.seeds}회 평균, "
-          f"세력 {len(FACTION_SIZES)}개 시작 장수 "
-          f"{sum(FACTION_SIZES)}명")
-    print("경과  전체장수  혼인장수  혼인률  약소장수  약소혼인률  "
-          "출생자녀  장성장수")
+    print(f"행위 기반 약탈 보상(확률 보너스 없음), {args.seeds}회 평균, "
+          f"세력 {len(FACTION_SIZES)}개 시작 장수 {sum(FACTION_SIZES)}명")
+    print("경과 전체혼인률 소국생존 소국장수(생존) 소국혼인률 "
+          "소국신뢰도(<35비율) 대국신뢰도 약탈/장수·년(소국/대국) "
+          "소국출생/장성(세력당)")
     for y in [0, 5, 10, 20, 30]:
         if y > args.years:
             continue
-        vals = [statistics.mean(r[y][i] for r in runs)
-                for i in range(7)]
-        print(f"{y:>3}년 {vals[0]:8.0f} {vals[1]:9.1f} "
-              f"{vals[2]*100:6.1f}% {vals[3]:8.0f} "
-              f"{vals[4]*100:9.1f}% {vals[5]:9.1f} {vals[6]:9.1f}")
+        m = lambda k: statistics.mean(r[0][y][k] for r in runs)
+        print(f"{y:>3}년 {m('marriage')*100:8.1f}% "
+              f"{m('weak_survival')*100:7.1f}% "
+              f"{m('weak_officers'):10.1f} "
+              f"{m('weak_marriage')*100:9.1f}% "
+              f"{m('weak_trust'):8.1f}({m('weak_low_trust')*100:.0f}%) "
+              f"{m('large_trust'):9.1f} "
+              f"{m('weak_raids_per_officer_year'):.2f}/"
+              f"{m('large_raids_per_officer_year'):.2f} "
+              f"{m('weak_born'):.1f}/{m('weak_matured'):.1f}")
+    # 소국 생존 조건 분석
+    weak_all = [f for _, fs in runs for f in fs if f.weak]
+    survived = [f for f in weak_all if f.alive]
+    fallen = [f for f in weak_all if not f.alive]
+    print(f"\n소국(초기 장수 16명 이하) {len(weak_all)}개 중 "
+          f"{args.years}년 생존 {len(survived)/len(weak_all)*100:.1f}%")
+    def avg(fs, fn):
+        return statistics.mean(fn(f) for f in fs) if fs else 0
+    print("생존 소국 평균: 초기장수 "
+          f"{avg(survived, lambda f: f.initial_officers):.1f}, "
+          f"초기도시 {avg(survived, lambda f: f.initial_cities):.1f}, "
+          f"지형 {avg(survived, lambda f: f.terrain):.2f}, "
+          f"약탈 {avg(survived, lambda f: f.raids):.0f}회, "
+          f"약탈배우자 {avg(survived, lambda f: f.spouses_from_raids):.1f}, "
+          f"장성자녀 {avg(survived, lambda f: f.matured):.1f}")
+    print("멸망 소국 평균: 초기장수 "
+          f"{avg(fallen, lambda f: f.initial_officers):.1f}, "
+          f"초기도시 {avg(fallen, lambda f: f.initial_cities):.1f}, "
+          f"지형 {avg(fallen, lambda f: f.terrain):.2f}, "
+          f"약탈 {avg(fallen, lambda f: f.raids):.0f}회, "
+          f"멸망시점 {avg(fallen, lambda f: f.fallen_month/12):.1f}년")
+    for label, pred in [
+            ("초기장수 8명 이하", lambda f: f.initial_officers <= 8),
+            ("초기장수 9~12명", lambda f: 9 <= f.initial_officers <= 12),
+            ("초기장수 13~16명", lambda f: 13 <= f.initial_officers <= 16),
+            ("초기도시 1곳", lambda f: f.initial_cities <= 1),
+            ("초기도시 2곳", lambda f: f.initial_cities == 2),
+            ("초기도시 3곳 이상", lambda f: f.initial_cities >= 3),
+            ("험지(지형 1.1 이상)", lambda f: f.terrain >= 1.1),
+            ("평지(지형 0.9 미만)", lambda f: f.terrain < 0.9)]:
+        group = [f for f in weak_all if pred(f)]
+        if group:
+            print(f"  {label}: 생존율 "
+                  f"{sum(f.alive for f in group)/len(group)*100:.1f}% "
+                  f"(n={len(group)})")
 
 if __name__ == "__main__":
     main()

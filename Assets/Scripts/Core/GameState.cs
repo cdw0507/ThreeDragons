@@ -1224,6 +1224,8 @@ namespace ThreeDragons.Core
 
         public string FactionName(string factionId)
         {
+            if (factionId == "Neutral")
+                return L.Get("faction_neutral");
             FactionState f;
             return !string.IsNullOrEmpty(factionId) &&
                    Factions.TryGetValue(factionId, out f)
@@ -3116,35 +3118,94 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 약소 세력 혼인 경로 보정(%p). 장수가 부족한 나라의
-        /// 무장은 녹봉(돈)으로 아내를 사는 부익부빈익빈 경로가
-        /// 아니라 약탈·포로·도박 담보·주점 만남 같은 경로로
-        /// 배우자를 더 쉽게 얻습니다. 배우자가 없을 때 전액,
-        /// 한 명이면 절반, 두 명 이상이면 0이라 처첩 축적에는
-        /// 보정이 붙지 않습니다. 소속 장수 6명 이하 +30,
-        /// 10명 이하 +24, 16명 이하 +18, 25명 이하 +12,
-        /// 40명 이하 +6, 그 이상 0입니다.
+        /// 장수 부족 압박(0~30). 이것은 배우자 획득 확률에 더하는
+        /// 가상 보너스가 아니라, 소국 장수가 약탈 같은 행위를
+        /// 얼마나 자주 선택하는지를 정하는 행동 압력입니다.
+        /// 결과 확률(상인 가족 동행 35%, 포로 가문 발생 등)은
+        /// 세력 크기와 무관하게 모두에게 같은 정해진 값을 씁니다.
+        /// 소속 장수 6명 이하 30, 10명 이하 24, 16명 이하 18,
+        /// 25명 이하 12, 40명 이하 6, 그 이상 0입니다.
         /// </summary>
-        public int WeakFactionMarriageBonus(string officerId)
+        public int OfficerScarcityPressure(string factionId)
         {
-            string factionId;
-            if (string.IsNullOrEmpty(officerId) ||
-                !OfficerFaction.TryGetValue(officerId, out factionId) ||
-                string.IsNullOrEmpty(factionId) ||
+            if (string.IsNullOrEmpty(factionId) ||
                 factionId == "Neutral")
                 return 0;
-            int spouses = 0;
-            foreach (SpouseRecord r in OfficerSpouses)
-                if (r != null && r.HolderOfficerId == officerId)
-                    spouses++;
-            if (spouses >= 2) return 0;
             int officers = OfficerCountOf(factionId);
-            int bonus = officers <= 6 ? 30
+            if (officers <= 0) return 0;
+            return officers <= 6 ? 30
                 : officers <= 10 ? 24
                 : officers <= 16 ? 18
                 : officers <= 25 ? 12
                 : officers <= 40 ? 6 : 0;
-            return spouses == 1 ? bonus / 2 : bonus;
+        }
+
+        /// <summary>세력 소속 장수 평균 신뢰도. 관직 임명에서
+        /// 신뢰도를 절대값이 아니라 세력 안 상대값으로 평가하는
+        /// 기준입니다. 소국 전반이 다 낮으면 평균도 낮아 특정
+        /// 장수만 단점을 받지 않습니다.</summary>
+        public int FactionAverageTrust(string factionId)
+        {
+            if (string.IsNullOrEmpty(factionId)) return 60;
+            int sum = 0, count = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     OfficerFaction)
+            {
+                if (kv.Value != factionId ||
+                    DeadOfficers.Contains(kv.Key)) continue;
+                sum += TrustOf(kv.Key);
+                count++;
+            }
+            return count > 0 ? sum / count : 60;
+        }
+
+        /// <summary>
+        /// 관직(군사·모사) 임명 점수 보정. 일반적인(신뢰도 높은)
+        /// 군주는 신뢰도 낮은 장수에게 관직 주기를 꺼리지만,
+        /// 평가는 세력 평균 대비 상대값입니다. 세력 전반의
+        /// 신뢰도가 다 낮으면 평균도 낮아 단점이 사라지고,
+        /// 평균보다 유독 낮은 장수만 임명에서 밀립니다.
+        /// 군주 신뢰도가 낮을수록 꺼림 자체도 약해집니다.
+        /// </summary>
+        public int AppointmentTrustAdjustment(string officerId,
+            string factionId)
+        {
+            if (string.IsNullOrEmpty(officerId) ||
+                string.IsNullOrEmpty(factionId)) return 0;
+            int gap = FactionAverageTrust(factionId) -
+                      TrustOf(officerId);
+            if (gap <= 0) return 0;
+            Officer ruler = RulerOf(factionId);
+            int rulerTrust = ruler != null
+                ? TrustOf(ruler.id) : 60;
+            // 군주 신뢰도 85면 gap의 60%, 60이면 35%,
+            // 35 이하면 10%만 임명 점수에서 깎습니다.
+            int pct = rulerTrust >= 85 ? 60
+                : rulerTrust >= 60 ? 35
+                : rulerTrust >= 45 ? 20 : 10;
+            return -gap * pct / 100;
+        }
+
+        /// <summary>
+        /// AI 장수가 이번 달 약탈 행위(중립지역 탐색 중 상인
+        /// 약탈, 조세 행렬 약탈)를 선택할 확률(%). 장수 부족
+        /// 압박이 큰 소국일수록, 신뢰도가 낮을수록, 매력이
+        /// 낮을수록(소국에는 매력 낮은 장수가 많아 더 자주),
+        /// 미혼일수록 자주 선택합니다. 매력 높은 장수는 체면과
+        /// 평판을 생각해 약탈을 꺼립니다. 이것은 행위 빈도일 뿐이며 약탈
+        /// 결과(가족 동행·전투·처우) 확률은 정해진 값을 씁니다.
+        /// 신뢰도 하락을 감수하고 자원을 얻는 보상작용입니다.
+        /// </summary>
+        public int RaidActionChance(Officer officer,
+            string factionId, bool unmarried)
+        {
+            if (officer == null) return 0;
+            int chance = 1 +
+                OfficerScarcityPressure(factionId) / 3 +
+                Math.Max(0, 60 - TrustOf(officer.id)) / 6 -
+                CharmVirtueBiasOf(officer.id) * 2 / 3 +
+                (unmarried ? 2 : 0);
+            return Math.Max(0, Math.Min(25, chance));
         }
 
         /// <summary>
@@ -3156,9 +3217,10 @@ namespace ThreeDragons.Core
         public int FamilySeizeChance(string holderOfficerId,
             string kind)
         {
+            // 정해진 확률: 신뢰도·매력만으로 정해지며 세력
+            // 크기 보너스는 없습니다.
             int chance = 88 - TrustOf(holderOfficerId) -
-                CharmVirtueBiasOf(holderOfficerId) +
-                WeakFactionMarriageBonus(holderOfficerId);
+                CharmVirtueBiasOf(holderOfficerId);
             if (kind == "wife") chance -= 8;
             else if (kind == "daughter") chance += 4;
             else if (kind == "daughter_wife") chance += 8;
@@ -3175,8 +3237,7 @@ namespace ThreeDragons.Core
             string kind)
         {
             int chance = 92 - TrustOf(winnerOfficerId) -
-                CharmVirtueBiasOf(winnerOfficerId) +
-                WeakFactionMarriageBonus(winnerOfficerId);
+                CharmVirtueBiasOf(winnerOfficerId);
             if (kind == "daughter_wife") chance += 8;
             return Math.Max(5, Math.Min(90, chance));
         }
@@ -3328,14 +3389,18 @@ namespace ThreeDragons.Core
             int commanderTrust = commander != null
                 ? TrustOf(commander.id) : rulerTrust;
             int trust = (rulerTrust * 2 + commanderTrust) / 3;
-            // 장수 부족한 약소 세력은 약탈이 배우자·병력 확보
-            // 경로라 약탈 선택 확률도 함께 오릅니다.
-            int weakBonus = WeakFactionMarriageBonus(
-                commander != null ? commander.id
-                    : ruler != null ? ruler.id : "") / 2;
+            // 장수 부족한 소국은 자원 압박 때문에 약탈 행위를
+            // 더 자주 선택합니다(행위 빈도). 약탈 결과 자체에
+            // 붙는 보너스는 없습니다.
+            string factionId;
+            int scarcity = 0;
+            Officer actor = commander ?? ruler;
+            if (actor != null && OfficerFaction.TryGetValue(
+                    actor.id, out factionId))
+                scarcity = OfficerScarcityPressure(factionId) / 2;
             return Math.Max(0, Math.Min(85,
                 (85 - trust) * 11 / 10 -
-                WeightedCharmBias(ruler, commander) + weakBonus));
+                WeightedCharmBias(ruler, commander) + scarcity));
         }
 
         /// <summary>

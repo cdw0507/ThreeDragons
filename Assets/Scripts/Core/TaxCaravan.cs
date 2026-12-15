@@ -33,6 +33,7 @@ namespace ThreeDragons.Core
     {
         public TaxCaravan Caravan;
         public Officer Actor;
+        public string ActorFactionId = "";
         public BattleResult Battle;
         public bool Won;
         public int PrivateBefore;
@@ -90,6 +91,26 @@ namespace ThreeDragons.Core
             return state.RulerOf(state.PlayerFactionId);
         }
 
+        /// <summary>상인 가족 동행 판정: 정해진 35% 고정.
+        /// 아내/첩/성인 딸 중 하나가 동행합니다.</summary>
+        private static void FillFamily(TaxCaravan caravan, int h)
+        {
+            if (caravan == null || h % 100 >= 35) return;
+            int kind = (h / 100) % 3;
+            caravan.FamilyKind = kind == 0 ? "wife"
+                : kind == 1 ? "concubine" : "daughter";
+            int wi = (h / 7) % WomanKo.Length;
+            caravan.FamilyNameKo = WomanKo[wi];
+            caravan.FamilyNameEn = WomanEn[wi];
+            CommonWomanProfile profile =
+                CommonWomanProfile.Roll(
+                    new Random(caravan.FaceSeed));
+            caravan.FamilyCharm = profile.Charm;
+            caravan.FamilyIntelligence = profile.Intelligence;
+            caravan.FamilyPolitics = profile.Politics;
+            caravan.FamilyHousekeeping = profile.Housekeeping;
+        }
+
         /// <summary>이번 달 지도에 떠 있는 행렬 목록(결정적 생성).</summary>
         public static List<TaxCaravan> ActiveCaravans(GameState state)
         {
@@ -133,44 +154,35 @@ namespace ThreeDragons.Core
                     MerchantNameEn = MerchantEn[h % MerchantEn.Length],
                     FaceSeed = h % 100000 + 1,
                 };
-                // 민간인 상인 가족 동행(랜덤): 아내/첩/성인 딸.
-                // 약탈하는 쪽이 장수 부족한 약소 세력 미혼 무장이면
-                // 행렬 약탈이 배우자 확보 경로가 되도록 동행
-                // 확률이 약소 보정만큼 오릅니다(최대 65%).
-                Officer raidActor = RaidActor(state);
-                int familyChance = 35 + (raidActor != null
-                    ? state.WeakFactionMarriageBonus(raidActor.id)
-                    : 0);
-                if (h % 100 < Math.Min(65, familyChance))
-                {
-                    int kind = (h / 100) % 3;
-                    caravan.FamilyKind = kind == 0 ? "wife"
-                        : kind == 1 ? "concubine" : "daughter";
-                    int wi = (h / 7) % WomanKo.Length;
-                    caravan.FamilyNameKo = WomanKo[wi];
-                    caravan.FamilyNameEn = WomanEn[wi];
-                    CommonWomanProfile profile =
-                        CommonWomanProfile.Roll(
-                            new Random(caravan.FaceSeed));
-                    caravan.FamilyCharm = profile.Charm;
-                    caravan.FamilyIntelligence =
-                        profile.Intelligence;
-                    caravan.FamilyPolitics = profile.Politics;
-                    caravan.FamilyHousekeeping =
-                        profile.Housekeeping;
-                }
+                // 민간인 상인 가족 동행: 누구의 행렬이든, 누가
+                // 약탈하든 정해진 35%입니다. 소국이 배우자를 더
+                // 얻는 것은 약탈 행위를 더 자주 하기 때문입니다.
+                FillFamily(caravan, h);
                 list.Add(caravan);
             }
             return list;
         }
 
-        /// <summary>사병만 투입해 행렬을 약탈합니다. 사병이 없으면 null.</summary>
+        /// <summary>플레이어 장수(군주 모드면 군주)가 사병만
+        /// 투입해 행렬을 약탈합니다. 사병이 없으면 null.</summary>
         public static TaxRaidResult Raid(GameState state,
             TaxCaravan caravan, Random rng, bool killAll = false)
         {
+            if (state == null) return null;
+            return RaidForActor(state, caravan, RaidActor(state),
+                state.PlayerFactionId, rng, killAll);
+        }
+
+        /// <summary>지정 장수가 사병만 투입해 행렬/상인단을
+        /// 약탈합니다. AI 소국 장수의 월간 약탈 행위도 같은
+        /// 전투·보상·신뢰도 규칙을 그대로 씁니다.</summary>
+        public static TaxRaidResult RaidForActor(GameState state,
+            TaxCaravan caravan, Officer actor, string actorFactionId,
+            Random rng, bool killAll = false)
+        {
             if (rng == null) rng = new Random();
-            Officer actor = RaidActor(state);
-            if (state == null || caravan == null || actor == null)
+            if (state == null || caravan == null || actor == null ||
+                string.IsNullOrEmpty(actorFactionId))
                 return null;
             int privates = OfficerLife.PrivateTroopsOf(state, actor.id);
             if (privates <= 0) return null;
@@ -193,7 +205,8 @@ namespace ThreeDragons.Core
                     charm = 50,
                 },
             };
-            FactionState pf = state.PlayerFaction;
+            FactionState pf;
+            state.Factions.TryGetValue(actorFactionId, out pf);
             float[] atkComp = pf != null ? pf.EffectiveUnitRatios : null;
             float[] defComp = { 0.65f, 0.25f, 0.1f, 0f, 0f, 0f, 0f };
             BattleResult battle = BattleResolver.ResolveSiege(state,
@@ -206,6 +219,7 @@ namespace ThreeDragons.Core
             {
                 Caravan = caravan,
                 Actor = actor,
+                ActorFactionId = actorFactionId,
                 Battle = battle,
                 Won = battle.AttackerWon,
                 PrivateBefore = privates,
@@ -214,9 +228,10 @@ namespace ThreeDragons.Core
             };
             state.OfficerPrivateTroops[actor.id] = result.PrivateAfter;
 
-            bool own = caravan.FactionId == state.PlayerFactionId;
-            bool enemy = !own && DiplomacyAdvisor.AtWar(state,
-                state.PlayerFactionId, caravan.FactionId);
+            bool own = caravan.FactionId == actorFactionId;
+            bool enemy = !own && caravan.FactionId != "Neutral" &&
+                DiplomacyAdvisor.AtWar(state,
+                    actorFactionId, caravan.FactionId);
             bool peaceful = !own && !enemy;
             result.KillAll = killAll;
             result.Peaceful = peaceful;
@@ -256,7 +271,7 @@ namespace ThreeDragons.Core
                         result.TrustDelta = -8;
                         state.AddTrust(actor.id, -8);
                         Officer ruler =
-                            state.RulerOf(state.PlayerFactionId);
+                            state.RulerOf(actorFactionId);
                         if (ruler != null && ruler.id != actor.id)
                             state.AddTrust(ruler.id, -5);
                         if (pf != null)
@@ -265,14 +280,15 @@ namespace ThreeDragons.Core
                     }
                     if (own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 8);
-                    if (peaceful)
-                        state.AddRelation(state.PlayerFactionId,
+                    if (peaceful &&
+                        caravan.FactionId != "Neutral")
+                        state.AddRelation(actorFactionId,
                             caravan.FactionId, killAll ? -5 : -15);
                 }
                 else
                 {
                     // 적국(전쟁 중) 행렬: 신뢰도 하락 없음, 관계만 악화
-                    state.AddRelation(state.PlayerFactionId,
+                    state.AddRelation(actorFactionId,
                         caravan.FactionId, -10);
                 }
                 if (killAll)
@@ -316,13 +332,13 @@ namespace ThreeDragons.Core
                         result.Message += " " +
                             L.Get("log_tax_raid_arrested");
                     }
-                    else
+                    else if (caravan.FactionId != "Neutral")
                     {
                         result.Captured = true;
                         result.Message += " " +
                             L.Get("log_tax_raid_captured");
                         state.CaptureOfficerForStakeDuel(actor.id,
-                            state.PlayerFactionId, caravan.FactionId, rng);
+                            actorFactionId, caravan.FactionId, rng);
                     }
                 }
                 if ((own || peaceful) && !result.ArrestedOwn)
@@ -333,13 +349,184 @@ namespace ThreeDragons.Core
                     state.AddTrust(actor.id, -5);
                     if (own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 5);
-                    if (peaceful)
-                        state.AddRelation(state.PlayerFactionId,
+                    if (peaceful &&
+                        caravan.FactionId != "Neutral")
+                        state.AddRelation(actorFactionId,
                             caravan.FactionId, -10);
                 }
             }
             state.AddLog(result.Message);
             return result;
+        }
+
+
+        /// <summary>중립지역 탐색 중 만나는 상인단. 조세 행렬과
+        /// 같은 운반량·호위·가족 동행(35%) 규칙을 씁니다.</summary>
+        private static TaxCaravan NeutralMerchant(GameState state,
+            CityState neutralCity, Officer actor)
+        {
+            string id = "neutral|" + neutralCity.Id + "|" +
+                        actor.id + "|" + state.TurnCount;
+            if (state.RaidedTaxCaravans.Contains(id)) return null;
+            int h = Hash(id);
+            int gold = Math.Max(20,
+                neutralCity.Def.importance * 20 +
+                neutralCity.Commerce / 2);
+            int rice = Math.Max(100, neutralCity.Cultivation *
+                neutralCity.Def.importance * 5);
+            var caravan = new TaxCaravan
+            {
+                Id = id,
+                OriginCityId = neutralCity.Id,
+                CapitalCityId = neutralCity.Id,
+                FactionId = "Neutral",
+                Gold = gold,
+                Rice = rice,
+                EscortTroops = 200 + gold * 2 + rice / 8 +
+                    neutralCity.Security * 2,
+                MerchantNameKo = MerchantKo[h % MerchantKo.Length],
+                MerchantNameEn = MerchantEn[h % MerchantEn.Length],
+                FaceSeed = h % 100000 + 1,
+            };
+            FillFamily(caravan, h);
+            return caravan;
+        }
+
+        /// <summary>약탈 대상 선정: 적국 행렬은 당연히 최우선,
+        /// 다음은 중립지역 상인단(85%), 그다음 평화 타국 행렬.
+        /// 자국 행렬은 다른 대상이 없을 때만 드물게 고릅니다.</summary>
+        private static TaxCaravan FindRaidTarget(GameState state,
+            Officer actor, string factionId, Random rng)
+        {
+            string cityId;
+            CityState actorCity = null;
+            if (state.OfficerCity.TryGetValue(actor.id, out cityId))
+                state.Cities.TryGetValue(cityId, out actorCity);
+            var neutralCities = new List<CityState>();
+            var adjacentCityIds = new HashSet<string>();
+            if (actorCity != null && actorCity.Def != null &&
+                actorCity.Def.connections != null)
+                foreach (CityConnection conn in
+                         actorCity.Def.connections)
+                {
+                    adjacentCityIds.Add(conn.to);
+                    CityState other;
+                    if (state.Cities.TryGetValue(conn.to, out other) &&
+                        other.OwnerFactionId == "Neutral")
+                        neutralCities.Add(other);
+                }
+            // 적국 행렬은 당연히 약탈 대상입니다(신뢰도 하락
+            // 없음). 인접 적국 행렬이 있으면 최우선으로 고릅니다.
+            TaxCaravan enemy = null, peaceful = null, own = null;
+            foreach (TaxCaravan c in ActiveCaravans(state))
+            {
+                if (adjacentCityIds.Count > 0 &&
+                    !adjacentCityIds.Contains(c.OriginCityId) &&
+                    !adjacentCityIds.Contains(c.CapitalCityId))
+                    continue;
+                if (c.FactionId == factionId) own = own ?? c;
+                else if (DiplomacyAdvisor.AtWar(state, factionId,
+                             c.FactionId)) enemy = enemy ?? c;
+                else peaceful = peaceful ?? c;
+            }
+            if (enemy != null) return enemy;
+            // 중립지역 탐색: 인접 중립 도시 상인단은 높은
+            // 확률(85%)로 약탈 대상으로 고릅니다.
+            if (neutralCities.Count > 0 && rng.Next(100) < 85)
+                return NeutralMerchant(state,
+                    neutralCities[rng.Next(neutralCities.Count)],
+                    actor);
+            if (peaceful != null) return peaceful;
+            if (neutralCities.Count > 0)
+                return NeutralMerchant(state,
+                    neutralCities[rng.Next(neutralCities.Count)],
+                    actor);
+            // 자국 행렬은 장수 부족 압박이 클 때만 드물게.
+            if (own != null &&
+                state.OfficerScarcityPressure(factionId) >= 18 &&
+                rng.Next(100) < 15)
+                return own;
+            return null;
+        }
+
+        /// <summary>
+        /// AI 장수의 월간 약탈 행위. 확률 보너스로 배우자를
+        /// 주는 게 아니라, 장수가 부족한 소국 장수가 신뢰도
+        /// 하락을 감수하고 약탈을 자주 선택하며 그 보상(금·쌀·
+        /// 사병 흡수, 정해진 35% 가족 동행 시 처우)으로
+        /// 배우자까지 얻는 구조입니다. 큰 세력 장수는 드물게만
+        /// 선택합니다. 플레이어 세력은 직접 고르므로 제외합니다.
+        /// </summary>
+        public static void ProcessMonthlyRaids(GameState state,
+            Random rng)
+        {
+            if (state == null || rng == null) return;
+            foreach (FactionState faction in
+                     new List<FactionState>(state.Factions.Values))
+            {
+                if (faction == null || !faction.Alive ||
+                    faction.IsPlayer || faction.Id == "Neutral")
+                    continue;
+                int officers = state.OfficerCountOf(faction.Id);
+                // 세력당 월 약탈 행위 상한: 소국 1회, 대국 최대 4회.
+                // 빈도 차이는 장수당 선택 확률에서 나옵니다.
+                int cap = Math.Min(4, 1 + officers / 25);
+                int done = 0;
+                var candidates = state.OfficersOf(faction.Id);
+                // 순서를 섞어 특정 장수만 계속 약탈하지 않게 합니다.
+                for (int i = candidates.Count - 1; i > 0; i--)
+                {
+                    int j = rng.Next(i + 1);
+                    Officer tmp = candidates[i];
+                    candidates[i] = candidates[j];
+                    candidates[j] = tmp;
+                }
+                foreach (Officer actor in candidates)
+                {
+                    if (done >= cap) break;
+                    if (actor == null ||
+                        state.DeadOfficers.Contains(actor.id) ||
+                        state.PrisonerOf.ContainsKey(actor.id) ||
+                        MarriageSystem.IsFemaleOfficer(actor.id))
+                        continue;
+                    int age = state.AgeOf(actor);
+                    if (age >= 0 && (age < 18 || age > 60)) continue;
+                    // 사병이 어느 정도 있어야 약탈을 감행합니다.
+                    if (OfficerLife.PrivateTroopsOf(state, actor.id) <
+                        250) continue;
+                    bool unmarried = MarriageSystem.SpousesOf(
+                        state, actor.id).Count == 0;
+                    if (rng.Next(100) >= state.RaidActionChance(
+                            actor, faction.Id, unmarried))
+                        continue;
+                    TaxCaravan target = FindRaidTarget(state, actor,
+                        faction.Id, rng);
+                    if (target == null) continue;
+                    TaxRaidResult result = RaidForActor(state, target,
+                        actor, faction.Id, rng, false);
+                    if (result == null) continue;
+                    done++;
+                    if (target.FactionId == state.PlayerFactionId)
+                        state.Alerts.Add(result.Message);
+                    // 가족 처우: 정해진 신뢰도 기반 확률로 빼앗고,
+                    // 아니면 놓아줍니다. 세력 크기 보너스는 없습니다.
+                    if (result.Won &&
+                        !string.IsNullOrEmpty(target.FamilyKind))
+                    {
+                        int seize = state.FamilySeizeChance(
+                            actor.id, target.FamilyKind);
+                        string choice = "release";
+                        if (rng.Next(100) < seize)
+                            choice = MarriageSystem.HasPrimary(
+                                    state, actor.id)
+                                ? (rng.Next(100) < 60
+                                    ? "secondary" : "servant")
+                                : (rng.Next(100) < 55
+                                    ? "primary" : "secondary");
+                        ResolveFamily(state, result, choice);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -426,8 +613,9 @@ namespace ThreeDragons.Core
                 out goodwill);
             state.MerchantGoodwill[caravan.FactionId] =
                 Math.Max(0, goodwill - 20);
-            if (caravan.FactionId != state.PlayerFactionId)
-                state.AddRelation(state.PlayerFactionId,
+            if (caravan.FactionId != "Neutral" &&
+                caravan.FactionId != result.ActorFactionId)
+                state.AddRelation(result.ActorFactionId,
                     caravan.FactionId, -5);
             msg = L.F("log_tax_family_take",
                 L.Name(actor),

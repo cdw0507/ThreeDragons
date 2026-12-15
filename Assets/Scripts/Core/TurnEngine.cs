@@ -22,6 +22,9 @@ namespace ThreeDragons.Core
                 FactionAi.TakeTurn(state, faction, rng);
             }
 
+            // AI 장수 약탈 행위(소국일수록 자주): 신뢰도를 깎고
+            // 금·쌀·사병과 때로 배우자를 얻는 보상작용입니다.
+            TaxCaravanSystem.ProcessMonthlyRaids(state, rng);
             ApplyMonthlyEconomy(state);
             state.ProcessMonthlyLoyalty(rng);
             state.ProcessMonthlyTrust();
