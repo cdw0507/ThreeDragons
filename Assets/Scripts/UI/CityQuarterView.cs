@@ -247,11 +247,11 @@ namespace ThreeDragons.UI
             Add(layout, rng, swapSides ? 2 : 1, QuarterBuilding.Farm,
                 new Vector2(185 + cultivation * 0.75f,
                     115 + cultivation * 0.55f),
-                "spy_inf_farm", 3 + cultivation / 22);
+                "spy_inf_farm", 3 + cultivation / 10);
             Add(layout, rng, swapSides ? 1 : 2, QuarterBuilding.Shops,
                 new Vector2(185 + commerce * 0.75f,
                     115 + commerce * 0.55f),
-                "spy_inf_market", 3 + commerce / 20);
+                "spy_inf_market", 3 + commerce / 9);
             Add(layout, rng, 3, QuarterBuilding.Barracks,
                 new Vector2(175 + training * 0.6f +
                         Math.Min(25, troops / 400),
@@ -264,7 +264,7 @@ namespace ThreeDragons.UI
             Add(layout, rng, 5, QuarterBuilding.Market,
                 new Vector2(125 + commerce * 0.55f,
                     75 + commerce * 0.35f),
-                "life_market", 3 + commerce / 25);
+                "life_market", 3 + commerce / 12);
             Add(layout, rng, 6, QuarterBuilding.Tavern,
                 new Vector2(120 + morale * 0.45f + commerce * 0.15f,
                     75 + morale * 0.3f),
@@ -273,7 +273,9 @@ namespace ThreeDragons.UI
                 new Vector2(170 + importance * 14,
                     70 + importance * 4),
                 "life_residence", importance);
-            int houses = 2 + development / 22 + importance;
+            // 인구 대용 지표: 중요도+개발+민심 (인구 필드 없음)
+            int houses = 3 + development / 12 + importance +
+                morale / 25;
             Add(layout, rng, 8, QuarterBuilding.Houses,
                 new Vector2(170 + development * 0.8f,
                     68 + development * 0.22f),
@@ -317,16 +319,25 @@ namespace ThreeDragons.UI
             int development, bool isCapital,
             out int farm, out int shops, out int office)
         {
-            farm = 1; shops = 1; office = 1;
+            farm = 1; shops = 1;
+            office = isCapital ? 2 : 1; // 수도 궁전 순찰 추가
             float score = Clamp100(security) +
                 Math.Max(1, Math.Min(5, importance)) * 6f +
                 Clamp100(development) * 0.25f +
                 (isCapital ? 10f : 0f);
             int extra = score >= 130f ? 3 :
                 score >= 105f ? 2 : score >= 80f ? 1 : 0;
-            if (extra >= 1) office = 2;
-            if (extra >= 2) shops = 2;
-            if (extra >= 3) farm = 2;
+            if (isCapital)
+            {
+                if (extra >= 2) shops = 2;
+                if (extra >= 3) farm = 2;
+            }
+            else
+            {
+                if (extra >= 1) office = 2;
+                if (extra >= 2) shops = 2;
+                if (extra >= 3) farm = 2;
+            }
         }
 
         private static int Clamp100(int v)
@@ -847,17 +858,25 @@ namespace ThreeDragons.UI
             // 지붕: 위로 어긋난 판 + 기와색 (농지는 논밭 줄무늬)
             if (b.Kind == QuarterBuilding.Farm)
             {
-                int plots = Math.Max(2, b.DetailCount);
+                // 개간수치 비례 논밭: 많을수록 2~3줄 격자로 촘촘히
+                int plots = Math.Max(2, Math.Min(15, b.DetailCount));
+                int rows = plots <= 5 ? 1 : plots <= 10 ? 2 : 3;
+                int cols = (plots + rows - 1) / rows;
+                float pw = b.Size.x / cols - 6;
+                float ph = (b.Size.y - 52) / rows - 5;
                 for (int i = 0; i < plots; i++)
                 {
-                    float pw = b.Size.x / plots - 6;
+                    int col = i % cols, row = i / cols;
                     RectTransform plot = Panel(body, "Plot",
-                        i % 2 == 0
+                        (col + row) % 2 == 0
                             ? new Color(0.36f, 0.62f, 0.26f)
                             : new Color(0.62f, 0.70f, 0.30f));
                     Place(plot,
-                        -b.Size.x / 2f + pw / 2f + 3 + i * (pw + 6),
-                        -10, pw, b.Size.y - 52);
+                        -b.Size.x / 2f + pw / 2f + 3 +
+                            col * (pw + 6),
+                        (b.Size.y - 52) / 2f - ph / 2f - 18 -
+                            row * (ph + 5),
+                        pw, ph);
                 }
             }
             else
@@ -869,18 +888,45 @@ namespace ThreeDragons.UI
                 roof.localRotation = Quaternion.Euler(0, 0, 0);
                 Place(roof, -8, b.Size.y / 2f - 12,
                     b.Size.x * 0.94f, 30);
-                // 세부 건물(점포/민가) 창문·점포 표시
-                int detail = Math.Min(8, b.DetailCount);
+                // 상업/인구 비례 세부 건물: 점포·민가 유닛을
+                // 격자로 촘촘히 (많을수록 작고 빽빽하게)
+                bool dense = b.Kind == QuarterBuilding.Shops ||
+                    b.Kind == QuarterBuilding.Market ||
+                    b.Kind == QuarterBuilding.Houses;
+                int detail = Math.Min(dense ? 14 : 8,
+                    b.DetailCount);
+                int drows = !dense ? 1 :
+                    detail <= 5 ? 1 : detail <= 10 ? 2 : 3;
+                int dcols = (detail + drows - 1) / drows;
                 for (int i = 0; i < detail; i++)
                 {
-                    float sx = detail <= 1 ? 0
-                        : -b.Size.x / 2f + 34 +
-                          i * (b.Size.x - 68) / (detail - 1);
+                    int col = i % dcols, row = i / dcols;
+                    float cellW = (b.Size.x - 24) / dcols;
+                    float cellH = (b.Size.y - 56) / drows;
+                    float sx = -b.Size.x / 2f + 12 + cellW / 2f +
+                        col * cellW;
+                    float sy = (b.Size.y - 56) / 2f - cellH / 2f -
+                        16 - row * cellH;
+                    if (dense)
+                    {
+                        RectTransform unit = Panel(body, "Unit",
+                            i % 3 == 0
+                                ? new Color(0.66f, 0.52f, 0.36f)
+                                : i % 3 == 1
+                                    ? new Color(0.58f, 0.46f, 0.34f)
+                                    : new Color(0.72f, 0.58f, 0.40f));
+                        Place(unit, sx, sy, cellW - 6, cellH - 8);
+                        RectTransform uroof = Panel(unit, "URoof",
+                            new Color(0.30f, 0.26f, 0.30f));
+                        Place(uroof, 0, (cellH - 8) / 2f - 5,
+                            (cellW - 6) * 0.92f, 10);
+                    }
                     RectTransform win = Panel(body, "Detail",
                         options.Night
                             ? new Color(1f, 0.85f, 0.45f, 0.95f)
                             : new Color(0.95f, 0.90f, 0.70f, 0.9f));
-                    Place(win, sx, -b.Size.y / 4f, 22, 28);
+                    Place(win, sx, dense ? sy - 4 : -b.Size.y / 4f,
+                        dense ? 12 : 22, dense ? 14 : 28);
                 }
                 if (b.Kind == QuarterBuilding.Palace ||
                     b.Kind == QuarterBuilding.Office ||

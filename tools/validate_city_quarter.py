@@ -115,16 +115,23 @@ def generate(city, stats, is_capital):
 
 def patrol_plan(imp, sec, dev, is_capital):
     """CityQuarterView.PatrolPlan과 동일. (농지, 상가, 관청)"""
-    farm = shops = office = 1
+    farm = shops = 1
+    office = 2 if is_capital else 1
     score = sec + imp * 6 + dev * 0.25 + (10 if is_capital else 0)
     extra = 3 if score >= 130 else 2 if score >= 105 else \
         1 if score >= 80 else 0
-    if extra >= 1:
-        office = 2
-    if extra >= 2:
-        shops = 2
-    if extra >= 3:
-        farm = 2
+    if is_capital:
+        if extra >= 2:
+            shops = 2
+        if extra >= 3:
+            farm = 2
+    else:
+        if extra >= 1:
+            office = 2
+        if extra >= 2:
+            shops = 2
+        if extra >= 3:
+            farm = 2
     return farm, shops, office
 
 
@@ -136,10 +143,10 @@ def detail_total(city, stats, is_capital):
     """건물 세부 개수 합계 (CityQuarterView.Generate와 동일 공식)"""
     imp = max(1, min(5, city["importance"]))
     cult, com, sec, train, dev, morale, troops = stats
-    houses = 2 + dev // 22 + imp
-    return (imp + (3 + cult // 22) + (3 + com // 20) +
+    houses = 3 + dev // 12 + imp + morale // 25
+    return (imp + (3 + cult // 10) + (3 + com // 9) +
             (2 + train // 30) + (2 + dev // 34) +
-            (3 + com // 25) + (2 + morale // 34) + imp +
+            (3 + com // 12) + (2 + morale // 34) + imp +
             houses + max(2, houses - 2) +
             (1 if city["id"] in LANDMARKS
              else max(2, houses - 3)) + 1)
@@ -303,7 +310,7 @@ def main():
                                 f"{city['id']} {kind} center "
                                 f"unreachable stats={stats}")
                 dt_ = detail_total(city, stats, is_capital)
-                if not 20 <= dt_ <= 75:
+                if not 20 <= dt_ <= 115:
                     errors.append(
                         f"{city['id']} detail total {dt_} range")
                 for kind, x, y, w, h, slot in buildings:
