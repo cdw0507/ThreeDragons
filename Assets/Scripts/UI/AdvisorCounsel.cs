@@ -957,19 +957,28 @@ namespace ThreeDragons.UI
                 "%입니다. 자동 첩보 월 성공확률은 약 " +
                 Estimate(state, advice, autoChance, "spy_auto") +
                 "%입니다.";
-            // 잠입 액션 예상: 지력·대상 치안 기반 탈출 성공률.
-            // 지력 100이면 궁전호위병 변복으로 감시범위가
-            // 위협이 되지 않아 성공률이 크게 오릅니다.
-            int infChance = Math.Max(5, Math.Min(97,
-                30 + intel / 2 - security / 3 +
-                (intel >= 100 ? 25 : 0)));
-            advice.Text += " 잠입 액션 탈출 예상 성공확률 약 " +
-                Estimate(state, advice, infChance,
-                    "spy_inf_ok_" + targetFactionId) +
-                "%입니다" +
+            // 잠입 자동 예상: 전체 위험율=(100-지력)%(무력
+            // 소폭 보너스, 치안·수도 보정). 지력 90 수도
+            // 기준 위험 약 10%, 전부 성공하면 정보 4단계.
+            int might = executor != null
+                ? state.EffectiveMight(executor) : 50;
+            FactionState targetFaction;
+            bool capital = targetCity != null &&
+                state.Factions.TryGetValue(targetFactionId,
+                    out targetFaction) &&
+                targetFaction.Def != null &&
+                targetFaction.Def.capital_city_id == cityId;
+            int danger = (int)Math.Round(GameState
+                .AutoInfiltrationDanger01(intel, might,
+                    security, capital) * 100);
+            advice.Text += " 잠입 자동 위험율 약 " +
+                Estimate(state, advice, danger,
+                    "spy_inf_danger_" + targetFactionId) +
+                "%입니다 (전부 성공하면 정보 4단계, 발각되면" +
+                " 완료한 정보만 들고 도망" +
                 (intel >= 100
-                    ? " (지력 100, 궁전호위병 변복으로 감시범위 무효)."
-                    : " (건물별 변복으로 순찰을 속일 수 있습니다).");
+                    ? ", 지력 100이라 아무도 의심하지 않습니다)."
+                    : ").");
             advice.Text += Predict(state, advice,
                 GameState.SpyOutcomeKey(state.TurnCount,
                     targetFactionId), detectChance,

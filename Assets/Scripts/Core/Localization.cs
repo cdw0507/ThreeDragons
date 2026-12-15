@@ -202,6 +202,7 @@ namespace ThreeDragons.Core
             { "auto_cap_pass", new[] { "자동 성과 상한: 담당 능력치 비례 (패스 규칙)", "Auto cap scales with officer stat (pass rule)" } },
             { "spy_inf_auto_title", new[] { "첩자 잠입 자동 진행", "Spy infiltration (auto)" } },
             { "spy_inf_auto_flee", new[] { "발각! 순찰 강화 — 완료한 정보만 들고 성 바깥으로 도망칩니다!", "Detected! Patrols reinforced — fleeing outside with completed intel only!" } },
+            { "spy_inf_auto_danger", new[] { "자동 위험율 약 {0}% (지력 기준) · 전부 성공하면 정보 4단계", "Auto danger about {0}% (INT-based) · full success = intel level 4" } },
             { "spy_inf_auto_peek_hint", new[] { "클릭하면 잠입 AI 진행을 엿볼 수 있습니다 · 완료한 건물 정보만 획득", "Click to peek at the infiltration AI · only completed buildings yield intel" } },
             { "training_title", new[] { "{0} 훈련 — 현재 {1} · 지휘 {2} (통솔 {3})", "{0} Training — now {1} · {2} (Leadership {3})" } },
             { "training_hint", new[] { "흩어진 부대를 골라 같은 표식의 진형 자리로 이동시키세요. 충원 부대(+)는 빈틈에 배치합니다.", "Pick a scattered squad, then its matching formation slot. Reinforcements (+) fill the gaps." } },

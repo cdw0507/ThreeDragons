@@ -399,6 +399,69 @@ namespace ThreeDragons.Core
             return Math.Max(2, Math.Min(70, detectChance));
         }
 
+        /// <summary>첩자 잠입 자동(패스) 전체 위험율 0~1.
+        /// 기본 위험율 = (100-지력)% (지력 90→10%, 0→100%,
+        /// 100→0%). 무력은 소폭 보너스(50 초과분 0.06배,
+        /// 최대 +3 지력 상당). 도시 치안·수도 여부는 위험
+        /// 지수(cityFactor)로 보정합니다: 수도+치안85에서
+        /// 지수가 약 1.0이라 지력 90이면 위험 약 10%이고,
+        /// 치안이 낮은 소도시는 지수가 작아 위험이 줄지만
+        /// 지력 0이면 어느 도시든 100% 위험합니다.
+        /// 자동은 상한 없이 농지→상가→관청 순차 시도하며,
+        /// 위험이 실현되면 완료한 정보만 들고 도망칩니다
+        /// (포로 없음). 전부 성공+탈출이면 정보 4단계.</summary>
+        public static double AutoInfiltrationDanger01(
+            int intel, int might, int security, bool capital)
+        {
+            double mightBonus = Math.Max(0,
+                Math.Min(3.0, (might - 50) * 0.06));
+            double effectiveIntel = Math.Max(0,
+                Math.Min(100, intel + mightBonus));
+            double baseDanger = (100.0 - effectiveIntel) / 100.0;
+            if (baseDanger <= 0) return 0;
+            if (baseDanger >= 1) return 1;
+            double cityFactor = 0.55
+                + Math.Max(0, Math.Min(100, security)) / 100.0 * 0.35
+                + (capital ? 0.15 : 0);
+            return 1.0 - Math.Pow(1.0 - baseDanger, cityFactor);
+        }
+
+        /// <summary>건물별 조건부 위험율. 전체 위험을
+        /// 농지 18%·상가 32%·관청/궁전 50% 비중으로 나눠
+        /// 난이도가 농지&lt;상가&lt;관청 순으로 오르고, 세 건물
+        /// 전부 무사할 확률이 1-전체위험과 정확히 같습니다.
+        /// buildingIndex: 0 농지, 1 상가, 2 관청/궁전.</summary>
+        public static double AutoInfiltrationBuildingDanger01(
+            double totalDanger, int buildingIndex)
+        {
+            if (totalDanger <= 0) return 0;
+            if (totalDanger >= 1) return 1;
+            double weight = buildingIndex <= 0 ? 0.18
+                : buildingIndex == 1 ? 0.32 : 0.50;
+            return 1.0 - Math.Pow(1.0 - totalDanger, weight);
+        }
+
+        /// <summary>자동 잠입 사전 판정: 농지→상가→관청
+        /// 순차로 건물별 위험을 굴려 완료 건물 수(0~3)를
+        /// 돌려줍니다. 3이면 전부 성공해 탈출 시 4단계,
+        /// 그 아래면 다음 건물에서 발각돼 완료분만 들고
+        /// 도망친 것으로 연출합니다.</summary>
+        public static int RollAutoInfiltrationBuildings(
+            int intel, int might, int security, bool capital,
+            System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            double total = AutoInfiltrationDanger01(
+                intel, might, security, capital);
+            for (int i = 0; i < 3; i++)
+            {
+                double p = AutoInfiltrationBuildingDanger01(
+                    total, i);
+                if (rng.NextDouble() < p) return i;
+            }
+            return 3;
+        }
+
         public FactionState PlayerFaction
         {
             get

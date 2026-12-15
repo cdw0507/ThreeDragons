@@ -191,7 +191,8 @@ namespace ThreeDragons.UI
         private bool _autoPeek;
         private bool _autoFlee;
         private float _autoElapsed;
-        private int _autoCapBuildings = 1;
+        private int _autoPlannedBuildings = 3;
+        private bool _autoDangerRealized;
         private RectTransform _autoPanel;
         private Text _autoPercent;
         private Text _autoWatch;
@@ -1469,6 +1470,9 @@ namespace ThreeDragons.UI
         /// 또 다른 시체가 발견되면 타이머가 10초로 갱신됩니다.</summary>
         private void EnterRedAlert(Patrol finder)
         {
+            // 자동은 사전 판정(위험율 공식)이 결과를 정하므로
+            // 위험 실현 전에는 우연한 경계로 결과가 바뀌지 않음
+            if (_auto && !_autoDangerRealized) return;
             if (PerfectIntel || _phase != Phase.Playing || _alarm) return;
             bool first = !_redAlert;
             _redAlert = true;
@@ -1534,6 +1538,7 @@ namespace ThreeDragons.UI
 
         private void RaiseAlarm(Patrol source, string reason)
         {
+            if (_auto && !_autoDangerRealized) return;
             if (PerfectIntel || _phase != Phase.Playing) return;
             bool first = !_alarm;
             _alarm = true;
@@ -1933,18 +1938,25 @@ namespace ThreeDragons.UI
 
         /// <summary>패스/오토: 완료율 스탑와치가 기본 화면이고,
         /// 클릭하면 실제 잠입을 능력치대로 수행하는 AI를 엿볼 수
-        /// 있습니다. 자동 상한만큼 농지→상가 순차로 조사합니다
-        /// (지력 90+ 2곳=정보 2단계, 그 아래 1곳=1단계).
-        /// 발각되어 순찰 강화(빨간 경계/경보)가 발생하면 잡히지
-        /// 않은 채 성 바깥으로 도망가며, 건물 조사 완료분만
-        /// 정보 단계에 반영되고 미완료 건물 정보는 없습니다.</summary>
+        /// 있습니다. 자동 상한 없이 농지→상가→관청 순차로
+        /// 시도하며, 전체 위험율=(100-지력)%(무력 소폭 보너스,
+        /// 치안·수도 보정; 지력 90 수도 기준 약 10%, 지력 0은
+        /// 100%)를 건물별로 나눠 사전 판정합니다. 위험이
+        /// 실현되면 잡히지 않은 채 성 바깥으로 도망가며 건물
+        /// 조사 완료분만 정보에 반영되고, 전부 성공해 탈출하면
+        /// 정보 4단계입니다.</summary>
         private void PassAuto()
         {
             if (_applied || _phase == Phase.Done || _auto) return;
             _auto = true;
             _autoFlee = false;
             _autoElapsed = 0f;
-            _autoCapBuildings = _intel >= 90 ? 2 : 1;
+            _autoDangerRealized = false;
+            _autoPlannedBuildings =
+                GameState.RollAutoInfiltrationBuildings(
+                    _intel, _might,
+                    _cs != null ? _cs.Security : 50,
+                    _isCapital, _rng);
             _phase = Phase.Playing;
             if (_introPanel != null)
                 _introPanel.gameObject.SetActive(false);
@@ -1957,7 +1969,6 @@ namespace ThreeDragons.UI
         private Building AutoTarget()
         {
             if (_autoFlee || _alarm || _redAlert) return null;
-            if (DoneCount() >= _autoCapBuildings) return null;
             // 농지→상가→관청/궁전 순차 (쉬운 것부터)
             BuildingKind[] order =
             {
@@ -1973,7 +1984,7 @@ namespace ThreeDragons.UI
         private float AutoProgress01()
         {
             // 목표 건물 조사 비중 80% + 탈출 20%
-            int cap = Math.Max(1, _autoCapBuildings);
+            int cap = 3; // 농지·상가·관청 전부 (상한 없음)
             float done = Math.Min(DoneCount(), cap);
             Building target = AutoTarget();
             float partial = target != null
@@ -2015,7 +2026,11 @@ namespace ThreeDragons.UI
             Text who = UiFactory.CreateText(_autoPanel, "Who",
                 (_executor != null ? L.Name(_executor) : "-") +
                 "\n" + L.F("auto_stat", _intel) +
-                "\n" + L.Get("auto_cap_pass"),
+                "\n" + L.F("spy_inf_auto_danger",
+                    Mathf.RoundToInt((float)GameState
+                        .AutoInfiltrationDanger01(_intel, _might,
+                            _cs != null ? _cs.Security : 50,
+                            _isCapital) * 100f)),
                 18, UiFactory.TextMain, TextAnchor.MiddleLeft);
             Place(who.rectTransform, 75, 75, 370, 110);
             _autoPercent = UiFactory.CreateText(_autoPanel,
@@ -2079,6 +2094,35 @@ namespace ThreeDragons.UI
         /// 발각/순찰 강화 시 완료 정보만 들고 성 밖으로 도망.</summary>
         private void UpdateAutoPlayer(float dt)
         {
+            // 사전 판정한 위험 실현 지점: 완료 건물 수가 계획에
+            // 닿으면 다음 건물에서 발각돼 완료분만 들고 도망.
+            // 계획 0곳이면 농지에 가까이 간 뒤 발각됩니다.
+            if (!_autoFlee && _autoPlannedBuildings < 3 &&
+                DoneCount() >= _autoPlannedBuildings)
+            {
+                Building next = AutoTarget();
+                bool nearNext = next == null ||
+                    _autoPlannedBuildings > 0 ||
+                    Vector2.Distance(_playerPos, next.Pos) < 170f;
+                if (nearNext)
+                {
+                    _autoDangerRealized = true;
+                    _autoFlee = true;
+                    _status.text = L.Get("spy_inf_auto_flee");
+                    Patrol nearest = null;
+                    float best = float.MaxValue;
+                    foreach (Patrol patrol in _patrols)
+                    {
+                        if (patrol.Dead) continue;
+                        float d = Vector2.Distance(
+                            patrol.Pos, _playerPos);
+                        if (d < best) { best = d; nearest = patrol; }
+                    }
+                    if (nearest != null && !PerfectIntel)
+                        RaiseAlarm(nearest,
+                            L.Get("spy_inf_auto_flee"));
+                }
+            }
             if ((_alarm || _redAlert) && !_autoFlee)
             {
                 _autoFlee = true;
