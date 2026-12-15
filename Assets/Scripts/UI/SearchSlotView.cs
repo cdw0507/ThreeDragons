@@ -30,9 +30,10 @@ namespace ThreeDragons.UI
     ///
     /// 배당 설계: 심볼 가중치 종30/금괴25/보석20/봉황12/용8/행운7 5,
     /// 줄당 배당 종×1 금괴×2 보석×4 봉황×8 용×16 행운7×35.
-    /// 줄당 기대값 Σ p³·배당 = 0.1166, 8줄 RTP ≈ 93.3%.
-    /// 시뮬레이션(40만 회): RTP 93.6%, 당첨 확률 34.7%,
-    /// 다중 줄 당첨 6.3%, 최대 70배.
+    /// 기본 RTP ≈ 93.3%. 지력 50 초과분은 고배당 심볼 가중치와
+    /// 지급액을 올려 체감되게 합니다 (지력 84 RTP 약 103%,
+    /// 지력 100 약 108% — tools/simulate_gambling.py 참조).
+    /// 베팅은 5/10/30으로 낮춰 참가비 부담을 줄였습니다.
     /// </summary>
     public class SearchSlotView : MonoBehaviour
     {
@@ -81,7 +82,7 @@ namespace ThreeDragons.UI
                   _state.EffectiveStat(_executor, "charm") * 0.3f : 50f;
         }
         private int _spinsLeft = 3;
-        private int _bet = 10;
+        private int _bet = 5;
         private int _crowd = 5;
         private int _totalWon;
         // 공무(탐색) 자금 출처: 군주면 국가 자금 기본, 아니면 개인돈
@@ -320,7 +321,7 @@ namespace ThreeDragons.UI
                 new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
             Place(_status.rectTransform, 0, -154, 840, 30);
 
-            int[] bets = { 10, 30, 50 };
+            int[] bets = { 5, 10, 30 };
             for (int i = 0; i < bets.Length; i++)
             {
                 int captured = bets[i];
@@ -405,17 +406,36 @@ namespace ThreeDragons.UI
             return GridCenterY + (1 - row) * CellH;
         }
 
+        // 지력 보정: 50 초과분만큼 고배당 심볼이 잘 나오고
+        // 지급액도 오릅니다. 조조(지력 84)급이면 RTP가 100%를
+        // 넘어 돈 따는 체감이 생깁니다.
+        private float IntelBonus01()
+        {
+            int intel = _executor != null && _state != null
+                ? _state.EffectiveIntelligence(_executor) : 50;
+            return Mathf.Max(0, intel - 50) / 100f;
+        }
+
         private int WeightedSymbol()
         {
-            int total = 0;
-            foreach (int w in SymbolWeights) total += w;
-            int roll = _rng.Next(total);
+            // 심볼별 유리도: 용/봉황/금괴/보석/종/행운7
+            float[] quality = { 0.6f, 0.5f, 0.4f, 0.4f, 0.3f, 0.9f };
+            float bonus = IntelBonus01();
+            float total = 0f;
+            float[] weights = new float[SymbolWeights.Length];
             for (int i = 0; i < SymbolWeights.Length; i++)
             {
-                roll -= SymbolWeights[i];
-                if (roll < 0) return i;
+                weights[i] = Mathf.Max(1f, SymbolWeights[i] *
+                    (1f + bonus * quality[i]));
+                total += weights[i];
             }
-            return SymbolWeights.Length - 1;
+            float roll = (float)_rng.NextDouble() * total;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                roll -= weights[i];
+                if (roll < 0f) return i;
+            }
+            return weights.Length - 1;
         }
 
         private int[] RandomColumn()
@@ -1110,7 +1130,8 @@ namespace ThreeDragons.UI
             for (int i = 0; i < 9; i++)
                 _cellHighlights[i].SetActive(winCell[i]);
 
-            int payout = bet * totalMult;
+            int payout = (int)Math.Round(bet * totalMult *
+                (1f + IntelBonus01() * 0.30f));
             int crowdGain = winLines == 0
                 ? 3
                 : 12 + Math.Min(30, totalMult) + bet / 5;
@@ -1326,7 +1347,7 @@ namespace ThreeDragons.UI
         private void ExtraSpin()
         {
             if (_applied || _spinning || _executor == null) return;
-            if (!_state.SpendOfficialGold(_executor.id, 20,
+            if (!_state.SpendOfficialGold(_executor.id, 10,
                     _useTreasury))
             {
                 _status.text = L.Get("fund_no_money");
@@ -1346,7 +1367,12 @@ namespace ThreeDragons.UI
                 _state.TreasuryGold, personal, _bet, _spinsLeft,
                 _crowd, _totalWon,
                 L.Get(_useTreasury ? "fund_source_treasury"
-                    : "fund_source_personal"));
+                    : "fund_source_personal")) +
+                " · " + L.F("slot_intel_bonus",
+                    _executor != null
+                        ? _state.EffectiveIntelligence(_executor)
+                        : 50,
+                    Math.Round(IntelBonus01() * 30f));
             if (_fundButton != null)
             {
                 _fundButton.GetComponentInChildren<Text>().text =
@@ -1361,7 +1387,7 @@ namespace ThreeDragons.UI
             for (int i = 0; i < _betButtons.Length; i++)
             {
                 if (_betButtons[i] == null) continue;
-                int value = i == 0 ? 10 : i == 1 ? 30 : 50;
+                int value = i == 0 ? 5 : i == 1 ? 10 : 30;
                 _betButtons[i].GetComponent<Image>().color =
                     value == _bet
                         ? UiFactory.Accent

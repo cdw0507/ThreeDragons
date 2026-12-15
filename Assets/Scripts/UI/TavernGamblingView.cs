@@ -36,7 +36,7 @@ namespace ThreeDragons.UI
         private readonly System.Random _rng = new System.Random();
 
         private bool _roulette;
-        private int _bet = 30;
+        private int _bet = 10;
         private int _crowd = 5;
         private int _sessionPlays;
         private int _sessionNet;
@@ -84,6 +84,20 @@ namespace ThreeDragons.UI
         private string _playerPledgedKind = "";
         private int _playerPledgeAtNet;
         private bool _playerSmartWarned;
+        // 도박판 좌석 표시 (플레이어/상대 초상화·돈·손익)
+        private RectTransform _playerSeat;
+        private RectTransform _guestSeat;
+        private Image _guestSeatFace;
+        private Text _playerSeatText;
+        private Text _guestSeatText;
+        private Text _guestBubbleText;
+        private int _lastNet;
+        private bool _hasLastNet;
+        private int _guestFaceSeed;
+        private int _guestWarningStage;
+        private bool _guestPledgeOfferPending;
+        private string _pendingGuestKind = "";
+        private int _playerWarningStage;
 
         public static TavernGamblingView Show(RectTransform parent,
             GameState state, City city, Officer gambler,
@@ -123,6 +137,8 @@ namespace ThreeDragons.UI
             _infoText = UiFactory.CreateText(root, "Info", "", 18,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
             Place(_infoText.rectTransform, 0, 262, 1140, 46);
+
+            BuildSeats(root);
 
             _displayText = UiFactory.CreateText(root, "Display",
                 "?  ?  ?", 64, UiFactory.Accent,
@@ -183,7 +199,7 @@ namespace ThreeDragons.UI
                 170, 35, 300, 46);
             _gamblingControls.Add(rouletteTab.gameObject);
 
-            int[] bets = { 10, 30, 50, 100 };
+            int[] bets = { 5, 10, 30, 50, 100 };
             for (int i = 0; i < bets.Length; i++)
             {
                 int captured = bets[i];
@@ -195,7 +211,7 @@ namespace ThreeDragons.UI
                         RefreshInfo();
                     });
                 Place(betButton.GetComponent<RectTransform>(),
-                    (i - 1.5f) * 190f, -35, 170, 44);
+                    (i - 2f) * 190f, -35, 170, 44);
                 _gamblingControls.Add(betButton.gameObject);
             }
 
@@ -310,12 +326,18 @@ namespace ThreeDragons.UI
                 ? " " + L.Get("gambling_urge")
                 : _sessionPlays >= 10
                     ? " " + L.Get("gambling_addiction") : "";
+            _lastNet = net;
+            _hasLastNet = true;
             string guestMsg = UpdateGuest(net);
+            ShowGuestReaction(net);
             _resultText.text = (net > 0
                 ? L.F("gambling_win", _bet, payout, net)
                 : net == 0
                     ? L.F("gambling_even", _bet)
-                    : L.F("gambling_lose", _bet)) + urge +
+                    : L.F("gambling_lose", _bet)) +
+                " · " + L.F("gambling_round_summary", GuestName(),
+                    -net, Math.Max(0, _guestPurse), -GuestLoss(),
+                    _sessionNet) + urge +
                 (crowdMsg != null ? "\n" + crowdMsg : "") +
                 (guestMsg != null ? "\n" + guestMsg : "");
             // 승패 연출은 심볼 공개가 끝나는 시점에 맞춰 터뜨립니다.
@@ -583,7 +605,12 @@ namespace ThreeDragons.UI
             _guestPledgeAtLoss = 0;
             _guestDecisionPending = false;
             _guestWomanProfile = null;
+            _guestFaceSeed = _rng.Next(1, 100000);
+            _guestWarningStage = 0;
+            _guestPledgeOfferPending = false;
+            _pendingGuestKind = "";
             HideWomanProfile();
+            RefreshGuestSeat(true);
         }
 
         private void ShowWomanProfile()
@@ -723,25 +750,64 @@ namespace ThreeDragons.UI
 
             // 지력 90 초과 손님 조기 이탈(판돈 커지기 전)
             if (string.IsNullOrEmpty(_guestPledgedKind) &&
+                !_guestPledgeOfferPending &&
                 _guestIntel > 90 && loss >= 120)
             {
                 string msg = L.F("gambling_guest_smart_leave",
                     GuestName());
+                SpeakGuest(L.Get("gambling_guest_leave_line"));
+                LeaveGuestSeat();
                 NewGuest();
                 return msg;
             }
 
-            // 크게 물린 일반 손님 가족 담보 단계
-            if (string.IsNullOrEmpty(_guestPledgedKind) && loss >= 240)
+            // 단계적 경고: 갑자기 담보가 나오지 않게 손실 구간마다
+            // 상대 대사로 돈이 떨어져 가는 상황을 알립니다.
+            if (string.IsNullOrEmpty(_guestPledgedKind) &&
+                !_guestPledgeOfferPending)
             {
-                _guestPledgedKind = _rng.Next(100) < 55
-                    ? "wife" : "daughter";
-                _guestPledgeAtLoss = loss;
-                // 얼굴과 능력치는 담보를 거는 시점에 랜덤 확정됩니다.
-                _guestWomanProfile = CommonWomanProfile.Roll(_rng);
-                if (_guestPurse > 0 && loss - _guestPledgeAtLoss < 160)
-                    return L.F("gambling_guest_pledged", GuestName(),
-                        SpyStakeDuel.FamilyKindName(_guestPledgedKind));
+                int stage = loss >= 240 ? 3
+                    : loss >= 160 ? 2 : loss >= 80 ? 1 : 0;
+                if (stage > _guestWarningStage)
+                {
+                    _guestWarningStage = stage;
+                    if (stage == 1)
+                    {
+                        SpeakGuest(L.F(
+                            "gambling_guest_warn1_line",
+                            Math.Max(0, _guestPurse)));
+                        return L.F("gambling_guest_warn1",
+                            GuestName(), loss,
+                            Math.Max(0, _guestPurse));
+                    }
+                    if (stage == 2)
+                    {
+                        SpeakGuest(L.F(
+                            "gambling_guest_warn2_line",
+                            Math.Max(0, _guestPurse)));
+                        return L.F("gambling_guest_warn2",
+                            GuestName(), loss,
+                            Math.Max(0, _guestPurse));
+                    }
+                    // 3단계: 담보 제안 (수락/거절 선택)
+                    _pendingGuestKind = _rng.Next(100) < 55
+                        ? "wife" : "daughter";
+                    _guestPledgeOfferPending = true;
+                    _guestWomanProfile =
+                        CommonWomanProfile.Roll(_rng);
+                    SpeakGuest(L.F("gambling_guest_pledge_offer_line",
+                        SpyStakeDuel.FamilyKindName(
+                            _pendingGuestKind)));
+                    ShowDecisionButtons(
+                        L.Get("gambling_guest_pledge_accept"),
+                        L.Get("gambling_guest_pledge_decline"),
+                        null, null);
+                    return L.F("gambling_guest_pledge_offer",
+                        GuestName(), loss,
+                        Math.Max(0, _guestPurse),
+                        SpyStakeDuel.FamilyKindName(
+                            _pendingGuestKind));
+                }
             }
             if (!string.IsNullOrEmpty(_guestPledgedKind) &&
                 (_guestPurse <= 0 ||
@@ -795,6 +861,17 @@ namespace ThreeDragons.UI
                     return L.F("gambling_player_pledge_offer",
                         SpyStakeDuel.FamilyKindName(kind));
                 }
+            }
+            if (_playerWarningStage == 0 && _sessionNet <= -120)
+            {
+                _playerWarningStage = 1;
+                SpeakGuest(L.Get("gambling_guest_taunt1_line"));
+            }
+            else if (_playerWarningStage == 1 &&
+                     _sessionNet <= -220)
+            {
+                _playerWarningStage = 2;
+                SpeakGuest(L.Get("gambling_guest_taunt2_line"));
             }
             if (!_playerSmartWarned && Intelligence() > 90 &&
                 _sessionNet <= -120 && _sessionNet > -300)
@@ -876,6 +953,37 @@ namespace ThreeDragons.UI
         private void OnDecision(int index)
         {
             if (_gambler == null) return;
+            if (_guestPledgeOfferPending)
+            {
+                _guestPledgeOfferPending = false;
+                HideDecisionButtons();
+                if (index == 0)
+                {
+                    _guestPledgedKind = _pendingGuestKind;
+                    _guestPledgeAtLoss = GuestLoss();
+                    _resultText.text = L.F(
+                        "gambling_guest_pledged", GuestName(),
+                        SpyStakeDuel.FamilyKindName(
+                            _guestPledgedKind));
+                    SpeakGuest(L.Get(
+                        "gambling_guest_pledge_accept_line"));
+                }
+                else
+                {
+                    string leaving = GuestName();
+                    SpeakGuest(L.Get(
+                        "gambling_guest_pledge_decline_line"));
+                    LeaveGuestSeat();
+                    NewGuest();
+                    _resultText.text = L.F(
+                        "gambling_guest_pledge_declined", leaving,
+                        GuestName());
+                }
+                _pendingGuestKind = "";
+                PopResult();
+                RefreshInfo();
+                return;
+            }
             if (_guestDecisionPending)
             {
                 string kind = _guestPledgedKind;
@@ -921,6 +1029,7 @@ namespace ThreeDragons.UI
                 SoundManager.Ensure().PlaySfx(
                     index <= 1 ? "seal" : index == 2 ? "coin" : "chime");
                 PopResult();
+                LeaveGuestSeat();
                 NewGuest();
                 RefreshInfo();
                 return;
@@ -1015,6 +1124,211 @@ namespace ThreeDragons.UI
             if (_borrowButton != null)
                 _borrowButton.interactable = _gambler != null &&
                     _state.GamblingDebtOf(_gambler.id) < 200;
+            RefreshSeats();
+        }
+
+        private string GuestPortraitId()
+        {
+            int idx = ((_guestFaceSeed % 20) + 20) % 20 + 1;
+            return "male_" + idx.ToString("00");
+        }
+
+        private void BuildSeats(RectTransform root)
+        {
+            // 도박판 탁자
+            RectTransform table = UiFactory.CreatePanel(root,
+                "GamblingTable", new Color(0.16f, 0.32f, 0.22f, 0.85f));
+            Place(table, 0, 175, 1120, 210);
+            table.GetComponent<Image>().raycastTarget = false;
+            RectTransform tableEdge = UiFactory.CreatePanel(root,
+                "GamblingTableEdge", UiFactory.Accent);
+            Place(tableEdge, 0, 78, 1120, 6);
+            tableEdge.GetComponent<Image>().raycastTarget = false;
+
+            _playerSeat = UiFactory.CreatePanel(root, "PlayerSeat",
+                new Color(0.20f, 0.16f, 0.28f, 0.95f));
+            Place(_playerSeat, -455, 175, 170, 210);
+            _playerSeat.GetComponent<Image>().raycastTarget = false;
+            if (_gambler != null)
+            {
+                OfficerPortraitView portrait =
+                    OfficerPortraits.Create(_playerSeat, _gambler, 118f);
+                Place(portrait.GetComponent<RectTransform>(),
+                    0, 38, 118, 118);
+            }
+            _playerSeatText = UiFactory.CreateText(_playerSeat,
+                "PlayerSeatText", "", 15, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            Place(_playerSeatText.rectTransform, 0, -62, 166, 78);
+            _playerSeatText.raycastTarget = false;
+            _gamblingControls.Add(_playerSeat.gameObject);
+
+            _guestSeat = UiFactory.CreatePanel(root, "GuestSeat",
+                new Color(0.28f, 0.18f, 0.16f, 0.95f));
+            Place(_guestSeat, 455, 175, 170, 210);
+            _guestSeat.GetComponent<Image>().raycastTarget = false;
+            RectTransform faceRt = UiFactory.CreatePanel(_guestSeat,
+                "GuestFace", Color.white);
+            Place(faceRt, 0, 38, 118, 118);
+            _guestSeatFace = faceRt.GetComponent<Image>();
+            _guestSeatFace.preserveAspect = true;
+            _guestSeatFace.raycastTarget = false;
+            _guestSeatText = UiFactory.CreateText(_guestSeat,
+                "GuestSeatText", "", 15, UiFactory.TextMain,
+                TextAnchor.MiddleCenter);
+            Place(_guestSeatText.rectTransform, 0, -62, 166, 78);
+            _guestSeatText.raycastTarget = false;
+            _gamblingControls.Add(_guestSeat.gameObject);
+
+            // 상대 말풍선 (매판 반응)
+            RectTransform bubble = UiFactory.CreatePanel(root,
+                "GuestBubble", new Color(0.96f, 0.92f, 0.80f, 0.97f));
+            Place(bubble, 440, 302, 340, 52);
+            bubble.GetComponent<Image>().raycastTarget = false;
+            _guestBubbleText = UiFactory.CreateText(bubble,
+                "GuestBubbleText",
+                L.Get("gambling_guest_sit_line"), 16,
+                new Color(0.20f, 0.14f, 0.08f),
+                TextAnchor.MiddleCenter);
+            Place(_guestBubbleText.rectTransform, 0, 0, 330, 48);
+            _guestBubbleText.raycastTarget = false;
+            _gamblingControls.Add(bubble.gameObject);
+            RefreshGuestSeat(true);
+        }
+
+        private void RefreshGuestSeat(bool slideIn)
+        {
+            if (_guestSeatFace != null)
+            {
+                Sprite sprite = ArtLoader.LoadSprite(
+                    "Commercial/VirtualPortraits/" +
+                    GuestPortraitId());
+                if (sprite != null)
+                {
+                    _guestSeatFace.sprite = sprite;
+                    _guestSeatFace.color = Color.white;
+                }
+                else
+                {
+                    _guestSeatFace.sprite =
+                        UiFactory.CircleSprite();
+                    _guestSeatFace.color =
+                        new Color(0.55f, 0.48f, 0.42f);
+                }
+            }
+            if (slideIn && _guestSeat != null)
+            {
+                _guestSeat.anchoredPosition =
+                    new Vector2(455f, 175f);
+                _guestSeat.localScale = Vector3.one;
+                RealFx.SlideFrom(_guestSeat,
+                    new Vector2(190f, 0f), 0.45f);
+                RealFx.PopIn(_guestSeat, 0f, 0.40f);
+            }
+            RefreshSeats();
+        }
+
+        private void LeaveGuestSeat()
+        {
+            if (_guestSeat == null) return;
+            RectTransform seat = _guestSeat;
+            Vector2 from = seat.anchoredPosition;
+            RealFx.Tween(seat, 0.55f, 0f, k =>
+            {
+                if (seat == null) return false;
+                seat.anchoredPosition = from +
+                    new Vector2(230f * RealFx.EaseInOut(k), 0f);
+                seat.localScale = Vector3.one *
+                    Mathf.Lerp(1f, 0.72f, k);
+                return true;
+            }, () =>
+            {
+                // 새 손님이 앉을 자리로 복귀 (빈 자리 연출 후 교체)
+                if (seat != null)
+                {
+                    seat.anchoredPosition =
+                        new Vector2(455f, 175f);
+                    seat.localScale = Vector3.one;
+                }
+            });
+            if (_guestBubbleText != null)
+                _guestBubbleText.text =
+                    L.Get("gambling_guest_empty_seat");
+        }
+
+        private void RefreshSeats()
+        {
+            if (_playerSeatText != null && _gambler != null)
+            {
+                _playerSeatText.text = L.F(
+                    "gambling_player_seat", L.Name(_gambler),
+                    Intelligence(),
+                    _state.PersonalGoldOf(_gambler.id),
+                    _hasLastNet
+                        ? (_lastNet >= 0 ? "+" : "") + _lastNet
+                        : "-",
+                    (_sessionNet >= 0 ? "+" : "") + _sessionNet);
+            }
+            if (_guestSeatText != null)
+            {
+                int guestNet = -GuestLoss();
+                _guestSeatText.text = L.F(
+                    "gambling_guest_seat", GuestName(), _guestIntel,
+                    Math.Max(0, _guestPurse),
+                    _hasLastNet
+                        ? (-_lastNet >= 0 ? "+" : "") + (-_lastNet)
+                        : "-",
+                    (guestNet >= 0 ? "+" : "") + guestNet) +
+                    (!string.IsNullOrEmpty(_guestPledgedKind)
+                        ? "\n★" + SpyStakeDuel.FamilyKindName(
+                            _guestPledgedKind)
+                        : _guestWarningStage > 0
+                            ? "\n" + L.F(
+                                "gambling_guest_warning_stage",
+                                _guestWarningStage)
+                            : "");
+            }
+        }
+
+        private void SpeakGuest(string text)
+        {
+            if (_guestBubbleText != null)
+                _guestBubbleText.text = text;
+            DialogueScroll.Show(GetComponent<RectTransform>(),
+                new System.Collections.Generic.List<DialogueLine>
+                {
+                    new DialogueLine(GuestName(), text,
+                        GuestPortraitId()),
+                });
+        }
+
+        private void ShowGuestReaction(int net)
+        {
+            if (_guestBubbleText == null) return;
+            string line;
+            if (net > 0)
+                line = _sessionNet > 0 && _sessionPlays % 3 == 0
+                    ? L.Get("gambling_guest_raise_line")
+                    : L.F("gambling_guest_lose_line", net);
+            else if (net < 0)
+                line = L.F("gambling_guest_win_line", -net);
+            else line = L.Get("gambling_guest_even_line");
+            _guestBubbleText.text = line;
+            RectTransform bubbleRt =
+                _guestBubbleText.rectTransform.parent
+                    as RectTransform;
+            if (bubbleRt != null)
+            {
+                bubbleRt.localScale = Vector3.one;
+                RealFx.PopIn(bubbleRt, 0f, 0.30f);
+            }
+            if (_guestSeat != null)
+            {
+                _guestSeat.localScale = Vector3.one;
+                if (net > 0) RealFx.Shake(_guestSeat, 5f, 0.30f);
+                else if (net < 0)
+                    RealFx.ZoomPulse(_guestSeat, 1.07f, 0.30f);
+            }
         }
 
         private static void Place(RectTransform rt, float x, float y,

@@ -14,6 +14,7 @@ namespace ThreeDragons.UI
         public string SpeakerName;
         public string Text;
         public CommonWomanProfile Woman; // 일반 여성 화자일 때
+        public string VirtualPortraitId; // 일반 남성 손님 등 가상 초상화 id
 
         public DialogueLine(Officer speaker, string text)
         {
@@ -28,6 +29,14 @@ namespace ThreeDragons.UI
             SpeakerName = name ?? "";
             Text = text ?? "";
             Woman = woman;
+        }
+
+        public DialogueLine(string name, string text,
+            string virtualPortraitId)
+        {
+            SpeakerName = name ?? "";
+            Text = text ?? "";
+            VirtualPortraitId = virtualPortraitId;
         }
     }
 
@@ -459,7 +468,29 @@ namespace ThreeDragons.UI
             holder.offsetMin = new Vector2(4f, 4f);
             holder.offsetMax = new Vector2(-4f, -4f);
             holder.GetComponent<Image>().raycastTarget = false;
-            if (line.Woman != null)
+            if (!string.IsNullOrEmpty(line.VirtualPortraitId))
+            {
+                Sprite sprite = ArtLoader.LoadSprite(
+                    "Commercial/VirtualPortraits/" +
+                    line.VirtualPortraitId);
+                if (sprite != null)
+                {
+                    RectTransform face = UiFactory.CreatePanel(holder,
+                        "VirtualFace", Color.white);
+                    UiFactory.Stretch(face);
+                    Image faceImg = face.GetComponent<Image>();
+                    faceImg.sprite = sprite;
+                    faceImg.preserveAspect = true;
+                    faceImg.raycastTarget = false;
+                }
+                else
+                {
+                    OfficerPortraitView fallback =
+                        OfficerPortraits.Create(holder, null, 136f);
+                    PlaceCenter(fallback.GetComponent<RectTransform>());
+                }
+            }
+            else if (line.Woman != null)
             {
                 CommonWomanPortraitView woman =
                     CommonWomanPortraitView.Create(holder, 136f, line.Woman);
