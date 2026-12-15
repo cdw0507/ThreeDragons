@@ -30,7 +30,7 @@ namespace ThreeDragons.Core
     {
         public string OfficerId;
         public string CityId;
-        public string Reason; // scout / market / wander
+        public string Reason; // scout(첩자/정찰) / market / errand(용무) / messenger(전령) / passby(지나가던 길) / wander
         public int ExpireTurn;
     }
 
@@ -761,14 +761,21 @@ namespace ThreeDragons.Core
                 }
                 if (targets.Count == 0) continue;
                 CityState target = targets[rng.Next(targets.Count)];
-                string reason = rng.NextDouble() < 0.5 ? "scout" : "market";
+                // 임무를 마친 뒤 주점에 한 번 들르는 것으로 표현합니다.
+                double rr = rng.NextDouble();
+                string reason = rr < 0.30 ? "scout"
+                    : rr < 0.55 ? "market"
+                    : rr < 0.75 ? "errand"
+                    : rr < 0.90 ? "messenger" : "passby";
                 s.OfficerVisits.RemoveAll(v => v.OfficerId == o.id);
                 s.OfficerVisits.Add(new OfficerVisit
                 {
                     OfficerId = o.id,
                     CityId = target.Id,
                     Reason = reason,
-                    ExpireTurn = s.TurnCount + 1,
+                    // 체류 시간: 보통 다음 달까지, 가끔 한 달 더
+                    ExpireTurn = s.TurnCount +
+                        (rng.NextDouble() < 0.35 ? 2 : 1),
                 });
                 // 방문 이동 중에도 경로 치안에 따라 이동 이벤트 발생
                 TravelEvents.MaybeTrigger(s, o.id, f.Id, homeCity,

@@ -347,7 +347,12 @@ namespace ThreeDragons.UI
             public Officer Officer;
             public string Note;
             public bool Recruitable;
+            // 주점에 방문 중인 장수만 술을 살 수 있습니다.
+            public bool IsVisitor;
+            public string VisitReason;
+            public int VisitExpireTurn;
         }
+        private string _visitDialogueShownFor;
 
         private List<PersonRow> PeopleHere()
         {
@@ -370,13 +375,18 @@ namespace ThreeDragons.UI
                         out o)) continue;
                 if (_state.OfficerFaction.TryGetValue(v.OfficerId, out f) &&
                     f == _state.PlayerFactionId) continue;
+                int stay = Math.Max(0,
+                    v.ExpireTurn - _state.TurnCount);
                 list.Add(new PersonRow
                 {
                     Officer = o,
-                    Note = L.F("life_here_visitor",
+                    Note = L.F("life_here_visitor_stay",
                         _state.FactionName(f),
-                        L.Get("life_reason_" + v.Reason)),
+                        L.Get("life_reason_" + v.Reason), stay),
                     Recruitable = true,
+                    IsVisitor = true,
+                    VisitReason = v.Reason,
+                    VisitExpireTurn = v.ExpireTurn,
                 });
             }
             // 연고지가 이 도시인 재야 장수 (목격 확률은 턴마다 결정적)
@@ -420,7 +430,9 @@ namespace ThreeDragons.UI
                 var drinkTargets = new List<string>();
                 foreach (PersonRow person in people)
                 {
-                    if (person.Officer.id == gambler.id) continue;
+                    // 술은 주점에 방문 중인 장수에게만 삽니다.
+                    if (!person.IsVisitor ||
+                        person.Officer.id == gambler.id) continue;
                     drinkTargets.Add(person.Officer.id);
                     if (drinkTargets.Count >= 8) break;
                 }
@@ -541,6 +553,27 @@ namespace ThreeDragons.UI
                     out target)) return;
             bool recruitable = people.Exists(p =>
                 p.Officer.id == _selectedId && p.Recruitable);
+            PersonRow selectedRow = people.Find(p =>
+                p.Officer.id == _selectedId);
+            bool isVisitor = selectedRow != null &&
+                selectedRow.IsVisitor;
+            if (isVisitor &&
+                _visitDialogueShownFor != _selectedId)
+            {
+                _visitDialogueShownFor = _selectedId;
+                int stay = Math.Max(0,
+                    selectedRow.VisitExpireTurn -
+                    _state.TurnCount);
+                DialogueScroll.Show(
+                    GetComponent<RectTransform>(),
+                    new System.Collections.Generic
+                        .List<DialogueLine>
+                    {
+                        new DialogueLine(target,
+                            L.F("life_visit_line_" +
+                                selectedRow.VisitReason, stay)),
+                    });
+            }
             float by = -62f;
             AddActionButton(L.Get("life_talk"), by, () =>
             {
@@ -552,6 +585,18 @@ namespace ThreeDragons.UI
             by -= 48f;
             int targetDrunk = OfficerLife.DrunkLevel(_state,
                 _selectedId);
+            if (!isVisitor)
+            {
+                AddActionButton(L.Get("life_drink_visitor_only"),
+                    by, () =>
+                    {
+                        _status.text = L.Get(
+                            "life_drink_visitor_only_hint");
+                        Refresh();
+                    });
+                by -= 48f;
+            }
+            else
             AddActionButton(L.F("life_drink_drunk", targetDrunk),
                 by, () =>
             {
