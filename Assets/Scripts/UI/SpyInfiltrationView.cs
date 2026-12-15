@@ -59,7 +59,18 @@ namespace ThreeDragons.UI
         private const float ArenaH = 600f;
         private const float PlayerSpeed = 215f;
         private const float RunSpeed = 305f;
-        private const float ConeRange = 195f;
+        // 순찰 총량이 많을수록 부채꼴을 줄여 겹침으로 인한
+        // 진입 불가 구간을 방지 (총량 상한 6, CityQuarterView)
+        private float ConeRange
+        {
+            get
+            {
+                int n = _layout != null ? _layout.PatrolCount : 3;
+                return n >= 6 ? 175f : n >= 5 ? 185f : 195f;
+            }
+        }
+        // 경계·경보 증원을 합쳐도 동시 순찰 총량 상한
+        private const int MaxPatrolsAlive = 9;
         private const float ConeHalfAngle = 33f;
         private const float BuildingDwell = 2f;
 
@@ -408,20 +419,33 @@ namespace ThreeDragons.UI
 
         private void BuildPatrols()
         {
-            int security = _cs != null ? _cs.Security : 50;
-            // 건물마다 순찰 1명 기본, 중요도·치안 높으면 추가
+            // 발전도별 배정(건물당 1~2명, 총량 상한 6)은
+            // CityQuarterView.PatrolPlan이 결정합니다. 같은 건물
+            // 순찰 2명은 루프 위상을 반 바퀴 어긋나게 배치해
+            // 부채꼴이 한곳에 겹치지 않게 합니다.
             foreach (Building b in _buildings)
             {
-                AddPatrol(b);
-                if (_city.importance >= 4 &&
-                    b.Kind == BuildingKind.Office)
-                    AddPatrol(b);
-                if (security >= 75 && b.Kind != BuildingKind.Farm)
-                    AddPatrol(b);
+                int count = b.Kind == BuildingKind.Farm
+                    ? _layout.PatrolFarm
+                    : b.Kind == BuildingKind.Market
+                        ? _layout.PatrolShops
+                        : _layout.PatrolOffice;
+                for (int i = 0; i < count; i++)
+                    AddPatrol(b, count > 1
+                        ? (float)i / count : 0f);
             }
         }
 
-        private Patrol AddPatrol(Building home)
+        private int AlivePatrols()
+        {
+            int n = 0;
+            foreach (Patrol p in _patrols)
+                if (!p.Dead) n++;
+            return n;
+        }
+
+        private Patrol AddPatrol(Building home,
+            float phase = -1f)
         {
             Patrol p = new Patrol
             {
@@ -440,8 +464,38 @@ namespace ThreeDragons.UI
                 p.Waypoints.Add(home.Pos + new Vector2(hx, hy));
                 p.Waypoints.Add(home.Pos + new Vector2(-hx, hy));
             }
-            p.WaypointIndex = _rng.Next(p.Waypoints.Count);
-            p.Pos = p.Waypoints[p.WaypointIndex];
+            if (phase >= 0f && p.Waypoints.Count > 1)
+            {
+                // 루프 둘레 기준 위상 위치에서 시작 (분산 배치)
+                float per = 0f;
+                for (int i = 0; i < p.Waypoints.Count; i++)
+                    per += Vector2.Distance(p.Waypoints[i],
+                        p.Waypoints[(i + 1) % p.Waypoints.Count]);
+                float dist = phase * per;
+                for (int i = 0; i < p.Waypoints.Count; i++)
+                {
+                    Vector2 a = p.Waypoints[i];
+                    Vector2 c = p.Waypoints[
+                        (i + 1) % p.Waypoints.Count];
+                    float seg = Vector2.Distance(a, c);
+                    if (dist <= seg)
+                    {
+                        p.WaypointIndex =
+                            (i + 1) % p.Waypoints.Count;
+                        p.Pos = Vector2.Lerp(a, c,
+                            seg > 0f ? dist / seg : 0f);
+                        p.Facing = seg > 0f
+                            ? (c - a) / seg : Vector2.down;
+                        break;
+                    }
+                    dist -= seg;
+                }
+            }
+            else
+            {
+                p.WaypointIndex = _rng.Next(p.Waypoints.Count);
+                p.Pos = p.Waypoints[p.WaypointIndex];
+            }
 
             // 감시 부채꼴 (손전등): 몸통보다 먼저 그려 아래에 깔림
             RectTransform cone = UiFactory.CreatePanel(_arena, "Cone",
@@ -1246,11 +1300,13 @@ namespace ThreeDragons.UI
 
         private void SpawnRedAlertPatrols()
         {
-            // 건물마다 순찰 1명씩 추가 (누적 상한 6명, 경계가
-            // 끝나도 일반 순찰로 남습니다)
+            // 건물마다 순찰 1명씩 추가하되 누적 상한 3명,
+            // 동시 총량 8명 이하로 캡 (탐색 불가능 방지).
+            // 경계가 끝나도 일반 순찰로 남습니다.
             foreach (Building home in _buildings)
             {
-                if (_redAlertSpawns >= 6) break;
+                if (_redAlertSpawns >= 3 ||
+                    AlivePatrols() >= MaxPatrolsAlive - 1) break;
                 _redAlertSpawns++;
                 Patrol p = AddPatrol(home);
                 // 도로 루프 모서리에서 등장
@@ -1321,7 +1377,8 @@ namespace ThreeDragons.UI
             _alarmTime += dt;
             // 시간이 지날수록 건물에서 추가 순찰이 나와 추격
             int due = (int)(_alarmTime / 12f);
-            if (due > _reinforcements && _reinforcements < 6)
+            if (due > _reinforcements && _reinforcements < 3 &&
+                AlivePatrols() < MaxPatrolsAlive)
             {
                 _reinforcements++;
                 Building home = _buildings[

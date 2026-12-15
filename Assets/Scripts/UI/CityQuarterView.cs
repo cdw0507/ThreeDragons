@@ -53,7 +53,11 @@ namespace ThreeDragons.UI
         public int Seed;
         public bool IsCapital;
         public float WallThickness;  // 치안 비례
-        public int PatrolCount;      // 치안·중요도 비례
+        public int PatrolCount;      // 총 순찰 수 (상한 6)
+        public int PatrolFarm;       // 농지 순찰 (1~2)
+        public int PatrolShops;      // 상가 순찰 (1~2)
+        public int PatrolOffice;     // 관청/궁전 순찰 (1~2)
+        public int DetailTotal;      // 건물 세부 개수 합계
         public Vector2 GatePos;
         public List<QuarterBuildingLayout> Buildings =
             new List<QuarterBuildingLayout>();
@@ -212,12 +216,17 @@ namespace ThreeDragons.UI
                 Seed = HashSeed(city != null ? city.id : ""),
                 IsCapital = isCapital,
                 WallThickness = 8f + security * 0.14f,
-                PatrolCount = 3 + importance / 2 +
-                    (security >= 75 ? 2 : security >= 55 ? 1 : 0),
                 GatePos = SlotPos[11],
             };
             if (city != null && city.terrain != null)
                 layout.Terrain.AddRange(city.terrain);
+            int pf, ps, po;
+            PatrolPlan(importance, security, development, isCapital,
+                out pf, out ps, out po);
+            layout.PatrolFarm = pf;
+            layout.PatrolShops = ps;
+            layout.PatrolOffice = po;
+            layout.PatrolCount = pf + ps + po;
 
             var rng = new Rng(layout.Seed);
             // 템플릿 변형: 강변/해안은 농지·상가 좌우가 시드로 바뀜
@@ -287,8 +296,37 @@ namespace ThreeDragons.UI
             Add(layout, rng, 11, QuarterBuilding.Gate,
                 new Vector2(130 + security * 0.2f, 52),
                 "quarter_gate", 1);
+            foreach (QuarterBuildingLayout b in layout.Buildings)
+                layout.DetailTotal += b.DetailCount;
             BuildRoadGraph(layout);
             return layout;
+        }
+
+        /// <summary>
+        /// 발전도별 순찰 배정. 기본 건물당 1명(총 3명)에서
+        /// 치안·중요도·개발·수도 점수가 높을수록 관청→상가→농지
+        /// 순으로 1명씩 추가하되 건물당 최대 2명, 총량 상한
+        /// 6명으로 캡을 겁니다. 고치안 대도시·수도라도 감시
+        /// 부채꼴이 겹쳐 진입 불가 구간이 생기지 않는 상한이며,
+        /// tools/validate_city_quarter.py가 전 도시·수치 조합에서
+        /// 건물 중심 도달 경로와 안전 조사 시간창을 검증합니다.
+        /// 점수 = 치안 + 중요도*6 + 개발/4 + (수도 10)
+        /// 추가 인원: 80+ 1명, 105+ 2명, 130+ 3명.
+        /// </summary>
+        public static void PatrolPlan(int importance, int security,
+            int development, bool isCapital,
+            out int farm, out int shops, out int office)
+        {
+            farm = 1; shops = 1; office = 1;
+            float score = Clamp100(security) +
+                Math.Max(1, Math.Min(5, importance)) * 6f +
+                Clamp100(development) * 0.25f +
+                (isCapital ? 10f : 0f);
+            int extra = score >= 130f ? 3 :
+                score >= 105f ? 2 : score >= 80f ? 1 : 0;
+            if (extra >= 1) office = 2;
+            if (extra >= 2) shops = 2;
+            if (extra >= 3) farm = 2;
         }
 
         private static int Clamp100(int v)

@@ -6,8 +6,10 @@ CityQuarterView.Generate와 같은 규칙(슬롯/지터/크기 상한)을 재현
 슬롯 좌표를 바꾸면 CityQuarterView.cs와 이 파일을 함께 바꿀 것.
 """
 import json
+import math
 import os
 import sys
+from collections import deque
 
 ARENA_W, ARENA_H = 1180.0, 600.0
 SLOT_POS = [
@@ -111,6 +113,154 @@ def generate(city, stats, is_capital):
     return template, buildings
 
 
+def patrol_plan(imp, sec, dev, is_capital):
+    """CityQuarterView.PatrolPlan과 동일. (농지, 상가, 관청)"""
+    farm = shops = office = 1
+    score = sec + imp * 6 + dev * 0.25 + (10 if is_capital else 0)
+    extra = 3 if score >= 130 else 2 if score >= 105 else \
+        1 if score >= 80 else 0
+    if extra >= 1:
+        office = 2
+    if extra >= 2:
+        shops = 2
+    if extra >= 3:
+        farm = 2
+    return farm, shops, office
+
+
+def cone_range(total):
+    return 175 if total >= 6 else 185 if total >= 5 else 195
+
+
+def detail_total(city, stats, is_capital):
+    """건물 세부 개수 합계 (CityQuarterView.Generate와 동일 공식)"""
+    imp = max(1, min(5, city["importance"]))
+    cult, com, sec, train, dev, morale, troops = stats
+    houses = 2 + dev // 22 + imp
+    return (imp + (3 + cult // 22) + (3 + com // 20) +
+            (2 + train // 30) + (2 + dev // 34) +
+            (3 + com // 25) + (2 + morale // 34) + imp +
+            houses + max(2, houses - 2) +
+            (1 if city["id"] in LANDMARKS
+             else max(2, houses - 3)) + 1)
+
+
+_reach_cache = {}
+
+
+def reachable(buildings, start, goal):
+    # 지터(±4)는 도달 여부에 영향이 없어 슬롯·크기로 캐싱
+    key = (tuple((k, slot, round(w), round(h))
+                 for k, x, y, w, h, slot in buildings),
+           round(goal[0] / 100), round(goal[1] / 100))
+    if key in _reach_cache:
+        return _reach_cache[key]
+    result = _reachable(buildings, start, goal)
+    _reach_cache[key] = result
+    return result
+
+
+def _reachable(buildings, start, goal):
+    """격자 BFS: 단단한 건물을 피해 성문에서 건물 중심 도달 가능?"""
+    step = 20.0
+    solids = [(x - w / 2 - 14, y - h / 2 - 14,
+               x + w / 2 + 14, y + h / 2 + 14)
+              for k, x, y, w, h, slot in buildings if k in SOLID]
+
+    def blocked(px, py):
+        return any(a <= px <= c and b <= py <= d
+                   for a, b, c, d in solids)
+    seen = {start}
+    q = deque([start])
+    while q:
+        x, y = q.popleft()
+        if math.hypot(x - goal[0], y - goal[1]) <= step:
+            return True
+        for dx, dy in ((step, 0), (-step, 0), (0, step), (0, -step)):
+            nx, ny = x + dx, y + dy
+            if (nx, ny) in seen or blocked(nx, ny):
+                continue
+            if abs(nx) > ARENA_W / 2 - 20 or \
+                    abs(ny) > ARENA_H / 2 - 20:
+                continue
+            seen.add((nx, ny))
+            q.append((nx, ny))
+    return False
+
+
+def _route_pos(route, frac):
+    segs = [math.dist(route[i], route[(i + 1) % len(route)])
+            for i in range(len(route))]
+    d = frac * sum(segs)
+    for i, seg in enumerate(segs):
+        if d <= seg:
+            a, b = route[i], route[(i + 1) % len(route)]
+            t = d / seg if seg else 0
+            return ((a[0] + (b[0] - a[0]) * t,
+                     a[1] + (b[1] - a[1]) * t),
+                    ((b[0] - a[0]) / seg, (b[1] - a[1]) / seg))
+        d -= seg
+    return route[0], (0, -1)
+
+
+_safe_cache = {}
+
+
+def safe_window(plan, sec):
+    """전 순찰 부채꼴이 건물 중심을 비추지 않는 최장 연속 시간.
+
+    최악 조건: 순찰 속도 지터 최대(1.15배), 같은 건물 2명은
+    위상 반 바퀴 분산(구현과 동일). 조사 2초 + 여유 0.2초
+    이상의 시간창이 세 건물 모두에 있어야 지력형이 변명 없이
+    조사 가능하고, 무력형은 급습·변복으로 더 쉬워진다.
+    """
+    key = (plan, sec)
+    if key in _safe_cache:
+        return _safe_cache[key]
+    total = sum(plan)
+    rng = cone_range(total)
+    speed = (86 + sec * 0.30) * 1.15
+    # (루트, 중심, 인원) 농지/상가/관청 슬롯 1/2/0
+    targets = [(1, (-402, 160), plan[0]),
+               (2, (402, 160), plan[1]),
+               (0, (0, 160), plan[2])]
+    patrols = []
+    for slot, center, count in targets:
+        r = SLOT_ROUTE[slot]
+        route = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]),
+                 (r[0], r[3])]
+        per = sum(math.dist(route[i], route[(i + 1) % 4])
+                  for i in range(4))
+        for i in range(count):
+            patrols.append((route, per, i / count if count > 1
+                            else 0.0))
+    dt = 0.1
+    horizon = 40.0
+    cos_half = math.cos(math.radians(33))
+    result = {}
+    for slot, center, count in targets:
+        best = cur = 0.0
+        t = 0.0
+        while t < horizon:
+            covered = False
+            for route, per, phase in patrols:
+                pos, facing = _route_pos(
+                    route, (phase + t * speed / per) % 1.0)
+                vx, vy = center[0] - pos[0], center[1] - pos[1]
+                d = math.hypot(vx, vy)
+                if 1 < d <= rng and \
+                        (vx * facing[0] + vy * facing[1]) / d \
+                        >= cos_half:
+                    covered = True
+                    break
+            cur = 0.0 if covered else cur + dt
+            best = max(best, cur)
+            t += dt
+        result[slot] = best
+    _safe_cache[key] = result
+    return result
+
+
 def main():
     path = os.path.join(os.path.dirname(__file__), "..",
                         "Assets", "Data", "cities.json")
@@ -132,6 +282,30 @@ def main():
             for stats in stat_sets:
                 template, buildings = generate(city, stats, is_capital)
                 templates[template] = templates.get(template, 0) + 1
+                imp = max(1, min(5, city["importance"]))
+                plan = patrol_plan(imp, stats[2], stats[4],
+                                   is_capital)
+                if sum(plan) > 6 or max(plan) > 2 or min(plan) < 1:
+                    errors.append(
+                        f"{city['id']} patrol plan {plan} over cap")
+                win = safe_window(plan, stats[2])
+                for slot, w in win.items():
+                    if w < 2.2:
+                        errors.append(
+                            f"{city['id']} slot{slot} safe window "
+                            f"{w:.1f}s < 2.2s plan={plan}")
+                gate = (0.0, -192.0)
+                for kind, x, y, w, h, slot in buildings:
+                    if kind in ("Farm", "Shops", "Office",
+                                "Palace"):
+                        if not reachable(buildings, gate, (x, y)):
+                            errors.append(
+                                f"{city['id']} {kind} center "
+                                f"unreachable stats={stats}")
+                dt_ = detail_total(city, stats, is_capital)
+                if not 20 <= dt_ <= 75:
+                    errors.append(
+                        f"{city['id']} detail total {dt_} range")
                 for kind, x, y, w, h, slot in buildings:
                     if abs(x) + w / 2 > ARENA_W / 2 or \
                             abs(y) + h / 2 > ARENA_H / 2:
@@ -215,7 +389,8 @@ def main():
         for e in errors[:20]:
             print(" ", e)
         return 1
-    print("OK: no overlaps, all in bounds")
+    print("OK: no overlaps, patrol caps, centers reachable, "
+          "safe survey windows >= 2.2s")
     return 0
 
 
