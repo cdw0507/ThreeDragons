@@ -807,12 +807,15 @@ namespace ThreeDragons.UI
                     y -= 52f;
                 }
                 int books = OfficerLife.BooksOf(_state, buyer.id);
+                string nextTitle = OfficerLife.NextBookTitle(
+                    _state, buyer.id);
                 Button buy = UiFactory.CreateButton(_listRoot,
                     "BuyBook",
                     L.F("life_buy_book",
                         OfficerLife.BookCost(books), books,
                         OfficerLife.BookCap,
-                        OfficerLife.BookBonusOf(_state, buyer.id)) +
+                        OfficerLife.BookBonusOf(_state, buyer.id),
+                        nextTitle) +
                     " · " + L.Name(buyer) + " · " +
                     L.F("status_personal_chip",
                         _state.PersonalGoldOf(buyer.id)),
@@ -826,7 +829,7 @@ namespace ThreeDragons.UI
                                 OfficerLife.BooksOf(
                                     _state, buyer.id),
                                 OfficerLife.BookBonusOf(
-                                    _state, buyer.id))
+                                    _state, buyer.id), nextTitle)
                             : L.Get("life_book_cannot");
                         if (msg != null)
                             CoinFlightTo(new Vector2(0f, 120f));
@@ -840,6 +843,17 @@ namespace ThreeDragons.UI
                     980, 46);
                 _rows.Add(buy.gameObject);
                 y -= 58f;
+                var ownedTitles = OfficerLife.BookTitlesOf(
+                    _state, buyer.id);
+                Text owned = UiFactory.CreateText(_listRoot,
+                    "OwnedBooks", ownedTitles.Count > 0
+                        ? L.F("life_owned_books", string.Join(
+                            ", ", ownedTitles.ToArray()))
+                        : L.Get("life_owned_books_none"),
+                    15, UiFactory.TextSub, TextAnchor.MiddleCenter);
+                Place(owned.rectTransform, 0, y - 14f, 980, 52);
+                _rows.Add(owned.gameObject);
+                y -= 66f;
             }
             var people = PeopleHere("academy");
             string talkerId = own.Count > 0 ? own[0].id : null;

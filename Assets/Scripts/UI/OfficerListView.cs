@@ -375,6 +375,15 @@ namespace ThreeDragons.UI
                                 " · " + L.F("officer_salary",
                                     EconomyUnits.SalaryOf(
                                         _state, o.id)) +
+                                "\n" + (OfficerLife.BookTitlesOf(
+                                        _state, o.id).Count > 0
+                                    ? L.F("life_owned_books",
+                                        string.Join(", ",
+                                            OfficerLife.BookTitlesOf(
+                                                _state, o.id)
+                                                .ToArray()))
+                                    : L.Get(
+                                        "life_owned_books_none")) +
                                 "\n" + L.F("officer_items",
                                     string.Join(", ", OfficerLife
                                         .ItemsOf(_state, o.id)

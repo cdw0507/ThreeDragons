@@ -15,7 +15,7 @@ namespace ThreeDragons.Core
         public string Id;
         public string NameKo;
         public string NameEn;
-        public string Kind; // weapon / horse / treasure
+        public string Kind; // weapon / horse / treasure / book(명품 서적)
         public int Price;
         public string Stat; // might/intelligence/politics/charm/leadership or ""
         public int Bonus;
@@ -51,8 +51,8 @@ namespace ThreeDragons.Core
             new ItemDef { Id="jueying", NameKo="절영", NameEn="Shadowless", Kind="horse", Price=900, Stat="", Bonus=0 },
             new ItemDef { Id="dilu", NameKo="적로", NameEn="Dilu", Kind="horse", Price=850, Stat="", Bonus=0 },
             new ItemDef { Id="zhaohuang", NameKo="조황비전", NameEn="Zhaohuang Feidian", Kind="horse", Price=880, Stat="", Bonus=0 },
-            new ItemDef { Id="sunzi", NameKo="손자병법서", NameEn="Art of War", Kind="treasure", Price=600, Stat="intelligence", Bonus=5 },
-            new ItemDef { Id="gushu", NameKo="고서", NameEn="Ancient Tome", Kind="treasure", Price=450, Stat="politics", Bonus=5 },
+            new ItemDef { Id="sunzi", NameKo="손자병법 진본", NameEn="Art of War (Authentic Manuscript)", Kind="book", Price=1800, Stat="intelligence", Bonus=5 },
+            new ItemDef { Id="gushu", NameKo="춘추좌전 진본", NameEn="Zuo Tradition (Authentic Manuscript)", Kind="book", Price=1500, Stat="politics", Bonus=5 },
             new ItemDef { Id="baoyu", NameKo="보옥", NameEn="Precious Jade", Kind="treasure", Price=500, Stat="charm", Bonus=5 },
             new ItemDef { Id="mingjia", NameKo="명갑", NameEn="Famous Armor", Kind="treasure", Price=550, Stat="leadership", Bonus=5 },
             new ItemDef { Id="guding", NameKo="고정도", NameEn="Guding Blade", Kind="weapon", Price=720, Stat="might", Bonus=5 },
@@ -61,9 +61,9 @@ namespace ThreeDragons.Core
             new ItemDef { Id="baima", NameKo="백마", NameEn="White Horse", Kind="horse", Price=760, Stat="", Bonus=0 },
             new ItemDef { Id="chuanguo_yuxi", NameKo="전구옥새", NameEn="Imperial Seal of Transmission", Kind="treasure", Price=99999, Stat="charm", Bonus=10 },
             new ItemDef { Id="yuxi", NameKo="옥새 모조품", NameEn="Imperial Seal Replica", Kind="treasure", Price=650, Stat="charm", Bonus=6 },
-            new ItemDef { Id="bingfa", NameKo="병법 비급", NameEn="Secret Art of War", Kind="treasure", Price=620, Stat="leadership", Bonus=6 },
-            new ItemDef { Id="nongshu", NameKo="농서", NameEn="Book of Agriculture", Kind="treasure", Price=420, Stat="politics", Bonus=4 },
-            new ItemDef { Id="yinyang", NameKo="음양서", NameEn="Book of Yin and Yang", Kind="treasure", Price=580, Stat="intelligence", Bonus=6 },
+            new ItemDef { Id="bingfa", NameKo="육도삼략 진본", NameEn="Six Secret Teachings (Authentic Manuscript)", Kind="book", Price=1700, Stat="leadership", Bonus=6 },
+            new ItemDef { Id="nongshu", NameKo="범승지서 진본", NameEn="Fan Shengzhi Shu (Authentic Manuscript)", Kind="book", Price=1400, Stat="politics", Bonus=4 },
+            new ItemDef { Id="yinyang", NameKo="음양서 진본", NameEn="Book of Yin and Yang (Authentic Manuscript)", Kind="book", Price=1600, Stat="intelligence", Bonus=6 },
         };
 
         public static ItemDef ItemById(string id)
@@ -213,13 +213,26 @@ namespace ThreeDragons.Core
                        s.TurnCount * 31;
             var rng = new Random(seed);
             var pool = new List<ItemDef>();
+            // 명품 서적은 고유능력치를 올리는 진본이라 쉽게
+            // 구할 수 없습니다: 중요도 5 대도시에서만, 그마저도
+            // 진열 기회가 드물고 한 번에 최대 1권만 나옵니다.
+            bool bookOnShelf = city != null &&
+                city.Def.importance >= 5 && rng.Next(4) == 0;
             foreach (ItemDef d in Catalog)
-                if (OwnerOf(s, d.Id) == null) pool.Add(d);
+                if (OwnerOf(s, d.Id) == null &&
+                    (d.Kind != "book" || bookOnShelf)) pool.Add(d);
+            bool bookListed = false;
             while (list.Count < slots && pool.Count > 0)
             {
                 int i = rng.Next(pool.Count);
-                list.Add(pool[i]);
+                ItemDef picked = pool[i];
                 pool.RemoveAt(i);
+                if (picked.Kind == "book")
+                {
+                    if (bookListed) continue;
+                    bookListed = true;
+                }
+                list.Add(picked);
             }
             return list;
         }
@@ -408,6 +421,101 @@ namespace ThreeDragons.Core
             return 25 + Math.Max(0, currentBooks) * 10;
         }
 
+        // 일반 책: 당시 유행한 책의 초록본·주석 사본·강독본.
+        // 명품 서적(진본, 고유능력치 상승)과 이름이 겹치지 않으며
+        // 직접 미니게임 보너스만 줍니다. 장수마다 순서가 달라
+        // 권수만으로 소지 목록을 복원할 수 있습니다(저장 불필요).
+        public static readonly string[,] GeneralBookTitles =
+        {
+            { "논어 초록본", "Analects (Excerpts)" },
+            { "맹자 주석 사본", "Mencius (Commentary Copy)" },
+            { "시경 강독본", "Book of Songs (Lecture Copy)" },
+            { "서경 초록본", "Book of Documents (Excerpts)" },
+            { "역경 주석 사본", "Book of Changes (Commentary Copy)" },
+            { "예기 강독본", "Book of Rites (Lecture Copy)" },
+            { "춘추공양전 초록본", "Gongyang Tradition (Excerpts)" },
+            { "국어 초록본", "Discourses of the States (Excerpts)" },
+            { "사기 열전 초록본", "Records of the Grand Historian (Excerpts)" },
+            { "한서 지리지 사본", "Book of Han, Geography (Copy)" },
+            { "노자 주석 사본", "Laozi (Commentary Copy)" },
+            { "장자 우언 초록본", "Zhuangzi Fables (Excerpts)" },
+            { "오자병법 강독본", "Wuzi (Lecture Copy)" },
+            { "사마법 초록본", "Methods of the Sima (Excerpts)" },
+            { "울료자 주석 사본", "Wei Liaozi (Commentary Copy)" },
+            { "관자 목민편 사본", "Guanzi, Shepherding the People (Copy)" },
+            { "한비자 초록본", "Han Feizi (Excerpts)" },
+            { "묵자 강독본", "Mozi (Lecture Copy)" },
+            { "순자 주석 사본", "Xunzi (Commentary Copy)" },
+            { "여씨춘추 초록본", "Lüshi Chunqiu (Excerpts)" },
+            { "회남자 강독본", "Huainanzi (Lecture Copy)" },
+            { "설원 초록본", "Garden of Stories (Excerpts)" },
+            { "신서 주석 사본", "New Writings (Commentary Copy)" },
+            { "염철론 사본", "Discourses on Salt and Iron (Copy)" },
+            { "백호통 강독본", "Baihu Tong (Lecture Copy)" },
+            { "풍속통의 초록본", "Fengsu Tongyi (Excerpts)" },
+            { "논형 주석 사본", "Lunheng (Commentary Copy)" },
+            { "잠부론 사본", "Qianfu Lun (Copy)" },
+            { "신감 강독본", "Shenjian (Lecture Copy)" },
+            { "중론 초록본", "Zhonglun (Excerpts)" },
+            { "인물지 주석 사본", "Renwuzhi (Commentary Copy)" },
+            { "효경 강독본", "Classic of Filial Piety (Lecture Copy)" },
+            { "대학 초록본", "Great Learning (Excerpts)" },
+            { "중용 주석 사본", "Doctrine of the Mean (Commentary Copy)" },
+            { "이아 초록본", "Erya (Excerpts)" },
+            { "방언 사본", "Fangyan (Copy)" },
+            { "설문해자 초록본", "Shuowen Jiezi (Excerpts)" },
+            { "급취편 사본", "Jijiu Pian (Copy)" },
+            { "황제내경 강독본", "Huangdi Neijing (Lecture Copy)" },
+            { "신농본초경 초록본", "Shennong Bencao Jing (Excerpts)" }
+        };
+
+        private static uint BookTitleHash(string officerId, int index)
+        {
+            uint h = 2166136261u;
+            string key = (officerId ?? "") + "|" + index;
+            foreach (char c in key)
+            {
+                h ^= c;
+                h *= 16777619u;
+            }
+            return h;
+        }
+
+        /// <summary>장수가 소지한 일반 책 이름 목록(구입 순서).</summary>
+        public static List<string> BookTitlesOf(GameState s,
+            string officerId)
+        {
+            int count = Math.Min(BooksOf(s, officerId),
+                GeneralBookTitles.GetLength(0));
+            var order = new List<int>();
+            for (int i = 0; i < GeneralBookTitles.GetLength(0); i++)
+                order.Add(i);
+            order.Sort((a, b) => BookTitleHash(officerId, a)
+                .CompareTo(BookTitleHash(officerId, b)));
+            var list = new List<string>();
+            int col = L.IsEnglish ? 1 : 0;
+            for (int i = 0; i < count; i++)
+                list.Add(GeneralBookTitles[order[i], col]);
+            return list;
+        }
+
+        /// <summary>다음에 서원에서 살 일반 책 이름. 상한이면 빈 문자열.</summary>
+        public static string NextBookTitle(GameState s,
+            string officerId)
+        {
+            if (BooksOf(s, officerId) >= BookCap) return "";
+            // 구입 직전 권수 기준 다음 순서 제목을 돌려줍니다.
+            int count = BooksOf(s, officerId);
+            var order = new List<int>();
+            for (int i = 0; i < GeneralBookTitles.GetLength(0); i++)
+                order.Add(i);
+            order.Sort((a, b) => BookTitleHash(officerId, a)
+                .CompareTo(BookTitleHash(officerId, b)));
+            if (count >= order.Count) return "";
+            return GeneralBookTitles[order[count],
+                L.IsEnglish ? 1 : 0];
+        }
+
         /// <summary>무관 성향: 무력/통솔 우세. 문관: 지력/정치 우세.
         /// 차이가 5 이내면 문무겸비로 반반 지출합니다.</summary>
         public static int MartialLean(GameState s, Officer o)
@@ -460,10 +568,11 @@ namespace ThreeDragons.Core
                 BooksOf(s, officerId) >= BookCap)
                 return null;
             int cost = BookCost(BooksOf(s, officerId));
+            string title = NextBookTitle(s, officerId);
             if (!s.SpendPersonalGold(officerId, cost)) return null;
             s.OfficerBooks[officerId] = BooksOf(s, officerId) + 1;
             s.OfficerLastActiveTurn[officerId] = s.TurnCount;
-            string msg = L.F("log_buy_book", L.Name(o),
+            string msg = L.F("log_buy_book", L.Name(o), title,
                 BooksOf(s, officerId), cost);
             s.AddLog(msg);
             return msg;
@@ -979,7 +1088,12 @@ namespace ThreeDragons.Core
                 int gold = s.PersonalGoldOf(officerId);
                 var affordable = new List<ItemDef>();
                 foreach (ItemDef d in Catalog)
-                    if (OwnerOf(s, d.Id) == null && d.Price <= gold)
+                    // 명품 서적은 비싸고 희귀해 AI도 여유 자금이
+                    // 크게 남을 때만 드물게 노립니다.
+                    if (OwnerOf(s, d.Id) == null && d.Price <= gold &&
+                        (d.Kind != "book" ||
+                         (gold >= d.Price + 500 &&
+                          rng.NextDouble() < 0.1)))
                         affordable.Add(d);
                 if (affordable.Count > 0)
                     BuyItem(s, officerId,
