@@ -44,11 +44,11 @@
       <path d="M21-51 L38-34" fill="none" stroke="#e8e4d4" stroke-width="1.5"/>
     </g>
     <g id="mountedRider" stroke="#17202a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M-8-8 Q1-5 9-1 L18 5 L23 13 L20 19 L14 16 L9 10 L-2 6 L-13 1 Z" fill="#263440"/>
-      <path d="M-8-6 L-16 0 L-22 8 L-21 16 L-28 22 L-38 23 L-39 27 L-25 29 L-17 23 L-15 16 L-9 10 L1 7 Z" fill="#303941"/>
-      <path d="M10 10 L18 15 L22 23 L24 31 L34 32 L34 36 L20 36 L18 31 L15 23 L8 16 Z" fill="#35414a"/>
-      <path d="M15 14 L22 16 L21 21 L14 19 Z" fill="url(#steel)"/>
-      <path d="M20 31 L32 32 L35 35 L21 36 L18 34 Z" fill="#282b2d"/>
+      <path d="M-9-4 L-16 0 L-19 6 L-15 10 L-22 14 L-31 14 L-32 18 L-19 19 L-11 14 L-10 9 L1 6 Z" fill="#303941"/>
+      <path d="M-8-5 Q0-3 8 1 L14 6 L17 10 L14 14 L8 11 L0 7 L-12 1 Z" fill="#263440"/>
+      <path d="M8 5 L15 8 L18 13 L19 19 L29 20 L29 24 L16 24 L14 19 L12 14 L5 9 Z" fill="#35414a"/>
+      <path d="M14 10 L20 12 L19 16 L13 14 Z" fill="url(#steel)"/>
+      <path d="M19 20 L28 21 L31 24 L18 24 L16 22 Z" fill="#282b2d"/>
       <path d="M-9-11 L8-13 L14-7 L11 0 L-7 1 L-13-4 Z" fill="#28343d"/>
       <path d="M-7-10 L8-11 M-9-6 L11-7 M-7-2 L9-3" fill="none" stroke="#d8bd77" stroke-width="2"/>
       <path d="M-8-10 L-17-5 L-14-20 L-8-23 Z" fill="currentColor"/>
@@ -69,9 +69,9 @@
       <path d="M-25-24 L-31-11 L-29-2 L-25 0 L-21-2 L-23-7 L-18-19 M10-24 L7-11 L3-3 L7 0 L12-2 L14-7 L17-22" fill="#71583f"/>
       <path d="M-18-24 L-15-11 L-19-3 L-15 0 L-9-1 L-9-5 L-10-14 L-6-24 M20-26 L24-13 L22-4 L26 0 L31-1 L29-6 L30-17 L26-28" fill="#5d4834"/>
       <path d="M-32-31 Q-29-45-8-48 Q12-50 26-38 L29-29 Q23-19 1-19 Q-22-20-32-26 Z" fill="#796246"/>
-      <path d="M-12-47 Q0-52 15-46 L22-39 L17-35 L-14-36 Z" fill="#704a31"/>
-      <path d="M-13-37 L-13-17 M13-37 L13-17" fill="none" stroke="#b9955d" stroke-width="2"/>
-      <path d="M-20-15 L-8-15 L-7-11 L-22-11 Z M8-15 L20-15 L22-11 L7-11 Z" fill="url(#steel)"/>
+      <path d="M-13-41 Q0-46 14-40 L19-33 L13-30 L-14-31 L-19-35 Z" fill="#704a31"/>
+      <path d="M-13-34 L-13-22 M13-34 L13-22" fill="none" stroke="#b9955d" stroke-width="2"/>
+      <path d="M-20-23 L-8-23 L-7-19 L-22-19 Z M8-23 L20-23 L22-19 L7-19 Z" fill="url(#steel)"/>
       <path d="M-30-35 Q-23-46-7-46 L16-41 L25-34 L21-24 Q0-21-25-25 Z" fill="url(#steel)"/>
       <path d="M-22-39 Q-9-45 5-42 M-25-33 Q-9-39 21-33 M-21-27 Q-5-32 22-28" fill="none" stroke="#d9bd70" stroke-width="2"/>
       <path d="M13-43 Q24-48 30-62 L39-72 L47-69 Q47-59 40-49 L32-33 L22-26 L13-30 Z" fill="#796246"/>
@@ -144,6 +144,6 @@
     <text x="899" y="551" text-anchor="middle" fill="#f1d78a" font-family="Noto Sans CJK KR, sans-serif" font-size="16">말 피격 판정 → 낙마 후 보병 전환</text>
   </g>
   <rect x="70" y="146" width="1140" height="456" rx="8" fill="none" stroke="#9eaa8d" stroke-width="2" opacity=".7"/>
-  <text x="640" y="650" text-anchor="middle" fill="#e4ca82" font-family="Noto Sans CJK KR, sans-serif" font-size="20">고밀도 절차적 병종 메시 · 개별 공격 동작 · 부대 진형 지휘</text>
+  <text x="640" y="650" text-anchor="middle" fill="#e4ca82" font-family="Noto Sans CJK KR, sans-serif" font-size="20">병종 공통 인체 비율 · 안장에 접힌 다리 · 개별 공격 동작</text>
   <text x="640" y="684" text-anchor="middle" fill="#aeb8bf" font-family="Noto Sans CJK KR, sans-serif" font-size="14">정적 개념도 — 실제 Unity 게임 화면 캡처가 아닙니다</text>
 </svg>
