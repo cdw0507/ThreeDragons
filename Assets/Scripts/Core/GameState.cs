@@ -274,6 +274,11 @@ namespace ThreeDragons.Core
         // 단계가 1씩 줄며, 취했을 때만 도박 대결/담보까지 갑니다.
         public Dictionary<string, int> OfficerDrunk =
             new Dictionary<string, int>();
+        // 함께 술 마신 장수 쌍 -> 마지막 호감도 반영 턴.
+        // 무장은 누가 사든 함께 마시면 호감도 +10이지만
+        // 같은 쌍은 한 달에 한 번만 반영해 반복 구매 남용을 막습니다.
+        public Dictionary<string, int> PairDrinkAffinityLastTurn =
+            new Dictionary<string, int>();
         // 적국 첩자 조우 대기열 / 가족 담보 이행 상태.
         // 가족은 인질/의탁/가문 관계 수치로만 표현합니다.
         public List<PendingSpyEncounter> PendingSpyEncounters =
@@ -2785,6 +2790,21 @@ namespace ThreeDragons.Core
             if (value <= 0) PairGrudge.Remove(key);
             else PairGrudge[key] = value;
             return value;
+        }
+
+        /// <summary>원한을 한 단계 낮춥니다:
+        /// 악연→깊은 원한→원한→없음. 새 값을 반환합니다.</summary>
+        public int LowerPairGrudgeOneLevel(string fromId,
+            string toId)
+        {
+            int value = PairGrudgeOf(fromId, toId);
+            int level = PairGrudgeLevel(value);
+            if (level <= 0) return 0;
+            int lowered = level >= 3 ? 59 : level == 2 ? 34 : 0;
+            string key = PairGrudgeKey(fromId, toId);
+            if (lowered <= 0) PairGrudge.Remove(key);
+            else PairGrudge[key] = lowered;
+            return lowered;
         }
 
         public bool IsFreeAgent(string officerId)

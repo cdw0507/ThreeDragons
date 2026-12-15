@@ -689,15 +689,23 @@ namespace ThreeDragons.UI
                         Math.Max(0, _state.EffectiveIntelligence(
                             target) - level * 12));
                     SoundManager.Ensure().PlaySfx("coin");
+                    bool martialBonus =
+                        OfficerLife.LastDrinkAffinityGain >=
+                        OfficerLife.MartialDrinkAffinityBonus;
+                    if (martialBonus)
+                        _status.text += " " +
+                            L.Get("life_martial_drink_done");
                     DialogueScroll.Show(
                         GetComponent<RectTransform>(),
                         new System.Collections.Generic
                             .List<DialogueLine>
                         {
                             new DialogueLine(target,
-                                L.F(level >= 2
-                                    ? "life_drink_drunk_line"
-                                    : "life_drink_line", level)),
+                                martialBonus
+                                    ? L.Get("life_martial_drink_line")
+                                    : L.F(level >= 2
+                                        ? "life_drink_drunk_line"
+                                        : "life_drink_line", level)),
                         });
                 }
                 else
@@ -721,6 +729,7 @@ namespace ThreeDragons.UI
                 });
                 by -= 48f;
             }
+            by = AddGrudgeReconcileButton(talkerId, target, by);
             // 친밀도 혼인 제안: 딸이 있는 무장과 친밀도 100 이상이면
             // 성인 딸에게 혼인을 제안할 수 있습니다(확률 성립).
             // 대화·술 대접으로 친밀도를 쌓는 경로와 연결됩니다.
@@ -927,6 +936,7 @@ namespace ThreeDragons.UI
                 Refresh();
             });
             by -= 48f;
+            by = AddGrudgeReconcileButton(talkerId, target, by);
             if (people.Exists(p => p.Officer.id == _selectedId &&
                     p.Recruitable))
                 AddActionButton(L.F("life_recruit",
@@ -939,6 +949,52 @@ namespace ThreeDragons.UI
                         L.Get("life_cannot_recruit");
                     Refresh();
                 });
+        }
+
+        // 호감도 100이면 원한 한 단계 낮추기 선택지/힌트
+        private float AddGrudgeReconcileButton(string talkerId,
+            Officer target, float by)
+        {
+            int grudge = Math.Max(
+                _state.PairGrudgeOf(talkerId, target.id),
+                _state.PairGrudgeOf(target.id, talkerId));
+            if (grudge <= 0 || talkerId == target.id) return by;
+            int affinity = OfficerLife.Affinity(_state, talkerId,
+                target.id);
+            if (OfficerLife.CanReconcileGrudge(_state, talkerId,
+                    target.id))
+            {
+                string before = _state.PairGrudgeLevelName(
+                    target.id, talkerId);
+                AddActionButton(L.Get("grudge_reconcile"), by, () =>
+                {
+                    if (OfficerLife.TryReconcileGrudge(_state,
+                            talkerId, target.id))
+                    {
+                        string after = _state.PairGrudgeLevelName(
+                            target.id, talkerId);
+                        _status.text = L.F("grudge_reconciled",
+                            L.Name(target), before, after);
+                        DialogueScroll.Show(
+                            GetComponent<RectTransform>(),
+                            new System.Collections.Generic
+                                .List<DialogueLine>
+                            {
+                                new DialogueLine(target,
+                                    L.Get("grudge_reconcile_line")),
+                            });
+                        SoundManager.Ensure().PlaySfx("chime");
+                    }
+                    Refresh();
+                });
+            }
+            else
+            {
+                AddActionButton(L.F("grudge_reconcile_hint",
+                    affinity, _state.PairGrudgeLevelName(
+                        target.id, talkerId)), by, () => { });
+            }
+            return by - 48f;
         }
 
         private void AddActionButton(string label, float y, Action onClick)

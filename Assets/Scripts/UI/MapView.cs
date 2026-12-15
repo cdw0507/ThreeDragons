@@ -2084,7 +2084,7 @@ namespace ThreeDragons.UI
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0.5f, 0.5f);
             panel.anchoredPosition = Vector2.zero;
-            panel.sizeDelta = new Vector2(620f, 460f);
+            panel.sizeDelta = new Vector2(620f, 520f);
             Text title = UiFactory.CreateText(panel, "Title",
                 L.Get("grudge_encounter_title"), 26, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
@@ -2116,12 +2116,22 @@ namespace ThreeDragons.UI
                 if (_onStateChanged != null) _onStateChanged();
                 ShowCity(capturedCity);
             };
-            string[] labels =
-            {
-                L.Get("grudge_duel_accept"),
-                L.Get("grudge_duel_apologize"),
-                L.Get("grudge_duel_avoid"),
-            };
+            bool canReconcile = OfficerLife.CanReconcileGrudge(
+                _state, me.id, enemy.id);
+            string[] labels = canReconcile
+                ? new[]
+                {
+                    L.Get("grudge_duel_accept"),
+                    L.Get("grudge_duel_apologize"),
+                    L.Get("grudge_reconcile"),
+                    L.Get("grudge_duel_avoid"),
+                }
+                : new[]
+                {
+                    L.Get("grudge_duel_accept"),
+                    L.Get("grudge_duel_apologize"),
+                    L.Get("grudge_duel_avoid"),
+                };
             for (int i = 0; i < labels.Length; i++)
             {
                 int index = i;
@@ -2165,6 +2175,24 @@ namespace ThreeDragons.UI
                             capturedEnemy.id, capturedMe.id, -30);
                         finish(L.F("grudge_duel_apologized",
                             L.Name(capturedEnemy), now));
+                    }
+                    else if (canReconcile && index == 2)
+                    {
+                        string before = _state.PairGrudgeLevelName(
+                            capturedEnemy.id, capturedMe.id);
+                        OfficerLife.TryReconcileGrudge(_state,
+                            capturedMe.id, capturedEnemy.id);
+                        string after = _state.PairGrudgeLevelName(
+                            capturedEnemy.id, capturedMe.id);
+                        DialogueScroll.Show(root,
+                            new System.Collections.Generic
+                                .List<DialogueLine>
+                            {
+                                new DialogueLine(capturedEnemy,
+                                    L.Get("grudge_reconcile_line")),
+                            });
+                        finish(L.F("grudge_reconciled",
+                            L.Name(capturedEnemy), before, after));
                     }
                     else
                     {

@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 37;
+        public int version = 38;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -344,6 +344,9 @@ namespace ThreeDragons.Core
             new List<SaveRelation>();
         // v37: 소장 책 권수 (구버전은 빈 값 기본)
         public List<SaveRelation> officer_books =
+            new List<SaveRelation>();
+        // v38: 함께 술 마신 쌍 호감도 쿨다운 (구버전은 빈 값 기본)
+        public List<SaveRelation> pair_drink_affinity_last_turn =
             new List<SaveRelation>();
         // v35: 취기 단계+턴 인코딩
         public List<SaveRelation> officer_drunk =
@@ -825,6 +828,10 @@ namespace ThreeDragons.Core
                 d.officer_drunk.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
+                     state.PairDrinkAffinityLastTurn)
+                d.pair_drink_affinity_last_turn.Add(new SaveRelation
+                    { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
                      state.OfficerLastGroupDrinkTurn)
                 d.last_group_drink_turn.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
@@ -1197,6 +1204,7 @@ namespace ThreeDragons.Core
             state.OfficerAffinity.Clear();
             state.OfficerPrivateTroops.Clear();
             state.OfficerDrunk.Clear();
+            state.PairDrinkAffinityLastTurn.Clear();
             state.OfficerLastGroupDrinkTurn.Clear();
             state.OfficerLastBanquetTurn.Clear();
             state.ResidenceAffinity.Clear();
@@ -1353,6 +1361,14 @@ namespace ThreeDragons.Core
                         if (sr != null &&
                             !string.IsNullOrEmpty(sr.pair))
                             state.OfficerDrunk[sr.pair] = sr.value;
+                if (d.version >= 38 &&
+                    d.pair_drink_affinity_last_turn != null)
+                    foreach (SaveRelation sr in
+                             d.pair_drink_affinity_last_turn)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.PairDrinkAffinityLastTurn[sr.pair] =
+                                sr.value;
                 if (d.version >= 33)
                 {
                     if (d.residence_affinity != null)

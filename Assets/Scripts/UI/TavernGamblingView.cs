@@ -114,6 +114,7 @@ namespace ThreeDragons.UI
         // 취기: 평소에는 오링/담보까지 잘 안 가고, 술을 먹어
         // 취했을 때(2단계+)만 대결·담보 단계에 들어갑니다.
         private int _guestDrunk;
+        private int _guestAffinity; // 함께 술 마신 호감도(손님당 1회 +10)
         private Button _drinkButton;
         private int PlayerDrunk()
         {
@@ -341,9 +342,22 @@ namespace ThreeDragons.UI
             }
             _guestDrunk = Math.Min(3, _guestDrunk + 1);
             SoundManager.Ensure().PlaySfx("coin");
-            SpeakGuest(L.F("gambling_guest_drink_line", _guestDrunk));
+            // 무장과 함께 마시면 호감도 +10. 도박 손님은 가상
+            // 인물이라 손님당 한 번만 반영해 반복 구매를 막습니다.
+            bool martialBonus = _guestAffinity == 0 &&
+                OfficerLife.IsMartialOfficer(_state, _gambler);
+            if (martialBonus)
+                _guestAffinity +=
+                    OfficerLife.MartialDrinkAffinityBonus;
+            SpeakGuest(martialBonus
+                ? L.Get("gambling_martial_drink_line")
+                : L.F("gambling_guest_drink_line", _guestDrunk));
             _resultText.text = L.F("gambling_guest_drunk",
-                GuestName(), _guestDrunk, GuestEffectiveIntel());
+                GuestName(), _guestDrunk, GuestEffectiveIntel()) +
+                (_guestAffinity > 0
+                    ? " · " + L.F("gambling_martial_drink_affinity",
+                        _guestAffinity)
+                    : "");
             if (_guestSeat != null)
             {
                 _guestSeat.localScale = Vector3.one;
@@ -797,6 +811,7 @@ namespace ThreeDragons.UI
                 cityFactor);
             _duelOfferedThisGuest = false;
             _guestDrunk = _rng.Next(100) < 20 ? 1 : 0;
+            _guestAffinity = 0;
             _guestPurse = _guestInitialPurse;
             _guestPledgedKind = "";
             _guestPledgeAtLoss = 0;

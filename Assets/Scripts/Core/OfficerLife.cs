@@ -257,6 +257,34 @@ namespace ThreeDragons.Core
             s.OfficerAffinity[k] = Math.Max(0, Affinity(s, a, b) + amount);
         }
 
+        // 호감도 100으로 원한 한 단계 낮추기
+        public const int GrudgeReconcileAffinityCost = 100;
+
+        /// <summary>호감도 100 이상이고 어느 쪽이든 원한이 있으면
+        /// 화해 선택지가 열립니다.</summary>
+        public static bool CanReconcileGrudge(GameState s,
+            string aId, string bId)
+        {
+            return s != null && aId != bId &&
+                Affinity(s, aId, bId) >=
+                    GrudgeReconcileAffinityCost &&
+                (s.PairGrudgeOf(aId, bId) > 0 ||
+                 s.PairGrudgeOf(bId, aId) > 0);
+        }
+
+        /// <summary>호감도 100을 써서 양방향 원한을 각각 한 단계
+        /// 낮춥니다(악연→깊은 원한→원한→없음). 성공하면 true.</summary>
+        public static bool TryReconcileGrudge(GameState s,
+            string aId, string bId)
+        {
+            if (!CanReconcileGrudge(s, aId, bId)) return false;
+            AddAffinity(s, aId, bId,
+                -GrudgeReconcileAffinityCost);
+            s.LowerPairGrudgeOneLevel(aId, bId);
+            s.LowerPairGrudgeOneLevel(bId, aId);
+            return true;
+        }
+
         // ---------- 개인돈 사용처: 사병/단체 술/연회 ----------
         // 명품 구입·선물은 위 BuyItem/BuyGift, 사병은 지휘 장수를 따라
         // 정예병(체력 2)으로 기본 편성에서 일반 병사를 대체하고
@@ -798,18 +826,58 @@ namespace ThreeDragons.Core
             return DrunkLevel(s, officerId) * 12;
         }
 
+        // 무장은 술을 자기가 사든 상대가 사든 함께 마시면
+        // 호감도 +10. 같은 장수 쌍은 한 달에 한 번만 반영합니다.
+        public const int MartialDrinkAffinityBonus = 10;
+        public static int LastDrinkAffinityGain;
+
+        public static bool IsMartialOfficer(GameState s, Officer o)
+        {
+            return o != null && MartialLean(s, o) > 5;
+        }
+
+        /// <summary>함께 술 마신 호감도 반영. 무장이 한쪽이라도
+        /// 있으면 +10, 아니면 기본값. 같은 쌍은 월 1회만 오르고
+        /// 그 달 반복 구매는 취기만 오릅니다.</summary>
+        public static int AddDrinkAffinity(GameState s,
+            string hostId, string targetId, int baseGain)
+        {
+            LastDrinkAffinityGain = 0;
+            if (s == null || string.IsNullOrEmpty(hostId) ||
+                string.IsNullOrEmpty(targetId) || hostId == targetId)
+                return 0;
+            string key = PairKey(hostId, targetId);
+            int last;
+            if (s.PairDrinkAffinityLastTurn.TryGetValue(key, out last) &&
+                last >= s.TurnCount)
+                return 0;
+            Officer host, target;
+            bool martial = s.Data != null &&
+                ((s.Data.OfficerById.TryGetValue(hostId, out host) &&
+                  IsMartialOfficer(s, host)) ||
+                 (s.Data.OfficerById.TryGetValue(targetId, out target) &&
+                  IsMartialOfficer(s, target)));
+            int gain = martial ? MartialDrinkAffinityBonus : baseGain;
+            AddAffinity(s, hostId, targetId, gain);
+            s.PairDrinkAffinityLastTurn[key] = s.TurnCount;
+            LastDrinkAffinityGain = gain;
+            return gain;
+        }
+
         /// <summary>
-        /// 방문 중인 장수에게 술 한 잔 사기(개인돈 10, 친밀도 +6,
-        /// 취기 +1). 취기 2단계부터 판단력이 떨어져 도박 대결·담보
-        /// 같은 무리한 단계에 들어갈 수 있습니다.
+        /// 방문 중인 장수에게 술 한 잔 사기(개인돈 10, 취기 +1).
+        /// 무장과 함께 마시면 호감도 +10(쌍별 월 1회), 아니면 +6.
+        /// 취기 2단계부터 판단력이 떨어져 도박 대결·담보 같은
+        /// 무리한 단계에 들어갈 수 있습니다.
         /// </summary>
         public static int BuyDrinkFor(GameState s, string hostId,
             string targetId)
         {
+            LastDrinkAffinityGain = 0;
             if (s == null || string.IsNullOrEmpty(hostId) ||
                 string.IsNullOrEmpty(targetId) ||
                 !s.SpendPersonalGold(hostId, 10)) return -1;
-            if (hostId != targetId) AddAffinity(s, hostId, targetId, 6);
+            AddDrinkAffinity(s, hostId, targetId, 6);
             return AddDrunk(s, targetId, 1);
         }
 
@@ -832,7 +900,7 @@ namespace ThreeDragons.Core
         /// <summary>
         /// 술집에서 복수 장수에게 한 번에 술을 삽니다. 대상은 그 도시에
         /// 실제로 있는 장수(아군·방문객·재야 목격자는 호출측이 추림)이며
-        /// 최대 8명까지 친밀도 +4, 같은 세력이면 충성도 +1입니다.
+        /// 최대 8명까지 친밀도 +4(무장과 함께 마시면 +10, 쌍별 월 1회), 같은 세력이면 충성도 +1입니다.
         /// 같은 장수는 한 달에 한 번만 주최할 수 있습니다.
         /// </summary>
         public static string BuyGroupDrinks(GameState s, string hostId,
@@ -864,7 +932,7 @@ namespace ThreeDragons.Core
             s.OfficerFaction.TryGetValue(hostId, out hostFaction);
             foreach (Officer target in targets)
             {
-                AddAffinity(s, hostId, target.id, 4);
+                AddDrinkAffinity(s, hostId, target.id, 4);
                 AddDrunk(s, target.id, 1);
                 string targetFaction;
                 if (!string.IsNullOrEmpty(hostFaction) &&
