@@ -776,7 +776,9 @@ namespace ThreeDragons.UI
                         : L.F("affinity_marriage_need_affinity",
                             affinityNow,
                             MarriageSystem
-                                .AffinityMarriageThreshold), by,
+                                .MarriageProposalThresholdFor(
+                                    _state, talkerId,
+                                    _selectedId)), by,
                         () => { });
                 }
             }

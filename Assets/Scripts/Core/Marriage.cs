@@ -282,12 +282,18 @@ namespace ThreeDragons.Core
     {
         public const int AffinityMarriageThreshold = 100;
         public const int MarriageProposalCooldownMonths = 6;
-        public const int HeirStaminaCost = 10;
-        // 출산 제한: 자식이 너무 많으면 역사가 달라지므로
-        // 시도 간격 12개월, 배우자당 2명, 장수당 총 3명까지만
-        // 태어납니다(하녀 자식 포함). 성장해 장수가 되는 것도
-        // 이 상한 안에서만 일어납니다.
-        public const int HeirCooldownMonths = 12;
+        public const int HeirStaminaCost = 2;
+        // 출산은 매달 시도하는 것으로 봅니다. 대신 월간 임신
+        // 확률을 낮게 잡고(정실 1.2%·측실 0.9%·하녀 0.7%,
+        // 보너스 포함 최대 2.0%, 장수당 월 최대 2명 판정),
+        // 배우자당 2명·장수당 총 3명 상한으로 자식이 너무
+        // 많아 역사가 달라지는 것을 막습니다. 시뮬레이션에서
+        // 이보다 높이면 30년 뒤 장수풀이 두 배 가까이 됩니다.
+        public const int HeirCooldownMonths = 1;
+        // 월간 임신 확률(‰)
+        public const int MonthlyConceptionPrimary = 12;
+        public const int MonthlyConceptionSecondary = 9;
+        public const int MonthlyConceptionServant = 7;
         public const int HeirDueMonths = 9;
         public const int MaxChildrenPerSpouse = 2;
         public const int MaxChildrenPerOfficer = 3;
@@ -1531,12 +1537,23 @@ namespace ThreeDragons.Core
                 holderOfficerId, rank);
             FamousSpouseDef famous = FamousSpouseFor(
                 originOfficerId, kind);
+            // 게임 안에서 태어나 장성한 딸이면 그 신무장 본인을
+            // 배우자로 기록합니다(초상화·능력치 재사용).
+            ChildRecord adultDaughter = kind == "daughter"
+                ? AdultDaughterChild(state, originOfficerId) : null;
             var record = new SpouseRecord
             {
                 HolderOfficerId = holderOfficerId,
                 OriginOfficerId = originOfficerId,
-                SpouseOfficerId = famous != null
-                    ? famous.SpouseOfficerId ?? "" : "",
+                SpouseOfficerId = famous != null &&
+                    !string.IsNullOrEmpty(famous.SpouseOfficerId)
+                    ? famous.SpouseOfficerId
+                    : adultDaughter != null
+                        ? adultDaughter.OfficerId ?? "" : "",
+                SpouseNameKo = adultDaughter != null
+                    ? adultDaughter.NameKo ?? "" : "",
+                SpouseNameEn = adultDaughter != null
+                    ? adultDaughter.NameEn ?? "" : "",
                 OriginFactionId = originFactionId ?? "",
                 Kind = kind,
                 Rank = rank,
@@ -2566,12 +2583,48 @@ namespace ThreeDragons.Core
         /// 봅니다. 이미 그 딸이 누군가와 혼인관계이거나 가족 담보로
         /// 잡혀 있으면 보유로 보지 않습니다.
         /// </summary>
+        /// <summary>
+        /// 게임 안에서 태어난 딸 중 16세 이상이고 아직 혼인관계가
+        /// 아닌 딸. 있으면 그 딸이 세력 내 혼인 대상이 됩니다.
+        /// </summary>
+        public static ChildRecord AdultDaughterChild(GameState state,
+            string fatherId)
+        {
+            if (state == null || string.IsNullOrEmpty(fatherId))
+                return null;
+            foreach (ChildRecord c in state.OfficerChildren)
+            {
+                if (c == null || c.FatherOfficerId != fatherId ||
+                    c.Gender != "female" ||
+                    state.TurnCount - c.BirthTurn <
+                        ChildMatureMonths)
+                    continue;
+                bool married = false;
+                foreach (SpouseRecord r in state.OfficerSpouses)
+                    if (r != null && r.Kind == "daughter" &&
+                        ((!string.IsNullOrEmpty(c.OfficerId) &&
+                          r.SpouseOfficerId == c.OfficerId) ||
+                         (r.OriginOfficerId == fatherId &&
+                          !string.IsNullOrEmpty(c.NameKo) &&
+                          r.SpouseNameKo == c.NameKo)))
+                    {
+                        married = true;
+                        break;
+                    }
+                if (!married) return c;
+            }
+            return null;
+        }
+
         public static bool HasAdultDaughter(GameState state,
             Officer father)
         {
             if (state == null || father == null ||
-                AlreadyMarried(state, father.id, "daughter") ||
                 state.OfficerFamilyHeldBy.ContainsKey(father.id))
+                return false;
+            if (AdultDaughterChild(state, father.id) != null)
+                return true;
+            if (AlreadyMarried(state, father.id, "daughter"))
                 return false;
             FamousSpouseDef famous = FamousSpouseFor(father.id,
                 "daughter");
@@ -2590,6 +2643,8 @@ namespace ThreeDragons.Core
             Officer father)
         {
             if (state == null || father == null) return "";
+            ChildRecord child = AdultDaughterChild(state, father.id);
+            if (child != null) return ChildDisplayName(child);
             FamousSpouseDef famous = FamousSpouseFor(father.id,
                 "daughter");
             Officer daughter;
@@ -2644,9 +2699,30 @@ namespace ThreeDragons.Core
                 return false;
             return HasAdultDaughter(state, father) &&
                 OfficerLife.Affinity(state, suitorId, fatherId) >=
-                    AffinityMarriageThreshold &&
+                    MarriageProposalThresholdFor(state, suitorId,
+                        fatherId) &&
                 MarriageProposalCooldownLeft(state, suitorId,
                     fatherId) <= 0;
+        }
+
+        /// <summary>
+        /// 혼인 제안 친밀도 기준. 같은 세력 안에서는 가문끼리
+        /// 아는 사이로 보고 기준을 낮춥니다(50). 타 세력은 100.
+        /// </summary>
+        public static int MarriageProposalThresholdFor(GameState state,
+            string suitorId, string fatherId)
+        {
+            string suitorFaction;
+            string fatherFaction;
+            if (state != null &&
+                state.OfficerFaction.TryGetValue(suitorId ?? "",
+                    out suitorFaction) &&
+                state.OfficerFaction.TryGetValue(fatherId ?? "",
+                    out fatherFaction) &&
+                !string.IsNullOrEmpty(suitorFaction) &&
+                suitorFaction == fatherFaction)
+                return AffinityMarriageThreshold / 2;
+            return AffinityMarriageThreshold;
         }
 
         /// <summary>혼인 제안 성립 확률(%). 친밀도 초과분·매력·가문 관계·같은 세력 보정.</summary>
@@ -2913,7 +2989,7 @@ namespace ThreeDragons.Core
                 HasPrimary(state, recipientId))
                 chance -= 20;
             if (IsInLaw(state, servant.HolderOfficerId, recipientId))
-                chance += 5;
+                chance += 3;
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -3132,7 +3208,7 @@ namespace ThreeDragons.Core
                 HasPrimary(state, recipientId))
                 chance -= 20;
             if (IsInLaw(state, spouse.HolderOfficerId, recipientId))
-                chance += 5;
+                chance += 3;
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -3922,7 +3998,7 @@ namespace ThreeDragons.Core
 
         private static string StartHeirAttempt(GameState state,
             string holderOfficerId, int chance, Random rng,
-            Action<int, bool, string> apply)
+            Action<int, bool, string> apply, bool quiet = false)
         {
             if (rng == null) rng = new Random();
             Officer holder;
@@ -3930,13 +4006,17 @@ namespace ThreeDragons.Core
                 !state.Data.OfficerById.TryGetValue(holderOfficerId,
                     out holder))
                 return "";
-            EconomyUnits.SpendStamina(state, holder,
-                HeirStaminaCost, rng);
-            bool success = rng.Next(100) < Math.Max(5,
-                Math.Min(80, chance));
+            // 매달 판정이라 AI 자동 시도는 기력을 쓰지 않고
+            // 로그도 남기지 않습니다(임신/출산 때만 알립니다).
+            if (!quiet)
+                EconomyUnits.SpendStamina(state, holder,
+                    HeirStaminaCost, rng);
+            bool success = rng.Next(1000) < Math.Max(5,
+                Math.Min(20, chance));
             // 남성/여성은 임신 시점에 정해집니다.
             string gender = rng.Next(2) == 0 ? "male" : "female";
             apply(state.TurnCount, success, gender);
+            if (quiet) return "";
             string msg = L.F("heir_attempt_started", L.Name(holder));
             state.AddLog(msg);
             string factionId;
@@ -3952,26 +4032,32 @@ namespace ThreeDragons.Core
         /// 성적 대화/연출 없이 기력·쿨다운·화면 밖 결과 확률만 둡니다.
         /// </summary>
         public static string TryStartHeirAttempt(GameState state,
-            SpouseRecord spouse, Random rng)
+            SpouseRecord spouse, Random rng, bool quiet = false)
         {
             if (!CanStartHeirAttempt(state, spouse)) return "";
-            int chance = spouse.Rank == "primary" ? 45 : 35;
+            int chance = spouse.Rank == "primary"
+                ? MonthlyConceptionPrimary
+                : MonthlyConceptionSecondary;
             if (EffectiveSpouseCharm(state, spouse) >= 80)
-                chance += 10;
+                chance += 3;
             // 여성 무장 배우자는 하한 보장과 장수 자질로
             // 랜덤 하녀보다 자손 잇기에 유리합니다.
-            if (IsOfficerSpouse(spouse)) chance += 10;
+            if (IsOfficerSpouse(spouse)) chance += 3;
             else if (EffectiveSpouseIntelligence(state, spouse) >= 70 &&
                      EffectiveSpousePolitics(state, spouse) >= 70)
-                chance += 5;
+                chance += 3;
             return StartHeirAttempt(state, spouse.HolderOfficerId,
                 chance, rng, (turn, success, gender) =>
                 {
                     spouse.LastHeirAttemptTurn = turn;
-                    spouse.HeirDueTurn = turn + HeirDueMonths;
+                    // 임신하면 9개월 뒤 출산, 아니면 다음 달에
+                    // 다시 시도합니다(AI 자동은 조용히 넘어감).
+                    spouse.HeirDueTurn = success
+                        ? turn + HeirDueMonths
+                        : quiet ? -1 : turn + 1;
                     spouse.HeirWillSucceed = success;
                     spouse.HeirGender = gender;
-                });
+                }, quiet);
         }
 
         /// <summary>
@@ -3979,20 +4065,23 @@ namespace ThreeDragons.Core
         /// 생기면 측실로 승격되고, 아니면 하녀로 계속 남습니다.
         /// </summary>
         public static string TryStartHeirAttempt(GameState state,
-            HouseholdServantRecord servant, Random rng)
+            HouseholdServantRecord servant, Random rng,
+            bool quiet = false)
         {
             if (!CanStartHeirAttempt(state, servant)) return "";
-            int chance = 30 + (Math.Min(
+            int chance = MonthlyConceptionServant + (Math.Min(
                 CommonWomanProfile.CommonCharmCap,
-                servant.Charm) >= 80 ? 10 : 0);
+                servant.Charm) >= 80 ? 3 : 0);
             return StartHeirAttempt(state, servant.HolderOfficerId,
                 chance, rng, (turn, success, gender) =>
                 {
                     servant.LastHeirAttemptTurn = turn;
-                    servant.HeirDueTurn = turn + HeirDueMonths;
+                    servant.HeirDueTurn = success
+                        ? turn + HeirDueMonths
+                        : quiet ? -1 : turn + 1;
                     servant.HeirWillSucceed = success;
                     servant.HeirGender = gender;
-                });
+                }, quiet);
         }
 
         private static bool IsPlayerHolder(GameState state,
@@ -4020,10 +4109,108 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 월말 처리. 자식은 자연발생하지 않습니다. 플레이어/AI가
-        /// "가문 자손 잇기"를 선택해 시작한 건만 9개월 뒤 화면 밖
-        /// 가문 이벤트로 결과가 전해집니다. 하녀 가사 절약은 기존대로
-        /// 월말에 반영됩니다.
+        /// 같은 세력 안에서 성인 딸이 있는 장수가 세력 내 장수와
+        /// 혼인을 맺어 주는 월간 판정(AI 세력만, 플레이어 세력은
+        /// 수동 제안). 나이대가 다양해 딸이 장성한 가문이 있으면
+        /// 미혼 장수부터 짝을 찾습니다. 아버지마다 월 1.5%만
+        /// 주선이 오가 한꺼번에 전부 혼인하지는 않습니다.
+        /// </summary>
+        public static void ProcessIntraFactionDaughterMarriages(
+            GameState state, Random rng)
+        {
+            if (state == null || state.Data == null || rng == null)
+                return;
+            var byFaction =
+                new Dictionary<string, List<Officer>>();
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (string.IsNullOrEmpty(kv.Value) ||
+                    kv.Value == state.PlayerFactionId ||
+                    state.DeadOfficers.Contains(kv.Key) ||
+                    state.PrisonerOf.ContainsKey(kv.Key))
+                    continue;
+                Officer o;
+                if (!state.Data.OfficerById.TryGetValue(kv.Key,
+                        out o) || o == null)
+                    continue;
+                List<Officer> list;
+                if (!byFaction.TryGetValue(kv.Value, out list))
+                    byFaction[kv.Value] = list =
+                        new List<Officer>();
+                list.Add(o);
+            }
+            foreach (KeyValuePair<string, List<Officer>> kv in
+                     byFaction)
+            {
+                var usedSuitors = new HashSet<string>();
+                foreach (Officer father in kv.Value)
+                {
+                    if (!HasAdultDaughter(state, father) ||
+                        rng.Next(1000) >= 15)
+                        continue;
+                    Officer best = null;
+                    int bestScore = int.MinValue;
+                    foreach (Officer suitor in kv.Value)
+                    {
+                        if (suitor.id == father.id ||
+                            usedSuitors.Contains(suitor.id) ||
+                            IsFemaleOfficer(suitor.id))
+                            continue;
+                        int age = state.AgeOf(suitor);
+                        if (age >= 0 && (age < 16 || age > 55))
+                            continue;
+                        bool sibling = false;
+                        foreach (ChildRecord c in
+                                 state.OfficerChildren)
+                            if (c != null &&
+                                c.FatherOfficerId == father.id &&
+                                c.OfficerId == suitor.id)
+                            {
+                                sibling = true;
+                                break;
+                            }
+                        if (sibling) continue;
+                        int score =
+                            (SpousesOf(state, suitor.id).Count == 0
+                                ? 1000 : 0) +
+                            OfficerLife.Affinity(state, suitor.id,
+                                father.id) +
+                            (suitor.stats != null
+                                ? suitor.stats.charm : 0);
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = suitor;
+                        }
+                    }
+                    if (best == null) continue;
+                    if (rng.Next(100) >= MarriageProposalChance(
+                            state, best.id, father.id))
+                        continue;
+                    string daughterName =
+                        DaughterDisplayName(state, father);
+                    string rank = HasPrimary(state, best.id)
+                        ? "secondary" : "primary";
+                    string note = Marry(state, best.id, father.id,
+                        kv.Key, "daughter", rank, false);
+                    AdjustFamilyBond(state, father.id, 20);
+                    state.AddLoyalty(best.id, 3);
+                    OfficerLife.AddAffinity(state, best.id,
+                        father.id, 10);
+                    usedSuitors.Add(best.id);
+                    state.AddLog(L.F("affinity_marriage_accepted",
+                        L.Name(best), L.Name(father), daughterName,
+                        RankName(rank)) + note);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 월말 처리. AI 장수는 매달 자손 잇기를 판정하고(월간
+        /// 임신 확률 적용), 플레이어 장수는 선택해 시작한 건만
+        /// 판정합니다. 임신하면 9개월 뒤 화면 밖 가문 이벤트로
+        /// 출산이 전해집니다.
         /// </summary>
         public static void ProcessMonthly(GameState state, Random rng)
         {
@@ -4116,28 +4303,32 @@ namespace ThreeDragons.Core
                         ? "secondary" : "primary", rng);
             }
 
+            // 같은 세력 안 성인 딸 혼인 주선(AI 세력).
+            ProcessIntraFactionDaughterMarriages(state, rng);
+
             // 주점에서 공짜로 배우자가 생기는 경로는 없습니다.
             // 소국 장수는 약탈 같은 행위를 자주 선택하고 그
             // 결과(상인 가족 처우 등)로 배우자를 얻습니다.
             // (TaxCaravanSystem.ProcessMonthlyRaids)
 
-            // AI 장수도 선택으로만 시작합니다(플레이어 장수는 자동 시작 없음).
-            // 부인이 여럿이면 배우자마다 따로 시도해 자식이
-            // 많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한 유지).
+            // AI 장수는 매달 시도합니다(플레이어 장수는 수동 선택).
+            // 부인이 여럿이면 배우자마다 따로 판정해 자식이
+            // 많아질 수 있습니다. 월간 임신 확률과 배우자당 2명·
+            // 장수당 총 3명 상한으로 폭증을 막고, 확률은 세력
+            // 크기와 무관하게 같습니다.
+            var monthlyRolls = new Dictionary<string, int>();
             foreach (SpouseRecord r in
                      new List<SpouseRecord>(state.OfficerSpouses))
             {
                 if (r == null || IsPlayerHolder(state, r.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, r))
                     continue;
-                // 출산 시도 확률도 세력 크기와 무관하게 같습니다.
-                // 월 1.0%(측실 0.7%)로 장수 풀이 폭증하지 않게
-                // 제한합니다. 소국의 자녀 장수는 배우자를 얻는
-                // 행위 빈도에서 자연히 따라옵니다.
-                int aiChancePermille =
-                    r.Rank == "primary" ? 10 : 7;
-                if (rng.Next(1000) >= aiChancePermille) continue;
-                TryStartHeirAttempt(state, r, rng);
+                int rolls;
+                monthlyRolls.TryGetValue(r.HolderOfficerId,
+                    out rolls);
+                if (rolls >= 2) continue;
+                monthlyRolls[r.HolderOfficerId] = rolls + 1;
+                TryStartHeirAttempt(state, r, rng, true);
             }
             foreach (HouseholdServantRecord sv in
                      new List<HouseholdServantRecord>(
@@ -4147,9 +4338,12 @@ namespace ThreeDragons.Core
                     IsPlayerHolder(state, sv.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, sv))
                     continue;
-                int svChancePermille = 5;
-                if (rng.Next(1000) >= svChancePermille) continue;
-                TryStartHeirAttempt(state, sv, rng);
+                int rolls;
+                monthlyRolls.TryGetValue(sv.HolderOfficerId,
+                    out rolls);
+                if (rolls >= 2) continue;
+                monthlyRolls[sv.HolderOfficerId] = rolls + 1;
+                TryStartHeirAttempt(state, sv, rng, true);
             }
 
             // 선택해 시작한 배우자 자손 잇기 결과

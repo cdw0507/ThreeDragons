@@ -3,7 +3,8 @@
 
 가상 확률 보너스는 없습니다. 모든 세력에 같은 정해진 결과 확률을
 씁니다: 상인 가족 동행 35%, 포로 가문 이벤트 30%(멸망 70%),
-가족 강탈은 신뢰도·매력만으로 결정, 출산 시도 월 1.0%.
+가족 강탈은 신뢰도·매력만으로 결정, 출산은 매달 시도해
+월간 임신 확률 정실 1.2%/측실 0.9%(배우자당 2명·장수당 3명 상한).
 
 소국이 배우자를 더 얻는 경로는 행위 빈도입니다:
 - 장수 부족 압박(6명 이하 30, 10명 24, 16명 18, 25명 12,
@@ -18,8 +19,12 @@
   중립/평화 대상이면 행위자 신뢰도 -8, 군주 -5.
 - 매력 낮을수록 약탈을 자주 선택하고, 소국 장수는 매력
   평균이 낮다고 가정합니다(소국 45, 대국 58).
-- 부인이 여럿이면 배우자마다 출산 시도를 따로 굴려 자식이
-  많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한).
+- 부인이 여럿이면 배우자마다 매달 따로 임신 판정을 굴려
+  자식이 많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한).
+- 같은 세력 안 성인 딸 혼인: 36세 이상 장수 중 55%가 성인
+  딸 보유(HasAdultDaughter 근사), 아버지마다 월 1.5% 주선,
+  성립 확률 약 50%(MarriageProposalChance 근사), 미혼 장수
+  우선. 딸 혼인은 배우자만 늘리고 장수수는 늘리지 않습니다.
 - 신뢰도 회복 월 +1/3개월(상한 70) 근사.
 
 전쟁 생존: 각 세력은 이웃 세력 전력(도시·장수·사병·자금)과
@@ -53,23 +58,33 @@ def family_seize_chance(trust, charm):
     # GameState.FamilySeizeChance 평균 kind 근사
     return max(5, min(88, 88 - trust - charm_bias(charm)))
 
+def add_spouse(o):
+    o.spouses += 1
+    o.spouse_children.append(0)
+
 class Officer:
-    __slots__ = ("spouses", "children", "last_attempt", "due",
+    __slots__ = ("spouses", "spouse_children", "dues",
+                 "has_daughter", "daughter_married",
                  "age", "trust", "charm", "private")
     def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
-        self.children = 0
-        self.last_attempt = -999
-        self.due = -1
+        self.spouse_children = []
+        self.dues = []  # (출산 월, 배우자 index)
+        self.has_daughter = rng.random() < 0.55
+        self.daughter_married = False
         self.age = age if age is not None else rng.randint(20, 50)
         self.trust = max(15, min(95, rng.gauss(58, 12)))
         self.charm = max(5, min(100, rng.gauss(charm_mean, 15)))
         self.private = rng.randint(250, 700)
 
+def children_of(o):
+    return sum(o.spouse_children)
+
 class Faction:
     __slots__ = ("officers", "cities", "treasury", "alive",
                  "initial_officers", "initial_cities", "raids",
                  "raid_wins", "spouses_from_raids", "born",
+                 "daughter_marriages",
                  "matured", "neighbor_power", "terrain",
                  "fallen_month")
     def __init__(self, n, rng):
@@ -84,6 +99,7 @@ class Faction:
         self.initial_cities = self.cities
         self.raids = self.raid_wins = 0
         self.spouses_from_raids = 0
+        self.daughter_marriages = 0
         self.born = self.matured = 0
         # 이웃 전력: 중앙값 장수 25명 규모 세력 근사
         nb_officers = max(6, rng.lognormvariate(math.log(25), 0.55))
@@ -169,6 +185,8 @@ def run(rng, years):
                             f.born for f in group)),
                         ("matured", statistics.mean(
                             f.matured for f in group)),
+                        ("daughter_marriages", statistics.mean(
+                            f.daughter_marriages for f in group)),
                     )
                 },
             )
@@ -178,7 +196,8 @@ def run(rng, years):
         still = []
         for mature_month, fi in pending:
             if month >= mature_month and factions[fi].alive:
-                factions[fi].officers.append(Officer(rng, age=16))
+                factions[fi].officers.append(
+                    Officer(rng, age=16 - month // 12))
                 factions[fi].matured += 1
             elif month < mature_month:
                 still.append((mature_month, fi))
@@ -217,7 +236,7 @@ def run(rng, years):
                     if rng.random() < 0.35 and rng.random() * 100 < \
                             family_seize_chance(o.trust, o.charm):
                         if o.spouses == 0 or rng.random() < 0.8:
-                            o.spouses += 1
+                            add_spouse(o)
                             f.spouses_from_raids += 1
                 else:
                     o.private = max(0, o.private -
@@ -232,25 +251,55 @@ def run(rng, years):
                 ruler = f.officers[0]
                 if rng.random() < 0.30 and rng.random() * 100 < \
                         family_seize_chance(ruler.trust, ruler.charm):
-                    ruler.spouses += 1
+                    add_spouse(ruler)
             for o in f.officers:
                 if o.spouses == 0 and rng.random() < 0.0015:
-                    o.spouses = 1
-            # --- 출산 (전 세력 동일, 상한 유지) ---
+                    add_spouse(o)
+            # --- 같은 세력 안 성인 딸 혼인 주선 ---
+            used_suitors = set()
+            for father in list(f.officers):
+                if (father.daughter_married or
+                        not father.has_daughter or
+                        father.age + month // 12 < 36 or
+                        rng.random() >= 0.015):
+                    continue
+                suitors = [o for o in f.officers
+                           if o is not father and
+                           id(o) not in used_suitors and
+                           16 <= o.age + month // 12 <= 55]
+                if not suitors:
+                    continue
+                suitors.sort(key=lambda o: o.spouses)
+                suitor = suitors[0]
+                if rng.random() < 0.50:
+                    add_spouse(suitor)
+                    father.daughter_married = True
+                    f.daughter_marriages += 1
+                    used_suitors.add(id(suitor))
+            # --- 출산: 매달 시도, 월간 임신 확률 (전 세력 동일) ---
             for o in f.officers:
-                if o.due == month:
-                    o.due = -1
-                    if o.children < 3:
-                        o.children += 1
-                        f.born += 1
-                        pending.append((month + 16 * 12, fi))
-                if (o.spouses > 0 and o.children < 3 and o.due < 0 and
-                        month - o.last_attempt >= 12 and
-                        o.age + month // 12 <= 55 and
-                        rng.random() < 0.01 * min(o.spouses, 4)):
-                    o.last_attempt = month
-                    if rng.random() < 0.45:
-                        o.due = month + 9
+                still_due = []
+                for due_month, idx in o.dues:
+                    if due_month == month:
+                        if children_of(o) < 3 and idx < len(
+                                o.spouse_children):
+                            o.spouse_children[idx] += 1
+                            f.born += 1
+                            pending.append((month + 16 * 12, fi))
+                    else:
+                        still_due.append((due_month, idx))
+                o.dues = still_due
+                if o.age + month // 12 > 55:
+                    continue
+                pregnant = {idx for _, idx in o.dues}
+                for idx in range(min(o.spouses, 2)):
+                    if (children_of(o) + len(o.dues) >= 3 or
+                            o.spouse_children[idx] >= 2 or
+                            idx in pregnant):
+                        continue
+                    chance = 0.012 if idx == 0 else 0.009
+                    if rng.random() < chance:
+                        o.dues.append((month + 9, idx))
             # --- 사병 자연 성장(녹봉 자동 모집 근사)·신뢰 회복 ---
             for o in f.officers:
                 o.private = min(1274, o.private + 18)
@@ -308,9 +357,9 @@ def main():
               f"{m('weak_born'):.1f}/{m('weak_matured'):.1f}")
     print("\n규모 구간 비교 (장수수=생존 세력 평균, "
           "출생/장성=전체 세력당 평균)")
-    print("경과 소국 생존/장수/출생/장성 | "
-          "평범한 대국 생존/장수/출생/장성 | "
-          "알려진 대국 생존/장수/출생/장성")
+    print("경과 소국 생존/장수/출생/장성/딸혼인 | "
+          "평범한 대국 생존/장수/출생/장성/딸혼인 | "
+          "알려진 대국 생존/장수/출생/장성/딸혼인")
     for y in [0, 5, 10, 20, 30]:
         if y > args.years:
             continue
@@ -321,7 +370,8 @@ def main():
                 f"{m(name + '_survival')*100:.1f}%/"
                 f"{m(name + '_officers'):.1f}/"
                 f"{m(name + '_born'):.1f}/"
-                f"{m(name + '_matured'):.1f}")
+                f"{m(name + '_matured'):.1f}/"
+                f"{m(name + '_daughter_marriages'):.1f}")
         print(f"{y:>3}년 " + " | ".join(cells))
     # 소국 생존 조건 분석
     weak_all = [f for _, fs in runs for f in fs if f.weak]
