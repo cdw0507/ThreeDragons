@@ -133,8 +133,15 @@ namespace ThreeDragons.Core
                     MerchantNameEn = MerchantEn[h % MerchantEn.Length],
                     FaceSeed = h % 100000 + 1,
                 };
-                // 민간인 상인 가족 동행(랜덤): 아내/첩/성인 딸
-                if (h % 100 < 35)
+                // 민간인 상인 가족 동행(랜덤): 아내/첩/성인 딸.
+                // 약탈하는 쪽이 장수 부족한 약소 세력 미혼 무장이면
+                // 행렬 약탈이 배우자 확보 경로가 되도록 동행
+                // 확률이 약소 보정만큼 오릅니다(최대 65%).
+                Officer raidActor = RaidActor(state);
+                int familyChance = 35 + (raidActor != null
+                    ? state.WeakFactionMarriageBonus(raidActor.id)
+                    : 0);
+                if (h % 100 < Math.Min(65, familyChance))
                 {
                     int kind = (h / 100) % 3;
                     caravan.FamilyKind = kind == 0 ? "wife"

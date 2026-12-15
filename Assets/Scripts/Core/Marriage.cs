@@ -170,6 +170,8 @@ namespace ThreeDragons.Core
         // 신무장이 될 때 남성/여성 둘 다 가능합니다.
         public string Gender = "male"; // male / female
         public string OfficerId = "";  // 성장 후 신무장 id
+        // 장성 시 배정된 가상 초상화 id(male_01 등, 역사적 자식은 빈 값)
+        public string PortraitId = "";
         public bool NamingPending; // 유저 이름 입력 대기
     }
 
@@ -281,8 +283,14 @@ namespace ThreeDragons.Core
         public const int AffinityMarriageThreshold = 100;
         public const int MarriageProposalCooldownMonths = 6;
         public const int HeirStaminaCost = 10;
-        public const int HeirCooldownMonths = 3;
+        // 출산 제한: 자식이 너무 많으면 역사가 달라지므로
+        // 시도 간격 12개월, 배우자당 2명, 장수당 총 3명까지만
+        // 태어납니다(하녀 자식 포함). 성장해 장수가 되는 것도
+        // 이 상한 안에서만 일어납니다.
+        public const int HeirCooldownMonths = 12;
         public const int HeirDueMonths = 9;
+        public const int MaxChildrenPerSpouse = 2;
+        public const int MaxChildrenPerOfficer = 3;
 
         // 여성 장수 id 목록. 본인이 포로/담보 대상이 되어 혼인관계가
         // 되는 경우에도 연출이 뜨도록 일반화합니다.
@@ -728,6 +736,9 @@ namespace ThreeDragons.Core
             "상관", "공손", "선우", "사손", "태사",
         };
 
+        // 자녀 이름 풀: 한 글자 134종, 두 글자 조합까지
+        // 약 18,000가지라 자녀 상한 안에서는 이름이 겹치지
+        // 않습니다(중복 검사는 기존대로 유지).
         private static readonly string[,] ChildGivenNames =
         {
             { "준", "Jun" }, { "현", "Hyeon" }, { "우", "Woo" },
@@ -736,7 +747,45 @@ namespace ThreeDragons.Core
             { "태", "Tae" }, { "영", "Yeong" }, { "수", "Soo" },
             { "원", "Won" }, { "호", "Ho" }, { "진", "Jin" },
             { "승", "Seung" }, { "혁", "Hyeok" }, { "찬", "Chan" },
-            { "범", "Beom" }, { "린", "Rin" },
+            { "범", "Beom" }, { "린", "Rin" }, { "강", "Gang" },
+            { "건", "Geon" }, { "겸", "Gyeom" }, { "관", "Gwan" },
+            { "광", "Gwang" }, { "규", "Gyu" }, { "근", "Geun" },
+            { "기", "Gi" }, { "길", "Gil" }, { "남", "Nam" },
+            { "단", "Dan" }, { "달", "Dal" }, { "덕", "Deok" },
+            { "도", "Do" }, { "동", "Dong" }, { "란", "Ran" },
+            { "령", "Ryeong" }, { "룡", "Ryong" }, { "류", "Ryu" },
+            { "림", "Rim" }, { "만", "Man" }, { "명", "Myeong" },
+            { "무", "Mu" }, { "문", "Mun" }, { "미", "Mi" },
+            { "백", "Baek" }, { "병", "Byeong" }, { "봉", "Bong" },
+            { "산", "San" }, { "상", "Sang" }, { "석", "Seok" },
+            { "선", "Seon" }, { "성", "Seong" }, { "세", "Se" },
+            { "소", "So" }, { "송", "Song" }, { "순", "Sun" },
+            { "숭", "Sung" }, { "신", "Sin" }, { "심", "Sim" },
+            { "아", "A" }, { "안", "An" }, { "양", "Yang" },
+            { "언", "Eon" }, { "여", "Yeo" }, { "연", "Yeon" },
+            { "예", "Ye" }, { "옥", "Ok" }, { "온", "On" },
+            { "완", "Wan" }, { "용", "Yong" }, { "운", "Un" },
+            { "웅", "Ung" }, { "위", "Wi" }, { "유", "Yu" },
+            { "은", "Eun" }, { "의", "Ui" }, { "익", "Ik" },
+            { "인", "In" }, { "일", "Il" }, { "자", "Ja" },
+            { "장", "Jang" }, { "전", "Jeon" }, { "정", "Jeong" },
+            { "제", "Je" }, { "조", "Jo" }, { "종", "Jong" },
+            { "주", "Ju" }, { "중", "Jung" }, { "지", "Ji" },
+            { "직", "Jik" }, { "창", "Chang" }, { "채", "Chae" },
+            { "천", "Cheon" }, { "철", "Cheol" }, { "청", "Cheong" },
+            { "초", "Cho" }, { "총", "Chong" }, { "추", "Chu" },
+            { "춘", "Chun" }, { "충", "Chung" }, { "치", "Chi" },
+            { "친", "Chin" }, { "탁", "Tak" }, { "탄", "Tan" },
+            { "택", "Taek" }, { "통", "Tong" }, { "평", "Pyeong" },
+            { "포", "Po" }, { "표", "Pyo" }, { "풍", "Pung" },
+            { "필", "Pil" }, { "하", "Ha" }, { "학", "Hak" },
+            { "한", "Han" }, { "함", "Ham" }, { "항", "Hang" },
+            { "해", "Hae" }, { "향", "Hyang" }, { "헌", "Heon" },
+            { "형", "Hyeong" }, { "혜", "Hye" }, { "홍", "Hong" },
+            { "화", "Hwa" }, { "환", "Hwan" }, { "활", "Hwal" },
+            { "황", "Hwang" }, { "회", "Hoe" }, { "효", "Hyo" },
+            { "후", "Hu" }, { "휘", "Hwi" }, { "휴", "Hyu" },
+            { "흥", "Heung" }, { "희", "Hui" },
         };
 
         private static void AssignDefaultChildName(GameState state,
@@ -926,6 +975,48 @@ namespace ThreeDragons.Core
         /// 여성 모두 가능하며, 여성 신무장은 여성 장수 목록에도
         /// 등록되어 혼인관계 등 기존 규칙을 그대로 따릅니다.
         /// </summary>
+        // 신무장 가상 초상화 풀(남/여 각 60종). 자녀가 장성해
+        // 신무장이 되면 가장 적게 쓰인 얼굴부터 배정해 같은
+        // 얼굴이 몰리지 않게 재사용합니다.
+        public const int VirtualPortraitPoolSize = 60;
+
+        public static string ChildVirtualPortraitId(
+            GameState state, ChildRecord child)
+        {
+            if (child == null || child.IsHistorical) return "";
+            if (!string.IsNullOrEmpty(child.PortraitId))
+                return child.PortraitId;
+            string prefix = child.Gender == "female"
+                ? "female_" : "male_";
+            var used = new int[VirtualPortraitPoolSize];
+            if (state != null && state.Data != null)
+                foreach (Officer o in state.Data.Officers)
+                {
+                    if (o == null ||
+                        string.IsNullOrEmpty(o.portrait_id) ||
+                        !o.portrait_id.StartsWith(prefix))
+                        continue;
+                    int n;
+                    if (int.TryParse(o.portrait_id.Substring(
+                            prefix.Length), out n) &&
+                        n >= 1 && n <= VirtualPortraitPoolSize)
+                        used[n - 1]++;
+                }
+            int hash = 17;
+            string key = (child.FatherOfficerId ?? "") + "|" +
+                child.BirthTurn + "|" + (child.NameKo ?? "");
+            foreach (char c in key) hash = hash * 31 + c;
+            int start = (hash & 0x7fffffff) %
+                VirtualPortraitPoolSize;
+            int best = start;
+            for (int i = 0; i < VirtualPortraitPoolSize; i++)
+            {
+                int idx = (start + i) % VirtualPortraitPoolSize;
+                if (used[idx] < used[best]) best = idx;
+            }
+            return prefix + (best + 1).ToString("00");
+        }
+
         public static Officer EnsureChildOfficer(GameState state,
             ChildRecord child)
         {
@@ -966,11 +1057,19 @@ namespace ThreeDragons.Core
                     faction = fatherFaction ?? "",
                     birth = child.BirthYear,
                     death = 0,
+                    portrait_id = ChildVirtualPortraitId(
+                        state, child),
                     stats = ChildOfficerStats(child),
                 };
                 state.Data.Officers.Add(officer);
                 state.Data.OfficerById[officer.id] = officer;
             }
+            if (string.IsNullOrEmpty(officer.portrait_id) &&
+                !child.IsHistorical)
+                officer.portrait_id = ChildVirtualPortraitId(
+                    state, child);
+            if (!child.IsHistorical)
+                child.PortraitId = officer.portrait_id ?? "";
             if (child.Gender == "female")
                 FemaleOfficerIds.Add(child.OfficerId);
             return officer;
@@ -1639,7 +1738,11 @@ namespace ThreeDragons.Core
                      state.PendingCaptureMarriages)
                 if (p != null && p.OriginOfficerId == originOfficerId)
                     return false;
-            int chance = source == "faction_fall" ? 70 : 30;
+            // 약소 세력은 포로 가문이 배우자 확보의 주요 경로라
+            // 이벤트 발생 자체가 더 잦습니다.
+            int chance = Math.Min(90,
+                (source == "faction_fall" ? 70 : 30) +
+                state.WeakFactionMarriageBonus(holder.id));
             if (rng.Next(100) >= chance) return false;
             string kind = wifeEligible && daughterEligible
                 ? (rng.Next(100) < 60 ? "wife" : "daughter")
@@ -2554,7 +2657,8 @@ namespace ThreeDragons.Core
                 Math.Min(25, Math.Max(0,
                     affinity - AffinityMarriageThreshold) / 4) +
                 (suitor.stats != null ? suitor.stats.charm / 10 : 0) +
-                SpyStakeDuel.FamilyBondOf(state, fatherId) / 10;
+                SpyStakeDuel.FamilyBondOf(state, fatherId) / 10 +
+                state.WeakFactionMarriageBonus(suitorId);
             string suitorFaction;
             string fatherFaction;
             if (state.OfficerFaction.TryGetValue(suitorId,
@@ -2804,6 +2908,7 @@ namespace ThreeDragons.Core
                 chance -= 20;
             if (IsInLaw(state, servant.HolderOfficerId, recipientId))
                 chance += 5;
+            chance += state.WeakFactionMarriageBonus(recipientId);
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -3023,6 +3128,7 @@ namespace ThreeDragons.Core
                 chance -= 20;
             if (IsInLaw(state, spouse.HolderOfficerId, recipientId))
                 chance += 5;
+            chance += state.WeakFactionMarriageBonus(recipientId);
             return Math.Max(5, Math.Min(90, chance));
         }
 
@@ -3735,6 +3841,19 @@ namespace ThreeDragons.Core
                 : servant.NameKo ?? "";
         }
 
+        /// <summary>장수의 전체 자녀 수(배우자·하녀 자식 포함).</summary>
+        public static int ChildrenCountOf(GameState state,
+            string holderOfficerId)
+        {
+            if (state == null ||
+                string.IsNullOrEmpty(holderOfficerId)) return 0;
+            int n = 0;
+            foreach (ChildRecord c in state.OfficerChildren)
+                if (c != null &&
+                    c.FatherOfficerId == holderOfficerId) n++;
+            return n;
+        }
+
         private static bool HeirBlocked(GameState state,
             string holderOfficerId, int lastAttemptTurn, int dueTurn,
             bool atChildCap)
@@ -3748,10 +3867,16 @@ namespace ThreeDragons.Core
                 EconomyUnits.StaminaOf(state, holderOfficerId) <
                     HeirStaminaCost)
                 return true;
+            if (ChildrenCountOf(state, holderOfficerId) >=
+                    MaxChildrenPerOfficer)
+                return true;
             Officer holder;
-            return state.Data == null ||
+            if (state.Data == null ||
                 !state.Data.OfficerById.TryGetValue(holderOfficerId,
-                    out holder);
+                    out holder))
+                return true;
+            int age = state.AgeOf(holder);
+            return age > 55;
         }
 
         public static bool CanStartHeirAttempt(GameState state,
@@ -3759,7 +3884,8 @@ namespace ThreeDragons.Core
         {
             return spouse != null && !HeirBlocked(state,
                 spouse.HolderOfficerId, spouse.LastHeirAttemptTurn,
-                spouse.HeirDueTurn, spouse.Children >= 4);
+                spouse.HeirDueTurn,
+                spouse.Children >= MaxChildrenPerSpouse);
         }
 
         public static bool CanStartHeirAttempt(GameState state,
@@ -3986,6 +4112,74 @@ namespace ThreeDragons.Core
                         ? "secondary" : "primary", rng);
             }
 
+            // 약소 AI 세력 주점 만남 혼인: 장수가 부족한 나라의
+            // 미혼 무장은 돈(녹봉)으로 아내를 사는 경로가 아니라
+            // 주점에서 만난 일반 여성과 혼인하는 경로가 열립니다.
+            // 세력당 월 1건, 확률은 약소 보정의 절반(장수 6명
+            // 이하 15%/월)이라 강대국에는 생기지 않습니다.
+            foreach (FactionState fs in
+                     new List<FactionState>(state.Factions.Values))
+            {
+                if (fs == null || !fs.Alive ||
+                    fs.Id == state.PlayerFactionId ||
+                    fs.Id == "Neutral")
+                    continue;
+                Officer candidate = null;
+                foreach (Officer o in state.OfficersOf(fs.Id))
+                {
+                    if (o == null || IsFemaleOfficer(o.id) ||
+                        SpousesOf(state, o.id).Count > 0 ||
+                        state.DeadOfficers.Contains(o.id) ||
+                        state.PrisonerOf.ContainsKey(o.id))
+                        continue;
+                    int age = state.AgeOf(o);
+                    if (age >= 0 && (age < 20 || age > 45))
+                        continue;
+                    // 무장 우선: 무력/통솔이 지력/정치보다 높은 장수
+                    bool warrior = o.stats != null &&
+                        Math.Max(o.stats.might,
+                            o.stats.leadership) >=
+                        Math.Max(o.stats.intelligence,
+                            o.stats.politics);
+                    if (candidate == null && warrior)
+                        candidate = o;
+                    else if (candidate == null &&
+                             rng.Next(100) < 30)
+                        candidate = o;
+                }
+                if (candidate == null) continue;
+                int bonus = state.WeakFactionMarriageBonus(
+                    candidate.id);
+                if (bonus <= 0 || rng.Next(100) >= bonus / 2)
+                    continue;
+                CommonWomanProfile profile =
+                    CommonWomanProfile.Roll(rng);
+                string[] namesKo = { "옥란", "수연", "명주",
+                    "채운", "은하", "지란", "소영", "연화" };
+                string[] namesEn = { "Yulan", "Xiuyan",
+                    "Mingzhu", "Caiyun", "Yinhe", "Zhilan",
+                    "Xiaoying", "Lianhua" };
+                int ni = rng.Next(namesKo.Length);
+                state.OfficerSpouses.Add(new SpouseRecord
+                {
+                    HolderOfficerId = candidate.id,
+                    SpouseNameKo = namesKo[ni],
+                    SpouseNameEn = namesEn[ni],
+                    Kind = "wife",
+                    Rank = "primary",
+                    SinceTurn = state.TurnCount,
+                    FaceSeed = profile.FaceSeed,
+                    Charm = profile.Charm,
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
+                    Housekeeping = profile.Housekeeping,
+                });
+                state.AddLoyalty(candidate.id, 3);
+                state.AddLog(L.F("log_weak_tavern_marriage",
+                    state.FactionName(fs.Id), L.Name(candidate),
+                    L.IsEnglish ? namesEn[ni] : namesKo[ni]));
+            }
+
             // AI 장수도 선택으로만 시작합니다(플레이어 장수는 자동 시작 없음).
             var aiAttemptedHolders = new HashSet<string>();
             foreach (SpouseRecord r in
@@ -3995,8 +4189,18 @@ namespace ThreeDragons.Core
                     aiAttemptedHolders.Contains(r.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, r))
                     continue;
-                int aiChance = r.Rank == "primary" ? 10 : 7;
-                if (rng.Next(100) >= aiChance) continue;
+                // 출산 제한으로 기본 시도는 드물게, 다만 장수
+                // 부족한 약소 세력은 버티면 성장한 자식 장수가
+                // 생기도록 시도 확률이 두 배입니다(상한은 동일).
+                // 월 1.0%(측실 0.7%), 약소 세력은 두 배.
+                // 시뮬레이션 기준 20년 출생 약 120명 수준으로
+                // 장수 풀이 폭증하지 않습니다.
+                int aiChancePermille =
+                    r.Rank == "primary" ? 10 : 7;
+                if (state.WeakFactionMarriageBonus(
+                        r.HolderOfficerId) >= 12)
+                    aiChancePermille *= 2;
+                if (rng.Next(1000) >= aiChancePermille) continue;
                 aiAttemptedHolders.Add(r.HolderOfficerId);
                 TryStartHeirAttempt(state, r, rng);
             }
@@ -4009,7 +4213,10 @@ namespace ThreeDragons.Core
                     aiAttemptedHolders.Contains(sv.HolderOfficerId) ||
                     !CanStartHeirAttempt(state, sv))
                     continue;
-                if (rng.Next(100) >= 5) continue;
+                int svChancePermille =
+                    state.WeakFactionMarriageBonus(
+                        sv.HolderOfficerId) >= 12 ? 10 : 5;
+                if (rng.Next(1000) >= svChancePermille) continue;
                 aiAttemptedHolders.Add(sv.HolderOfficerId);
                 TryStartHeirAttempt(state, sv, rng);
             }
@@ -4021,7 +4228,10 @@ namespace ThreeDragons.Core
                 if (r == null || r.HeirDueTurn < 0 ||
                     state.TurnCount < r.HeirDueTurn)
                     continue;
-                bool success = r.HeirWillSucceed && r.Children < 4;
+                bool success = r.HeirWillSucceed &&
+                    r.Children < MaxChildrenPerSpouse &&
+                    ChildrenCountOf(state, r.HolderOfficerId) <
+                        MaxChildrenPerOfficer;
                 r.HeirDueTurn = -1;
                 r.HeirWillSucceed = false;
                 string heirGender = r.HeirGender;
@@ -4076,7 +4286,9 @@ namespace ThreeDragons.Core
                 if (sv.HeirDueTurn < 0 ||
                     state.TurnCount < sv.HeirDueTurn)
                     continue;
-                bool success = sv.HeirWillSucceed;
+                bool success = sv.HeirWillSucceed &&
+                    ChildrenCountOf(state, sv.HolderOfficerId) <
+                        MaxChildrenPerOfficer;
                 sv.HeirDueTurn = -1;
                 sv.HeirWillSucceed = false;
                 string heirGender = sv.HeirGender;

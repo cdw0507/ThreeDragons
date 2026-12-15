@@ -3116,6 +3116,38 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 약소 세력 혼인 경로 보정(%p). 장수가 부족한 나라의
+        /// 무장은 녹봉(돈)으로 아내를 사는 부익부빈익빈 경로가
+        /// 아니라 약탈·포로·도박 담보·주점 만남 같은 경로로
+        /// 배우자를 더 쉽게 얻습니다. 배우자가 없을 때 전액,
+        /// 한 명이면 절반, 두 명 이상이면 0이라 처첩 축적에는
+        /// 보정이 붙지 않습니다. 소속 장수 6명 이하 +30,
+        /// 10명 이하 +24, 16명 이하 +18, 25명 이하 +12,
+        /// 40명 이하 +6, 그 이상 0입니다.
+        /// </summary>
+        public int WeakFactionMarriageBonus(string officerId)
+        {
+            string factionId;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.TryGetValue(officerId, out factionId) ||
+                string.IsNullOrEmpty(factionId) ||
+                factionId == "Neutral")
+                return 0;
+            int spouses = 0;
+            foreach (SpouseRecord r in OfficerSpouses)
+                if (r != null && r.HolderOfficerId == officerId)
+                    spouses++;
+            if (spouses >= 2) return 0;
+            int officers = OfficerCountOf(factionId);
+            int bonus = officers <= 6 ? 30
+                : officers <= 10 ? 24
+                : officers <= 16 ? 18
+                : officers <= 25 ? 12
+                : officers <= 40 ? 6 : 0;
+            return spouses == 1 ? bonus / 2 : bonus;
+        }
+
+        /// <summary>
         /// 포로 가문 부인/성인 딸을 정실·측실·하인으로 빼앗는
         /// AI 선택 확률(%). 신뢰도가 낮을수록 크게 오릅니다.
         /// 신뢰도 15면 부인 65%·딸 77%, 60이면 20%·32%,
@@ -3125,7 +3157,8 @@ namespace ThreeDragons.Core
             string kind)
         {
             int chance = 88 - TrustOf(holderOfficerId) -
-                CharmVirtueBiasOf(holderOfficerId);
+                CharmVirtueBiasOf(holderOfficerId) +
+                WeakFactionMarriageBonus(holderOfficerId);
             if (kind == "wife") chance -= 8;
             else if (kind == "daughter") chance += 4;
             else if (kind == "daughter_wife") chance += 8;
@@ -3142,7 +3175,8 @@ namespace ThreeDragons.Core
             string kind)
         {
             int chance = 92 - TrustOf(winnerOfficerId) -
-                CharmVirtueBiasOf(winnerOfficerId);
+                CharmVirtueBiasOf(winnerOfficerId) +
+                WeakFactionMarriageBonus(winnerOfficerId);
             if (kind == "daughter_wife") chance += 8;
             return Math.Max(5, Math.Min(90, chance));
         }
@@ -3294,9 +3328,14 @@ namespace ThreeDragons.Core
             int commanderTrust = commander != null
                 ? TrustOf(commander.id) : rulerTrust;
             int trust = (rulerTrust * 2 + commanderTrust) / 3;
+            // 장수 부족한 약소 세력은 약탈이 배우자·병력 확보
+            // 경로라 약탈 선택 확률도 함께 오릅니다.
+            int weakBonus = WeakFactionMarriageBonus(
+                commander != null ? commander.id
+                    : ruler != null ? ruler.id : "") / 2;
             return Math.Max(0, Math.Min(85,
                 (85 - trust) * 11 / 10 -
-                WeightedCharmBias(ruler, commander)));
+                WeightedCharmBias(ruler, commander) + weakBonus));
         }
 
         /// <summary>

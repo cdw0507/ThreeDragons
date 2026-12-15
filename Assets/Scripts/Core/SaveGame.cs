@@ -217,6 +217,7 @@ namespace ThreeDragons.Core
         public bool is_historical; public bool naming_pending;
         public string historical_child_officer;
         public string gender; public string officer_id;
+        public string portrait_id;
     }
 
     [Serializable]
@@ -766,6 +767,7 @@ namespace ThreeDragons.Core
                             child.HistoricalChildOfficerId ?? "",
                         gender = child.Gender ?? "male",
                         officer_id = child.OfficerId ?? "",
+                        portrait_id = child.PortraitId ?? "",
                     });
             foreach (PendingCaptureMarriage ev in
                      state.PendingCaptureMarriages)
@@ -1067,6 +1069,7 @@ namespace ThreeDragons.Core
                             Gender = sc.gender == "female"
                                 ? "female" : "male",
                             OfficerId = sc.officer_id,
+                            PortraitId = sc.portrait_id ?? "",
                         });
                 }
             state.Year = d.year > 0 ? d.year : scenario.year;
@@ -1890,6 +1893,7 @@ namespace ThreeDragons.Core
                         Gender = sc.gender == "female"
                             ? "female" : "male",
                         OfficerId = sc.officer_id ?? "",
+                        PortraitId = sc.portrait_id ?? "",
                         NamingPending = sc.naming_pending &&
                             !sc.is_historical,
                     });
