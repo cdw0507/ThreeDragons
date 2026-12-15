@@ -19,8 +19,9 @@ namespace ThreeDragons.UI
     ///   주변 순찰이 몰려옵니다. 순찰 2명 이상 모이면 뒷병력이
     ///   그물을 던지고, 맞으면 포로가 됩니다. 경보 중에는 시간이
     ///   지날수록 건물에서 추가 순찰이 나와 출구까지 추격합니다.
-    /// - 지력 100: 궁전호위병으로 변복해 감시범위 안에서도
-    ///   위협이 없습니다. 지력 95~99: 건물별 둘러대기 대사를
+    /// - 지력 100: 아무도 의심하지 않습니다. 순찰 감시·대사·
+    ///   경계·추격·그물이 전부 무효라 건물 중심 2초 조사와
+    ///   탈출만 하면 임무 완수입니다. 지력 95~99: 건물별 둘러대기 대사를
     ///   여러 개 준비해 같은 순찰자에게 3번까지 적당히
     ///   둘러대기에 성공하고, 4번째부터 빨간 의심 단계가 됩니다.
     ///   지력 95 미만: 건물별 변복(농사꾼/장사꾼/관청호위병)
@@ -154,6 +155,9 @@ namespace ThreeDragons.UI
         private Officer _executor;
         private int _intel = 40;
         private int _might = 50;
+        // 지력 100: 아무도 의심하지 않음 — 감시/대사/경계/
+        // 추격/그물 전부 무효, 조사와 탈출만 하면 됩니다.
+        private bool PerfectIntel { get { return _intel >= 100; } }
         private Text _ambushPrompt;
         private bool _isCapital;
         private Phase _phase = Phase.Intro;
@@ -611,8 +615,9 @@ namespace ThreeDragons.UI
                 style = L.Get("spy_inf_style_intel");
             else
                 style = L.Get("spy_inf_style_balanced");
-            // 지력 95+ 특전은 인트로 변복 문구에 이미 표시됨
             string perks = "";
+            if (PerfectIntel)
+                perks += "\n" + L.Get("spy_inf_perk_intel100");
             if (_might >= 95)
                 perks += "\n" + L.Get("spy_inf_perk_might95");
             return L.F("spy_inf_style_header", _might, _intel) +
@@ -1035,7 +1040,7 @@ namespace ThreeDragons.UI
                 // 시체 발견: 뒤에서 급습해 조용히 처리했어도 다른
                 // 순찰자가 순찰 루트에서 쓰러진 병력을 발견하면
                 // 빨간 경계 상태가 됩니다 (즉시 경보는 아님).
-                if (!_alarm)
+                if (!_alarm && !PerfectIntel)
                 {
                     Corpse seenCorpse = null;
                     foreach (Corpse corpse in _corpses)
@@ -1056,7 +1061,7 @@ namespace ThreeDragons.UI
                     else p.CorpseSeen = 0f;
                 }
                 // 경보 중 접촉하면 느려짐 (그물이 본 포획 수단)
-                if (p.Alerted &&
+                if (!PerfectIntel && p.Alerted &&
                     Vector2.Distance(p.Pos, _playerPos) < 38f)
                     _slowTimer = Math.Max(_slowTimer,
                         _might >= 95 ? 0.25f : 0.5f);
@@ -1074,11 +1079,13 @@ namespace ThreeDragons.UI
         private void UpdateExposure(Patrol p, bool seesPlayer,
             float dt)
         {
-            if (_intel >= 100 && !_alarm)
+            if (PerfectIntel)
             {
-                // 궁전호위병 변복: 감시범위 안에서도 위협 없음
+                // 지력 100: 아무도 의심하지 않음. 감시범위·
+                // 대사·의심·경보 전부 무효입니다.
                 p.Exposure = 0f;
                 p.Suspicious = false;
+                p.Alerted = false;
                 return;
             }
             if (p.Alerted)
@@ -1196,6 +1203,7 @@ namespace ThreeDragons.UI
         private void MovePatrol(Patrol p, bool seesPlayer, float dt)
         {
             float security = _cs != null ? _cs.Security : 50;
+            if (PerfectIntel) p.Alerted = false;
             if (p.Alerted)
             {
                 float speed = (168f + security * 0.35f) *
@@ -1203,7 +1211,7 @@ namespace ThreeDragons.UI
                 ChaseAlongRoads(p, speed, dt, 34f);
                 return;
             }
-            if (p.Suspicious && seesPlayer)
+            if (!PerfectIntel && p.Suspicious && seesPlayer)
             {
                 // 의심 단계: 도로를 따라 천천히 접근
                 ChaseAlongRoads(p, _redAlert ? 98f : 62f, dt, 70f);
@@ -1227,7 +1235,7 @@ namespace ThreeDragons.UI
             {
                 p.WaypointIndex =
                     (p.WaypointIndex + 1) % p.Waypoints.Count;
-                p.PauseTimer = _redAlert
+                p.PauseTimer = _redAlert && !PerfectIntel
                     ? 0.25f + (float)_rng.NextDouble() * 0.35f
                     : 0.9f + (float)_rng.NextDouble() * 1.1f;
                 return;
@@ -1235,7 +1243,7 @@ namespace ThreeDragons.UI
             p.Facing = delta.normalized;
             float patrolSpeed = (86f + security * 0.30f) *
                                 p.SpeedJitter *
-                                (_redAlert ? 1.5f : 1f);
+                                (_redAlert && !PerfectIntel ? 1.5f : 1f);
             p.Pos += p.Facing * patrolSpeed * dt;
         }
 
@@ -1291,7 +1299,10 @@ namespace ThreeDragons.UI
                 ConeRange * 1.25f);
             p.Cone.pivot = new Vector2(0f, 0.5f);
             Color coneColor;
-            if (p.Alerted)
+            if (PerfectIntel)
+                // 무의심: 감시범위가 옅은 청록으로만 표시됨
+                coneColor = new Color(0.45f, 0.85f, 0.75f, 0.13f);
+            else if (p.Alerted)
                 coneColor = new Color(1f, 0.22f, 0.18f, 0.42f);
             else if (_redAlert)
                 coneColor = new Color(1f, 0.32f, 0.22f, 0.38f);
@@ -1306,13 +1317,14 @@ namespace ThreeDragons.UI
                 coneColor = new Color(1f, 0.9f, 0.45f, 0.28f);
             if (p.ConeImage != null) p.ConeImage.color = coneColor;
             if (p.Mark != null)
-                p.Mark.text = p.Alerted || _redAlert ? "!"
+                p.Mark.text = PerfectIntel ? ""
+                    : p.Alerted || _redAlert ? "!"
                     : p.Suspicious ? "?"
                     : p.Exposure > 0.4f ? "?" : "";
             if (p.BodyImage != null)
-                p.BodyImage.color = p.Alerted
+                p.BodyImage.color = !PerfectIntel && p.Alerted
                     ? new Color(0.72f, 0.28f, 0.25f)
-                    : _redAlert
+                    : !PerfectIntel && _redAlert
                         ? new Color(0.62f, 0.34f, 0.34f)
                         : new Color(0.30f, 0.38f, 0.62f);
         }
@@ -1323,7 +1335,7 @@ namespace ThreeDragons.UI
         /// 또 다른 시체가 발견되면 타이머가 10초로 갱신됩니다.</summary>
         private void EnterRedAlert(Patrol finder)
         {
-            if (_phase != Phase.Playing || _alarm) return;
+            if (PerfectIntel || _phase != Phase.Playing || _alarm) return;
             bool first = !_redAlert;
             _redAlert = true;
             _redAlertTimer = 10f;
@@ -1369,6 +1381,7 @@ namespace ThreeDragons.UI
 
         private void UpdateRedAlert(float dt)
         {
+            if (PerfectIntel) { _redAlert = false; return; }
             if (!_redAlert || _alarm) return;
             _redAlertTimer -= dt;
             if (_redAlertTimer > 0f) return;
@@ -1387,7 +1400,7 @@ namespace ThreeDragons.UI
 
         private void RaiseAlarm(Patrol source, string reason)
         {
-            if (_phase != Phase.Playing) return;
+            if (PerfectIntel || _phase != Phase.Playing) return;
             bool first = !_alarm;
             _alarm = true;
             _redAlert = false;
@@ -1420,7 +1433,7 @@ namespace ThreeDragons.UI
 
         private void UpdateAlarm(float dt)
         {
-            if (!_alarm) return;
+            if (PerfectIntel || !_alarm) return;
             _alarmTime += dt;
             // 시간이 지날수록 건물에서 추가 순찰이 나와 추격
             int due = (int)(_alarmTime / 12f);
@@ -1441,6 +1454,7 @@ namespace ThreeDragons.UI
 
         private void TryThrowNets(float dt)
         {
+            if (PerfectIntel) return;
             // 순찰 2명 이상 모이면 뒷병력이 그물 발사
             var alerted = new List<Patrol>();
             foreach (Patrol p in _patrols)
@@ -1535,6 +1549,12 @@ namespace ThreeDragons.UI
             KillPatrol(best);
             if (fromBehind)
             {
+                _status.text = L.Get("spy_inf_silent_kill");
+                SoundManager.Ensure().PlaySfx("thud");
+            }
+            else if (PerfectIntel)
+            {
+                // 지력 100: 정면으로 처리해도 아무도 의심 안 함
                 _status.text = L.Get("spy_inf_silent_kill");
                 SoundManager.Ensure().PlaySfx("thud");
             }
@@ -1865,18 +1885,22 @@ namespace ThreeDragons.UI
                     (_carrying != null
                         ? " · " + L.Get("spy_inf_carrying_short")
                         : ""), checks,
-                _alarm ? L.Get("spy_inf_alarm_on")
+                PerfectIntel ? L.Get("spy_inf_no_suspicion")
+                : _alarm ? L.Get("spy_inf_alarm_on")
                        : _redAlert
                            ? L.F("spy_inf_red_alert_hud",
                                  (int)Math.Ceiling(_redAlertTimer))
                            : L.Get("spy_inf_alarm_off"));
-            if (_intel >= 95 && _intel < 100)
+            if (PerfectIntel)
+                _hud.text += " · " +
+                    L.Get("spy_inf_perk_hud_intel100");
+            else if (_intel >= 95)
                 _hud.text += " · " +
                     L.Get("spy_inf_perk_hud_intel");
             if (_might >= 95)
                 _hud.text += " · " +
                     L.Get("spy_inf_perk_hud_might");
-            _hud.color = _alarm || _redAlert
+            _hud.color = !PerfectIntel && (_alarm || _redAlert)
                 ? new Color(1f, 0.55f, 0.45f) : UiFactory.TextMain;
         }
 
