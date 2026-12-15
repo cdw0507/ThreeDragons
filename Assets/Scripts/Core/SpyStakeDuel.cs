@@ -668,9 +668,11 @@ namespace ThreeDragons.Core
                         SpyStakeDuel.FamilyBondOf(State, loser.OfficerId) -
                         20));
                 // 가족 담보를 빼앗긴 쪽은 승자를 향해 원한이 깊어집니다.
-                // 딸/아내를 차례로 잃으면 누적되어 악연(60+)이 됩니다.
-                int grudgeDelta = kind == "daughter_wife" ? 70
-                    : kind == "wife" ? 40 : 30;
+                // 아내/첩/딸 누구든 빼앗긴 인원수만큼(1명당 30)
+                // 누적되어, 두 명을 잃으면 악연(60+)이 됩니다.
+                // 딸만 걸어 한 명을 잃으면 그만큼만 쌓입니다.
+                int takenCount = kind == "daughter_wife" ? 2 : 1;
+                int grudgeDelta = takenCount * 30;
                 State.AddPairGrudge(loser.OfficerId, winner.OfficerId,
                     grudgeDelta);
                 FamilyDecisionPending = true;
