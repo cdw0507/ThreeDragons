@@ -993,21 +993,46 @@ namespace ThreeDragons.Core
             }
         }
 
-        /// <summary>장수 월급: 개인돈으로 쌓입니다. 계급이 높을수록 많습니다.
-        /// 봉록은 세력 수입에 포함된 것으로 보고 세력 자금에서 따로
-        /// 차감하지 않습니다(경제 밸런스 유지).</summary>
+        /// <summary>장수 녹봉: 직급(계급 단계)과 직책(군주/군사/
+        /// 모사)에 따라 매월 개인돈으로 지급됩니다. 봉록은 세력
+        /// 수입에 포함된 것으로 보고 세력 자금에서 따로 차감하지
+        /// 않습니다. 자산 인플레이션 방지를 위해 지급 후 개인돈
+        /// 초과분을 무관은 사병, 문관은 책에 자동 지출합니다.</summary>
+        public static int SalaryOf(GameState state, string officerId)
+        {
+            int pay = 12 + state.RankTierOf(officerId) * 10;
+            string factionId;
+            FactionState f;
+            if (state.OfficerFaction.TryGetValue(officerId,
+                    out factionId) &&
+                state.Factions.TryGetValue(factionId, out f))
+            {
+                if (officerId == f.RulerOfficerId) pay += 30;
+                else if (officerId == f.StrategistOfficerId)
+                    pay += 20;
+                else if (f.AdvisorOfficerIds != null &&
+                         f.AdvisorOfficerIds.Contains(officerId))
+                    pay += 12;
+            }
+            return pay;
+        }
+
         private static void ProcessOfficerPay(GameState state)
         {
             foreach (string id in
                      new List<string>(state.OfficerFaction.Keys))
             {
-                int pay = 4 + state.RankTierOf(id) * 3;
-                // 도박 빚은 월급에서 먼저 상환됩니다.
+                if (state.DeadOfficers.Contains(id) ||
+                    state.PrisonerOf.ContainsKey(id))
+                    continue;
+                int pay = SalaryOf(state, id);
+                // 도박 빚은 녹봉에서 먼저 상환됩니다.
                 int repay = Math.Min(state.GamblingDebtOf(id), pay);
                 if (repay > 0)
                     state.OfficerGamblingDebt[id] =
                         state.GamblingDebtOf(id) - repay;
                 state.AddPersonalGold(id, pay - repay);
+                OfficerLife.AutoSpendPersonalGold(state, id);
             }
         }
 

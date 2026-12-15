@@ -259,6 +259,7 @@ namespace ThreeDragons.UI
         private float _speed = 1f;
         private bool _duelFought;
         private bool _duelPlayerWon;
+        private bool _duelRetryUsed; // 사병 재도전 1회
         private bool _duelAuto;
         private float _defMorale = 1f;
         private float _atkMorale = 1f;
@@ -2830,6 +2831,22 @@ namespace ThreeDragons.UI
                 (e.Hp <= e.MaxHp * 0.25f || p.Hp <= p.MaxHp * 0.25f))
             {
                 _duelPlayerWon = e.Hp / e.MaxHp <= p.Hp / p.MaxHp;
+                // 사병 보너스 기회: 직접 일기토에서 지면 사병
+                // 100명이 난입해 체력 절반으로 한 번 더 싸웁니다.
+                if (!_duelPlayerWon && !_duelAuto &&
+                    !_duelRetryUsed && _setup.State != null &&
+                    OfficerLife.ConsumeRetryTroops(
+                        _setup.State, _setup.Attacker.id))
+                {
+                    _duelRetryUsed = true;
+                    p.Hp = p.MaxHp * 0.5f;
+                    p.Exhausted = false;
+                    p.Stamina = p.MaxStamina;
+                    _atkHp = p.Hp;
+                    SetStatus(L.F("retry_private_troops_msg",
+                        OfficerLife.RetryTroopCost));
+                    return;
+                }
                 if (_duelPlayerWon) _defMorale = Math.Max(0.7f, _defMorale - 0.12f);
                 else _atkMorale = Math.Max(0.7f, _atkMorale - 0.12f);
                 EndDuel();

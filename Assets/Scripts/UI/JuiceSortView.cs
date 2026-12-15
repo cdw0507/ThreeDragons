@@ -107,7 +107,7 @@ namespace ThreeDragons.UI
                 : null;
             _politics = executor != null
                 ? Mathf.RoundToInt(
-                    _state.EffectiveStat(executor, "politics"))
+                    _state.ManualStat(executor, "politics"))
                 : 50;
             // 정치가 높으면 색이 늘지만 빈 병·힌트·되돌리기도 늘어납니다.
             _colorCount = _politics >= 80 ? 6

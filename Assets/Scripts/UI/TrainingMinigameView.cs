@@ -95,7 +95,7 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, GameState.CityCommand.Train);
             }
             int leadership = _executor != null
-                ? _state.EffectiveStat(_executor, "leadership") : 50;
+                ? _state.ManualStat(_executor, "leadership") : 50;
             // 통솔이 높을수록 신호가 명확해 제한 시간이 넉넉합니다.
             _timeLimit = 30f + leadership / 5f;
             _timeLeft = _timeLimit;
@@ -407,7 +407,7 @@ namespace ThreeDragons.UI
             AutoProgressView.Show(
                 GetComponent<RectTransform>(),
                 L.Get("cmd_train_auto"), _executor,
-                _executor != null ? _state.EffectiveStat(
+                _executor != null ? _state.ManualStat(
                     _executor, "leadership") : 50,
                 L.Get("auto_cap_pass"), "🚩", OnPassAuto);
         }
@@ -428,7 +428,7 @@ namespace ThreeDragons.UI
             }
             // 도중 패스: 자동 성과 수준 하한으로 즉시 판정
             Finish(GameState.PassScore(Score(), _executor != null
-                ? _state.EffectiveStat(_executor, "leadership") : 50));
+                ? _state.ManualStat(_executor, "leadership") : 50));
         }
 
         private void Finish(float score)

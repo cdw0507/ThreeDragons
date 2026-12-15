@@ -368,6 +368,13 @@ namespace ThreeDragons.UI
                                 " · " + L.F("officer_private_troops",
                                     OfficerLife.PrivateTroopsOf(
                                         _state, o.id)) +
+                                " · " + L.F("officer_books",
+                                    OfficerLife.BooksOf(_state, o.id),
+                                    OfficerLife.BookBonusOf(
+                                        _state, o.id)) +
+                                " · " + L.F("officer_salary",
+                                    EconomyUnits.SalaryOf(
+                                        _state, o.id)) +
                                 "\n" + L.F("officer_items",
                                     string.Join(", ", OfficerLife
                                         .ItemsOf(_state, o.id)
@@ -412,11 +419,14 @@ namespace ThreeDragons.UI
             UiTheme.AddDivider(_detailPanel, y + 8f);
 
             OfficerStats stats = o.stats ?? new OfficerStats();
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), stats.leadership, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), stats.might, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), stats.intelligence, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), stats.politics, y); y -= 34f;
-            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), stats.charm, y); y -= 40f;
+            // 경험치로 오른 능력치는 고유값 뒤에 +N으로 따로 표시
+            int Growth(string key) => _state != null
+                ? _state.GrowthOf(o.id, key) : 0;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_leadership"), stats.leadership, y, Growth("leadership")); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_might"), stats.might, y, Growth("might")); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_intelligence"), stats.intelligence, y, Growth("intelligence")); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_politics"), stats.politics, y, Growth("politics")); y -= 34f;
+            UiFactory.CreateStatBar(_detailPanel, L.Get("stat_charm"), stats.charm, y, Growth("charm")); y -= 40f;
 
             OfficerSkill skill = _data != null ? _data.SkillOf(o) : null;
             string skillText = skill == null

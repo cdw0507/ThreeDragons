@@ -115,9 +115,9 @@ namespace ThreeDragons.UI
             if (executor != null)
             {
                 _leadership = Mathf.RoundToInt(
-                    _state.EffectiveStat(executor, "leadership"));
+                    _state.ManualStat(executor, "leadership"));
                 _charm = Mathf.RoundToInt(
-                    _state.EffectiveStat(executor, "charm"));
+                    _state.ManualStat(executor, "charm"));
             }
             _colorCount = _leadership >= 85 ? 5 : 4;
             _shotsTotal = 12 + _leadership / 12;

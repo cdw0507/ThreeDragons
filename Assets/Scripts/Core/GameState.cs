@@ -216,6 +216,11 @@ namespace ThreeDragons.Core
         // 단체 술 대접/연회 쿨다운(호감작 반복 방지).
         public Dictionary<string, int> OfficerPrivateTroops =
             new Dictionary<string, int>();
+        // 소장 책 권수: 문관이 녹봉으로 사 모읍니다. 고유능력치가
+        // 아니라 직접 미니게임에서만 실효 능력치 보너스로 작용하고
+        // 자동 처리에는 아무 효과가 없습니다.
+        public Dictionary<string, int> OfficerBooks =
+            new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastGroupDrinkTurn =
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastBanquetTurn =
@@ -4607,6 +4612,17 @@ namespace ThreeDragons.Core
                 GrowthOf(o.id, stat) +
                 OfficerLife.StatBonus(this, o.id, stat) -
                 EconomyUnits.StatPenaltyOf(this, o.id)));
+        }
+
+        /// <summary>직접 미니게임 전용 실효 능력치: 실효값 + 책 보너스.
+        /// 자동 처리(패스/구독/AI)는 EffectiveStat을 써서 책 효과가
+        /// 없습니다.</summary>
+        public int ManualStat(Officer o, string stat)
+        {
+            if (o == null) return 40;
+            return Math.Max(1, Math.Min(120,
+                EffectiveStat(o, stat) +
+                OfficerLife.BookBonusOf(this, o.id)));
         }
 
         public int EffectiveIntelligence(Officer o)

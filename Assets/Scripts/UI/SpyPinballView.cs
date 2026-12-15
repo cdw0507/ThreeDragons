@@ -118,7 +118,7 @@ namespace ThreeDragons.UI
             _executor = _state.BestSpyOfficer(_state.PlayerFactionId);
             _useTreasury = _state.CanUseTreasuryForOfficial;
             _intel = _executor != null
-                ? _state.EffectiveIntelligence(_executor) : 40;
+                ? _state.ManualStat(_executor, "intelligence") : 40;
             // 지력이 높을수록 공이 많고 배수가 큽니다.
             _ballsTotal = 2 + _intel / 25;          // 지력 40→3, 100→6
             _ballsLeft = _ballsTotal;

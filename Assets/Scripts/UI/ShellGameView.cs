@@ -129,7 +129,7 @@ namespace ThreeDragons.UI
                 _useTreasury = _state.CanUseTreasuryForOfficial;
             }
             _leadership = _executor != null
-                ? _state.EffectiveStat(_executor, "leadership") : 50;
+                ? _state.ManualStat(_executor, "leadership") : 50;
             // 통솔이 높을수록 잔 속을 엿볼 기회가 생깁니다.
             _peeksLeft = _leadership >= 90 ? 2
                 : _leadership >= 70 ? 1 : 0;

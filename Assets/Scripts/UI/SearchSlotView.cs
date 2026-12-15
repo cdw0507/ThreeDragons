@@ -80,8 +80,8 @@ namespace ThreeDragons.UI
         private float SearchStat()
         {
             return _executor != null && _state != null
-                ? _state.EffectiveIntelligence(_executor) * 0.7f +
-                  _state.EffectiveStat(_executor, "charm") * 0.3f : 50f;
+                ? _state.ManualStat(_executor, "intelligence") * 0.7f +
+                  _state.ManualStat(_executor, "charm") * 0.3f : 50f;
         }
         private int _spinsLeft = 3;
         private int _bet = 5;
@@ -447,7 +447,7 @@ namespace ThreeDragons.UI
         private int Intel()
         {
             return _executor != null && _state != null
-                ? _state.EffectiveIntelligence(_executor) : 50;
+                ? _state.ManualStat(_executor, "intelligence") : 50;
         }
 
         // 확률표는 지력과 무관하게 동일합니다. 지력은 릴 속도와
@@ -1545,7 +1545,7 @@ namespace ThreeDragons.UI
                     : "fund_source_personal")) +
                 " · " + L.F("slot_intel_bonus",
                     _executor != null
-                        ? _state.EffectiveIntelligence(_executor)
+                        ? _state.ManualStat(_executor, "intelligence")
                         : 50,
                     _slowmoCharges);
             if (_fundButton != null)
@@ -1588,7 +1588,7 @@ namespace ThreeDragons.UI
                 AutoProgressView.Show(
                     GetComponent<RectTransform>(),
                     L.Get("cmd_search"), _executor,
-                    _executor != null ? _state.EffectiveStat(
+                    _executor != null ? _state.ManualStat(
                         _executor, "charm") : 50,
                     L.Get("auto_cap_pass"), "🎰", FinishAuto);
                 return;

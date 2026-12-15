@@ -173,6 +173,7 @@ namespace ThreeDragons.UI
         private bool _isCapital;
         private Phase _phase = Phase.Intro;
         private bool _applied;
+        private bool _retryUsed; // 사병 재도전은 임무당 1회
         private string _resultMsg;
         private float _playTime;
         private float _alarmTime;       // 경보 지속 시간(증원 타이머)
@@ -277,9 +278,9 @@ namespace ThreeDragons.UI
                 target.Def.capital_city_id == city.id;
             _executor = _state.BestSpyOfficer(_state.PlayerFactionId);
             _intel = _executor != null
-                ? _state.EffectiveIntelligence(_executor) : 40;
+                ? _state.ManualStat(_executor, "intelligence") : 40;
             _might = _executor != null
-                ? _state.EffectiveMight(_executor) : 50;
+                ? _state.ManualStat(_executor, "might") : 50;
             ItemDef horse = _executor != null
                 ? OfficerLife.HorseOf(_state, _executor.id) : null;
             _hasHorse = horse != null;
@@ -2468,6 +2469,74 @@ namespace ThreeDragons.UI
         }
 
         private void Finish(bool caught)
+        {
+            if (_applied) return;
+            // 사병 보너스 기회: 직접 플레이에서 발각돼 도망/포로가
+            // 되거나 정보를 다 못 모았으면, 정산 전에 사병 100명을
+            // 써서 처음부터 재도전할 수 있습니다. 자동은 해당 없음.
+            bool allDone = _buildings.TrueForAll(b => b.Done);
+            if (!_auto && !_retryUsed && _executor != null &&
+                (caught || !allDone) &&
+                OfficerLife.CanRetryWithPrivateTroops(
+                    _state, _executor.id))
+            {
+                _phase = Phase.Done;
+                ShowRetryOffer(caught);
+                return;
+            }
+            ApplyFinish(caught);
+        }
+
+        private void ShowRetryOffer(bool caught)
+        {
+            if (_passButton != null)
+                _passButton.gameObject.SetActive(false);
+            RectTransform panel = UiFactory.CreatePanel(_root,
+                "RetryOffer", new Color(0.08f, 0.09f, 0.14f, 0.96f));
+            Place(panel, 0, -20, 860, 360);
+            Text desc = UiFactory.CreateText(panel, "Desc",
+                L.F("spy_inf_retry_offer",
+                    OfficerLife.RetryTroopCost,
+                    OfficerLife.PrivateTroopsOf(
+                        _state, _executor.id)),
+                19, UiFactory.TextMain, TextAnchor.MiddleCenter);
+            Place(desc.rectTransform, 0, 80, 780, 160);
+            Button retry = UiFactory.CreateButton(panel, "Retry",
+                L.F("retry_private_troops",
+                    OfficerLife.RetryTroopCost),
+                20, UiFactory.Accent, () =>
+                {
+                    if (!OfficerLife.ConsumeRetryTroops(
+                            _state, _executor.id))
+                    {
+                        ApplyFinish(caught);
+                        return;
+                    }
+                    // 정산 없이 새 잠입으로 교체 (비용/행동은
+                    // 재도전 결과에서 한 번만 정산)
+                    RectTransform parent =
+                        _root.parent as RectTransform;
+                    Action<string> complete = _onComplete;
+                    _onComplete = null;
+                    Destroy(gameObject);
+                    SpyInfiltrationView view = Show(parent, _state,
+                        _city, complete);
+                    view._retryUsed = true;
+                });
+            Place(retry.GetComponent<RectTransform>(),
+                -190, -110, 340, 54);
+            Button settle = UiFactory.CreateButton(panel, "Settle",
+                L.Get("spy_inf_retry_accept_result"), 20,
+                UiFactory.PanelLight, () =>
+                {
+                    Destroy(panel.gameObject);
+                    ApplyFinish(caught);
+                });
+            Place(settle.GetComponent<RectTransform>(),
+                190, -110, 340, 54);
+        }
+
+        private void ApplyFinish(bool caught)
         {
             if (_applied) return;
             _applied = true;

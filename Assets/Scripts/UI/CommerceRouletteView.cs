@@ -123,7 +123,7 @@ namespace ThreeDragons.UI
             _executor = _state.BestOfficerForCommand(_city.id,
                 _state.PlayerFactionId, GameState.CityCommand.Commerce);
             _intel = _executor != null
-                ? _state.EffectiveIntelligence(_executor) : 40;
+                ? _state.ManualStat(_executor, "intelligence") : 40;
             _payoutScale = 1f + _intel / 250f;
             _spinsLeft = _intel >= 90 ? 4 : 3;
             BuildWheel();

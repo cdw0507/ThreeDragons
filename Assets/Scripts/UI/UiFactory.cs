@@ -520,6 +520,25 @@ namespace ThreeDragons.UI
             return content;
         }
 
+        /// <summary>능력치 바 한 줄. 성장 보너스가 있으면 숫자 뒤에
+        /// +N으로 따로 표시합니다 (예: 82+2).</summary>
+        public static void CreateStatBar(Transform parent, string label,
+            int value, float y, int growth)
+        {
+            CreateStatBar(parent, label, value, y);
+            if (growth <= 0) return;
+            Text num = null;
+            foreach (Transform child in parent)
+                if (child.name == "StatNum_" + label)
+                    num = child.GetComponent<Text>();
+            if (num == null) return;
+            num.text = value + "+" + growth;
+            num.color = new Color(0.45f, 0.95f, 0.55f);
+            RectTransform rt = num.rectTransform;
+            rt.anchoredPosition = new Vector2(-64f, rt.anchoredPosition.y);
+            rt.sizeDelta = new Vector2(56f, rt.sizeDelta.y);
+        }
+
         /// <summary>능력치 바 한 줄 (이름 + 바 + 숫자).</summary>
         public static void CreateStatBar(Transform parent, string label, int value, float y)
         {

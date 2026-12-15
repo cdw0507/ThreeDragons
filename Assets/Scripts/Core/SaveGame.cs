@@ -239,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 36;
+        public int version = 37;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -341,6 +341,9 @@ namespace ThreeDragons.Core
         public List<SaveRelation> pair_grudges =
             new List<SaveRelation>();
         public List<SaveRelation> pair_grudge_last_encounter =
+            new List<SaveRelation>();
+        // v37: 소장 책 권수 (구버전은 빈 값 기본)
+        public List<SaveRelation> officer_books =
             new List<SaveRelation>();
         // v35: 취기 단계+턴 인코딩
         public List<SaveRelation> officer_drunk =
@@ -812,6 +815,11 @@ namespace ThreeDragons.Core
                      state.PairGrudgeLastEncounterTurn)
                 d.pair_grudge_last_encounter.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach (KeyValuePair<string, int> kv in
+                     state.OfficerBooks)
+                if (kv.Value > 0)
+                    d.officer_books.Add(new SaveRelation
+                        { pair = kv.Key, value = kv.Value });
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerDrunk)
                 d.officer_drunk.Add(new SaveRelation
@@ -1332,6 +1340,14 @@ namespace ThreeDragons.Core
                             !string.IsNullOrEmpty(sr.pair))
                             state.PairGrudgeLastEncounterTurn[sr.pair] =
                                 sr.value;
+                state.OfficerBooks.Clear();
+                if (d.version >= 37 && d.officer_books != null)
+                    foreach (SaveRelation sr in d.officer_books)
+                        if (sr != null &&
+                            !string.IsNullOrEmpty(sr.pair))
+                            state.OfficerBooks[sr.pair] =
+                                Math.Max(0, Math.Min(
+                                    OfficerLife.BookCap, sr.value));
                 if (d.version >= 35 && d.officer_drunk != null)
                     foreach (SaveRelation sr in d.officer_drunk)
                         if (sr != null &&

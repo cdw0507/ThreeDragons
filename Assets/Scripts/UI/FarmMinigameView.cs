@@ -482,7 +482,7 @@ namespace ThreeDragons.UI
             Officer ex = _state != null && _city != null
                 ? DialogueLines.Executor(_state, _city, "politics") : null;
             return GameState.PassScore(score, ex != null
-                ? _state.EffectiveStat(ex, "politics") : 50);
+                ? _state.ManualStat(ex, "politics") : 50);
         }
 
         private void BeginGrow()
@@ -524,7 +524,7 @@ namespace ThreeDragons.UI
             AutoProgressView.Show(
                 GetComponent<RectTransform>(),
                 L.Get("cmd_cultivate_auto"), ex,
-                ex != null ? _state.EffectiveStat(ex, "politics")
+                ex != null ? _state.ManualStat(ex, "politics")
                            : 50,
                 L.Get("auto_cap_pass"), "🌾", OnQuitAuto);
         }

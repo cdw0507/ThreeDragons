@@ -348,6 +348,118 @@ namespace ThreeDragons.Core
             return msg;
         }
 
+        // ---------- 녹봉 자동 지출: 사병 / 책 ----------
+        // 자산 인플레이션 방지: 녹봉과 포상 등으로 개인돈이
+        // 예비금을 넘으면 매월 초과분을 무관은 사병, 문관은 책에
+        // 자동으로 씁니다 (플레이어 장수 포함, 예비금은 더 크게).
+        public const int BookCap = 40;
+        public const int RetryTroopCost = 100;
+
+        public static int BooksOf(GameState s, string officerId)
+        {
+            int v;
+            return s != null && !string.IsNullOrEmpty(officerId) &&
+                   s.OfficerBooks.TryGetValue(officerId, out v)
+                ? Math.Max(0, v) : 0;
+        }
+
+        /// <summary>책 보너스: 권수 제곱근 비례, 최대 +10.
+        /// 직접 미니게임에서만 적용됩니다.</summary>
+        public static int BookBonusOf(GameState s, string officerId)
+        {
+            int books = BooksOf(s, officerId);
+            if (books <= 0) return 0;
+            return Math.Min(10,
+                (int)Math.Round(Math.Sqrt(books) * 1.5));
+        }
+
+        public static int BookCost(int currentBooks)
+        {
+            return 25 + Math.Max(0, currentBooks) * 10;
+        }
+
+        /// <summary>무관 성향: 무력/통솔 우세. 문관: 지력/정치 우세.
+        /// 차이가 5 이내면 문무겸비로 반반 지출합니다.</summary>
+        public static int MartialLean(GameState s, Officer o)
+        {
+            if (o == null) return 0;
+            int martial = Math.Max(s.EffectiveStat(o, "might"),
+                s.EffectiveStat(o, "leadership"));
+            int civil = Math.Max(s.EffectiveStat(o, "intelligence"),
+                s.EffectiveStat(o, "politics"));
+            return martial - civil;
+        }
+
+        /// <summary>개인돈 초과분을 사병/책에 자동 지출합니다.</summary>
+        public static void AutoSpendPersonalGold(GameState s,
+            string officerId)
+        {
+            Officer o;
+            if (s == null || string.IsNullOrEmpty(officerId) ||
+                s.Data == null ||
+                !s.Data.OfficerById.TryGetValue(officerId, out o) ||
+                s.DeadOfficers.Contains(officerId) ||
+                s.PrisonerOf.ContainsKey(officerId))
+                return;
+            bool isPlayer = officerId == s.PlayerOfficerId ||
+                (s.PlayerFaction != null &&
+                 officerId == s.PlayerFaction.RulerOfficerId);
+            int reserve = isPlayer ? 200 : 80;
+            int excess = s.PersonalGoldOf(officerId) - reserve;
+            if (excess <= 0) return;
+            int budget = excess * (isPlayer ? 60 : 80) / 100;
+            if (budget <= 0) return;
+            int lean = MartialLean(s, o);
+            int troopBudget = lean > 5 ? budget
+                : lean < -5 ? 0 : budget / 2;
+            int bookBudget = budget - troopBudget;
+            // 무관: 사병 모집 (개인돈 1당 3명, 상한까지)
+            if (troopBudget > 0)
+            {
+                int room = PrivateTroopCap(s, o) -
+                    PrivateTroopsOf(s, officerId);
+                int gain = Math.Min(room, troopBudget * 3);
+                if (gain > 0)
+                {
+                    int cost = (gain + 2) / 3;
+                    if (s.SpendPersonalGold(officerId, cost))
+                        s.OfficerPrivateTroops[officerId] =
+                            PrivateTroopsOf(s, officerId) + gain;
+                    else
+                        bookBudget += troopBudget;
+                }
+                else bookBudget += troopBudget;
+            }
+            // 문관: 책 구입 (권수 오를수록 비싸짐, 상한 40권)
+            while (bookBudget > 0 && BooksOf(s, officerId) < BookCap)
+            {
+                int cost = BookCost(BooksOf(s, officerId));
+                if (cost > bookBudget) break;
+                if (!s.SpendPersonalGold(officerId, cost)) break;
+                s.OfficerBooks[officerId] =
+                    BooksOf(s, officerId) + 1;
+                bookBudget -= cost;
+            }
+        }
+
+        /// <summary>사병 재도전 가능 여부 (직접 플레이 보너스 기회).</summary>
+        public static bool CanRetryWithPrivateTroops(GameState s,
+            string officerId)
+        {
+            return PrivateTroopsOf(s, officerId) >= RetryTroopCost;
+        }
+
+        /// <summary>사병 100명을 소모해 재도전 기회를 씁니다.</summary>
+        public static bool ConsumeRetryTroops(GameState s,
+            string officerId)
+        {
+            if (!CanRetryWithPrivateTroops(s, officerId))
+                return false;
+            s.OfficerPrivateTroops[officerId] =
+                PrivateTroopsOf(s, officerId) - RetryTroopCost;
+            return true;
+        }
+
         private static List<Officer> OfficersPresent(GameState s,
             string cityId, string factionId, string excludeId)
         {

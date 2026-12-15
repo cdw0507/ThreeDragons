@@ -324,7 +324,7 @@ namespace ThreeDragons.UI
         {
             // 취하면 판단력이 떨어져 도박 실수가 늡니다.
             return _gambler != null
-                ? Math.Max(0, _state.EffectiveIntelligence(_gambler)
+                ? Math.Max(0, _state.ManualStat(_gambler, "intelligence")
                     - PlayerDrunk() * 12) : 50;
         }
 
