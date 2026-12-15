@@ -3450,11 +3450,96 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 외교 조건 혼인 성립: 아군 미혼 여성 장수를 상대 군주의
+        /// 첩(측실)/딸(정실)로 보내고 혼인동맹으로 기록합니다.
+        /// </summary>
+        public static bool ApplyOfferMarriage(GameState state,
+            string fromId, string toId, string rank)
+        {
+            if (state == null) return false;
+            var women = UnmarriedFemaleOfficers(state, fromId);
+            Officer targetRuler = state.RulerOf(toId);
+            if (women.Count == 0 || targetRuler == null) return false;
+            Officer bride = women[0];
+            AddOfficerSpouseRecord(state, targetRuler.id, bride.id,
+                fromId, rank,
+                state.RulerOf(fromId) != null
+                    ? state.RulerOf(fromId).id : "");
+            string targetCity;
+            if (!state.OfficerCity.TryGetValue(targetRuler.id,
+                    out targetCity) ||
+                string.IsNullOrEmpty(targetCity))
+            {
+                var cities = state.CitiesOf(toId);
+                targetCity = cities.Count > 0 ? cities[0].Id : "";
+            }
+            state.OfficerFaction[bride.id] = toId;
+            if (!string.IsNullOrEmpty(targetCity))
+                state.OfficerCity[bride.id] = targetCity;
+            state.OfficerLoyalty[bride.id] = 70;
+            string key = GameState.PairKey(fromId, toId);
+            state.MarriageAlliances.Add(key);
+            state.AddRelation(fromId, toId, rank == "primary" ? 25 : 15);
+            return true;
+        }
+
+        /// <summary>
         /// 계략 이혼: 손부인 사례처럼 거짓 정보(어머니가 오늘내일
         /// 한다는 등)를 흘려 혼인을 파탄 냅니다. 지력 기반 성공/
         /// 발각 확률. 성공하면 혼인동맹이 파탄 나지만, 발각되지
         /// 않으면 동맹 파기 적대감이 줄고 발각되면 크게 늘어납니다.
         /// </summary>
+        /// <summary>계략 이혼 성공 확률(%). 실행 판정과 동일식.</summary>
+        public static int PlotDivorceChance(GameState state,
+            string plotterFactionId, SpouseRecord spouse)
+        {
+            if (state == null || spouse == null) return 0;
+            int bestInt = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (kv.Value != plotterFactionId) continue;
+                Officer o;
+                if (!state.Data.OfficerById.TryGetValue(kv.Key, out o))
+                    continue;
+                bestInt = Math.Max(bestInt,
+                    state.EffectiveIntelligence(o));
+            }
+            Officer holder;
+            state.Data.OfficerById.TryGetValue(
+                spouse.HolderOfficerId, out holder);
+            int holderInt = holder != null
+                ? state.EffectiveIntelligence(holder) : 50;
+            int wifeInt = EffectiveSpouseIntelligence(state, spouse);
+            return Math.Max(5, Math.Min(90,
+                40 + (bestInt - (holderInt + wifeInt) / 2)));
+        }
+
+        /// <summary>계략 이혼 발각 확률(%). 실행 판정과 동일식.</summary>
+        public static int PlotDivorceDetectChance(GameState state,
+            string plotterFactionId, SpouseRecord spouse)
+        {
+            if (state == null || spouse == null) return 0;
+            int bestInt = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     state.OfficerFaction)
+            {
+                if (kv.Value != plotterFactionId) continue;
+                Officer o;
+                if (!state.Data.OfficerById.TryGetValue(kv.Key, out o))
+                    continue;
+                bestInt = Math.Max(bestInt,
+                    state.EffectiveIntelligence(o));
+            }
+            Officer holder;
+            state.Data.OfficerById.TryGetValue(
+                spouse.HolderOfficerId, out holder);
+            int holderInt = holder != null
+                ? state.EffectiveIntelligence(holder) : 50;
+            return Math.Max(5, Math.Min(85,
+                45 - (bestInt - holderInt) / 2));
+        }
+
         public static string PlotDivorce(GameState state,
             string plotterFactionId, SpouseRecord spouse, Random rng)
         {
@@ -3491,7 +3576,11 @@ namespace ThreeDragons.Core
                 out holderFaction);
             string originFaction = spouse.OriginFactionId;
             bool detected = rng.Next(100) < detectChance;
-            bool success = rng.Next(100) < successChance;
+            bool success = state.ConsumeOutcome(
+                GameState.PlotOutcomeKey(state.TurnCount,
+                    spouse.HolderOfficerId,
+                    spouse.SpouseOfficerId ?? womanName),
+                successChance, rng);
             if (!success)
             {
                 string fail = L.F(detected

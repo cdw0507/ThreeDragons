@@ -39,6 +39,8 @@ namespace ThreeDragons.Core
         // v30: 칭왕/칭제, 옥새/선양, 외교 신뢰도
         public int title_rank; public bool has_imperial_seal;
         public bool abdication_granted; public int diplomatic_trust;
+        // v34: 외교 쌀 조건 비축 증감
+        public int rice_delta;
     }
 
     [Serializable]
@@ -237,7 +239,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 33;
+        public int version = 34;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -408,6 +410,7 @@ namespace ThreeDragons.Core
                     has_imperial_seal = f.HasImperialSeal,
                     abdication_granted = f.AbdicationGranted,
                     diplomatic_trust = f.DiplomaticTrust,
+                    rice_delta = f.RiceDelta,
                 };
                 if (f.AdvisorOfficerIds != null)
                     sf.advisor_officer_ids.AddRange(f.AdvisorOfficerIds);
@@ -1098,6 +1101,8 @@ namespace ThreeDragons.Core
                         f.AbdicationGranted = sf.abdication_granted;
                         f.DiplomaticTrust = Math.Max(-100,
                             Math.Min(100, sf.diplomatic_trust));
+                        if (d.version >= 34)
+                            f.RiceDelta = sf.rice_delta;
                     }
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }

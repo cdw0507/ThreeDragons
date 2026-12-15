@@ -41,6 +41,8 @@ namespace ThreeDragons.Core
         public bool AbdicationGranted;
         // 외교 신뢰도: 동맹 배신 등으로 하락(음수), 외교 성공률에 반영
         public int DiplomaticTrust;
+        // 외교 쌀 조건 등으로 늘고 주는 비축 쌀 증감 (추정치에 가산)
+        public int RiceDelta;
         public string Id { get { return Def.id; } }
     }
 
@@ -311,6 +313,91 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> ResidenceDuty =
             new Dictionary<string, int>();
+
+        // 자문 예측용 사전 판정 결과: 키(상황|턴|대상) -> 실제 결과.
+        // 조언자가 예측을 말할 때 실제 결과를 먼저 굴려 두고,
+        // 명령 실행 시 그 결과를 소비합니다. 예측 정확도는 조언자
+        // 지력 비례(지력 100이면 항상 정확)이며 AdvisorCounsel 참고.
+        private readonly Dictionary<string, bool> _preRolledOutcomes =
+            new Dictionary<string, bool>();
+
+        /// <summary>실제 결과를 사전 판정해 보관하고 반환합니다.
+        /// 같은 키는 한 번만 굴립니다.</summary>
+        public bool PreRollOutcome(string key, int chancePercent,
+            System.Random rng)
+        {
+            bool existing;
+            if (_preRolledOutcomes.TryGetValue(key, out existing))
+                return existing;
+            if (rng == null) rng = new System.Random();
+            bool result = rng.Next(100) <
+                Math.Max(0, Math.Min(100, chancePercent));
+            _preRolledOutcomes[key] = result;
+            return result;
+        }
+
+        /// <summary>사전 판정 결과가 있으면 소비하고, 없으면 지금 굴립니다.</summary>
+        public bool ConsumeOutcome(string key, int chancePercent,
+            System.Random rng)
+        {
+            bool existing;
+            if (_preRolledOutcomes.TryGetValue(key, out existing))
+            {
+                _preRolledOutcomes.Remove(key);
+                return existing;
+            }
+            if (rng == null) rng = new System.Random();
+            return rng.Next(100) <
+                Math.Max(0, Math.Min(100, chancePercent));
+        }
+
+        /// <summary>사전 판정 폐기 (조건이 바뀌어 예측이 무효일 때).</summary>
+        public void DiscardPreRolled(string key)
+        {
+            _preRolledOutcomes.Remove(key);
+        }
+
+        public static string SearchOutcomeKey(int turn, string cityId)
+        { return "search|" + turn + "|" + cityId; }
+        public static string RecruitOutcomeKey(int turn, string officerId)
+        { return "recruit|" + turn + "|" + officerId; }
+        public static string PrisonerOutcomeKey(int turn, string officerId)
+        { return "prisoner|" + turn + "|" + officerId; }
+        public static string DiplomacyOutcomeKey(int turn, string fromId,
+            string toId, DiplomacyKind kind)
+        { return "diplomacy|" + turn + "|" + fromId + "|" + toId +
+                 "|" + (int)kind; }
+        public static string SpyOutcomeKey(int turn, string targetFactionId)
+        { return "spy|" + turn + "|" + targetFactionId; }
+        public static string PlotOutcomeKey(int turn, string holderId,
+            string spouseKey)
+        { return "plot|" + turn + "|" + holderId + "|" + spouseKey; }
+
+        /// <summary>탐색 명령 인재 발견 확률(%). 실행 판정과 동일식.</summary>
+        public int SearchDiscoveryChance(string factionId, string cityId)
+        {
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Search);
+            int stat = CommandStat(executor, CityCommand.Search) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
+            SkillEffects eff = SkillEffectsOf(executor);
+            if (FreeOfficers().Count == 0) return 0;
+            return Math.Max(0, Math.Min(100, 30 + stat / 3 +
+                (eff != null ? eff.search_bonus : 0)));
+        }
+
+        /// <summary>첩자 발각 확률(%). 실행 판정과 동일식.</summary>
+        public static int SpyDetectChance(int executorIntel, int betTier,
+            int level)
+        {
+            int detectChance = betTier >= 2 ? 45
+                : betTier == 1 ? 14 : 4;
+            detectChance -= executorIntel / 4;
+            if (level >= 3) detectChance += 6;
+            return Math.Max(2, Math.Min(70, detectChance));
+        }
 
         public FactionState PlayerFaction
         {
@@ -1550,7 +1637,8 @@ namespace ThreeDragons.Core
             PrisonerOrigin.Remove(officerId);
             PendingPrisoners.Remove(officerId);
             string msg;
-            if (recruit && rng.Next(100) < chance)
+            if (recruit && ConsumeOutcome(
+                    PrisonerOutcomeKey(TurnCount, officerId), chance, rng))
             {
                 string familyHolder;
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
@@ -1576,6 +1664,90 @@ namespace ThreeDragons.Core
                 if (!string.IsNullOrEmpty(origin))
                     AddRelation(captor, origin, 5);
                 msg = L.F("log_prisoner_released", L.Name(o));
+            }
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>포로 몸값 (능력 합 비례).</summary>
+        public int PrisonerRansomAmount(Officer o)
+        {
+            return 150 + TotalStats(o);
+        }
+
+        /// <summary>
+        /// 플레이어 포로 처우 확장판: recruit/release/ransom/execute.
+        /// 몸값은 원래 세력이 살아 있고 자금이 있을 때만 받고,
+        /// 처형은 원래 세력과 관계·외교 신뢰가 크게 떨어집니다.
+        /// </summary>
+        public string DecidePrisonerChoice(string officerId, string choice,
+            System.Random rng)
+        {
+            if (choice == "recruit" || choice == "release")
+                return DecidePrisoner(officerId, choice == "recruit", rng);
+            if (rng == null) rng = new System.Random();
+            string captor;
+            if (string.IsNullOrEmpty(officerId) ||
+                !PrisonerOf.TryGetValue(officerId, out captor)) return null;
+            Officer o;
+            if (Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o)) return null;
+            string origin;
+            PrisonerOrigin.TryGetValue(officerId, out origin);
+            PrisonerOf.Remove(officerId);
+            PrisonerOrigin.Remove(officerId);
+            PendingPrisoners.Remove(officerId);
+            string msg;
+            if (choice == "ransom")
+            {
+                FactionState captorState, originState;
+                int amount = PrisonerRansomAmount(o);
+                if (!string.IsNullOrEmpty(origin) &&
+                    Factions.TryGetValue(origin, out originState) &&
+                    originState.Alive && originState.Gold >= amount &&
+                    Factions.TryGetValue(captor, out captorState))
+                {
+                    originState.Gold -= amount;
+                    captorState.Gold += amount;
+                    AddRelation(captor, origin, -3);
+                    // 몸값으로 돌아온 장수는 원래 세력 수도에 복귀
+                    JoinFaction(officerId, origin, 70);
+                    msg = L.F("log_prisoner_ransom", L.Name(o), amount);
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(origin))
+                        AddRelation(captor, origin, 5);
+                    msg = L.F("log_prisoner_ransom_refused", L.Name(o));
+                }
+            }
+            else // execute
+            {
+                DeadOfficers.Add(officerId);
+                OfficerFaction.Remove(officerId);
+                OfficerCity.Remove(officerId);
+                OfficerLoyalty.Remove(officerId);
+                FactionState captorState;
+                if (Factions.TryGetValue(captor, out captorState))
+                    captorState.DiplomaticTrust = Math.Max(-100,
+                        captorState.DiplomaticTrust - 8);
+                if (!string.IsNullOrEmpty(origin))
+                {
+                    AddRelation(captor, origin, -25);
+                    FactionState originState;
+                    if (Factions.TryGetValue(origin, out originState) &&
+                        originState.RulerOfficerId == officerId)
+                        ChooseSuccessor(origin,
+                            L.F("reason_death", L.Name(o)));
+                }
+                // 처형은 아군 장수들에게도 부담: 충성도 소폭 하락
+                foreach (KeyValuePair<string, string> kv in
+                         new List<KeyValuePair<string, string>>(
+                             OfficerFaction))
+                    if (kv.Value == captor &&
+                        !IsPlayerOfficer(kv.Key))
+                        AddLoyalty(kv.Key, -2);
+                msg = L.F("log_prisoner_executed", L.Name(o));
             }
             AddLog(msg);
             return msg;
@@ -1818,7 +1990,8 @@ namespace ThreeDragons.Core
                 : kind == DiplomacyKind.NonAggression
                     ? "diplomacy_kind_nonaggression"
                     : "diplomacy_kind_peace");
-            if (rng.Next(100) < f.Chance)
+            if (ConsumeOutcome(DiplomacyOutcomeKey(TurnCount, fromId,
+                    toId, kind), f.Chance, rng))
             {
                 string key = PairKey(fromId, toId);
                 if (kind == DiplomacyKind.Alliance)
@@ -1851,6 +2024,174 @@ namespace ThreeDragons.Core
                 FactionName(toId), kindName, f.Chance);
             AddLog(rejected);
             return rejected;
+        }
+
+        /// <summary>외교 조건: 자금·쌀·명품·혼인(1=첩 측실, 2=딸 정실).</summary>
+        public class DiplomacyOfferTerms
+        {
+            public int Gold;
+            public int Rice;
+            public string ItemId = "";
+            public int Marriage; // 0 없음 / 1 첩 / 2 딸
+            public string Signature()
+            {
+                return Gold + "_" + Rice + "_" + (ItemId ?? "") +
+                    "_" + Marriage;
+            }
+        }
+
+        public static string DiplomacyOfferOutcomeKey(int turn,
+            string fromId, string toId, DiplomacyKind kind,
+            DiplomacyOfferTerms offer)
+        {
+            return "diplomacy_offer|" + turn + "|" + fromId + "|" +
+                toId + "|" + (int)kind + "|" +
+                (offer != null ? offer.Signature() : "none");
+        }
+
+        /// <summary>조건 가치 점수 (1점 ≈ 수락 확률 +1%).</summary>
+        public int OfferValuePoints(string fromId,
+            DiplomacyOfferTerms offer)
+        {
+            if (offer == null) return 0;
+            int points = offer.Gold / 25 + offer.Rice / 100;
+            if (!string.IsNullOrEmpty(offer.ItemId))
+            {
+                ItemDef item = OfficerLife.ItemById(offer.ItemId);
+                if (item != null)
+                    points += Math.Min(60, item.Price / 25);
+            }
+            if (offer.Marriage > 0)
+            {
+                var women = MarriageSystem.UnmarriedFemaleOfficers(
+                    this, fromId);
+                int charm = women.Count > 0
+                    ? EffectiveStat(women[0], "charm") : 40;
+                points += offer.Marriage >= 2
+                    ? 30 + charm / 4 : 18 + charm / 5;
+            }
+            return points;
+        }
+
+        /// <summary>조건을 건 제안의 수락 확률(%)과 필요 점수.
+        /// 필요 점수는 수락 확률 65%에 닿는 데 부족한 만큼입니다.</summary>
+        public int OfferChance(string fromId, string toId,
+            DiplomacyKind kind, DiplomacyOfferTerms offer,
+            out int requiredPoints, out int baseChance)
+        {
+            DiplomacyFactors f = DiplomacyAdvisor.Evaluate(this,
+                fromId, toId, kind);
+            baseChance = f.Chance;
+            requiredPoints = Math.Max(0, 65 - f.Chance);
+            if (!f.Eligible) return 0;
+            return Math.Max(5, Math.Min(95,
+                f.Chance + OfferValuePoints(fromId, offer)));
+        }
+
+        /// <summary>
+        /// 돈·쌀·명품·혼인 조건을 걸고 외교 제안. 수락될 때만
+        /// 조건을 지불합니다(자금·쌀 차감, 명품 양도, 혼인 성립).
+        /// </summary>
+        public string ProposeDiplomacyWithOffer(string fromId,
+            string toId, DiplomacyKind kind, DiplomacyOfferTerms offer,
+            System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            if (offer == null) offer = new DiplomacyOfferTerms();
+            FactionState from, to;
+            if (!Factions.TryGetValue(fromId, out from) ||
+                !Factions.TryGetValue(toId, out to) || !to.Alive)
+                return null;
+            if (from.Gold < offer.Gold ||
+                RiceStockOf(fromId) < offer.Rice) return null;
+            Officer ruler = RulerOf(fromId);
+            if (!string.IsNullOrEmpty(offer.ItemId) &&
+                (ruler == null ||
+                 !OfficerLife.Owns(this, ruler.id, offer.ItemId)))
+                return null;
+            if (offer.Marriage > 0 &&
+                MarriageSystem.UnmarriedFemaleOfficers(this, fromId)
+                    .Count == 0)
+                return null;
+            DiplomacyFactors f = DiplomacyAdvisor.Evaluate(this,
+                fromId, toId, kind);
+            if (!f.Eligible)
+            {
+                string blocked = L.F(
+                    f.BlockedKey ?? "diplomacy_blocked_invalid",
+                    FactionName(toId), f.RequiredRelation,
+                    GetRelation(fromId, toId));
+                AddLog(blocked);
+                return blocked;
+            }
+            int required, baseChance;
+            int chance = OfferChance(fromId, toId, kind, offer,
+                out required, out baseChance);
+            LastDiplomacyTurn[PairKey(fromId, toId) + "|" + (int)kind] =
+                TurnCount;
+            string kindName = L.Get(kind == DiplomacyKind.Alliance
+                ? "diplomacy_kind_alliance"
+                : kind == DiplomacyKind.NonAggression
+                    ? "diplomacy_kind_nonaggression"
+                    : "diplomacy_kind_peace");
+            bool accepted = ConsumeOutcome(
+                DiplomacyOfferOutcomeKey(TurnCount, fromId, toId, kind,
+                    offer), chance, rng);
+            if (!accepted)
+            {
+                AddRelation(fromId, toId,
+                    kind == DiplomacyKind.Peace ? -2 : -5);
+                string rejected = L.F("log_diplomacy_rejected",
+                    FactionName(toId), kindName, chance);
+                AddLog(rejected);
+                return rejected;
+            }
+            // 조건 지불
+            from.Gold -= offer.Gold;
+            to.Gold += offer.Gold;
+            from.RiceDelta -= offer.Rice;
+            to.RiceDelta += offer.Rice;
+            Officer targetRuler = RulerOf(toId);
+            if (!string.IsNullOrEmpty(offer.ItemId) && ruler != null &&
+                targetRuler != null)
+            {
+                HashSet<string> fromSet, toSet;
+                if (OfficerItems.TryGetValue(ruler.id, out fromSet))
+                    fromSet.Remove(offer.ItemId);
+                if (!OfficerItems.TryGetValue(targetRuler.id, out toSet))
+                {
+                    toSet = new HashSet<string>();
+                    OfficerItems[targetRuler.id] = toSet;
+                }
+                toSet.Add(offer.ItemId);
+            }
+            if (offer.Marriage > 0)
+                MarriageSystem.ApplyOfferMarriage(this, fromId, toId,
+                    offer.Marriage >= 2 ? "primary" : "secondary");
+            string key = PairKey(fromId, toId);
+            if (kind == DiplomacyKind.Alliance)
+            {
+                Alliances.Add(key);
+                WarUntilTurn.Remove(key);
+                AddRelation(fromId, toId, 10);
+            }
+            else if (kind == DiplomacyKind.NonAggression)
+            {
+                NonAggressionUntilTurn[key] = TurnCount +
+                    DiplomacyAdvisor.NonAggressionMonths;
+                AddRelation(fromId, toId, 5);
+            }
+            else
+            {
+                WarUntilTurn.Remove(key);
+                NonAggressionUntilTurn[key] = TurnCount +
+                    DiplomacyAdvisor.PeaceNonAggressionMonths;
+                AddRelation(fromId, toId, 10);
+            }
+            string msg = L.F("log_diplomacy_success", FactionName(fromId),
+                FactionName(toId), kindName, chance);
+            AddLog(msg);
+            return msg;
         }
 
         /// <summary>동맹 제안 (기존 호출 호환).</summary>
@@ -2189,7 +2530,8 @@ namespace ThreeDragons.Core
                 return refused;
             }
             f.Gold -= cost;
-            if (rng.Next(100) < chance)
+            if (ConsumeOutcome(RecruitOutcomeKey(TurnCount, officerId),
+                    chance, rng))
             {
                 bool wasFreeAgent = IsFreeAgent(officerId);
                 int loyalty = 60;
@@ -3464,7 +3806,9 @@ namespace ThreeDragons.Core
                     List<Officer> free = FreeOfficers();
                     int searchChance = 30 + stat / 3 +
                         (execEff != null ? execEff.search_bonus : 0);
-                    if (free.Count == 0 || rng.Next(100) >= searchChance)
+                    if (free.Count == 0 || !ConsumeOutcome(
+                            SearchOutcomeKey(TurnCount, cityId),
+                            searchChance, rng))
                     {
                         msg = L.F("log_cmd_search_none", L.Name(cs.Def), who);
                         break;
@@ -3988,7 +4332,10 @@ namespace ThreeDragons.Core
             foreach (CityState cs in CitiesOf(factionId))
                 rice += cs.Cultivation * cs.Def.importance * 12 +
                         cs.Troops / 10;
-            return rice;
+            FactionState f;
+            if (Factions.TryGetValue(factionId, out f))
+                rice += f.RiceDelta;
+            return Math.Max(0, rice);
         }
 
         /// <summary>
@@ -4099,12 +4446,17 @@ namespace ThreeDragons.Core
                 : points >= 900 ? 2
                 : points >= 300 ? 1 : 0;
             // 발각 판정: 올인일수록, 점수가 낮을수록 위험. 지력이 높으면 회피.
-            int detectChance = betTier >= 2 ? 45
-                : betTier == 1 ? 14 : 4;
-            detectChance -= intel / 4;
-            if (level >= 3) detectChance += 6; // 깊이 파고들수록 위험
-            detectChance = Math.Max(2, Math.Min(70, detectChance));
-            bool caught = rng.Next(100) < detectChance;
+            int detectChance = SpyDetectChance(intel, betTier, level);
+            string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
+            bool caught;
+            if (betTier == 0)
+                caught = ConsumeOutcome(spyKey, detectChance, rng);
+            else
+            {
+                // 베팅하면 자문 예측(안전 기준)은 무효
+                DiscardPreRolled(spyKey);
+                caught = rng.Next(100) < detectChance;
+            }
             string msg;
             if (caught)
             {

@@ -16,6 +16,7 @@ namespace ThreeDragons.Core
         private const string KeyResolution = "td_resolution_index";
         private const string KeyFullscreen = "td_fullscreen";
         private const string KeyDialogue = "td_dialogue_enabled";
+        private const string KeyAdvisor = "td_advisor_enabled";
 
         public static float BgmVolume = 0.6f;
         public static float SfxVolume = 0.8f;
@@ -23,6 +24,7 @@ namespace ThreeDragons.Core
         public static int ResolutionIndex = 3; // 아래 목록 기준, 기본 1920x1080 (720p 기본값은 큰 화면에서 확대되어 글자가 뭉개짐)
         public static bool Fullscreen;
         public static bool DialogueEnabled = true; // 두루마리 대사 표시
+        public static bool AdvisorEnabled = true; // 군사·모사 자문 표시 (기본 켜짐)
 
         /// <summary>PC 빌드에서 고를 수 있는 해상도 목록.</summary>
         public static readonly int[][] Resolutions =
@@ -48,6 +50,7 @@ namespace ThreeDragons.Core
                 0, Resolutions.Length - 1);
             Fullscreen = PlayerPrefs.GetInt(KeyFullscreen, 0) != 0;
             DialogueEnabled = PlayerPrefs.GetInt(KeyDialogue, 1) != 0;
+            AdvisorEnabled = PlayerPrefs.GetInt(KeyAdvisor, 1) != 0;
             L.Language = PlayerPrefs.GetString(KeyLanguage, L.Korean) == L.English
                 ? L.English : L.Korean;
         }
@@ -60,6 +63,7 @@ namespace ThreeDragons.Core
             PlayerPrefs.SetInt(KeyResolution, ResolutionIndex);
             PlayerPrefs.SetInt(KeyFullscreen, Fullscreen ? 1 : 0);
             PlayerPrefs.SetInt(KeyDialogue, DialogueEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(KeyAdvisor, AdvisorEnabled ? 1 : 0);
             PlayerPrefs.SetString(KeyLanguage, L.Language);
             PlayerPrefs.Save();
         }

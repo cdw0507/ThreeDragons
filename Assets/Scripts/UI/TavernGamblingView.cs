@@ -74,6 +74,7 @@ namespace ThreeDragons.UI
         private string _guestPledgedKind = ""; // wife / daughter
         private int _guestPledgeAtLoss;
         private bool _guestDecisionPending;
+        private CounselAdvice _collateralAdvice; // 담보 처우 자문
         // 담보로 걸린 일반 여성의 랜덤 얼굴/능력치(담보 시점에 확정)
         private CommonWomanProfile _guestWomanProfile;
         private GameObject _womanPortrait;
@@ -750,6 +751,12 @@ namespace ThreeDragons.UI
                 if (_guestWomanProfile == null)
                     _guestWomanProfile =
                         CommonWomanProfile.Roll(_rng);
+                string collateralAbsent;
+                _collateralAdvice = AdvisorCounsel.Collateral(
+                    _state, _city != null ? _city.id : null,
+                    _guestWomanProfile, out collateralAbsent);
+                AdvisorCounsel.Speak(GetComponent<RectTransform>(),
+                    _collateralAdvice, _state, "collateral_tavern");
                 ShowDecisionButtons(
                     L.Get(MarriageSystem.HasPrimary(_state, _gambler.id)
                         ? "stake_family_marry_replace"
@@ -819,8 +826,22 @@ namespace ThreeDragons.UI
             foreach (GameObject go in _gamblingControls)
                 if (go != null) go.SetActive(false);
             if (_decisionDesc != null && _resultText != null)
-                _decisionDesc.text = _resultText.text;
+                _decisionDesc.text = _resultText.text +
+                    (_guestDecisionPending && _collateralAdvice != null
+                        ? "\n" + _collateralAdvice.RoleLabel + " " +
+                          L.Name(_collateralAdvice.Advisor) + "의 자문: " +
+                          _collateralAdvice.Text
+                        : "");
             string[] labels = { a, b, c, d };
+            if (_guestDecisionPending && _collateralAdvice != null)
+            {
+                string[] keys = { "marry_primary", "marry_secondary",
+                                  "servant", "release" };
+                for (int i = 0; i < labels.Length; i++)
+                    if (!string.IsNullOrEmpty(labels[i]))
+                        labels[i] = AdvisorCounsel.Badge(labels[i],
+                            _collateralAdvice, keys[i]);
+            }
             for (int i = 0; i < _decisionButtons.Length; i++)
             {
                 bool show = !string.IsNullOrEmpty(labels[i]);

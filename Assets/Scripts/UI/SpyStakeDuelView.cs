@@ -27,6 +27,8 @@ namespace ThreeDragons.UI
         private Text _displayText;
         private Text _resultText;
         private RectTransform _buttonRoot;
+        private CounselAdvice _collateralAdvice; // 담보 처우 자문
+        private string _collateralRecKey;
 
         public static SpyStakeDuelView Show(RectTransform parent,
             GameState state, PendingSpyEncounter encounter,
@@ -141,15 +143,42 @@ namespace ThreeDragons.UI
             if (_session.FamilyDecisionPending &&
                 _session.FamilyWinnerFactionId == _state.PlayerFactionId)
             {
+                string collateralAbsent;
+                CounselAdvice collateralAdvice =
+                    AdvisorCounsel.Collateral(_state,
+                        _encounter != null ? _encounter.CityId : null,
+                        null, out collateralAbsent);
                 _resultText.text = JoinResult(
-                    L.Get("stake_family_decision_title"));
+                    L.Get("stake_family_decision_title")) +
+                    (collateralAdvice != null
+                        ? "\n" + collateralAdvice.RoleLabel + " " +
+                          L.Name(collateralAdvice.Advisor) + "의 자문: " +
+                          collateralAdvice.Text
+                        : !string.IsNullOrEmpty(collateralAbsent)
+                            ? "\n" + collateralAbsent : "");
+                AdvisorCounsel.Speak(GetComponent<RectTransform>(),
+                    collateralAdvice, _state, "collateral_spy");
+                string recKey = collateralAdvice != null &&
+                        collateralAdvice.RecommendedKey == "servant"
+                    ? "ransom"
+                    : collateralAdvice != null
+                        ? collateralAdvice.RecommendedKey : null;
+                if (collateralAdvice != null)
+                    collateralAdvice.RecommendedKey = recKey;
+                _collateralAdvice = collateralAdvice;
+                _collateralRecKey = recKey;
                 buttons.Add(MakeButton("FamilyRelease",
-                    L.Get("stake_family_release"), () =>
+                    AdvisorCounsel.Badge(L.Get("stake_family_release"),
+                        _collateralAdvice,
+                        _collateralRecKey == "release" ? "release" : null),
+                    () =>
                         ResolveFamily("release")));
                 buttons.Add(MakeButton("FamilyRansom",
-                    L.F("stake_family_ransom",
+                    AdvisorCounsel.Badge(L.F("stake_family_ransom",
                         SpyStakeDuel.FamilyRansomAmount(
-                            _session.FamilyKind)), () =>
+                            _session.FamilyKind)), _collateralAdvice,
+                        _collateralRecKey == "ransom" ? "ransom" : null),
+                    () =>
                         ResolveFamily("ransom")));
                 buttons.Add(MakeButton("FamilyMarriage",
                     L.Get("stake_family_marriage"), () =>
@@ -157,12 +186,19 @@ namespace ThreeDragons.UI
                 bool hasPrimary = MarriageSystem.HasPrimary(_state,
                     _session.FamilyWinnerOfficerId);
                 buttons.Add(MakeButton("FamilyMarryPrimary",
-                    L.Get(hasPrimary
+                    AdvisorCounsel.Badge(L.Get(hasPrimary
                         ? "stake_family_marry_replace"
-                        : "stake_family_marry_primary"), () =>
+                        : "stake_family_marry_primary"),
+                        _collateralAdvice,
+                        _collateralRecKey == "marry_primary"
+                            ? "marry_primary" : null), () =>
                         ResolveFamily("marry_primary")));
                 buttons.Add(MakeButton("FamilyMarrySecondary",
-                    L.Get("stake_family_marry_secondary"), () =>
+                    AdvisorCounsel.Badge(
+                        L.Get("stake_family_marry_secondary"),
+                        _collateralAdvice,
+                        _collateralRecKey == "marry_secondary"
+                            ? "marry_secondary" : null), () =>
                         ResolveFamily("marry_secondary")));
                 buttons.Add(MakeButton("FamilyHold",
                     L.Get("stake_family_hold"), () =>

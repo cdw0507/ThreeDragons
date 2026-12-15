@@ -53,7 +53,14 @@ namespace ThreeDragons.UI
         private string _pendingFactionId = "";
         private bool _customForStart; // 신무장 폼을 시작 화면에서 연 경우
         private bool _recruitBannerTab;
-        private int _lastPlayerRankTier = -1; // 승진 대사 감지 // 등용 패널 탭: false=재야 등용, true=거병
+        private int _lastPlayerRankTier = -1;
+        private CounselAdvice _titleAdvice; // 칭왕/칭제 자문 배지용
+        // 외교 조건(세력별): 자금·쌀·명품·혼인과 제안 종류
+        private readonly Dictionary<string,
+            GameState.DiplomacyOfferTerms> _offerTerms =
+            new Dictionary<string, GameState.DiplomacyOfferTerms>();
+        private readonly Dictionary<string, DiplomacyKind> _offerKind =
+            new Dictionary<string, DiplomacyKind>(); // 승진 대사 감지 // 등용 패널 탭: false=재야 등용, true=거병
         // 상단 메뉴 역할 태그: ""=공통, "nation"=국가 열람 가능자,
         // "ruler"=군주만. 역할에 맞지 않는 메뉴는 숨깁니다.
         private readonly List<Button> _menuButtons = new List<Button>();
@@ -794,6 +801,14 @@ namespace ThreeDragons.UI
                 " · " + tierName +
                 (decide ? "" : T(" (열람·제안)", " (view & propose)")),
                 CommandKind.Nation);
+            // 자문 빠른 토글 (설정과 같은 값, 기본 켜짐)
+            AddToggleRow(content, "자문 표시 (군사·모사 조언)",
+                AdvisorCounsel.Enabled, on =>
+                {
+                    GameSettings.AdvisorEnabled = on;
+                    GameSettings.Save();
+                    ShowNationMenu();
+                });
             if (!decide)
                 AddInfoRow(content, tier >= 2
                     ? T("군사는 전쟁·인사·외교를 열람하고 군주에게 제안할 수 있습니다. 결정은 군주가 내립니다.",
@@ -835,6 +850,16 @@ namespace ThreeDragons.UI
             if (_state == null || _state.PlayerNationTier < 1) return;
             RectTransform content = OpenPanel(T("첩보·계략",
                 "Intel & Schemes"), CommandKind.Spy);
+            string schemeAbsent;
+            CounselAdvice schemeAdvice =
+                AdvisorCounsel.Scheme(_state, out schemeAbsent);
+            AdvisorCounsel.AddChip(content, schemeAdvice, schemeAbsent);
+            AdvisorCounsel.Speak(_bg, schemeAdvice, _state, "scheme");
+            string spyTargetAbsent;
+            CounselAdvice spyTargetAdvice =
+                AdvisorCounsel.SpyTarget(_state, out spyTargetAbsent);
+            AdvisorCounsel.AddChip(content, spyTargetAdvice,
+                spyTargetAbsent);
             bool anyIntel = false;
             foreach (FactionState other in _state.Factions.Values)
             {
@@ -890,6 +915,45 @@ namespace ThreeDragons.UI
                 AddInfoRow(content, T(
                     "출병 결정은 군주만 내릴 수 있습니다. 국경 현황만 표시합니다.",
                     "Only the ruler can order attacks. Border status only."));
+            // 군사 자문: 가장 유리한 공격 대상 기준 (같은 도시 군사만)
+            CounselAdvice warAdvice = null;
+            string warAbsent = null;
+            if (decide)
+            {
+                CityState bestFrom = null, bestTo = null;
+                float bestRatio = -1f;
+                foreach (CityState f in
+                         _state.CitiesOf(_state.PlayerFactionId))
+                {
+                    if (!string.IsNullOrEmpty(originCityId) &&
+                        f.Id != originCityId) continue;
+                    if (f.Def.connections == null) continue;
+                    foreach (CityConnection conn in f.Def.connections)
+                    {
+                        CityState t;
+                        if (conn == null ||
+                            !_state.Cities.TryGetValue(conn.to, out t))
+                            continue;
+                        if (t.OwnerFactionId == _state.PlayerFactionId ||
+                            _state.AreAllied(_state.PlayerFactionId,
+                                t.OwnerFactionId)) continue;
+                        float ratio = (float)f.Troops /
+                            Math.Max(1, t.Troops);
+                        if (ratio > bestRatio)
+                        {
+                            bestRatio = ratio; bestFrom = f; bestTo = t;
+                        }
+                    }
+                }
+                if (bestFrom != null)
+                {
+                    warAdvice = AdvisorCounsel.War(_state, bestFrom,
+                        bestTo, out warAbsent);
+                    AdvisorCounsel.AddChip(content, warAdvice, warAbsent);
+                    AdvisorCounsel.Speak(_bg, warAdvice, _state,
+                        "war_" + bestFrom.Id + "_" + bestTo.Id);
+                }
+            }
             int attacks = 0;
             int moves = 0;
             foreach (CityState from in _state.CitiesOf(_state.PlayerFactionId))
@@ -948,7 +1012,11 @@ namespace ThreeDragons.UI
                     else
                     {
                         attacks++;
-                        AddRow(content, label, UiFactory.Accent, () =>
+                        string rowAbsent;
+                        CounselAdvice rowAdvice = AdvisorCounsel.War(
+                            _state, from, to, out rowAbsent);
+                        AddRow(content, AdvisorCounsel.Badge(label,
+                            rowAdvice, "attack"), UiFactory.Accent, () =>
                         {
                             ClosePanel();
                             ShowTab(false);
@@ -1471,6 +1539,13 @@ namespace ThreeDragons.UI
             _eventPanelOpen = true;
             AddInfoRow(content,
                 MarriageSystem.CaptureEventDescription(_state, ev));
+            string collateralAbsent;
+            CounselAdvice collateralAdvice = AdvisorCounsel.Collateral(
+                _state, null, null, out collateralAbsent);
+            AdvisorCounsel.AddChip(content, collateralAdvice,
+                collateralAbsent);
+            AdvisorCounsel.Speak(_bg, collateralAdvice, _state,
+                "collateral_capture");
             string primaryLabel = MarriageSystem.HasPrimary(_state,
                     ev.HolderOfficerId)
                 ? L.Get("stake_family_marry_replace")
@@ -1488,7 +1563,8 @@ namespace ThreeDragons.UI
             foreach (string[] choice in choices)
             {
                 string capturedChoice = choice[0];
-                AddRow(content, choice[1],
+                AddRow(content, AdvisorCounsel.Badge(choice[1],
+                        collateralAdvice, capturedChoice),
                     capturedChoice.StartsWith("marry")
                         ? UiFactory.Accent : UiFactory.PanelLight,
                     () =>
@@ -1587,24 +1663,41 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, o);
                 AddInfoRow(content, L.Name(o) + " (" + o.name_hanja + ") " +
                     L.StatLine(o));
-                AddRow(content, "  " + L.Get("prisoner_recruit") + " " +
-                    L.F("success_chance", chance), UiFactory.Accent, () =>
-                    {
-                        _state.DecidePrisoner(capturedId, true,
-                            new System.Random());
-                        RefreshStatus();
-                        if (_state.PendingPrisoners.Count > 0) ShowPrisoners();
-                        else ClosePanel();
-                    }, 48f, o);
-                AddRow(content, "  " + L.Get("prisoner_release"),
-                    UiFactory.PanelLight, () =>
-                    {
-                        _state.DecidePrisoner(capturedId, false,
-                            new System.Random());
-                        RefreshStatus();
-                        if (_state.PendingPrisoners.Count > 0) ShowPrisoners();
-                        else ClosePanel();
-                    }, 48f);
+                string prisonerAbsent;
+                CounselAdvice prisonerAdvice = AdvisorCounsel.Prisoner(
+                    _state, o, out prisonerAbsent);
+                AdvisorCounsel.AddChip(content, prisonerAdvice,
+                    prisonerAbsent);
+                AdvisorCounsel.Speak(_bg, prisonerAdvice, _state,
+                    "prisoner_" + capturedId);
+                string[] prisonerChoices =
+                    { "recruit", "release", "ransom", "execute" };
+                string[] prisonerLabels =
+                {
+                    "  " + L.Get("prisoner_recruit") + " " +
+                        L.F("success_chance", chance),
+                    "  " + L.Get("prisoner_release"),
+                    "  " + L.F("prisoner_ransom",
+                        _state.PrisonerRansomAmount(o)),
+                    "  " + L.Get("prisoner_execute"),
+                };
+                for (int ci = 0; ci < prisonerChoices.Length; ci++)
+                {
+                    string capturedChoice = prisonerChoices[ci];
+                    AddRow(content, AdvisorCounsel.Badge(
+                            prisonerLabels[ci], prisonerAdvice,
+                            capturedChoice),
+                        ci == 0 ? UiFactory.Accent
+                                : UiFactory.PanelLight, () =>
+                        {
+                            _state.DecidePrisonerChoice(capturedId,
+                                capturedChoice, new System.Random());
+                            RefreshStatus();
+                            if (_state.PendingPrisoners.Count > 0)
+                                ShowPrisoners();
+                            else ClosePanel();
+                        }, 48f, ci == 0 ? o : null);
+                }
             }
             if (pending.Count == 0)
                 AddInfoRow(content, L.Get("none"));
@@ -2085,6 +2178,11 @@ namespace ThreeDragons.UI
         private void ShowRecruitTab(RectTransform content)
         {
             AddInfoRow(content, L.Get("recruit_note"));
+            string recruitAbsent;
+            CounselAdvice recruitAdvice =
+                AdvisorCounsel.Recruit(_state, out recruitAbsent);
+            AdvisorCounsel.AddChip(content, recruitAdvice, recruitAbsent);
+            AdvisorCounsel.Speak(_bg, recruitAdvice, _state, "recruit");
             // FA 시장: 방출된 장수 목록과 영입 가능 여부.
             List<Officer> freeAgents = _state.FreeAgents();
             if (freeAgents.Count > 0)
@@ -2166,7 +2264,8 @@ namespace ThreeDragons.UI
                     L.F("recruit_row_suffix", cost, chance) +
                     (affordable ? ""
                         : " · " + L.Get("recruit_unavailable_gold"));
-                Button row = AddRow(content, label,
+                Button row = AddRow(content, AdvisorCounsel.Badge(
+                        label, recruitAdvice, o.id),
                     affordable ? UiFactory.PanelLight
                                : UiFactory.Panel, () =>
                 {
@@ -2201,6 +2300,12 @@ namespace ThreeDragons.UI
         private void ShowRaiseBannerTab(RectTransform content)
         {
             AddInfoRow(content, L.Get("raise_banner_note"));
+            string bannerAbsent;
+            CounselAdvice bannerAdvice =
+                AdvisorCounsel.RaiseBanner(_state, out bannerAbsent);
+            AdvisorCounsel.AddChip(content, bannerAdvice, bannerAbsent);
+            AdvisorCounsel.Speak(_bg, bannerAdvice, _state,
+                "raise_banner");
             // 거병 가능한 빈도시 중 가장 낮은 필요 사병 수 (기준 표시용)
             int minRequired = int.MaxValue;
             foreach (CityState cs in _state.Cities.Values)
@@ -2226,7 +2331,8 @@ namespace ThreeDragons.UI
                     : L.F("raise_banner_unavailable_row", L.Name(o),
                         L.StatLine(o), privates,
                         minRequired == int.MaxValue ? 0 : minRequired);
-                Button row = AddRow(content, bannerLabel,
+                Button row = AddRow(content, AdvisorCounsel.Badge(
+                        bannerLabel, bannerAdvice, o.id),
                     target != null ? UiFactory.Accent
                                    : UiFactory.Panel, () =>
                     {
@@ -2256,6 +2362,13 @@ namespace ThreeDragons.UI
             RectTransform content = OpenPanel(L.Get("management_title") +
                 " (" + L.Get("gold") + " " + faction.Gold + ")",
                 CommandKind.Management);
+            string managementAbsent;
+            CounselAdvice managementAdvice =
+                AdvisorCounsel.Management(_state, out managementAbsent);
+            AdvisorCounsel.AddChip(content, managementAdvice,
+                managementAbsent);
+            AdvisorCounsel.Speak(_bg, managementAdvice, _state,
+                "management");
 
             // 구독 토글 8종 (자동개간/자동상업 포함: 켜면 미니게임
             // 없이 자동 유지, 직접 할 때만 미니게임이 열립니다)
@@ -2327,9 +2440,10 @@ namespace ThreeDragons.UI
             for (int i = 0; i < EconomyUnits.PresetIds.Length; i++)
             {
                 string presetId = EconomyUnits.PresetIds[i];
-                AddRow(content,
+                AddRow(content, AdvisorCounsel.Badge(
                     (faction.UnitPreset == presetId ? "● " : "○ ") +
                     L.Get(EconomyUnits.PresetKeys[i]),
+                    managementAdvice, presetId),
                     faction.UnitPreset == presetId
                         ? UiFactory.Accent : UiFactory.PanelLight,
                     () =>
@@ -2497,6 +2611,13 @@ namespace ThreeDragons.UI
                 CommandKind.Diplomacy);
             DialogueScroll.ShowContext(_bg, "diplomacy",
                 _state.PlayerOfficer ?? _state.RulerOf(faction.Id));
+            string diplomacyAbsent;
+            CounselAdvice diplomacyAdvice =
+                AdvisorCounsel.Diplomacy(_state, out diplomacyAbsent);
+            AdvisorCounsel.AddChip(content, diplomacyAdvice,
+                diplomacyAbsent);
+            AdvisorCounsel.Speak(_bg, diplomacyAdvice, _state,
+                "diplomacy_counsel");
 
             // 칭왕/칭제와 왕의 혼인 조정 권한
             AddInfoRow(content, L.F("title_status_row",
@@ -2507,8 +2628,20 @@ namespace ThreeDragons.UI
                     ? L.Get("title_seal_yes")
                     : L.Get("title_seal_no"),
                 faction.DiplomaticTrust));
+            if (_state.CanClaimKing(faction.Id) ||
+                _state.CanClaimEmperor(faction.Id))
+            {
+                string titleAbsent;
+                CounselAdvice titleAdvice = AdvisorCounsel.Title(
+                    _state, _state.CanClaimEmperor(faction.Id),
+                    out titleAbsent);
+                AdvisorCounsel.AddChip(content, titleAdvice, titleAbsent);
+                AdvisorCounsel.Speak(_bg, titleAdvice, _state, "title");
+                _titleAdvice = titleAdvice;
+            }
             if (_state.CanClaimKing(faction.Id))
-                AddRow(content, L.Get("claim_king_button"),
+                AddRow(content, AdvisorCounsel.Badge(
+                    L.Get("claim_king_button"), _titleAdvice, "claim"),
                     UiFactory.Accent, () =>
                     {
                         _state.ClaimKing(faction.Id);
@@ -2516,7 +2649,8 @@ namespace ThreeDragons.UI
                         ShowDiplomacy();
                     }, 44f);
             if (_state.CanClaimEmperor(faction.Id))
-                AddRow(content, L.Get("claim_emperor_button"),
+                AddRow(content, AdvisorCounsel.Badge(
+                    L.Get("claim_emperor_button"), _titleAdvice, "claim"),
                     UiFactory.Accent, () =>
                     {
                         _state.ClaimEmperor(faction.Id);
@@ -2743,9 +2877,11 @@ namespace ThreeDragons.UI
                             : rec.Kind == DiplomacyKind.NonAggression
                                 ? "diplomacy_kind_nonaggression"
                                 : "diplomacy_kind_peace");
-                    AddRow(content, L.F("recommendation_row",
+                    AddRow(content, AdvisorCounsel.Badge(
+                        L.F("recommendation_row",
                         _state.FactionName(rec.TargetFactionId), actionName,
                         L.Get(rec.ReasonKey), rec.Chance),
+                        diplomacyAdvice, rec.TargetFactionId),
                         UiFactory.Accent, () =>
                         {
                             if (capturedRec.IsGift)
@@ -2805,6 +2941,116 @@ namespace ThreeDragons.UI
                         f.CommonEnemy, f.TheirMultiFront, f.OurMultiFront,
                         f.Goodwill, f.PowerBalance, f.Border, f.Trust,
                         f.Conflict));
+                }
+                // ---- 조건 걸고 제안: 돈·쌀·명품·혼인 ----
+                {
+                    GameState.DiplomacyOfferTerms offer;
+                    if (!_offerTerms.TryGetValue(other.Id, out offer))
+                    {
+                        offer = new GameState.DiplomacyOfferTerms();
+                        _offerTerms[other.Id] = offer;
+                    }
+                    DiplomacyKind offerKind;
+                    if (!_offerKind.TryGetValue(other.Id, out offerKind))
+                        offerKind = DiplomacyAdvisor.AtWar(_state,
+                            faction.Id, other.Id)
+                            ? DiplomacyKind.Peace
+                            : DiplomacyKind.Alliance;
+                    string offerKindName = offerKind ==
+                            DiplomacyKind.Alliance ? "동맹"
+                        : offerKind == DiplomacyKind.NonAggression
+                            ? "불가침" : "강화";
+                    // 조건을 바꿀 때마다 자문 갱신
+                    string offerAbsent;
+                    CounselAdvice offerAdvice =
+                        AdvisorCounsel.DiplomacyOffer(_state, other.Id,
+                            offerKind, offer, out offerAbsent);
+                    AdvisorCounsel.AddChip(content, offerAdvice,
+                        offerAbsent);
+                    AdvisorCounsel.Speak(_bg, offerAdvice, _state,
+                        "offer_" + other.Id);
+                    AddRow(content, "제안 종류: " + offerKindName +
+                        " (눌러서 변경)", UiFactory.PanelLight, () =>
+                    {
+                        _offerKind[captured.Id] =
+                            offerKind == DiplomacyKind.Alliance
+                                ? DiplomacyKind.NonAggression
+                                : offerKind ==
+                                    DiplomacyKind.NonAggression
+                                    ? DiplomacyKind.Peace
+                                    : DiplomacyKind.Alliance;
+                        ShowDiplomacy();
+                    }, 40f);
+                    int[] goldSteps = { 0, 200, 500, 1000, 2000, 3000 };
+                    AddRow(content, "조건 자금: " + offer.Gold +
+                        " (보유 " + faction.Gold + ", 눌러서 변경)",
+                        UiFactory.PanelLight, () =>
+                    {
+                        int idx = Array.IndexOf(goldSteps, offer.Gold);
+                        offer.Gold =
+                            goldSteps[(idx + 1) % goldSteps.Length];
+                        ShowDiplomacy();
+                    }, 40f);
+                    int[] riceSteps = { 0, 1000, 3000, 6000, 10000 };
+                    AddRow(content, "조건 쌀: " + offer.Rice +
+                        "석 (비축 약 " +
+                        _state.RiceStockOf(faction.Id) +
+                        ", 눌러서 변경)", UiFactory.PanelLight, () =>
+                    {
+                        int idx = Array.IndexOf(riceSteps, offer.Rice);
+                        offer.Rice =
+                            riceSteps[(idx + 1) % riceSteps.Length];
+                        ShowDiplomacy();
+                    }, 40f);
+                    Officer offerRuler = _state.RulerOf(faction.Id);
+                    var rulerItems = offerRuler != null
+                        ? OfficerLife.ItemsOf(_state, offerRuler.id)
+                        : new List<ItemDef>();
+                    string itemLabel = "조건 명품: 없음";
+                    if (!string.IsNullOrEmpty(offer.ItemId))
+                    {
+                        ItemDef chosen =
+                            OfficerLife.ItemById(offer.ItemId);
+                        itemLabel = "조건 명품: " +
+                            (chosen != null ? chosen.Name : offer.ItemId);
+                    }
+                    AddRow(content, itemLabel + " (눌러서 변경)",
+                        UiFactory.PanelLight, () =>
+                    {
+                        var options = new List<string> { "" };
+                        foreach (ItemDef item in rulerItems)
+                            options.Add(item.Id);
+                        int idx = options.IndexOf(offer.ItemId ?? "");
+                        offer.ItemId =
+                            options[(idx + 1) % options.Count];
+                        ShowDiplomacy();
+                    }, 40f);
+                    var brides = MarriageSystem
+                        .UnmarriedFemaleOfficers(_state, faction.Id);
+                    string marriageLabel = offer.Marriage == 1
+                        ? "조건 혼인: 첩(측실)"
+                        : offer.Marriage == 2 ? "조건 혼인: 딸(정실)"
+                        : "조건 혼인: 없음";
+                    if (brides.Count > 0 && offer.Marriage > 0)
+                        marriageLabel += " · " + L.Name(brides[0]);
+                    AddRow(content, marriageLabel + " (눌러서 변경)",
+                        UiFactory.PanelLight, () =>
+                    {
+                        offer.Marriage = (offer.Marriage + 1) % 3;
+                        ShowDiplomacy();
+                    }, 40f);
+                    GameState.DiplomacyOfferTerms capturedOffer = offer;
+                    DiplomacyKind capturedKind = offerKind;
+                    AddRow(content, AdvisorCounsel.Badge(
+                        "조건 걸고 " + offerKindName + " 제안하기",
+                        offerAdvice, "offer_ok"), UiFactory.Accent, () =>
+                    {
+                        _state.ProposeDiplomacyWithOffer(faction.Id,
+                            captured.Id, capturedKind, capturedOffer,
+                            new System.Random());
+                        RefreshStatus();
+                        ShowDiplomacy();
+                    }, 48f);
                 }
                 if (!_state.AreAllied(_state.PlayerFactionId,
                         other.Id) &&

@@ -127,6 +127,16 @@ namespace ThreeDragons.UI
             PlaceRow(dialogue.GetComponent<RectTransform>(), y);
             y -= 56f;
 
+            // 군사·모사 자문 표시 on/off (기본 켜짐, 같은 도시에 있을 때만 조언)
+            Toggle advisor = UiFactory.CreateToggle(root, "AdvisorToggle",
+                "자문 표시 (군사·모사 조언)", GameSettings.AdvisorEnabled, on =>
+                {
+                    GameSettings.AdvisorEnabled = on;
+                    GameSettings.Save();
+                });
+            PlaceRow(advisor.GetComponent<RectTransform>(), y);
+            y -= 56f;
+
             Text note = UiFactory.CreateText(root, "ResolutionNote",
                 L.Get("resolution_note"), 16, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
