@@ -1156,6 +1156,10 @@ namespace ThreeDragons.UI
             {
                 ShowTravelEvent();
             }
+            else if (_state.PendingPlunderDecisions.Count > 0)
+            {
+                ShowPlunderDecision();
+            }
             else if (_state.PendingCaptureMarriages.Count > 0)
             {
                 ShowCaptureMarriage();
@@ -1171,6 +1175,10 @@ namespace ThreeDragons.UI
                 RectTransform content = OpenPanel(L.Get("alert_title"));
                 _eventPanelOpen = true;
                 foreach (string alert in alerts) AddInfoRow(content, alert);
+                if (_state.PendingPlunderDecisions.Count > 0)
+                    AddRow(content, L.Get("plunder_decision_title") +
+                        " (" + _state.PendingPlunderDecisions.Count + ")",
+                        UiFactory.Accent, ShowPlunderDecision, 56f);
                 if (_state.PendingCaptureMarriages.Count > 0)
                     AddRow(content, L.Get("capture_marriage_title") +
                         " (" + _state.PendingCaptureMarriages.Count + ")",
@@ -1527,6 +1535,45 @@ namespace ThreeDragons.UI
             }
         }
 
+        /// <summary>플레이어 점령 직후 약탈 커맨드 선택 패널.</summary>
+        private void ShowPlunderDecision()
+        {
+            if (_state == null ||
+                _state.PendingPlunderDecisions.Count == 0) return;
+            string key = _state.PendingPlunderDecisions[0];
+            string cityId = key.Split('|')[0];
+            CityState city;
+            if (!_state.Cities.TryGetValue(cityId, out city))
+            {
+                _state.PendingPlunderDecisions.RemoveAt(0);
+                CheckEventPanels();
+                return;
+            }
+            RectTransform content = OpenPanel(
+                L.Get("plunder_decision_title"));
+            _eventPanelOpen = true;
+            int loot = 100 + city.Def.importance * 60 +
+                city.Development * 2;
+            AddInfoRow(content, L.F("plunder_decision_desc",
+                L.Name(city.Def), loot));
+            AddRow(content, L.Get("plunder_do"), UiFactory.Accent,
+                () =>
+                {
+                    _state.ResolvePlunderDecision(key, true);
+                    RefreshStatus();
+                    ClosePanel();
+                    CheckEventPanels();
+                }, 52f);
+            AddRow(content, L.Get("plunder_spare"),
+                UiFactory.PanelLight, () =>
+                {
+                    _state.ResolvePlunderDecision(key, false);
+                    RefreshStatus();
+                    ClosePanel();
+                    CheckEventPanels();
+                }, 52f);
+        }
+
         /// <summary>포로/세력 멸망 가문 혼인관계 선택 패널.</summary>
         private void ShowCaptureMarriage()
         {
@@ -1555,6 +1602,7 @@ namespace ThreeDragons.UI
                 new[] { "marry_primary", primaryLabel },
                 new[] { "marry_secondary",
                     L.Get("stake_family_marry_secondary") },
+                new[] { "servant", L.Get("stake_family_servant") },
                 new[] { "release", L.Get("stake_family_release") },
                 new[] { "ransom", L.F("stake_family_ransom",
                     SpyStakeDuel.FamilyRansomAmount(ev.Kind)) },

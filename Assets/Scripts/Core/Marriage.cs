@@ -1566,6 +1566,29 @@ namespace ThreeDragons.Core
                 ? "servant_duty_kitchen" : "servant_duty_yard");
         }
 
+        /// <summary>
+        /// 포로/도박으로 빼앗은 가문 부인·성인 딸을 하인(가사
+        /// 담당)으로 둡니다. 비성적 가사 상태로만 기록합니다.
+        /// </summary>
+        public static string TakeCapturedAsServant(GameState state,
+            string holderOfficerId, string originOfficerId,
+            string kind, Random rng)
+        {
+            Officer origin = null;
+            if (state != null && state.Data != null)
+                state.Data.OfficerById.TryGetValue(
+                    originOfficerId ?? "", out origin);
+            string originKo = origin != null ? origin.name_ko : "";
+            string originEn = origin != null ? origin.name_en : "";
+            string kindKo = kind == "wife" ? "부인" : "딸";
+            string kindEn = kind == "wife" ? "wife" : "daughter";
+            return TakeCommonAsServant(state, holderOfficerId, kind,
+                originKo + " 가문 " + kindKo,
+                originEn + "'s " + kindEn,
+                originKo, originEn,
+                CommonWomanProfile.Roll(rng));
+        }
+
         private static bool AlreadyMarried(GameState state,
             string originOfficerId, string kind)
         {
@@ -1657,17 +1680,27 @@ namespace ThreeDragons.Core
             int relation = state.GetRelation(ev.CaptorFactionId,
                 ev.OriginFactionId);
             int roll = rng.Next(100);
-            // 유부녀를 취하면 원한이 크므로 AI는 성인 딸보다 드물게 고릅니다.
-            int marryChance = ev.Kind == "wife" ? 10 : 18;
-            if (roll < marryChance)
-                return HasPrimary(state, ev.HolderOfficerId)
-                    ? "marry_secondary" : "marry_primary";
+            // 신뢰도 낮은 인물은 부인/딸을 정실·측실·하인으로
+            // 빼앗는 선택을 훨씬 자주 합니다(여포급 부인 65%·
+            // 딸 77%). 신뢰도 높으면 대부분 석방/몸값으로 갑니다.
+            int seizeChance = state.FamilySeizeChance(
+                ev.HolderOfficerId, ev.Kind);
+            if (roll < seizeChance)
+            {
+                int sub = rng.Next(100);
+                if (HasPrimary(state, ev.HolderOfficerId))
+                    return sub < 55 ? "marry_secondary" : "servant";
+                if (sub < 45) return "marry_primary";
+                return sub < 80 ? "marry_secondary" : "servant";
+            }
+            int rest = roll - seizeChance;
+            int restTotal = Math.Max(1, 100 - seizeChance);
             if (originAlive && origin.Gold >=
                     SpyStakeDuel.FamilyRansomAmount(ev.Kind) &&
-                roll < marryChance + 28)
+                rest < restTotal * 35 / 100)
                 return "ransom";
             if (originAlive && relation > -30 &&
-                roll < marryChance + 55)
+                rest < restTotal * 80 / 100)
                 return "release";
             return "hold";
         }
@@ -1771,6 +1804,27 @@ namespace ThreeDragons.Core
                 if (wife)
                     msg += "\n" + L.F("capture_marriage_wife_grudge",
                         originName);
+            }
+            else if (choice == "servant")
+            {
+                string duty = TakeCapturedAsServant(state,
+                    ev.HolderOfficerId, ev.OriginOfficerId, ev.Kind,
+                    rng);
+                bool wife = ev.Kind == "wife";
+                AdjustFamilyBond(state, ev.OriginOfficerId,
+                    wife ? -20 : -8);
+                state.AddRelation(ev.CaptorFactionId,
+                    ev.OriginFactionId, wife ? -20 : -8);
+                state.OfficerGrudgeFaction[ev.OriginOfficerId] =
+                    ev.CaptorFactionId;
+                state.OfficerGrudge[ev.OriginOfficerId] = Math.Max(
+                    state.GrudgeOf(ev.OriginOfficerId),
+                    wife ? 40 : 25);
+                state.AddPairGrudge(ev.OriginOfficerId,
+                    ev.HolderOfficerId, 30);
+                state.AddTrust(ev.HolderOfficerId, -5);
+                msg = L.F("capture_family_servant", holderName,
+                    originName, kindName, duty);
             }
             else if (choice == "hold")
             {

@@ -158,11 +158,8 @@ namespace ThreeDragons.UI
                             ? "\n" + collateralAbsent : "");
                 AdvisorCounsel.Speak(GetComponent<RectTransform>(),
                     collateralAdvice, _state, "collateral_spy");
-                string recKey = collateralAdvice != null &&
-                        collateralAdvice.RecommendedKey == "servant"
-                    ? "ransom"
-                    : collateralAdvice != null
-                        ? collateralAdvice.RecommendedKey : null;
+                string recKey = collateralAdvice != null
+                    ? collateralAdvice.RecommendedKey : null;
                 if (collateralAdvice != null)
                     collateralAdvice.RecommendedKey = recKey;
                 _collateralAdvice = collateralAdvice;
@@ -200,6 +197,12 @@ namespace ThreeDragons.UI
                         _collateralRecKey == "marry_secondary"
                             ? "marry_secondary" : null), () =>
                         ResolveFamily("marry_secondary")));
+                buttons.Add(MakeButton("FamilyServant",
+                    AdvisorCounsel.Badge(L.Get("stake_family_servant"),
+                        _collateralAdvice,
+                        _collateralRecKey == "servant"
+                            ? "servant" : null), () =>
+                        ResolveFamily("servant")));
                 buttons.Add(MakeButton("FamilyHold",
                     L.Get("stake_family_hold"), () =>
                         ResolveFamily("hold")));

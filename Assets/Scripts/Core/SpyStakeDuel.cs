@@ -755,16 +755,30 @@ namespace ThreeDragons.Core
             bool originAlive = State.Factions.TryGetValue(
                 FamilyOriginFactionId ?? "", out origin) && origin.Alive;
             int roll = _rng.Next(100);
-            if (roll < 12)
-                return MarriageSystem.HasPrimary(State,
-                    FamilyWinnerOfficerId)
-                    ? "marry_secondary" : "marry_primary";
-            if (originAlive && relation > -20 && roll < 30)
+            // 신뢰도 낮은 승자는 담보를 모두 차지하는 선택을
+            // 훨씬 자주 합니다(여포급 77%, 둘 다 걸렸으면 85%).
+            // 명품 담보는 이미 전부 몰수된 상태입니다.
+            int keepChance = State.CollateralKeepAllChance(
+                FamilyWinnerOfficerId, FamilyKind);
+            if (roll < keepChance)
+            {
+                int sub = _rng.Next(100);
+                if (MarriageSystem.HasPrimary(State,
+                        FamilyWinnerOfficerId))
+                    return sub < 60 ? "marry_secondary" : "servant";
+                if (sub < 45) return "marry_primary";
+                return sub < 80 ? "marry_secondary" : "servant";
+            }
+            int rest = roll - keepChance;
+            int restTotal = Math.Max(1, 100 - keepChance);
+            if (originAlive && relation > -20 &&
+                rest < restTotal * 25 / 100)
                 return "marriage";
             if (originAlive && origin.Gold >=
-                SpyStakeDuel.FamilyRansomAmount(FamilyKind) && roll < 58)
+                SpyStakeDuel.FamilyRansomAmount(FamilyKind) &&
+                rest < restTotal * 65 / 100)
                 return "ransom";
-            if (roll < 78) return "release";
+            if (rest < restTotal * 90 / 100) return "release";
             return "hold";
         }
 
@@ -895,6 +909,40 @@ namespace ThreeDragons.Core
                         : winnerName,
                     officerName, kindName,
                     string.Join("/", rankNames.ToArray())) + notes;
+            }
+            else if (choice == "servant")
+            {
+                // 담보 가족 전원을 하인(가사 담당)으로 차지합니다.
+                var kinds = new List<string>();
+                if (FamilyKind == "daughter_wife")
+                {
+                    kinds.Add("wife");
+                    kinds.Add("daughter");
+                }
+                else kinds.Add(FamilyKind);
+                string duty = "";
+                foreach (string kind in kinds)
+                    duty = MarriageSystem.TakeCapturedAsServant(
+                        State, FamilyWinnerOfficerId, FamilyOfficerId,
+                        kind, rng);
+                ClearFamilyHostage(-20);
+                State.AddRelation(FamilyWinnerFactionId,
+                    FamilyOriginFactionId, -15);
+                State.OfficerGrudgeFaction[FamilyOfficerId] =
+                    FamilyWinnerFactionId;
+                State.OfficerGrudge[FamilyOfficerId] = Math.Max(
+                    State.GrudgeOf(FamilyOfficerId), 30);
+                State.AddPairGrudge(FamilyOfficerId,
+                    FamilyWinnerOfficerId, 30 * kinds.Count);
+                State.AddTrust(FamilyWinnerOfficerId,
+                    -5 * kinds.Count);
+                Officer winnerOfficer2 = null;
+                State.Data.OfficerById.TryGetValue(
+                    FamilyWinnerOfficerId ?? "", out winnerOfficer2);
+                msg = L.F("capture_family_servant",
+                    winnerOfficer2 != null ? L.Name(winnerOfficer2)
+                        : winnerName,
+                    officerName, kindName, duty);
             }
             else if (choice == "hold")
             {

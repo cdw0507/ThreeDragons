@@ -312,6 +312,10 @@ namespace ThreeDragons.Core
         // 세력을 마지막으로 점령한 세력(멸망 시 귀속 판정용)
         public List<PendingCaptureMarriage> PendingCaptureMarriages =
             new List<PendingCaptureMarriage>();
+        // 플레이어 점령 직후 약탈 여부 선택 대기열: "도시id|지휘관id".
+        // AI는 신뢰도 확률로 즉시 정하고, 플레이어는 직접 고릅니다.
+        public List<string> PendingPlunderDecisions =
+            new List<string>();
         // 과부 혼인관계 선택 대기열: 배우자 있는 장수가 사망하면
         // 같은 세력 군주가 처우를 정합니다.
         public List<PendingWidowMarriage> PendingWidowMarriages =
@@ -1536,31 +1540,22 @@ namespace ThreeDragons.Core
                 // 더 떨어지고 신뢰도가 추가로 하락합니다.
                 {
                     Officer atkRuler = RulerOf(factionId);
-                    int plunderChance = PlunderChance(atkRuler,
-                        attacker);
-                    if (rng.Next(100) < plunderChance)
+                    if (factionId == PlayerFactionId)
                     {
-                        int loot = 100 + to.Def.importance * 60 +
-                            to.Development * 2;
-                        FactionState atkState;
-                        if (Factions.TryGetValue(factionId,
-                                out atkState))
-                            atkState.Gold += loot;
-                        to.Morale = Math.Max(5, to.Morale - 15);
-                        to.Development = Math.Max(5,
-                            to.Development - 8);
-                        to.Commerce = Math.Max(5, to.Commerce - 8);
-                        if (attacker != null)
-                            AddTrust(attacker.id, -4);
-                        if (atkRuler != null &&
-                            (attacker == null ||
-                             atkRuler.id != attacker.id))
-                            AddTrust(atkRuler.id, -3);
-                        string plunderMsg = L.F("log_plunder",
-                            FactionName(factionId),
-                            L.Name(to.Def), loot);
-                        AddLog(plunderMsg);
-                        Alerts.Add(plunderMsg);
+                        // 플레이어 점령은 약탈 커맨드를 강제하지
+                        // 않고 선택 대기열에 넣어 직접 고르게 합니다.
+                        string key = toCityId + "|" +
+                            (attacker != null ? attacker.id : "");
+                        if (!PendingPlunderDecisions.Contains(key))
+                            PendingPlunderDecisions.Add(key);
+                        Alerts.Add(L.F("plunder_decision_alert",
+                            L.Name(to.Def)));
+                    }
+                    else if (rng.Next(100) <
+                             PlunderChance(atkRuler, attacker))
+                    {
+                        ApplyPlunder(to, factionId, attacker,
+                            atkRuler);
                     }
                     else if (atkRuler != null &&
                              NationalTrustOf(factionId) >= 70)
@@ -2944,9 +2939,91 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 포로 가문 부인/성인 딸을 정실·측실·하인으로 빼앗는
+        /// AI 선택 확률(%). 신뢰도가 낮을수록 크게 오릅니다.
+        /// 신뢰도 15면 부인 65%·딸 77%, 60이면 20%·32%,
+        /// 85면 5%·7%입니다. 플레이어 선택지에는 강제하지 않습니다.
+        /// </summary>
+        public int FamilySeizeChance(string holderOfficerId,
+            string kind)
+        {
+            int chance = 88 - TrustOf(holderOfficerId);
+            if (kind == "wife") chance -= 8;
+            else if (kind == "daughter") chance += 4;
+            else if (kind == "daughter_wife") chance += 8;
+            return Math.Max(5, Math.Min(88, chance));
+        }
+
+        /// <summary>
+        /// 도박에서 이긴 AI가 가족 담보를 놓아주거나 몸값으로
+        /// 돌려주지 않고 모두 차지하는(혼인관계/하인) 확률(%).
+        /// 명품 담보는 이미 전부 몰수되며, 신뢰도 15면 77%
+        /// (둘 다 걸렸으면 85%), 60이면 32%(40%), 85면 7%(15%).
+        /// </summary>
+        public int CollateralKeepAllChance(string winnerOfficerId,
+            string kind)
+        {
+            int chance = 92 - TrustOf(winnerOfficerId);
+            if (kind == "daughter_wife") chance += 8;
+            return Math.Max(5, Math.Min(90, chance));
+        }
+
+        /// <summary>약탈 실행: 자금 획득, 발전도·상업·개간과
+        /// 백성 충성심(민심)이 크게 떨어지고 신뢰도가 하락합니다.</summary>
+        public string ApplyPlunder(CityState city, string factionId,
+            Officer commander, Officer ruler)
+        {
+            if (city == null) return "";
+            int loot = 100 + city.Def.importance * 60 +
+                city.Development * 2;
+            FactionState atkState;
+            if (Factions.TryGetValue(factionId, out atkState))
+                atkState.Gold += loot;
+            city.Morale = Math.Max(5, city.Morale - 20);
+            city.Development = Math.Max(5, city.Development - 12);
+            city.Commerce = Math.Max(5, city.Commerce - 10);
+            city.Cultivation = Math.Max(5, city.Cultivation - 5);
+            if (commander != null) AddTrust(commander.id, -4);
+            if (ruler != null &&
+                (commander == null || ruler.id != commander.id))
+                AddTrust(ruler.id, -3);
+            string msg = L.F("log_plunder", FactionName(factionId),
+                L.Name(city.Def), loot);
+            AddLog(msg);
+            Alerts.Add(msg);
+            return msg;
+        }
+
+        /// <summary>플레이어 점령 후 약탈 커맨드 선택 해결.</summary>
+        public string ResolvePlunderDecision(string key, bool plunder)
+        {
+            if (string.IsNullOrEmpty(key) ||
+                !PendingPlunderDecisions.Remove(key)) return "";
+            string[] parts = key.Split('|');
+            CityState city;
+            if (!Cities.TryGetValue(parts[0], out city) ||
+                city.OwnerFactionId != PlayerFactionId) return "";
+            Officer commander = null;
+            if (parts.Length > 1 && Data != null)
+                Data.OfficerById.TryGetValue(parts[1], out commander);
+            Officer ruler = RulerOf(PlayerFactionId);
+            if (plunder)
+                return ApplyPlunder(city, PlayerFactionId, commander,
+                    ruler);
+            string msg = L.F("log_no_plunder", L.Name(city.Def));
+            if (ruler != null && NationalTrustOf(PlayerFactionId) >= 70)
+            {
+                city.Morale = Math.Min(100, city.Morale + 5);
+                AddTrust(ruler.id, 1);
+            }
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>
         /// 점령 시 약탈 확률(%): 군주·지휘관 신뢰도가 낮을수록
-        /// 높습니다. 신뢰도 15(여포급)면 약 55%, 60이면 약
-        /// 10%, 85 이상이면 거의 약탈하지 않습니다.
+        /// 높습니다. 신뢰도 15(여포급)면 약 77%, 45면 44%,
+        /// 60이면 약 27%, 85 이상이면 약탈하지 않습니다.
         /// </summary>
         public int PlunderChance(Officer ruler, Officer commander)
         {
@@ -2955,8 +3032,8 @@ namespace ThreeDragons.Core
             int commanderTrust = commander != null
                 ? TrustOf(commander.id) : rulerTrust;
             int trust = (rulerTrust * 2 + commanderTrust) / 3;
-            return Math.Max(0, Math.Min(70,
-                (70 - trust) * 11 / 10));
+            return Math.Max(0, Math.Min(85,
+                (85 - trust) * 11 / 10));
         }
 
         /// <summary>
