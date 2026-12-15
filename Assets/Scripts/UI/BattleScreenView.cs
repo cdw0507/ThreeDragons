@@ -77,7 +77,7 @@ namespace ThreeDragons.UI
     ///    추가 피해를 입습니다. 자기 진영 후방 엄폐 지대에서는
     ///    궁수가 화살을 쏘지 못해 안전하게 기를 모을 수 있습니다.
     ///
-    /// 병종별 저폴리 3D 유닛을 RenderTexture로 전장 UI에 표시합니다.
+    /// 병종별 절차적 3D 유닛 메시를 RenderTexture로 전장 UI에 표시합니다.
     /// 궁수 발사체는 포물선으로 이동하고 말 피격 시 기병이 낙마합니다.
     /// 장수 얼굴은 기존 초상화(ArtLoader)를 체력바 옆 아이콘과
     /// 필살기 컷인으로 반영합니다.
@@ -131,6 +131,7 @@ namespace ThreeDragons.UI
             public Transform DismountedRightLeg;
             public Transform HorseRoot;
             public Transform[] HorseLegs;
+            public Transform[] HorseLowerLegs;
             public Transform SiegeAttackPart;
             public Transform BowString;
             public Transform NockedArrow;
@@ -293,6 +294,8 @@ namespace ThreeDragons.UI
         private readonly List<Texture2D> _unitTextures = new List<Texture2D>();
         private readonly Dictionary<Color, Material> _battleMaterials =
             new Dictionary<Color, Material>();
+        private readonly Dictionary<string, Mesh> _battleMeshes =
+            new Dictionary<string, Mesh>();
         private readonly System.Random _rng = new System.Random();
 
         private RectTransform _field;
@@ -574,6 +577,224 @@ namespace ThreeDragons.UI
             material.color = color;
             _battleMaterials.Add(color, material);
             return material;
+        }
+
+        private Transform CreateBattleMeshPart(Transform parent, string name,
+            Mesh mesh, Vector3 position, Vector3 scale, Color color,
+            Vector3 rotation)
+        {
+            GameObject part = new GameObject(name,
+                typeof(MeshFilter), typeof(MeshRenderer));
+            part.layer = Battle3DLayer;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            part.transform.localScale = scale;
+            part.transform.localRotation = Quaternion.Euler(rotation);
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            part.GetComponent<Renderer>().sharedMaterial =
+                GetBattleMaterial(color);
+            return part.transform;
+        }
+
+        private Transform CreateBattleEllipsoid(Transform parent, string name,
+            Vector3 position, Vector3 scale, Color color, Vector3 rotation)
+        {
+            return CreateBattleMeshPart(parent, name,
+                GetBattleSphereMesh(), position, scale, color, rotation);
+        }
+
+        private Mesh GetBattleSphereMesh()
+        {
+            const string key = "smooth-sphere";
+            Mesh mesh;
+            if (_battleMeshes.TryGetValue(key, out mesh)) return mesh;
+
+            const int longitudeSegments = 40;
+            const int latitudeSegments = 28;
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uv = new List<Vector2>();
+            List<int> triangles = new List<int>();
+            for (int latitude = 0; latitude <= latitudeSegments; latitude++)
+            {
+                float v = latitude / (float)latitudeSegments;
+                float phi = Mathf.PI * v;
+                float sinPhi = Mathf.Sin(phi);
+                float cosPhi = Mathf.Cos(phi);
+                for (int longitude = 0; longitude <= longitudeSegments;
+                    longitude++)
+                {
+                    float u = longitude / (float)longitudeSegments;
+                    float theta = 2f * Mathf.PI * u;
+                    vertices.Add(new Vector3(
+                        sinPhi * Mathf.Cos(theta),
+                        cosPhi,
+                        sinPhi * Mathf.Sin(theta)));
+                    uv.Add(new Vector2(u, v));
+                }
+            }
+
+            int rowLength = longitudeSegments + 1;
+            for (int latitude = 0; latitude < latitudeSegments; latitude++)
+            for (int longitude = 0; longitude < longitudeSegments;
+                longitude++)
+            {
+                int current = latitude * rowLength + longitude;
+                int next = current + rowLength;
+                triangles.Add(current);
+                triangles.Add(current + 1);
+                triangles.Add(next);
+                triangles.Add(current + 1);
+                triangles.Add(next + 1);
+                triangles.Add(next);
+            }
+
+            mesh = new Mesh { name = "BattleSmoothSphere" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0);
+            List<Vector3> normals = new List<Vector3>(vertices.Count);
+            foreach (Vector3 vertex in vertices)
+                normals.Add(vertex.normalized);
+            mesh.SetNormals(normals);
+            mesh.RecalculateBounds();
+            _battleMeshes.Add(key, mesh);
+            return mesh;
+        }
+
+        private Mesh GetBattleLoftMesh(string key, Vector3[] stations,
+            Vector2[] radii)
+        {
+            Mesh mesh;
+            if (_battleMeshes.TryGetValue(key, out mesh)) return mesh;
+
+            const int radialSegments = 32;
+            const int samplesPerSection = 5;
+            List<Vector3> centers = new List<Vector3>();
+            List<Vector2> sectionRadii = new List<Vector2>();
+            for (int section = 0; section < stations.Length - 1; section++)
+            {
+                Vector3 p0 = stations[Mathf.Max(0, section - 1)];
+                Vector3 p1 = stations[section];
+                Vector3 p2 = stations[section + 1];
+                Vector3 p3 = stations[Mathf.Min(stations.Length - 1,
+                    section + 2)];
+                Vector2 r0 = radii[Mathf.Max(0, section - 1)];
+                Vector2 r1 = radii[section];
+                Vector2 r2 = radii[section + 1];
+                Vector2 r3 = radii[Mathf.Min(radii.Length - 1, section + 2)];
+
+                for (int sample = 0; sample < samplesPerSection; sample++)
+                {
+                    float t = sample / (float)samplesPerSection;
+                    centers.Add(CatmullRom(p0, p1, p2, p3, t));
+                    Vector2 radius = CatmullRom(r0, r1, r2, r3, t);
+                    sectionRadii.Add(new Vector2(
+                        Mathf.Max(0.005f, radius.x),
+                        Mathf.Max(0.005f, radius.y)));
+                }
+            }
+            centers.Add(stations[stations.Length - 1]);
+            sectionRadii.Add(radii[radii.Length - 1]);
+
+            int ringLength = radialSegments;
+            List<Vector3> vertices = new List<Vector3>(
+                centers.Count * ringLength + 2);
+            List<Vector2> uv = new List<Vector2>(
+                centers.Count * ringLength + 2);
+            List<int> triangles = new List<int>(
+                (centers.Count - 1) * radialSegments * 6 +
+                radialSegments * 6);
+
+            for (int ring = 0; ring < centers.Count; ring++)
+            {
+                Vector3 previous = centers[Mathf.Max(0, ring - 1)];
+                Vector3 next = centers[Mathf.Min(centers.Count - 1,
+                    ring + 1)];
+                Vector3 tangent = (next - previous).normalized;
+                if (tangent.sqrMagnitude < 0.0001f)
+                    tangent = Vector3.forward;
+                Vector3 reference = Mathf.Abs(
+                    Vector3.Dot(tangent, Vector3.up)) > 0.95f
+                    ? Vector3.forward : Vector3.up;
+                Vector3 side = Vector3.Cross(reference, tangent).normalized;
+                Vector3 up = Vector3.Cross(tangent, side).normalized;
+                for (int segment = 0; segment < radialSegments; segment++)
+                {
+                    float angle = 2f * Mathf.PI * segment / radialSegments;
+                    Vector2 radius = sectionRadii[ring];
+                    vertices.Add(centers[ring] +
+                        side * (Mathf.Cos(angle) * radius.x) +
+                        up * (Mathf.Sin(angle) * radius.y));
+                    uv.Add(new Vector2(segment / (float)radialSegments,
+                        ring / (float)(centers.Count - 1)));
+                }
+            }
+
+            for (int ring = 0; ring < centers.Count - 1; ring++)
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                int current = ring * ringLength + segment;
+                int nextSegment = ring * ringLength +
+                    (segment + 1) % radialSegments;
+                int nextRing = (ring + 1) * ringLength + segment;
+                int nextRingSegment = (ring + 1) * ringLength +
+                    (segment + 1) % radialSegments;
+                triangles.Add(current);
+                triangles.Add(nextSegment);
+                triangles.Add(nextRing);
+                triangles.Add(nextSegment);
+                triangles.Add(nextRingSegment);
+                triangles.Add(nextRing);
+            }
+
+            int startCenter = vertices.Count;
+            vertices.Add(centers[0]);
+            uv.Add(new Vector2(0.5f, 0f));
+            int endCenter = vertices.Count;
+            vertices.Add(centers[centers.Count - 1]);
+            uv.Add(new Vector2(0.5f, 1f));
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                int next = (segment + 1) % radialSegments;
+                triangles.Add(startCenter);
+                triangles.Add(next);
+                triangles.Add(segment);
+
+                int end = (centers.Count - 1) * ringLength + segment;
+                int endNext = (centers.Count - 1) * ringLength + next;
+                triangles.Add(endCenter);
+                triangles.Add(end);
+                triangles.Add(endNext);
+            }
+
+            mesh = new Mesh { name = key };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _battleMeshes.Add(key, mesh);
+            return mesh;
+        }
+
+        private static Vector3 CatmullRom(Vector3 p0, Vector3 p1,
+            Vector3 p2, Vector3 p3, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * ((2f * p1) + (-p0 + p2) * t +
+                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+        }
+
+        private static Vector2 CatmullRom(Vector2 p0, Vector2 p1,
+            Vector2 p2, Vector2 p3, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * ((2f * p1) + (-p0 + p2) * t +
+                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
         }
 
         private static void Place(RectTransform rt, float x, float y,
@@ -874,7 +1095,7 @@ namespace ThreeDragons.UI
             Color gold = new Color(0.88f, 0.67f, 0.29f);
             Color leather = new Color(0.27f, 0.18f, 0.13f);
             Color skin = new Color(0.75f, 0.50f, 0.34f);
-            float mountHeight = mounted ? 0.40f : 0f;
+            float mountHeight = mounted ? 0.59f : 0f;
             soldier.Model = CreateBattleObject(soldier.Root, "ArmoredModel");
             soldier.Model.localPosition = Vector3.up * mountHeight;
             soldier.Model.localScale = Vector3.one * (mounted ? 0.90f : 1f);
@@ -884,12 +1105,34 @@ namespace ThreeDragons.UI
             soldier.MountedModelRotation = soldier.Model.localRotation;
             soldier.MountedModelScale = soldier.Model.localScale;
 
-            CreateBattlePart(soldier.Model, "LamellarCoat",
-                PrimitiveType.Cube, new Vector3(0f, 1.08f, 0f),
-                new Vector3(0.58f, 0.70f, 0.38f), armor, Vector3.zero);
-            CreateBattlePart(soldier.Model, "WaistGuard",
-                PrimitiveType.Cube, new Vector3(0f, 0.72f, 0f),
-                new Vector3(0.60f, 0.18f, 0.42f), darkArmor, Vector3.zero);
+            Vector3[] torsoStations =
+            {
+                new Vector3(0f, 0.58f, 0f),
+                new Vector3(0f, 0.68f, 0f),
+                new Vector3(0f, 0.86f, 0f),
+                new Vector3(0f, 1.10f, 0f),
+                new Vector3(0f, 1.32f, 0f),
+                new Vector3(0f, 1.46f, 0f),
+                new Vector3(0f, 1.52f, 0f)
+            };
+            Vector2[] torsoRadii =
+            {
+                new Vector2(0.12f, 0.10f),
+                new Vector2(0.24f, 0.16f),
+                new Vector2(0.27f, 0.18f),
+                new Vector2(0.30f, 0.20f),
+                new Vector2(0.34f, 0.20f),
+                new Vector2(0.25f, 0.16f),
+                new Vector2(0.06f, 0.06f)
+            };
+            CreateBattleMeshPart(soldier.Model, "LamellarCoat",
+                GetBattleLoftMesh("armored-torso", torsoStations,
+                    torsoRadii), Vector3.zero, Vector3.one, armor,
+                Vector3.zero);
+            CreateBattleEllipsoid(soldier.Model, "WaistGuard",
+                new Vector3(0f, 0.72f, 0f),
+                new Vector3(0.30f, 0.15f, 0.22f), darkArmor,
+                Vector3.zero);
             CreateBattlePart(soldier.Model, "Belt",
                 PrimitiveType.Cube, new Vector3(0f, 0.80f, 0f),
                 new Vector3(0.62f, 0.075f, 0.44f), gold, Vector3.zero);
@@ -922,17 +1165,17 @@ namespace ThreeDragons.UI
                     row % 2 == 0 ? brightSteel : gold, Vector3.zero);
             }
 
-            CreateBattlePart(soldier.Model, "NeckGuard",
-                PrimitiveType.Cube, new Vector3(0f, 1.48f, 0f),
-                new Vector3(0.44f, 0.18f, 0.42f), darkArmor,
+            CreateBattleEllipsoid(soldier.Model, "NeckGuard",
+                new Vector3(0f, 1.48f, 0f),
+                new Vector3(0.22f, 0.12f, 0.22f), darkArmor,
                 Vector3.zero);
-            CreateBattlePart(soldier.Model, "HelmetFace",
-                PrimitiveType.Sphere, new Vector3(0f, 1.72f, 0f),
-                new Vector3(0.40f, 0.42f, 0.38f), skin, Vector3.zero);
-            CreateBattlePart(soldier.Model, "Helmet",
-                PrimitiveType.Sphere, new Vector3(0f, 1.88f, 0f),
-                new Vector3(0.49f, 0.31f, 0.46f), steel,
-                new Vector3(0f, 0f, 0f));
+            CreateBattleEllipsoid(soldier.Model, "HelmetFace",
+                new Vector3(0f, 1.72f, 0f),
+                new Vector3(0.20f, 0.21f, 0.19f), skin, Vector3.zero);
+            CreateBattleEllipsoid(soldier.Model, "Helmet",
+                new Vector3(0f, 1.88f, 0f),
+                new Vector3(0.245f, 0.155f, 0.23f), steel,
+                Vector3.zero);
             CreateBattlePart(soldier.Model, "HelmetBrim",
                 PrimitiveType.Cube, new Vector3(0f, 1.78f, 0f),
                 new Vector3(0.58f, 0.075f, 0.50f), gold,
@@ -950,14 +1193,14 @@ namespace ThreeDragons.UI
                 new Vector3(0.12f, 0.29f, 0.10f), factionColor,
                 new Vector3(0f, 0f, mounted ? 16f : 0f));
 
-            CreateBattlePart(soldier.Model, "LeftShoulder",
-                PrimitiveType.Sphere, new Vector3(-0.37f, 1.38f, 0f),
-                new Vector3(0.31f, 0.25f, 0.43f), steel,
-                Vector3.zero);
-            CreateBattlePart(soldier.Model, "RightShoulder",
-                PrimitiveType.Sphere, new Vector3(0.37f, 1.38f, 0f),
-                new Vector3(0.31f, 0.25f, 0.43f), steel,
-                Vector3.zero);
+            CreateBattleEllipsoid(soldier.Model, "LeftShoulder",
+                new Vector3(-0.32f, 1.38f, 0f),
+                new Vector3(0.19f, 0.16f, 0.22f), steel,
+                new Vector3(0f, 0f, 16f));
+            CreateBattleEllipsoid(soldier.Model, "RightShoulder",
+                new Vector3(0.32f, 1.38f, 0f),
+                new Vector3(0.19f, 0.16f, 0.22f), steel,
+                new Vector3(0f, 0f, -16f));
             CreateBattlePart(soldier.Model, "VisibleArmArmor",
                 PrimitiveType.Cube, new Vector3(
                     soldier.Squad.PlayerSide ? 0.30f : -0.30f,
@@ -1047,18 +1290,15 @@ namespace ThreeDragons.UI
         {
             if (mounted)
             {
-                CreateBattlePart(leg, "ArmoredThigh",
-                    PrimitiveType.Capsule,
+                CreateBattleEllipsoid(leg, "ArmoredThigh",
                     new Vector3(side * 0.12f, -0.02f, 0.12f),
                     new Vector3(0.20f, 0.30f, 0.20f), darkArmor,
                     new Vector3(0f, 0f, -side * 32f));
-                CreateBattlePart(leg, "RidingKnee",
-                    PrimitiveType.Sphere,
+                CreateBattleEllipsoid(leg, "RidingKnee",
                     new Vector3(side * 0.25f, -0.20f, 0.20f),
                     new Vector3(0.22f, 0.19f, 0.20f), steel,
                     new Vector3(0f, 0f, -side * 18f));
-                CreateBattlePart(leg, "RidingGreave",
-                    PrimitiveType.Capsule,
+                CreateBattleEllipsoid(leg, "RidingGreave",
                     new Vector3(side * 0.30f, -0.39f, 0.10f),
                     new Vector3(0.13f, 0.27f, 0.14f), darkArmor,
                     new Vector3(0f, 0f, side * 12f));
@@ -1069,14 +1309,14 @@ namespace ThreeDragons.UI
                     new Vector3(0f, 0f, side * 12f));
                 CreateBattlePart(leg, "RidingBoot",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.30f, -0.55f, 0.18f),
+                    new Vector3(side * 0.30f, -0.72f, 0.18f),
                     new Vector3(0.18f, 0.12f, 0.32f), leather,
                     new Vector3(8f, 0f, 0f));
                 return;
             }
 
-            CreateBattlePart(leg, "Greave",
-                PrimitiveType.Capsule, new Vector3(0f, -0.20f, 0f),
+            CreateBattleEllipsoid(leg, "Greave",
+                new Vector3(0f, -0.20f, 0f),
                 new Vector3(0.18f, 0.28f, 0.20f), darkArmor,
                 Vector3.zero);
             CreateBattlePart(leg, "ShinPlate", PrimitiveType.Cube,
@@ -1090,13 +1330,13 @@ namespace ThreeDragons.UI
         private void BuildBattleArm(Transform arm, Color armor, Color steel,
             Color leather)
         {
-            CreateBattlePart(arm, "ArmGuard", PrimitiveType.Capsule,
+            CreateBattleEllipsoid(arm, "ArmGuard",
                 new Vector3(0f, -0.18f, 0f),
                 new Vector3(0.15f, 0.25f, 0.16f), armor, Vector3.zero);
             CreateBattlePart(arm, "Bracer", PrimitiveType.Cube,
                 new Vector3(0f, -0.36f, -0.025f),
                 new Vector3(0.18f, 0.18f, 0.20f), steel, Vector3.zero);
-            CreateBattlePart(arm, "Glove", PrimitiveType.Sphere,
+            CreateBattleEllipsoid(arm, "Glove",
                 new Vector3(0f, -0.46f, 0.06f),
                 new Vector3(0.18f, 0.14f, 0.18f), leather, Vector3.zero);
         }
@@ -1110,87 +1350,168 @@ namespace ThreeDragons.UI
             soldier.HorseRoot.rotation = soldier.Root.rotation;
             Color coat = new Color(0.38f, 0.23f, 0.15f);
             Color coatLight = new Color(0.58f, 0.37f, 0.22f);
-            CreateBattlePart(soldier.HorseRoot, "HorseBody",
-                PrimitiveType.Capsule, new Vector3(0f, 0.83f, 0f),
-                new Vector3(0.52f, 0.45f, 0.92f), coat,
-                new Vector3(90f, 0f, 0f));
-            CreateBattlePart(soldier.HorseRoot, "HorseNeck",
-                PrimitiveType.Capsule, new Vector3(0f, 1.12f, 0.55f),
-                new Vector3(0.34f, 0.49f, 0.35f), coatLight,
-                new Vector3(35f, 0f, 0f));
-            CreateBattlePart(soldier.HorseRoot, "HorseHead",
-                PrimitiveType.Sphere, new Vector3(0f, 1.25f, 0.88f),
-                new Vector3(0.33f, 0.35f, 0.40f), coat, Vector3.zero);
-            CreateBattlePart(soldier.HorseRoot, "HorseMuzzle",
-                PrimitiveType.Sphere, new Vector3(0f, 1.08f, 1.05f),
-                new Vector3(0.29f, 0.20f, 0.28f), coatLight,
+            Vector3[] bodyStations =
+            {
+                new Vector3(0f, 0.84f, -0.84f),
+                new Vector3(0f, 0.88f, -0.70f),
+                new Vector3(0f, 0.92f, -0.43f),
+                new Vector3(0f, 0.92f, -0.08f),
+                new Vector3(0f, 0.91f, 0.26f),
+                new Vector3(0f, 0.97f, 0.53f),
+                new Vector3(0f, 1.02f, 0.66f)
+            };
+            Vector2[] bodyRadii =
+            {
+                new Vector2(0.04f, 0.06f),
+                new Vector2(0.22f, 0.27f),
+                new Vector2(0.29f, 0.36f),
+                new Vector2(0.31f, 0.37f),
+                new Vector2(0.29f, 0.35f),
+                new Vector2(0.23f, 0.31f),
+                new Vector2(0.08f, 0.16f)
+            };
+            CreateBattleMeshPart(soldier.HorseRoot, "HorseBody",
+                GetBattleLoftMesh("horse-barrel", bodyStations, bodyRadii),
+                Vector3.zero, Vector3.one, coat, Vector3.zero);
+
+            Vector3[] neckStations =
+            {
+                new Vector3(0f, 1.02f, 0.36f),
+                new Vector3(0f, 1.14f, 0.43f),
+                new Vector3(0f, 1.34f, 0.56f),
+                new Vector3(0f, 1.52f, 0.72f),
+                new Vector3(0f, 1.59f, 0.86f)
+            };
+            Vector2[] neckRadii =
+            {
+                new Vector2(0.22f, 0.23f),
+                new Vector2(0.24f, 0.25f),
+                new Vector2(0.21f, 0.23f),
+                new Vector2(0.16f, 0.18f),
+                new Vector2(0.10f, 0.13f)
+            };
+            CreateBattleMeshPart(soldier.HorseRoot, "HorseNeck",
+                GetBattleLoftMesh("horse-neck", neckStations, neckRadii),
+                Vector3.zero, Vector3.one, coatLight, Vector3.zero);
+            CreateBattleEllipsoid(soldier.HorseRoot, "HorseHead",
+                new Vector3(0f, 1.58f, 0.96f),
+                new Vector3(0.20f, 0.24f, 0.28f), coat, Vector3.zero);
+            CreateBattleEllipsoid(soldier.HorseRoot, "HorseMuzzle",
+                new Vector3(0f, 1.45f, 1.18f),
+                new Vector3(0.16f, 0.12f, 0.19f), coatLight,
+                new Vector3(-12f, 0f, 0f));
+            CreateBattleEllipsoid(soldier.HorseRoot, "HorseJaw",
+                new Vector3(0f, 1.43f, 1.04f),
+                new Vector3(0.14f, 0.09f, 0.16f), coat,
                 Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
-                CreateBattlePart(soldier.HorseRoot, "HorseEar",
-                    PrimitiveType.Capsule,
-                    new Vector3(side * 0.10f, 1.51f, 0.82f),
-                    new Vector3(0.075f, 0.14f, 0.07f), coatLight,
+                CreateBattleEllipsoid(soldier.HorseRoot, "HorseEar",
+                    new Vector3(side * 0.09f, 1.82f, 0.83f),
+                    new Vector3(0.055f, 0.15f, 0.07f), coatLight,
                     new Vector3(-12f, 0f, side * 12f));
-                CreateBattlePart(soldier.HorseRoot, "HorseEye",
-                    PrimitiveType.Sphere,
-                    new Vector3(side * 0.15f, 1.30f, 1.00f),
-                    new Vector3(0.055f, 0.055f, 0.04f),
+                CreateBattleEllipsoid(soldier.HorseRoot, "HorseEye",
+                    new Vector3(side * 0.17f, 1.63f, 1.02f),
+                    new Vector3(0.035f, 0.035f, 0.028f),
                     new Color(0.12f, 0.09f, 0.07f), Vector3.zero);
-                CreateBattlePart(soldier.HorseRoot, "HorseNostril",
-                    PrimitiveType.Sphere,
-                    new Vector3(side * 0.10f, 1.10f, 1.18f),
-                    new Vector3(0.04f, 0.035f, 0.025f),
-                    new Color(0.20f, 0.12f, 0.08f), Vector3.zero);
+                CreateBattleEllipsoid(soldier.HorseRoot, "HorseNostril",
+                    new Vector3(side * 0.115f, 1.48f, 1.32f),
+                    new Vector3(0.025f, 0.035f, 0.018f),
+                    new Color(0.20f, 0.12f, 0.08f),
+                    new Vector3(0f, 0f, side * 12f));
             }
-            for (int segment = 0; segment < 3; segment++)
-                CreateBattlePart(soldier.HorseRoot, "HorseMane",
-                    PrimitiveType.Capsule,
-                    new Vector3(0f, 1.42f - segment * 0.09f,
-                        0.48f + segment * 0.14f),
-                    new Vector3(0.09f, 0.18f, 0.09f),
-                    new Color(0.20f, 0.14f, 0.10f),
-                    new Vector3(38f, 0f, 0f));
-            CreateBattlePart(soldier.HorseRoot, "HorseTail",
-                PrimitiveType.Capsule, new Vector3(0f, 0.76f, -0.88f),
-                new Vector3(0.08f, 0.24f, 0.08f),
-                new Color(0.20f, 0.14f, 0.10f),
-                new Vector3(-55f, 0f, 0f));
+            Vector3[] maneStations =
+            {
+                new Vector3(0f, 1.20f, 0.40f),
+                new Vector3(0f, 1.37f, 0.52f),
+                new Vector3(0f, 1.56f, 0.68f),
+                new Vector3(0f, 1.70f, 0.82f)
+            };
+            Vector2[] maneRadii =
+            {
+                new Vector2(0.055f, 0.05f),
+                new Vector2(0.06f, 0.055f),
+                new Vector2(0.055f, 0.05f),
+                new Vector2(0.025f, 0.03f)
+            };
+            CreateBattleMeshPart(soldier.HorseRoot, "HorseMane",
+                GetBattleLoftMesh("horse-mane", maneStations, maneRadii),
+                Vector3.zero, Vector3.one, new Color(0.20f, 0.14f, 0.10f),
+                Vector3.zero);
+            Vector3[] tailStations =
+            {
+                new Vector3(0f, 0.88f, -0.76f),
+                new Vector3(0f, 0.72f, -0.91f),
+                new Vector3(0f, 0.50f, -1.02f),
+                new Vector3(0f, 0.28f, -1.07f)
+            };
+            Vector2[] tailRadii =
+            {
+                new Vector2(0.07f, 0.08f),
+                new Vector2(0.065f, 0.07f),
+                new Vector2(0.045f, 0.05f),
+                new Vector2(0.012f, 0.015f)
+            };
+            CreateBattleMeshPart(soldier.HorseRoot, "HorseTail",
+                GetBattleLoftMesh("horse-tail", tailStations, tailRadii),
+                Vector3.zero, Vector3.one, new Color(0.20f, 0.14f, 0.10f),
+                Vector3.zero);
+
             soldier.HorseLegs = new Transform[4];
+            soldier.HorseLowerLegs = new Transform[4];
             for (int i = 0; i < soldier.HorseLegs.Length; i++)
             {
-                float x = i < 2 ? -0.18f : 0.18f;
-                float z = i % 2 == 0 ? -0.48f : 0.48f;
-                soldier.HorseLegs[i] = CreateBattlePart(
-                    soldier.HorseRoot, "HorseLeg",
-                    PrimitiveType.Capsule, new Vector3(x, 0.40f, z),
-                    new Vector3(0.14f, 0.34f, 0.14f), coat,
+                float x = i < 2 ? -0.20f : 0.20f;
+                float z = i % 2 == 0 ? -0.49f : 0.49f;
+                soldier.HorseLegs[i] = CreateBattleObject(
+                    soldier.HorseRoot, "HorseUpperLeg");
+                soldier.HorseLegs[i].localPosition =
+                    new Vector3(x, 0.70f, z);
+                CreateBattleEllipsoid(soldier.HorseLegs[i], "HorseThigh",
+                    new Vector3(0f, -0.13f, 0f),
+                    new Vector3(0.13f, 0.22f, 0.14f), coat,
                     Vector3.zero);
-                CreateBattlePart(soldier.HorseLegs[i], "Hoof",
-                    PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.02f),
-                    new Vector3(0.17f, 0.10f, 0.20f),
+                CreateBattleEllipsoid(soldier.HorseLegs[i], "HorseKnee",
+                    new Vector3(0f, -0.30f, 0f),
+                    new Vector3(0.09f, 0.09f, 0.10f), coatLight,
+                    Vector3.zero);
+                soldier.HorseLowerLegs[i] = CreateBattleObject(
+                    soldier.HorseLegs[i], "HorseLowerLeg");
+                soldier.HorseLowerLegs[i].localPosition =
+                    new Vector3(0f, -0.31f, 0f);
+                CreateBattleEllipsoid(soldier.HorseLowerLegs[i],
+                    "HorseCannon", new Vector3(0f, -0.14f, 0f),
+                    new Vector3(0.065f, 0.19f, 0.075f), coat,
+                    Vector3.zero);
+                CreateBattleEllipsoid(soldier.HorseLowerLegs[i], "Hoof",
+                    new Vector3(0f, -0.35f, 0.025f),
+                    new Vector3(0.12f, 0.07f, 0.15f),
                     new Color(0.18f, 0.16f, 0.14f), Vector3.zero);
             }
-            CreateBattlePart(soldier.HorseRoot, "Saddle",
-                PrimitiveType.Cube, new Vector3(0f, 1.12f, -0.06f),
-                new Vector3(0.66f, 0.14f, 0.62f),
+            CreateBattleEllipsoid(soldier.HorseRoot, "Saddle",
+                new Vector3(0f, 1.18f, -0.06f),
+                new Vector3(0.34f, 0.11f, 0.38f),
                 new Color(0.31f, 0.17f, 0.10f), Vector3.zero);
+            CreateBattleEllipsoid(soldier.HorseRoot, "SaddlePommel",
+                new Vector3(0f, 1.24f, 0.22f),
+                new Vector3(0.20f, 0.12f, 0.10f),
+                new Color(0.38f, 0.22f, 0.12f), Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateBattlePart(soldier.HorseRoot, "StirrupStrap",
                     PrimitiveType.Cylinder,
-                    new Vector3(side * 0.34f, 0.83f, -0.08f),
-                    new Vector3(0.035f, 0.17f, 0.035f),
+                    new Vector3(side * 0.34f, 0.88f, -0.08f),
+                    new Vector3(0.025f, 0.16f, 0.025f),
                     new Color(0.25f, 0.16f, 0.11f), Vector3.zero);
                 CreateBattlePart(soldier.HorseRoot, "StirrupOuter",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.43f, 0.66f, -0.08f),
-                    new Vector3(0.045f, 0.19f, 0.045f),
+                    new Vector3(side * 0.41f, 0.65f, -0.08f),
+                    new Vector3(0.035f, 0.17f, 0.035f),
                     new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
                 CreateBattlePart(soldier.HorseRoot, "StirrupFootplate",
                     PrimitiveType.Cube,
-                    new Vector3(side * 0.39f, 0.56f, -0.08f),
-                    new Vector3(0.18f, 0.045f, 0.16f),
+                    new Vector3(side * 0.38f, 0.56f, -0.08f),
+                    new Vector3(0.16f, 0.035f, 0.14f),
                     new Color(0.73f, 0.72f, 0.65f), Vector3.zero);
             }
             Color barding = soldier.Unit == 4
@@ -1198,24 +1519,26 @@ namespace ThreeDragons.UI
                 : Color.Lerp(factionColor, coat, 0.4f);
             for (int side = -1; side <= 1; side += 2)
             {
-                CreateBattlePart(soldier.HorseRoot, "HorseBarding",
-                    PrimitiveType.Cube, new Vector3(side * 0.29f, 0.82f, 0f),
-                    new Vector3(0.065f, 0.44f, 0.82f), barding,
-                    new Vector3(0f, 0f, side * -4f));
+                CreateBattleEllipsoid(soldier.HorseRoot, "HorseBarding",
+                    new Vector3(side * 0.28f, 0.89f, -0.02f),
+                    new Vector3(0.065f, 0.30f, 0.57f), barding,
+                    new Vector3(0f, 0f, side * -3f));
                 if (soldier.Unit == 4)
-                    for (int row = 0; row < 3; row++)
-                        CreateBattlePart(soldier.HorseRoot, "BardingRidge",
-                            PrimitiveType.Cube,
-                            new Vector3(side * 0.33f, 0.68f + row * 0.14f,
-                                0f),
-                            new Vector3(0.025f, 0.035f, 0.70f),
-                            new Color(0.88f, 0.74f, 0.43f), Vector3.zero);
+                    CreateBattleEllipsoid(soldier.HorseRoot, "BardingRidge",
+                        new Vector3(side * 0.34f, 0.91f, -0.02f),
+                        new Vector3(0.025f, 0.025f, 0.50f),
+                        new Color(0.88f, 0.74f, 0.43f), Vector3.zero);
             }
+            if (soldier.Unit == 4)
+                CreateBattleEllipsoid(soldier.HorseRoot, "HorseChamfron",
+                    new Vector3(0f, 1.63f, 1.10f),
+                    new Vector3(0.14f, 0.19f, 0.045f), barding,
+                    new Vector3(-12f, 0f, 0f));
             soldier.HorseHitbox =
                 soldier.HorseRoot.gameObject.AddComponent<BoxCollider>();
             soldier.HorseHitbox.isTrigger = true;
-            soldier.HorseHitbox.center = new Vector3(0f, 0.80f, 0.20f);
-            soldier.HorseHitbox.size = new Vector3(0.94f, 1.26f, 1.84f);
+            soldier.HorseHitbox.center = new Vector3(0f, 0.92f, 0.18f);
+            soldier.HorseHitbox.size = new Vector3(0.94f, 1.86f, 2.14f);
         }
 
         private void BuildBattleBow(BattleSoldierVisual soldier)
@@ -1444,13 +1767,24 @@ namespace ThreeDragons.UI
 
         private void AnimateHorse(BattleSoldierVisual soldier, bool moving)
         {
-            float gait = moving
-                ? Mathf.Sin(_elapsed * 12f + soldier.Slot * 2.1f) : 0f;
             if (soldier.HorseLegs == null) return;
             for (int i = 0; i < soldier.HorseLegs.Length; i++)
+            {
+                float phase = _elapsed * 10f + soldier.Slot * 2.1f +
+                    (i % 2 == 0 ? 0f : Mathf.PI) +
+                    (i < 2 ? 0f : Mathf.PI * 0.65f);
+                float gait = moving ? Mathf.Sin(phase) : 0f;
                 soldier.HorseLegs[i].localRotation =
-                    Quaternion.Euler((i % 2 == 0 ? gait : -gait) * 30f,
-                        0f, 0f);
+                    Quaternion.Euler(gait * 22f, 0f, 0f);
+                if (soldier.HorseLowerLegs != null &&
+                    soldier.HorseLowerLegs[i] != null)
+                {
+                    float kneeBend = moving
+                        ? Mathf.Max(0f, -gait) * 30f : 0f;
+                    soldier.HorseLowerLegs[i].localRotation =
+                        Quaternion.Euler(kneeBend, 0f, 0f);
+                }
+            }
         }
 
         private void UpdateFallenHorse(BattleSoldierVisual soldier)
@@ -2252,6 +2586,9 @@ namespace ThreeDragons.UI
             foreach (Material material in _battleMaterials.Values)
                 if (material != null) Destroy(material);
             _battleMaterials.Clear();
+            foreach (Mesh mesh in _battleMeshes.Values)
+                if (mesh != null) Destroy(mesh);
+            _battleMeshes.Clear();
         }
 
         private float SideTroops(bool playerSide)
