@@ -4118,6 +4118,155 @@ namespace ThreeDragons.Core
 
 
         /// <summary>
+        /// 도시개발 미니게임(색깔 주스 옮겨담기) 결과 적용.
+        /// 완료 병 수만큼 개발도가 오르고, 전부 완료하면 보너스가
+        /// 붙습니다. 비용·명령 턴·기력은 자동 개발과 같은 규칙이며
+        /// 치수 복구도 성과에 비례해 함께 진행됩니다.
+        /// </summary>
+        public string ApplyJuiceSortResult(string factionId,
+            string cityId, int completedBottles, int totalColors,
+            float score01, System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Develop))
+                return null;
+            int cost = CommandCost(CityCommand.Develop);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Develop);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
+            f.Gold -= cost;
+            MarkCityCommandDone(cs, CityCommand.Develop);
+            int stat = CommandStat(executor, CityCommand.Develop) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
+            SkillEffects execEff = SkillEffectsOf(executor);
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            int done = Math.Max(0, Math.Min(totalColors,
+                completedBottles));
+            int before = cs.Development;
+            int gain = 1 + done * 2 +
+                (int)Math.Round(score * 4f) + stat / 25 +
+                (execEff != null ? execEff.develop_bonus : 0);
+            if (totalColors > 0 && done >= totalColors) gain += 3;
+            cs.Development = Math.Min(100, cs.Development + gain);
+            cs.Morale = Math.Min(100, cs.Morale +
+                (done >= totalColors ? 3 : 1));
+            int repair = (int)Math.Round(
+                (10f + score * 25f) *
+                (executor != null
+                    ? 0.7f + EffectiveMight(executor) / 200f : 1f));
+            bool hadDamage = cs.WaterDamage > 0;
+            cs.WaterDamage = Math.Max(0, cs.WaterDamage - repair);
+            if (executor != null)
+            {
+                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                AddGradeExp(executor.id, "politics", score);
+                if (hadDamage) AddExp(executor.id, "might", 2);
+            }
+            string msg = L.F("log_juice_result", L.Name(cs.Def), who,
+                done, totalColors, before, cs.Development);
+            AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Develop, rng);
+            return msg;
+        }
+
+
+        /// <summary>
+        /// 징병 미니게임(보석 슈팅) 결과 적용. 떨어진 보석이
+        /// 병사로 변한 수만큼 병력이 늘고, 통솔·매력이 높을수록
+        /// 병사 1명당 징병량이 큽니다. 민심은 자동 징병과 같은
+        /// -3이 기본이되 매력이 높거나 성과가 좋으면 덜 떨어집니다.
+        /// 비용·명령 턴·기력은 자동 명령과 같은 규칙입니다.
+        /// </summary>
+        public string ApplyGemConscriptResult(string factionId,
+            string cityId, int soldiers, float score01,
+            System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            FactionState f;
+            CityState cs;
+            if (string.IsNullOrEmpty(factionId) ||
+                string.IsNullOrEmpty(cityId) ||
+                !Factions.TryGetValue(factionId, out f) || !f.Alive)
+                return null;
+            if (!Cities.TryGetValue(cityId, out cs) ||
+                cs.OwnerFactionId != factionId) return null;
+            if (CityCommandDoneThisTurn(cs, CityCommand.Conscript))
+                return null;
+            int cost = CommandCost(CityCommand.Conscript);
+            if (f.Gold < cost) return null;
+            Officer executor = BestOfficerForCommand(cityId, factionId,
+                CityCommand.Conscript);
+            if (executor == null &&
+                HasFactionOfficersIn(cityId, factionId)) return null;
+            f.Gold -= cost;
+            MarkCityCommandDone(cs, CityCommand.Conscript);
+            int stat = CommandStat(executor, CityCommand.Conscript) -
+                (executor != null
+                    ? EconomyUnits.StatPenaltyOf(this, executor.id) : 0) +
+                (executor != null ? RankTierOf(executor.id) : 0);
+            int charm = executor != null
+                ? EffectiveStat(executor, "charm") : 40;
+            SkillEffects execEff = SkillEffectsOf(executor);
+            string who = executor != null ? L.Name(executor)
+                : L.Get("executor_official");
+            if (executor != null)
+            {
+                OfficerLastActiveTurn[executor.id] = TurnCount;
+                AddLoyalty(executor.id, 1);
+                EconomyUnits.SpendStamina(this, executor,
+                    EconomyUnits.CommandStaminaCost, rng);
+            }
+            float score = Math.Max(0f, Math.Min(1f, score01));
+            int perSoldier = 22 + stat / 5 + charm / 8;
+            int gain = Math.Max(0, soldiers) * perSoldier;
+            if (execEff != null)
+                gain = gain * (100 + execEff.conscript_pct) / 100;
+            int before = cs.Troops;
+            int cap = cs.TroopCap * 13 / 10;
+            cs.Troops = Math.Min(cap, cs.Troops + gain);
+            int moraleLoss = 3;
+            if (charm >= 80) moraleLoss--;
+            if (score >= 0.9f) moraleLoss--;
+            cs.Morale = Math.Max(5, cs.Morale -
+                Math.Max(1, moraleLoss));
+            cs.Training = Math.Min(90f, cs.Training + 6f);
+            if (executor != null)
+            {
+                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                AddGradeExp(executor.id, "leadership", score);
+            }
+            string msg = L.F("log_gem_result", L.Name(cs.Def), who,
+                Math.Max(0, soldiers), before, cs.Troops);
+            AddLog(msg);
+            SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
+                executor, CityCommand.Conscript, rng);
+            return msg;
+        }
+
+
+        /// <summary>
         /// 상업 룰렛 미니게임 결과 적용. 상업 발달은 확실한 도박이라
         /// 룰렛으로 결정됩니다. 지력이 높을수록 유리한 칸이 많고
         /// 배당 배수가 크며 미리보기/추가 회전이 붙습니다(미니게임

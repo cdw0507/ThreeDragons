@@ -1336,6 +1336,120 @@ namespace ThreeDragons.UI
                         if (i % 2 == 1) y -= 52f;
                     }
                     if (commands.Length % 2 == 1) y -= 52f;
+                    // 직접 도시개발: 색깔 주스 옮겨담기
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            capturedCity.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Develop);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Develop);
+                        string label = CommandLabelFor(
+                            L.Get("cmd_develop_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Develop), executor,
+                            GameState.CityCommand.Develop, directDone);
+                        Button jb = UiFactory.CreateIconButton(panel,
+                            "Cmd_JuiceSort", MenuIcon.Develop, label, 16,
+                            new Color(0.45f, 0.32f, 0.58f),
+                            () =>
+                            {
+                                CityState juiceState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out juiceState) ||
+                                    _state.CityCommandDoneThisTurn(
+                                        juiceState,
+                                        GameState.CityCommand.Develop) ||
+                                    executor == null ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Develop))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                JuiceSortView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        jb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Develop);
+                        UiFactory.SetRect(jb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
+                            true);
+                        y -= 52f;
+                    }
+                    // 직접 징병: 보석 슈팅 (떨어진 보석이 병사로 행진)
+                    {
+                        City capturedCity = c;
+                        Officer executor = _state.BestOfficerForCommand(
+                            capturedCity.id, _state.PlayerFactionId,
+                            GameState.CityCommand.Conscript);
+                        bool directDone = _state.CityCommandDoneThisTurn(
+                            cs, GameState.CityCommand.Conscript);
+                        string label = CommandLabelFor(
+                            L.Get("cmd_conscript_manual"),
+                            GameState.CommandCost(
+                                GameState.CityCommand.Conscript), executor,
+                            GameState.CityCommand.Conscript, directDone);
+                        Button gb = UiFactory.CreateIconButton(panel,
+                            "Cmd_GemConscript", MenuIcon.Conscript, label,
+                            16, new Color(0.55f, 0.30f, 0.30f),
+                            () =>
+                            {
+                                CityState gemState;
+                                if (!_state.Cities.TryGetValue(
+                                        capturedCity.id, out gemState) ||
+                                    _state.CityCommandDoneThisTurn(
+                                        gemState,
+                                        GameState.CityCommand.Conscript) ||
+                                    executor == null ||
+                                    _state.PlayerFaction == null ||
+                                    _state.PlayerFaction.Gold <
+                                        GameState.CommandCost(
+                                            GameState.CityCommand.Conscript))
+                                {
+                                    ShowCity(capturedCity);
+                                    return;
+                                }
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                GemConscriptView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        RefreshColors();
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        gb.interactable = !directDone &&
+                            executor != null &&
+                            _state.PlayerFaction != null &&
+                            _state.PlayerFaction.Gold >=
+                                GameState.CommandCost(
+                                    GameState.CityCommand.Conscript);
+                        UiFactory.SetRect(gb.GetComponent<RectTransform>(),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 46f),
+                            true);
+                        y -= 52f;
+                    }
                     // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
                     {
                         City capturedCity = c;
