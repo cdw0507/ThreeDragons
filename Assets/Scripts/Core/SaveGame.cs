@@ -41,6 +41,8 @@ namespace ThreeDragons.Core
         public bool abdication_granted; public int diplomatic_trust;
         // v34: 외교 쌀 조건 비축 증감
         public int rice_delta;
+        // v45: 처형 악명
+        public int execution_infamy;
     }
 
     [Serializable]
@@ -250,7 +252,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 44;
+        public int version = 45;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -452,6 +454,7 @@ namespace ThreeDragons.Core
                     abdication_granted = f.AbdicationGranted,
                     diplomatic_trust = f.DiplomaticTrust,
                     rice_delta = f.RiceDelta,
+                    execution_infamy = f.ExecutionInfamy,
                 };
                 if (f.AdvisorOfficerIds != null)
                     sf.advisor_officer_ids.AddRange(f.AdvisorOfficerIds);
@@ -1213,6 +1216,9 @@ namespace ThreeDragons.Core
                             Math.Min(100, sf.diplomatic_trust));
                         if (d.version >= 34)
                             f.RiceDelta = sf.rice_delta;
+                        if (d.version >= 45)
+                            f.ExecutionInfamy = Math.Max(0,
+                                Math.Min(100, sf.execution_infamy));
                     }
                     // 구버전: 구독 전부 켬, 프리셋/배 비율 기본값 유지
                 }
