@@ -648,6 +648,22 @@ namespace ThreeDragons.Core
                 false, true, battle, participatingPrivate);
         }
 
+        /// <summary>지정 장수의 백성 약탈을 관전한 일기토
+        /// 결과로 정산합니다(도시 전경 약탈 말풍선 클릭).</summary>
+        public static TaxRaidResult RaidCommonerManualForActor(
+            GameState state, CityCommoner commoner, Officer actor,
+            string actorFactionId, int patrolTroops,
+            BattleResult battle, int participatingPrivate,
+            Random rng)
+        {
+            if (state == null || commoner == null ||
+                battle == null) return null;
+            commoner.GuardTroops = patrolTroops;
+            return RaidForActor(state, CommonerCaravan(commoner),
+                actor, actorFactionId, rng, false, true, battle,
+                participatingPrivate);
+        }
+
         public static TaxRaidResult RaidCommonerForActor(
             GameState state, CityCommoner commoner, Officer actor,
             string actorFactionId, Random rng)
@@ -965,30 +981,35 @@ namespace ThreeDragons.Core
                         state.Alerts.Add(result.Message);
                     // 가족 처우: 정해진 신뢰도 기반 확률로 빼앗고,
                     // 아니면 놓아줍니다. 세력 크기 보너스는 없습니다.
-                    if (result.Won &&
-                        !string.IsNullOrEmpty(target.FamilyKind))
-                    {
-                        int seize = state.FamilySeizeChance(
-                            actor.id, target.FamilyKind);
-                        string choice = "release";
-                        if (rng.Next(100) < seize)
-                        {
-                            // 처 없는 장수는 정실로, 정실이
-                            // 있어도 측실로 들이는 경우가 많고
-                            // 하인으로 두는 경우는 드뭅니다.
-                            int sub = rng.Next(100);
-                            choice = MarriageSystem.HasPrimary(
-                                    state, actor.id)
-                                ? (sub < 75
-                                    ? "secondary" : "servant")
-                                : (sub < 70 ? "primary"
-                                    : sub < 95 ? "secondary"
-                                    : "servant");
-                        }
-                        ResolveFamily(state, result, choice);
-                    }
+                    ResolveFamilyAuto(state, result, rng);
                 }
             }
+        }
+
+        /// <summary>AI 가족 처우 자동 선택: 신뢰도 기반 확률로
+        /// 빼앗고 아니면 놓아줍니다. 처 없는 장수는 정실로,
+        /// 정실이 있어도 측실로 들이는 경우가 많습니다.</summary>
+        public static string ResolveFamilyAuto(GameState state,
+            TaxRaidResult result, Random rng)
+        {
+            if (state == null || result == null || !result.Won ||
+                result.Caravan == null ||
+                string.IsNullOrEmpty(result.Caravan.FamilyKind) ||
+                result.Actor == null) return null;
+            if (rng == null) rng = new Random();
+            Officer actor = result.Actor;
+            int seize = state.FamilySeizeChance(actor.id,
+                result.Caravan.FamilyKind);
+            string choice = "release";
+            if (rng.Next(100) < seize)
+            {
+                int sub = rng.Next(100);
+                choice = MarriageSystem.HasPrimary(state, actor.id)
+                    ? (sub < 75 ? "secondary" : "servant")
+                    : (sub < 70 ? "primary"
+                        : sub < 95 ? "secondary" : "servant");
+            }
+            return ResolveFamily(state, result, choice);
         }
 
         /// <summary>

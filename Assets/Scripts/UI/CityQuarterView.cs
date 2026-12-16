@@ -646,6 +646,10 @@ namespace ThreeDragons.UI
             // 소속 장수 전원 이동 + 자택 여자(자택 안만) 표시용
             public GameState State;
             public string CityId;
+            // 약탈 말풍선: watched=true면 일기토 관전,
+            // false면 자동 정산 후 결과 말풍선 콜백으로 표시
+            public Action<Officer, CityCommoner, Vector2, bool,
+                Action<string>> OnOfficerRaid;
         }
 
         /// <summary>
@@ -928,6 +932,7 @@ namespace ThreeDragons.UI
 
                 var mover = token.gameObject
                     .AddComponent<CommonerTokenMover>();
+                mover.Commoner = commoner;
                 mover.Points = points;
                 mover.Phase = commoner.Phase;
                 mover.Speed = commoner.Speed;
@@ -1097,9 +1102,54 @@ namespace ThreeDragons.UI
                 mover.Phase = (HashSeed(officer.id) % 100) / 100f;
                 mover.Speed = 52f + (HashSeed(officer.id) % 29);
                 mover.RaidPropensity = propensity;
-                mover.RaidLine = spouses == 0
+                mover.RaidLine = (spouses == 0
                     ? L.Get("quarter_raid_think_wife")
-                    : L.Get("quarter_raid_think_gold");
+                    : L.Get("quarter_raid_think_gold")) +
+                    (options.State.OfficerScarcityPressure(
+                        factionId) >= 12
+                        ? " " + L.Get("quarter_raid_reason_scarce")
+                        : trust < 40
+                            ? " " + L.F(
+                                "quarter_raid_reason_trust", trust)
+                            : "");
+                mover.Officer = officer;
+                mover.OnRaid = options.OnOfficerRaid;
+                // 칭왕 이상 + 직급 경쟁구도: 약탈 대신 자제 장면.
+                // 사병이 적거나 플레이어 본인이면 실제 약탈 없음.
+                FactionState factionState;
+                bool kingPlus = factionId != null &&
+                    options.State.Factions.TryGetValue(factionId,
+                        out factionState) &&
+                    factionState != null &&
+                    factionState.TitleRank >= 1;
+                bool competing = kingPlus &&
+                    options.State.HasPromotionCompetition(
+                        officer.id);
+                mover.Restraining = competing;
+                // 숨은 강제 수치가 아니라 유인 구조가 이유
+                // 그대로 말풍선에 드러납니다: 직급명·후보 수·
+                // 심사 순위·정원·현재 신뢰도.
+                mover.RestraintLine = competing
+                    ? L.F("quarter_restraint_compete",
+                        options.State.MeritRankNameOf(officer.id),
+                        options.State.PromotionCandidatesOf(
+                            officer.id),
+                        options.State.PromotionRankOf(officer.id),
+                        options.State.RankSlotsOf(factionId,
+                            options.State.MeritTierOf(officer.id)),
+                        trust)
+                    : L.F("quarter_restraint_king", trust);
+                if (kingPlus && !competing)
+                    mover.Restraining = propensity < 12;
+                if (OfficerLife.PrivateTroopsOf(options.State,
+                        officer.id) < 250 ||
+                    options.State.IsPlayerOfficer(officer.id) ||
+                    (options.State.RulerOf(
+                        options.State.PlayerFactionId) != null &&
+                     options.State.RulerOf(
+                        options.State.PlayerFactionId).id ==
+                        officer.id))
+                    mover.RaidPropensity = 0;
                 idx++;
             }
         }
@@ -1356,6 +1406,23 @@ namespace ThreeDragons.UI
         public static void Show(RectTransform token, string text,
             Color bg, float seconds)
         {
+            ShowInternal(token, text, bg, seconds, null, null);
+        }
+
+        /// <summary>클릭 가능한 말풍선. 클릭하면 onClick,
+        /// 시간 안에 안 누르면 onExpire가 호출됩니다.</summary>
+        public static void ShowClickable(RectTransform token,
+            string text, Color bg, float seconds,
+            Action onClick, Action onExpire)
+        {
+            ShowInternal(token, text, bg, seconds, onClick,
+                onExpire);
+        }
+
+        private static void ShowInternal(RectTransform token,
+            string text, Color bg, float seconds,
+            Action onClick, Action onExpire)
+        {
             if (token == null || string.IsNullOrEmpty(text)) return;
             Transform old = token.Find("Bubble");
             if (old != null)
@@ -1365,11 +1432,31 @@ namespace ThreeDragons.UI
             bubble.anchorMin = new Vector2(0.5f, 0.5f);
             bubble.anchorMax = new Vector2(0.5f, 0.5f);
             bubble.pivot = new Vector2(0.5f, 0.5f);
-            bubble.anchoredPosition = new Vector2(0, 58f);
-            bubble.sizeDelta = new Vector2(
-                Math.Max(96f, text.Length * 15f + 22f), 34f);
+            bool longText = text.Length > 24;
+            bubble.anchoredPosition = new Vector2(0,
+                longText ? 72f : 58f);
+            bubble.sizeDelta = longText
+                ? new Vector2(340f, 62f)
+                : new Vector2(Math.Max(110f,
+                    text.Length * 15f + 52f), 36f);
             Image img = bubble.GetComponent<Image>();
-            if (img != null) img.raycastTarget = false;
+            if (img != null)
+                img.raycastTarget = onClick != null;
+            if (onClick != null)
+            {
+                // 클릭 유도: 금테 + 👁 표시
+                RectTransform frame = UiFactory.CreatePanel(bubble,
+                    "ClickFrame", UiFactory.Accent);
+                frame.anchorMin = Vector2.zero;
+                frame.anchorMax = Vector2.one;
+                frame.offsetMin = new Vector2(-3, -3);
+                frame.offsetMax = new Vector2(3, 3);
+                frame.SetAsFirstSibling();
+                Image frameImg = frame.GetComponent<Image>();
+                if (frameImg != null)
+                    frameImg.raycastTarget = false;
+                text = "👁 " + text;
+            }
             Text label = UiFactory.CreateText(bubble, "Text", text,
                 15, new Color(0.12f, 0.08f, 0.04f),
                 TextAnchor.MiddleCenter);
@@ -1393,18 +1480,37 @@ namespace ThreeDragons.UI
             var life = bubble.gameObject
                 .AddComponent<BubbleLifetime>();
             life.Seconds = seconds;
+            life.OnExpire = onExpire;
+            if (onClick != null)
+            {
+                Button btn = bubble.gameObject
+                    .AddComponent<Button>();
+                btn.targetGraphic = img;
+                btn.onClick.AddListener(() =>
+                {
+                    life.Clicked = true;
+                    UnityEngine.Object.Destroy(bubble.gameObject);
+                    onClick();
+                });
+            }
         }
     }
 
     public class BubbleLifetime : MonoBehaviour
     {
         public float Seconds = 2f;
+        public bool Clicked;
+        public Action OnExpire;
         private float _elapsed;
         private void Update()
         {
             _elapsed += Time.unscaledDeltaTime;
             if (_elapsed >= Seconds)
+            {
+                Action expire = Clicked ? null : OnExpire;
                 UnityEngine.Object.Destroy(gameObject);
+                if (expire != null) expire();
+            }
         }
     }
 
@@ -1420,6 +1526,13 @@ namespace ThreeDragons.UI
         public float Speed = 60f; // px/초
         public int RaidPropensity;
         public string RaidLine = "";
+        public Officer Officer;
+        public bool Restraining;
+        public string RestraintLine = "";
+        public Action<Officer, CityCommoner, Vector2, bool,
+            Action<string>> OnRaid;
+        private bool _raidPending;
+        private float _restraintCooldown;
         private int _next = 1;
         private float _dwellLeft;
         private float _raidCooldown;
@@ -1444,6 +1557,8 @@ namespace ThreeDragons.UI
                 Points.Length < 2) return;
             float dt = Time.unscaledDeltaTime;
             _raidCooldown -= dt;
+            _restraintCooldown -= dt;
+            if (_raidPending) return;
             if (_dwellLeft > 0f)
             {
                 _dwellLeft -= dt;
@@ -1484,25 +1599,78 @@ namespace ThreeDragons.UI
 
         private void CheckRaidOpportunity()
         {
-            if (_raidCooldown > 0f || RaidPropensity < 8 ||
-                transform.parent == null) return;
+            if (_raidPending || transform.parent == null) return;
             if (_commoners == null)
                 _commoners = transform.parent
                     .GetComponentsInChildren<CommonerTokenMover>();
             foreach (CommonerTokenMover commoner in _commoners)
             {
-                if (commoner == null) continue;
+                if (commoner == null || commoner.Commoner == null)
+                    continue;
                 RectTransform crt = commoner
                     .GetComponent<RectTransform>();
                 if (Vector2.Distance(_rt.anchoredPosition,
                         crt.anchoredPosition) > 95f) continue;
-                // 마주칠 때마다 성향만큼 기회로 드러남
+                // 칭왕 이상 경쟁구도 장수: 지나치며 자제 장면
+                if (Restraining)
+                {
+                    if (_restraintCooldown > 0f) return;
+                    TokenBubble.Show(_rt, RestraintLine,
+                        new Color(0.88f, 0.94f, 1f, 0.97f), 2.6f);
+                    commoner.ShowBubble(
+                        L.Get("quarter_commoner_safe"));
+                    // 행동: 백성 반대쪽으로 비켜 지나감
+                    Vector2 away = _rt.anchoredPosition -
+                        crt.anchoredPosition;
+                    if (away.sqrMagnitude > 1f)
+                        _rt.anchoredPosition +=
+                            away.normalized * 26f;
+                    _restraintCooldown = 11f;
+                    _raidCooldown = 11f;
+                    return;
+                }
+                if (_raidCooldown > 0f || RaidPropensity < 8)
+                    return;
                 if (UnityEngine.Random.Range(0, 100) >=
                     RaidPropensity) { _raidCooldown = 2.5f; return; }
-                TokenBubble.Show(_rt, RaidLine,
-                    new Color(1f, 0.82f, 0.72f, 0.97f), 2.4f);
+                // 약탈 기회 발생: 말풍선 클릭=일기토 관전,
+                // 안 누르면 자동 정산 결과 말풍선.
+                _raidPending = true;
+                commoner.Paused = true;
                 commoner.ShowHelpBubble();
-                _raidCooldown = 9f;
+                CityCommoner captured = commoner.Commoner;
+                CommonerTokenMover capturedMover = commoner;
+                Vector2 pos = crt.anchoredPosition;
+                Action<string> showResult = resultText =>
+                {
+                    _raidPending = false;
+                    _raidCooldown = 14f;
+                    if (capturedMover != null)
+                        UnityEngine.Object.Destroy(
+                            capturedMover.gameObject);
+                    TokenBubble.Show(_rt, resultText,
+                        new Color(1f, 0.90f, 0.70f, 0.98f), 3.4f);
+                };
+                TokenBubble.ShowClickable(_rt,
+                    RaidLine + " " +
+                    L.Get("quarter_raid_watch_hint"),
+                    new Color(1f, 0.82f, 0.72f, 0.97f), 5f,
+                    () =>
+                    {
+                        if (OnRaid != null)
+                            OnRaid(Officer, captured, pos, true,
+                                showResult);
+                        else showResult(
+                            L.Get("quarter_raid_no_watch"));
+                    },
+                    () =>
+                    {
+                        if (OnRaid != null)
+                            OnRaid(Officer, captured, pos, false,
+                                showResult);
+                        else showResult(
+                            L.Get("quarter_raid_no_watch"));
+                    });
                 return;
             }
         }
@@ -1530,19 +1698,26 @@ namespace ThreeDragons.UI
         public Vector2[] Points;
         public float Phase;
         public float Speed = 0.03f;
+        public CityCommoner Commoner;
+        public bool Paused;
 
         public void ShowHelpBubble()
         {
-            TokenBubble.Show(GetComponent<RectTransform>(),
-                L.Get("quarter_help_bubble"),
-                new Color(1f, 1f, 1f, 0.97f), 2.4f);
+            ShowBubble(L.Get("quarter_help_bubble"));
+        }
+
+        public void ShowBubble(string text)
+        {
+            TokenBubble.Show(GetComponent<RectTransform>(), text,
+                new Color(1f, 1f, 1f, 0.97f), 2.6f);
         }
         private float _t;
         private bool _started;
 
         private void Update()
         {
-            if (Points == null || Points.Length < 2) return;
+            if (Paused || Points == null ||
+                Points.Length < 2) return;
             if (!_started) { _t = Phase; _started = true; }
             _t += Time.unscaledDeltaTime * Speed;
             float cycle = _t % 2f;

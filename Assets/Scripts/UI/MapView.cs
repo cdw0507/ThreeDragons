@@ -1184,6 +1184,11 @@ namespace ThreeDragons.UI
                     OnCommonerClick = (commoner, pos) =>
                         ShowCommonerPanel(root, captured, commoner,
                             pos, false),
+                    OnOfficerRaid = (officer, commoner, pos,
+                        watched, showResult) =>
+                        HandleOfficerRaidBubble(root, captured,
+                            officer, commoner, pos, watched,
+                            showResult),
                     Clickable = kind =>
                         kind == QuarterBuilding.Market ||
                         kind == QuarterBuilding.Tavern ||
@@ -1239,6 +1244,144 @@ namespace ThreeDragons.UI
             UiFactory.CreateBackButton(root, () => Destroy(go));
         }
 
+
+
+        /// <summary>
+        /// 도시 전경 장수 약탈 말풍선 처리. 클릭(watched)이면
+        /// 순찰 무장과의 실제 일기토를 관전하고 그 결과로
+        /// 정산합니다. 안 누르면 자동 정산하고 결과만 말풍선으로
+        /// 보여줍니다. 플레이어 세력 장수는 클릭했을 때만
+        /// 실행되고, 안 누르면 참은 것으로 처리합니다.
+        /// </summary>
+        private void HandleOfficerRaidBubble(
+            RectTransform quarterRoot, City city, Officer actor,
+            CityCommoner commoner, Vector2 pos, bool watched,
+            System.Action<string> showResult)
+        {
+            if (actor == null || commoner == null ||
+                showResult == null) return;
+            string actorFactionId;
+            _state.OfficerFaction.TryGetValue(actor.id,
+                out actorFactionId);
+            bool playerFaction =
+                actorFactionId == _state.PlayerFactionId;
+            if (playerFaction && !watched)
+            {
+                showResult(L.Get("quarter_raid_refrained"));
+                return;
+            }
+            int privates = OfficerLife.PrivateTroopsOf(
+                _state, actor.id);
+            if (privates <= 0)
+            {
+                showResult(L.Get("quarter_raid_no_troops"));
+                return;
+            }
+            QuarterBuildingLayout officeB =
+                CityQuarterView.Generate(city,
+                    _state.Cities.ContainsKey(city.id)
+                        ? _state.Cities[city.id] : null, false)
+                    .Find(QuarterBuilding.Office);
+            Vector2 officePos = officeB != null
+                ? officeB.Pos : new Vector2(0f, 160f);
+            int patrol = TaxCaravanSystem.PatrolTroopsAt(
+                _state, city.id,
+                Vector2.Distance(pos, officePos), false);
+            commoner.GuardTroops = patrol;
+            int participating = Math.Max(1, (privates + 99) / 100);
+            System.Func<TaxRaidResult, string> resultText =
+                result =>
+            {
+                if (result == null)
+                    return L.Get("quarter_raid_no_troops");
+                string family = TaxCaravanSystem
+                    .ResolveFamilyAuto(_state, result,
+                        new System.Random());
+                if (_onStateChanged != null) _onStateChanged();
+                RefreshColors();
+                if (!result.Won)
+                    return result.Imprisoned
+                        ? L.Get("quarter_raid_result_prison")
+                        : L.F("quarter_raid_result_lose",
+                            result.ConfiscatedGold);
+                string text = L.F("quarter_raid_result_win",
+                    result.GoldLoot);
+                if (commoner.Female && family != null)
+                    text += " " + L.F(
+                        "quarter_raid_result_family",
+                        L.IsEnglish ? commoner.NameEn
+                                    : commoner.NameKo);
+                return text;
+            };
+            if (!watched)
+            {
+                TaxRaidResult auto = TaxCaravanSystem
+                    .RaidCommonerForActor(_state, commoner, actor,
+                        actorFactionId, new System.Random());
+                showResult(resultText(auto));
+                return;
+            }
+            Officer patrolOfficer =
+                TaxCaravanSystem.PatrolOfficer(_state, commoner);
+            var lines = new System.Collections.Generic
+                .List<DialogueLine>();
+            if (commoner.Female)
+                lines.Add(new DialogueLine(
+                    L.IsEnglish ? commoner.NameEn
+                                : commoner.NameKo,
+                    L.Get("commoner_help_line"),
+                    new CommonWomanProfile
+                    {
+                        FaceSeed = commoner.FaceSeed,
+                        Charm = commoner.Charm,
+                        Intelligence = commoner.Intelligence,
+                        Politics = commoner.Politics,
+                        Housekeeping = commoner.Housekeeping,
+                    }));
+            else
+                lines.Add(new DialogueLine(
+                    L.IsEnglish ? commoner.NameEn
+                                : commoner.NameKo,
+                    L.Get("commoner_help_line"),
+                    "male_" + (commoner.FaceSeed % 120 + 1)
+                        .ToString("00")));
+            lines.Add(new DialogueLine(patrolOfficer,
+                L.Get("commoner_patrol_arrive")));
+            DialogueScroll.Show(quarterRoot, lines, () =>
+            {
+                BattleScreenView.Show(quarterRoot,
+                    new ManualBattleSetup
+                    {
+                        State = _state,
+                        CityName = L.Name(city),
+                        Attacker = actor,
+                        Defender = patrolOfficer,
+                        AttackerTroops = participating,
+                        DefenderTroops = patrol,
+                        AttackerPrivateTroops = participating,
+                        DefenderPrivateTroops = 0,
+                        DuelOnly = true,
+                        Spectate = true,
+                        DuelAttackerSoldiers = participating,
+                        DuelDefenderSoldiers = patrol,
+                        AttackerColor = _state.FactionColor(
+                            actorFactionId ?? ""),
+                        DefenderColor = new Color(
+                            0.35f, 0.45f, 0.75f),
+                        OnComplete = battle =>
+                        {
+                            TaxRaidResult result =
+                                TaxCaravanSystem
+                                    .RaidCommonerManualForActor(
+                                        _state, commoner, actor,
+                                        actorFactionId, patrol,
+                                        battle, participating,
+                                        new System.Random());
+                            showResult(resultText(result));
+                        },
+                    });
+            });
+        }
 
         /// <summary>도시 백성 클릭: 초상화·능력치와 약탈 버튼.
         /// 여자면 승리 후 정실/측실/하인/놓아주기 처우 선택.</summary>

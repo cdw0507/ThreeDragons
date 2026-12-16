@@ -27,6 +27,8 @@ namespace ThreeDragons.UI
         // 도시 백성 약탈 등: 부대 지휘 없이 일기토 화면으로
         // 바로 시작하고 일기토 승부로 곧장 정산합니다.
         public bool DuelOnly;
+        // 관전: 공격측도 AI가 조작(다른 장수 약탈 일기토 보기)
+        public bool Spectate;
         // 일기토 병졸 풀 정확 규모(0이면 병력 비례 자동).
         // 사병 1/100 참여·순찰병 수 그대로 투입할 때 씁니다.
         public int DuelAttackerSoldiers;
@@ -321,6 +323,7 @@ namespace ThreeDragons.UI
         private void Build(ManualBattleSetup setup)
         {
             _setup = setup;
+            _duelAuto = setup != null && setup.Spectate;
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
             Image bg = gameObject.AddComponent<Image>();
