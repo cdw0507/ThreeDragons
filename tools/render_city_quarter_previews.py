@@ -126,45 +126,97 @@ def buildings(c):
 
 
 
+
 def hall(d, x, y, w, h, season="summer", night=False, plaque=True,
-         roof_col=(77,77,92), pillar=(97,66,41), wall=(224,204,168)):
-    """Han-era hall: tiled hip roof, pillars, lattice doors."""
+         roof_col=(86,90,98), pillar=(97,66,41), wall=(232,220,196)):
+    """KOEI ROTK8-remake-like city hall: dense grey tile roof seen from
+    above-front (two roof planes + side wall), muted plaster, dark timber.
+    Not a flat front elevation."""
     cx, cy = xy(x, y)
     Wd, Hd = w*S, h*S
-    roof_h = min(Hd*0.45, max(14*S, Hd*0.34))
+    # isometric depth offset (side wall / roof thickness)
+    dx, dy = Wd*0.16, Hd*0.16
+    roof_h = min(Hd*0.52, max(16*S, Hd*0.42))
     top = cy-Hd/2; wall_top = top+roof_h; bot = cy+Hd/2
     if night:
         wall=tuple(int(v*.68) for v in wall); pillar=tuple(int(v*.68) for v in pillar)
         roof_col=tuple(int(v*.68) for v in roof_col)
+    roof_dark=tuple(int(v*.62) for v in roof_col)
+    roof_lite=tuple(min(255,int(v*1.18)) for v in roof_col)
+    side=tuple(int(v*.78) for v in wall)
+    # side wall (right, in shade)
+    d.polygon([(cx+Wd/2-8*S,wall_top),(cx+Wd/2-8*S+dx,wall_top-dy),
+               (cx+Wd/2-8*S+dx,bot-dy),(cx+Wd/2-8*S,bot)], fill=side)
+    for i in range(1,4):
+        t=i/4
+        d.line([cx+Wd/2-8*S+dx*t,wall_top-dy*t,cx+Wd/2-8*S+dx*t,bot-dy*t],
+               fill=pillar,width=max(1,int(2*S)))
+    # front wall with subtle plaster shading bands
     d.rectangle([cx-Wd/2+8*S, wall_top, cx+Wd/2-8*S, bot], fill=wall)
-    pillars=max(1,int(w/64))
+    d.rectangle([cx-Wd/2+8*S, bot-Hd*0.10, cx+Wd/2-8*S, bot],
+                fill=tuple(int(v*.88) for v in wall))
+    pillars=max(1,int(w/58))
     for i in range(pillars+1):
         pxp=cx-Wd/2+10*S+i*(Wd-20*S)/pillars
-        d.rectangle([pxp-4*S, wall_top, pxp+4*S, bot], fill=pillar)
+        d.rectangle([pxp-3.5*S, wall_top, pxp+3.5*S, bot], fill=pillar)
+    # beam under eaves
+    d.rectangle([cx-Wd/2+6*S, wall_top, cx+Wd/2-6*S, wall_top+6*S], fill=pillar)
     for i in range(pillars):
         bx=cx-Wd/2+14*S+i*(Wd-28*S)/pillars; bw=max(4*S,(Wd-28*S)/pillars-8*S)
         door=(i==pillars//2)
-        d.rectangle([bx, wall_top+6*S, bx+bw, bot-4*S],
-                    fill=tuple(int(v*.8) for v in pillar) if door else (245,224,173))
-        for g in range(1,4):
-            d.line([bx+bw*g/4, wall_top+6*S, bx+bw*g/4, bot-4*S], fill=pillar, width=max(1,int(2*S)))
-            d.line([bx, wall_top+6*S+(bot-wall_top-10*S)*g/4, bx+bw, wall_top+6*S+(bot-wall_top-10*S)*g/4], fill=pillar, width=max(1,int(2*S)))
-    # hip roof + tile lines + ridge
-    d.polygon([(cx-Wd/2-6*S,wall_top),(cx+Wd/2+6*S,wall_top),
-               (cx+Wd*0.32,top),(cx-Wd*0.32,top)], fill=roof_col)
-    d.polygon([(cx-Wd/2-6*S,wall_top),(cx+Wd/2+6*S,wall_top),
-               (cx+Wd*0.40,wall_top-roof_h*0.45),(cx-Wd*0.40,wall_top-roof_h*0.45)],
-              fill=tuple(int(v*.72) for v in roof_col))
-    tiles=max(6,int(w/16))
+        wy0=wall_top+min(10*S,Hd*0.18); wy1=max(wy0+4*S,bot-4*S)
+        if door:
+            d.rectangle([bx,wy0,bx+bw,wy1],fill=tuple(int(v*.72) for v in pillar))
+            d.line([bx+bw/2,wy0,bx+bw/2,wy1],fill=pillar,width=max(1,int(2*S)))
+            for gx in (0.25,0.75):
+                d.ellipse([bx+bw*gx-3*S,(wy0+wy1)/2-3*S,bx+bw*gx+3*S,(wy0+wy1)/2+3*S],
+                          outline=(210,175,95),width=max(1,int(2*S)))
+        else:
+            # paper window, smaller than before, lattice
+            wh=(wy1-wy0)*0.62
+            d.rectangle([bx,wy0,bx+bw,wy0+wh],fill=(246,232,196))
+            for g in range(1,4):
+                d.line([bx+bw*g/4,wy0,bx+bw*g/4,wy0+wh],fill=pillar,width=max(1,int(1.6*S)))
+            for g in range(1,3):
+                d.line([bx,wy0+wh*g/3,bx+bw,wy0+wh*g/3],fill=pillar,width=max(1,int(1.6*S)))
+            d.rectangle([bx,wy0+wh,bx+bw,wy1],fill=tuple(int(v*.93) for v in wall))
+    # roof: back plane (lighter) + front plane (grey tiles) + side plane
+    ridge_y=top; ridge_l=cx-Wd*0.30; ridge_r=cx+Wd*0.30
+    eave_l=cx-Wd/2-10*S; eave_r=cx+Wd/2-2*S
+    # side roof plane
+    d.polygon([(eave_r,wall_top),(eave_r+dx,wall_top-dy),
+               (ridge_r+dx,ridge_y-dy),(ridge_r,ridge_y)], fill=roof_dark)
+    # front roof plane with upturned eave corners
+    d.polygon([(eave_l,wall_top-6*S),(eave_l+14*S,wall_top+2*S),
+               (eave_r-8*S,wall_top+2*S),(eave_r+4*S,wall_top-8*S),
+               (ridge_r,ridge_y),(ridge_l,ridge_y)], fill=roof_col)
+    # tile rows (horizontal) + tile ribs (vertical, converging)
+    for r in range(1,5):
+        t=r/5
+        yy=wall_top+(ridge_y-wall_top)*t
+        xl=eave_l+(ridge_l-eave_l)*t; xr=eave_r+(ridge_r-eave_r)*t
+        d.line([xl,yy,xr,yy],fill=roof_dark,width=max(1,int(1.6*S)))
+    tiles=max(8,int(w/13))
     for i in range(tiles+1):
-        tx=cx-Wd/2+i*Wd/tiles; txx=cx-Wd*0.32+i*Wd*0.64/tiles
-        d.line([tx,wall_top,txx,top], fill=tuple(int(v*.72) for v in roof_col), width=max(1,int(2*S)))
-    d.rectangle([cx-Wd*0.34,top-5*S,cx+Wd*0.34,top+4*S], fill=tuple(int(v*.72) for v in roof_col))
+        t=i/tiles
+        tx=eave_l+(eave_r-eave_l)*t; txx=ridge_l+(ridge_r-ridge_l)*t
+        d.line([tx,wall_top,txx,ridge_y],fill=roof_dark,width=max(1,int(1.4*S)))
+        if i%2==0:
+            d.line([tx+3*S,wall_top,txx+3*S,ridge_y],fill=roof_lite,width=max(1,int(1.2*S)))
+    # ridge beam + end ornaments
+    d.line([ridge_l-6*S,ridge_y,ridge_r+6*S,ridge_y],fill=roof_dark,width=max(2,int(6*S)))
+    d.line([ridge_r,ridge_y,ridge_r+dx,ridge_y-dy],fill=roof_dark,width=max(2,int(5*S)))
+    for ex in (ridge_l-6*S,ridge_r+6*S):
+        d.polygon([(ex,ridge_y+2*S),(ex,ridge_y-9*S),(ex+ (8*S if ex< cx else -8*S),ridge_y+2*S)],fill=roof_dark)
+    # eave shadow
+    d.rectangle([cx-Wd/2+6*S,wall_top+2*S,cx+Wd/2-6*S,wall_top+9*S],fill=(0,0,0,55))
     if season=="winter":
-        d.polygon([(cx-Wd*0.36,top+10*S),(cx+Wd*0.36,top+10*S),(cx+Wd*0.30,top-2*S),(cx-Wd*0.30,top-2*S)], fill=(245,250,255))
-    if plaque:
-        d.rectangle([cx-26*S,wall_top+4*S,cx+26*S,wall_top+22*S], fill=(51,41,31))
-        d.rectangle([cx-22*S,wall_top+8*S,cx+22*S,wall_top+18*S], fill=(235,194,107))
+        d.polygon([(ridge_l-14*S,ridge_y+12*S),(ridge_r+14*S,ridge_y+12*S),
+                   (ridge_r,ridge_y-3*S),(ridge_l,ridge_y-3*S)],fill=(245,250,255,235))
+    if plaque and w>90:
+        d.rectangle([cx-24*S,wall_top+8*S,cx+24*S,wall_top+24*S],fill=(51,41,31))
+        d.rectangle([cx-20*S,wall_top+11*S,cx+20*S,wall_top+21*S],fill=(235,194,107))
+
 
 def tree(d,x,y,season):
     cx,cy=xy(x,y)
@@ -178,7 +230,7 @@ def draw_building(img, d, b, night, season="summer", player_home=False):
     cx0,cy0=xy(x+10,y-h/2+6); d.ellipse([cx0-w*S/2,cy0-14*S,cx0+w*S/2,cy0+14*S],fill=(0,0,0,60))
     rect(d, x, y-h/2+8, w, 16, (133,128,120))  # stone base
     tier = 0 if b["detail"]<=3 else 1 if b["detail"]<=7 else 2
-    roof_col=(209,153,51) if kind=="palace" else (77,77,92)
+    roof_col=(64,68,82) if kind=="palace" else (86,90,98)
     pillar=(158,56,41) if kind in ("palace","office") or (player_home and kind=="residence") else (97,66,41)
     if kind=="farm":
         plots=max(2,min(15,b["detail"])); rows=1 if plots<=5 else 2 if plots<=10 else 3
@@ -261,78 +313,168 @@ def draw_building(img, d, b, night, season="summer", player_home=False):
     text(d, x, y+h/2-18, label, 17, (255, 214, 110), True)
 
 
+
 def draw_figure(d, cx, cy, kind, color, scale=1.0, frame=1):
-    """Walking full-body figure; silhouette differs by role."""
-    u=S*scale; swing=[0,1,0,-1][frame%4]; bob=2*u if frame%2 else 0
+    """Human-proportioned walking figure (~6 heads tall): small head with
+    hair/hat, neck, tapered robe with folds, bent arms in wide sleeves,
+    thigh+shin legs and pointed shoes. Roles differ by silhouette."""
+    u=S*scale; swing=[0,1,0,-1][frame%4]; bob=(1.6*u if frame%2 else 0)
     female=kind in ("merchant_female","citizen_female","residence_woman")
-    skin=(245,204,158); hair=(41,31,26)
-    dark=tuple(int(v*.62) for v in color); light=tuple(min(255,int(v*1.25+30)) for v in color)
-    d.ellipse([cx-30*u,cy+52*u,cx+30*u,cy+66*u],fill=(0,0,0,76))
+    skin=(242,198,152); skin_sh=(214,164,118); hair=(38,29,24)
+    dark=tuple(int(v*.60) for v in color); light=tuple(min(255,int(v*1.22+26)) for v in color)
+    outline=tuple(int(v*.42) for v in color)
+    # ground shadow
+    d.ellipse([cx-17*u,cy+56*u,cx+17*u,cy+65*u],fill=(0,0,0,70))
+    hip_y=cy+16*u-bob; shoulder_y=cy-30*u-bob
+    # cape behind officer / pack behind merchant
     if kind=="officer":
-        d.polygon([(cx-14*u,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+20*u+swing*4*u,cy+30*u),(cx-20*u+swing*4*u,cy+30*u)],fill=(140,41,36))
+        d.polygon([(cx-11*u,shoulder_y),(cx+11*u,shoulder_y),
+                   (cx+16*u+swing*5*u,cy+44*u),(cx-16*u+swing*5*u,cy+44*u)],
+                  fill=(128,38,34),outline=(84,24,22))
     if kind=="merchant_male":
-        d.rectangle([cx-28*u,cy-16*u-bob,cx-12*u,cy+16*u-bob],fill=(140,107,66))
+        d.rounded_rectangle([cx-24*u,cy-22*u-bob,cx-11*u,cy+10*u-bob],radius=2.5*u,
+                            fill=(146,112,70),outline=(96,72,42),width=max(1,int(1.6*u)))
+        d.line([cx-24*u,cy-8*u-bob,cx-11*u,cy-8*u-bob],fill=(96,72,42),width=max(1,int(2*u)))
+    # legs: thigh + shin with knee, pointed shoes (skirt for women)
+    shoe=(52,38,30)
     if female:
-        d.polygon([(cx-12*u,cy-8*u-bob),(cx+12*u,cy-8*u-bob),(cx+18*u+swing*5*u,cy+52*u),(cx-18*u+swing*5*u,cy+52*u)],fill=color)
-        d.polygon([(cx-4*u,cy-8*u-bob),(cx+4*u,cy-8*u-bob),(cx+8*u+swing*5*u,cy+52*u),(cx-8*u+swing*5*u,cy+52*u)],fill=light)
-        d.rectangle([cx-14*u+swing*7*u,cy+50*u,cx-2*u+swing*7*u,cy+58*u],fill=(77,51,41))
-        d.rectangle([cx+2*u-swing*7*u,cy+50*u,cx+14*u-swing*7*u,cy+58*u],fill=(77,51,41))
+        # long skirt/robe hem swaying, feet peeking alternately
+        d.polygon([(cx-10*u,hip_y-4*u),(cx+10*u,hip_y-4*u),
+                   (cx+15*u+swing*4*u,cy+54*u),(cx-15*u+swing*4*u,cy+54*u)],
+                  fill=color,outline=outline)
+        for fx in (-9,-3,3,9):
+            d.line([cx+fx*u,hip_y,cx+(fx*1.35+swing*4)*u,cy+52*u],
+                   fill=dark,width=max(1,int(1.4*u)))
+        d.polygon([(cx-12*u+swing*8*u,cy+58*u),(cx-2*u+swing*8*u,cy+58*u),
+                   (cx-4*u+swing*8*u,cy+52*u),(cx-10*u+swing*8*u,cy+52*u)],fill=shoe)
+        d.polygon([(cx+2*u-swing*8*u,cy+58*u),(cx+13*u-swing*8*u,cy+58*u),
+                   (cx+11*u-swing*8*u,cy+52*u),(cx+4*u-swing*8*u,cy+52*u)],fill=shoe)
     else:
-        pants=(61,61,77) if kind in ("officer","patrol") else (107,97,87)
-        d.line([cx-5*u,cy+8*u-bob,cx-8*u+swing*13*u,cy+50*u],fill=pants,width=max(2,int(11*u)))
-        d.line([cx+5*u,cy+8*u-bob,cx+8*u-swing*13*u,cy+50*u],fill=tuple(int(v*.85) for v in pants),width=max(2,int(11*u)))
-        d.rectangle([cx-16*u+swing*13*u,cy+48*u,cx+swing*13*u,cy+57*u],fill=(56,41,31))
-        d.rectangle([cx-swing*13*u,cy+48*u,cx+16*u-swing*13*u,cy+57*u],fill=(56,41,31))
-    d.polygon([(cx-14*u,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+12*u,cy+12*u-bob),(cx-12*u,cy+12*u-bob)],fill=color)
-    d.polygon([(cx,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+12*u,cy+12*u-bob),(cx,cy+12*u-bob)],fill=dark)
-    d.line([cx-6*u,cy-32*u-bob,cx+4*u,cy-16*u-bob],fill=light,width=max(2,int(5*u)))
-    d.rectangle([cx-13*u,cy+2*u-bob,cx+13*u,cy+10*u-bob],fill=(71,51,31))
-    d.rectangle([cx-3*u,cy+2*u-bob,cx+4*u,cy+10*u-bob],fill=(235,184,71))
+        pants=(58,60,72) if kind in ("officer","patrol") else (104,94,82)
+        pants_sh=tuple(int(v*.78) for v in pants)
+        for side,ph,col in ((-1,swing,pants),(1,-swing,pants_sh)):
+            hipx=cx+side*5*u
+            kneex=cx+side*6*u+ph*7*u; kneey=cy+36*u
+            footx=cx+side*7*u+ph*13*u; footy=cy+56*u-(3*u if ph>0 else 0)
+            d.line([hipx,hip_y,kneex,kneey],fill=col,width=max(2,int(8.5*u)))
+            d.line([kneex,kneey,footx,footy],fill=col,width=max(2,int(6.5*u)))
+            # leg wrap + pointed shoe
+            d.line([kneex,kneey+8*u,footx,footy-4*u],fill=tuple(int(v*.65) for v in col),
+                   width=max(1,int(2*u)))
+            d.polygon([(footx-6*u,footy+3*u),(footx+9*u,footy+3*u),
+                       (footx+6*u,footy-3*u),(footx-4*u,footy-3*u)],fill=shoe)
+    # torso: tapered robe, shoulders narrower than old icon, fold shading
+    d.polygon([(cx-12*u,shoulder_y),(cx+12*u,shoulder_y),
+               (cx+10*u,hip_y+6*u),(cx-10*u,hip_y+6*u)],fill=color,outline=outline)
+    d.polygon([(cx+2*u,shoulder_y),(cx+12*u,shoulder_y),
+               (cx+10*u,hip_y+6*u),(cx+2*u,hip_y+6*u)],fill=dark)
+    # crossed collar (jiaoling) + inner garment
+    d.polygon([(cx-6*u,shoulder_y),(cx+6*u,shoulder_y),(cx,shoulder_y+13*u)],fill=(240,232,214))
+    d.line([cx-7*u,shoulder_y+1*u,cx+3*u,shoulder_y+15*u],fill=light,width=max(1,int(2.4*u)))
+    d.line([cx+7*u,shoulder_y+1*u,cx-3*u,shoulder_y+15*u],fill=dark,width=max(1,int(2.4*u)))
+    # robe folds
+    for fx in (-7,-3,5):
+        d.line([cx+fx*u,shoulder_y+16*u,cx+(fx*1.15)*u,hip_y+4*u],
+               fill=dark,width=max(1,int(1.3*u)))
+    # sash/belt
+    d.rectangle([cx-10.5*u,hip_y-3*u,cx+10.5*u,hip_y+3*u],fill=(66,48,30))
+    d.rectangle([cx-3*u,hip_y-3*u,cx+3*u,hip_y+3*u],fill=(214,170,72))
+    d.line([cx+8*u,hip_y+3*u,cx+11*u+swing*2*u,hip_y+14*u],fill=(150,44,38),
+           width=max(1,int(2.4*u)))
     if kind in ("officer","patrol"):
+        # lamellar armour: small overlapping scales over chest only
         for r in range(3):
             for c in range(4):
-                col=(158,163,173) if (r+c)%2==0 else (107,112,128)
-                d.rectangle([cx+(-11+c*6)*u,cy+(-20+r*7)*u-bob,cx+(-6+c*6)*u,cy+(-15+r*7)*u-bob],fill=col)
-    d.line([cx-12*u,cy-30*u-bob,cx-20*u-swing*9*u,cy+2*u-bob],fill=color,width=max(2,int(10*u)))
-    d.line([cx+12*u,cy-30*u-bob,cx+20*u+swing*9*u,cy+2*u-bob],fill=dark,width=max(2,int(10*u)))
-    d.ellipse([cx-26*u-swing*9*u,cy-4*u-bob,cx-14*u-swing*9*u,cy+8*u-bob],fill=skin)
-    d.ellipse([cx+14*u+swing*9*u,cy-4*u-bob,cx+26*u+swing*9*u,cy+8*u-bob],fill=skin)
+                col=(168,174,184) if (r+c)%2==0 else (112,118,132)
+                ax=cx+(-9+c*4.8)*u; ay=shoulder_y+(12+r*6)*u
+                d.rounded_rectangle([ax,ay,ax+4.4*u,ay+5.4*u],radius=0.7*u,
+                                    fill=col,outline=(70,74,86))
+        # shoulder guards
+        for side in (-1,1):
+            d.polygon([(cx+side*9*u,shoulder_y-1*u),(cx+side*16*u,shoulder_y+5*u),
+                       (cx+side*14*u,shoulder_y+13*u),(cx+side*9*u,shoulder_y+10*u)],
+                      fill=(128,134,148),outline=(70,74,86))
+    # arms: upper arm in wide sleeve + forearm + hand, opposite leg swing
+    for side,ph,col in ((-1,-swing,color),(1,swing,dark)):
+        shx=cx+side*11*u; shy=shoulder_y+4*u
+        elx=cx+side*16*u+ph*5*u; ely=cy-6*u-bob
+        hax=cx+side*15*u+ph*9*u; hay=cy+8*u-bob
+        d.polygon([(shx,shy-3*u),(elx+side*5*u,ely-4*u),
+                   (elx+side*3*u,ely+7*u),(shx-side*2*u,shy+9*u)],
+                  fill=col,outline=outline)
+        d.line([elx,ely,hax,hay],fill=skin_sh,width=max(2,int(4.6*u)))
+        d.ellipse([hax-3*u,hay-3*u,hax+3*u,hay+4*u],fill=skin)
+    # props
     if kind=="patrol":
-        d.line([cx+26*u,cy-52*u,cx+22*u+swing*4*u,cy+42*u],fill=(115,82,46),width=max(2,int(4*u)))
-        d.polygon([(cx+26*u,cy-62*u),(cx+21*u,cy-48*u),(cx+31*u,cy-48*u)],fill=(217,222,230))
-        d.ellipse([cx-37*u,cy-24*u-bob,cx-11*u,cy+12*u-bob],fill=(92,107,158))
-        d.ellipse([cx-31*u,cy-16*u-bob,cx-17*u,cy+4*u-bob],fill=(199,168,77))
+        d.line([cx+19*u,cy-58*u,cx+16*u+swing*3*u,cy+52*u],fill=(110,78,44),
+               width=max(2,int(3.2*u)))
+        d.polygon([(cx+19*u,cy-70*u),(cx+15.5*u,cy-56*u),(cx+22.5*u,cy-56*u)],
+                  fill=(216,222,232),outline=(130,138,152))
+        d.polygon([(cx-24*u,cy-18*u-bob),(cx-13*u,cy-22*u-bob),
+                   (cx-12*u,cy+16*u-bob),(cx-20*u,cy+22*u-bob),(cx-26*u,cy+8*u-bob)],
+                  fill=(84,98,146),outline=(52,62,96))
+        d.ellipse([cx-22*u,cy-8*u-bob,cx-15*u,cy+4*u-bob],fill=(196,164,76))
     if kind=="officer":
-        d.line([cx+18*u,cy+6*u-bob,cx+30*u+swing*5*u,cy+34*u],fill=(209,214,224),width=max(2,int(5*u)))
+        # sheathed sword at waist, angled back
+        d.line([cx+9*u,hip_y,cx+22*u+swing*3*u,hip_y+20*u],fill=(44,40,46),
+               width=max(2,int(4.4*u)))
+        d.line([cx+9*u,hip_y,cx+22*u+swing*3*u,hip_y+20*u],fill=(196,164,76),
+               width=max(1,int(1.6*u)))
+        d.line([cx+5*u,hip_y-4*u,cx+11*u,hip_y+2*u],fill=(92,64,36),
+               width=max(2,int(3.4*u)))
     if kind=="merchant_male":
-        d.rectangle([cx+14*u,cy-2*u-bob,cx+34*u,cy+12*u-bob],fill=(122,82,41))
-        for i in range(4):
-            d.ellipse([cx+(17+i*5)*u,cy+2*u-bob,cx+(21+i*5)*u,cy+7*u-bob],fill=(242,204,89))
+        d.rounded_rectangle([cx+13*u,cy-2*u-bob,cx+27*u,cy+10*u-bob],radius=1.2*u,
+                            fill=(122,84,44),outline=(80,54,28))
+        for i in range(3):
+            d.ellipse([cx+(16+i*4.4)*u,cy+1*u-bob,cx+(19.4+i*4.4)*u,cy+5*u-bob],
+                      fill=(238,200,92))
     if kind=="merchant_female":
-        d.polygon([(cx+12*u,cy-2*u-bob),(cx+34*u,cy-2*u-bob),(cx+28*u,cy+20*u-bob),(cx+18*u,cy+20*u-bob)],fill=(158,122,71))
-        d.ellipse([cx+13*u,cy-8*u-bob,cx+33*u,cy+2*u-bob],fill=(140,184,89))
-    d.ellipse([cx-13*u,cy-58*u-bob,cx+13*u,cy-28*u-bob],fill=skin)
-    d.ellipse([cx-7*u,cy-45*u-bob,cx-3*u,cy-39*u-bob],fill=hair)
-    d.ellipse([cx+3*u,cy-45*u-bob,cx+7*u,cy-39*u-bob],fill=hair)
+        d.polygon([(cx+11*u,cy-4*u-bob),(cx+27*u,cy-4*u-bob),
+                   (cx+23*u,cy+14*u-bob),(cx+15*u,cy+14*u-bob)],
+                  fill=(158,122,72),outline=(104,78,42))
+        d.ellipse([cx+12*u,cy-9*u-bob,cx+26*u,cy-1*u-bob],fill=(128,168,84))
+    # neck + head (small, ~1/6 of height), ears, subtle face
+    d.rectangle([cx-3*u,shoulder_y-7*u,cx+3*u,shoulder_y+2*u],fill=skin_sh)
+    hx,hy=cx,cy-42*u-bob
+    d.ellipse([hx-8.5*u,hy-10*u,hx+8.5*u,hy+10*u],fill=skin,outline=skin_sh)
+    d.ellipse([hx-10.5*u,hy-2*u,hx-7*u,hy+4*u],fill=skin)
+    d.ellipse([hx+7*u,hy-2*u,hx+10.5*u,hy+4*u],fill=skin)
+    # eyes / brows / nose / mouth (tiny, not doll-like)
+    for side in (-1,1):
+        d.line([hx+side*2*u,hy-3.4*u,hx+side*5.4*u,hy-3.8*u],fill=hair,
+               width=max(1,int(1.3*u)))
+        d.ellipse([hx+side*3.7*u-1.1*u,hy-1.2*u,hx+side*3.7*u+1.1*u,hy+1.2*u],fill=hair)
+    d.line([hx,hy+1*u,hx-1*u,hy+4.4*u],fill=skin_sh,width=max(1,int(1.2*u)))
+    d.line([hx-2.4*u,hy+7*u,hx+2.4*u,hy+7*u],fill=(150,92,76),width=max(1,int(1.3*u)))
     if kind in ("officer","patrol"):
-        col=(140,122,77) if kind=="officer" else (87,102,148)
-        d.polygon([(cx-15*u,cy-50*u-bob),(cx+15*u,cy-50*u-bob),(cx+10*u,cy-62*u-bob),(cx-10*u,cy-62*u-bob)],fill=col)
-        d.rectangle([cx-17*u,cy-53*u-bob,cx+17*u,cy-47*u-bob],fill=(77,71,77))
+        col=(122,106,72) if kind=="officer" else (76,90,132)
+        # helmet dome + neck guard + crest
+        d.pieslice([hx-10*u,hy-15*u,hx+10*u,hy+5*u],180,360,fill=col,outline=tuple(int(v*.6) for v in col))
+        d.polygon([(hx-11*u,hy-4*u),(hx+11*u,hy-4*u),(hx+13*u,hy+7*u),(hx-13*u,hy+7*u)],
+                  fill=tuple(int(v*.78) for v in col))
+        d.rectangle([hx-11*u,hy-6*u,hx+11*u,hy-3*u],fill=(58,54,58))
         if kind=="officer":
-            d.line([cx,cy-62*u-bob,cx+8*u+swing*3*u,cy-66*u-bob],fill=(204,51,41),width=max(2,int(6*u)))
+            d.polygon([(hx-2*u,hy-14*u),(hx+3*u,hy-14*u),
+                       (hx+9*u+swing*3*u,hy-21*u),(hx+2*u,hy-19*u)],fill=(196,48,40))
     elif kind=="merchant_male":
-        d.ellipse([cx-21*u,cy-58*u-bob,cx+21*u,cy-46*u-bob],fill=(184,148,87))
-        d.rectangle([cx-9*u,cy-62*u-bob,cx+9*u,cy-52*u-bob],fill=hair)
-        d.polygon([(cx-6*u,cy-32*u-bob),(cx+6*u,cy-32*u-bob),(cx,cy-18*u-bob)],fill=hair)
+        d.ellipse([hx-15*u,hy-11*u,hx+15*u,hy-4*u],fill=(176,142,84),
+                  outline=(128,100,54))
+        d.pieslice([hx-8*u,hy-16*u,hx+8*u,hy-2*u],180,360,fill=hair)
+        d.polygon([(hx-5*u,hy+6*u),(hx+5*u,hy+6*u),(hx,hy+17*u)],fill=hair)
     elif female:
-        d.ellipse([cx-14*u,cy-62*u-bob,cx+14*u,cy-44*u-bob],fill=hair)
-        d.ellipse([cx-7*u,cy-70*u-bob,cx+7*u,cy-58*u-bob],fill=hair)
-        d.line([cx+4*u,cy-64*u-bob,cx+14*u,cy-68*u-bob],fill=(235,184,71),width=max(1,int(3*u)))
-        d.rectangle([cx-15*u,cy-40*u-bob,cx-9*u,cy-16*u-bob],fill=hair)
-        d.rectangle([cx+9*u,cy-40*u-bob,cx+15*u,cy-16*u-bob],fill=hair)
+        d.pieslice([hx-9.5*u,hy-13*u,hx+9.5*u,hy+6*u],180,360,fill=hair)
+        d.ellipse([hx-5*u,hy-17*u,hx+5*u,hy-9*u],fill=hair)  # bun
+        d.line([hx+3*u,hy-14*u,hx+11*u,hy-17*u],fill=(222,176,80),
+               width=max(1,int(1.8*u)))
+        d.ellipse([hx+10*u,hy-18*u,hx+13*u,hy-15*u],fill=(196,80,96))
+        for side in (-1,1):
+            d.polygon([(hx+side*8*u,hy-6*u),(hx+side*11*u,hy-2*u),
+                       (hx+side*10*u,hy+16*u),(hx+side*7*u,hy+10*u)],fill=hair)
     else:
-        d.ellipse([cx-13*u,cy-62*u-bob,cx+13*u,cy-46*u-bob],fill=hair)
-        d.ellipse([cx-6*u,cy-70*u-bob,cx+6*u,cy-60*u-bob],fill=hair)
+        d.pieslice([hx-9*u,hy-13*u,hx+9*u,hy+5*u],180,360,fill=hair)
+        d.ellipse([hx-4.4*u,hy-16.5*u,hx+4.4*u,hy-9*u],fill=hair)  # topknot
+        d.line([hx-6*u,hy-13*u,hx+6*u,hy-13*u],fill=(90,70,50),width=max(1,int(1.6*u)))
+
 
 def token(img, d, x, y, name, oid=None, officer=False, female=False,
           patrol=False, player=False, bubble=None, typ=""):
@@ -377,7 +519,7 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
 
 def render(c, filename):
     night = c.get("night", False)
-    ground = {"capital": (71,102,61), "plain": (71,102,61),
+    ground = {"capital": (96,110,74), "plain": (96,110,74),
               "frontier": (97,92,66)}[c["template"]]
     season = c.get("season", "summer")
     ground = {"spring": (107,158,87), "summer": ground,
@@ -415,6 +557,22 @@ def render(c, filename):
         rect(d, x, 22, 30, 510, road)
     rect(d, 0, -80, 64, 300, road)
 
+    # Dense background rooftops (ROTK8 city: grey tile roofs packed
+    # between the named facilities), deterministic per city seed.
+    bg_rng = random.Random(c["seed"]*7+3)
+    density = 6 + c["development"]//6
+    for _ in range(density):
+        bx = bg_rng.randint(-540, 540); by = bg_rng.randint(-230, 250)
+        if any(abs(bx-px)<105 and abs(by-py)<72 for px,py in SLOT_POS) or any(abs(by-ry)<34 for ry in (262,55,-95,-218)):
+            continue
+        bw = bg_rng.randint(52, 92); bh = bg_rng.randint(38, 60)
+        hall(d, bx, by, bw, bh, season, night, False,
+             roof_col=(92,96,104), wall=(226,214,190))
+    # street paving lines
+    for yy in (262,55,-95,-218):
+        for i in range(28):
+            cxp,cyp = xy(-560+i*41, yy)
+            d.line([cxp,cyp-14*S,cxp,cyp+14*S],fill=(0,0,0,36),width=max(1,int(1.4*S)))
     entities = []
     for b in buildings(c):
         entities.append((b["pos"][1], "building", b))
@@ -480,7 +638,7 @@ COMMON = [
     # 상인 남녀 각 1명(상가↔시장) + 시민 남 3·여 3(민가↔상가).
     # 포트레잇은 가상 풀 male_/female_ 01~120 실제 얼굴.
     ("merchant_male", 256, -40, "상인 왕복", "male_07", 0, None),
-    ("merchant_female", 330, 55, "상인 이옥", "female_12", 0, "도와주세요!"),
+    ("merchant_female", 362, 55, "상인 이옥", "female_12", 0, None),
     ("citizen_female", -256, -150, "시민 장란", "female_23", 0, None),
     ("citizen_male", -180, 55, "시민 조평", "male_31", 0, None),
     ("citizen_female", -500, -150, "시민 손영", "female_45", 0, None),
@@ -513,7 +671,9 @@ SCENES = [
                 + [("residence_woman", -440, -178, "정실", None, 0, None),
                    ("residence_woman", -398, -178, "측실", None, 0, None),
                    ("residence_woman", -356, -178, "하녀", None, 0, None)]
-                + COMMON + PATROLS6),
+                + [c if c[3]!="상인 이옥" else
+                   ("merchant_female",362,55,"상인 이옥","female_12",0,"도와주세요!")
+                   for c in COMMON] + PATROLS6),
     dict(title="중도시 · 하내 — 발전도 55",
          subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
          importance=3, capital=False, template="plain", water=True, seed=22, player_home=True,
@@ -532,7 +692,7 @@ SCENES = [
          importance=2, capital=False, template="frontier", water=True,
          mountains=True, seed=33, player_home=True, cultivation=25, commerce=20, security=30,
          training=35, development=22, morale=48, troops=1200,
-         people=[("player", -180, 55, "마초", "ma_chao", 0, "약탈할까..?"),
+         people=[("player", -330, 55, "마초", "ma_chao", 0, "약탈할까..?"),
                  ("officer", -402, 55, "방덕", "pang_de", 0, None),
                  ("officer", 256, -95, "마대", "ma_dai", 0, None)]
                 + [("residence_woman", -412, -178, "정실", None, 0, None)]

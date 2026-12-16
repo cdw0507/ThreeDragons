@@ -1652,10 +1652,14 @@ namespace ThreeDragons.UI
             }
             else
             {
-                Line(px, W, H, 43, hipY, 40 + swing * 13, 14,
-                    11, pants);
-                Line(px, W, H, 53, hipY, 56 - swing * 13, 14,
-                    11, pants * 0.85f);
+                Line(px, W, H, 43, hipY, 41 + swing * 7, 32,
+                    9, pants);
+                Line(px, W, H, 41 + swing * 7, 32,
+                    40 + swing * 13, 14, 7, pants);
+                Line(px, W, H, 53, hipY, 55 - swing * 7, 32,
+                    9, pants * 0.85f);
+                Line(px, W, H, 55 - swing * 7, 32,
+                    56 - swing * 13, 14, 7, pants * 0.85f);
                 Rect(px, W, H, 32 + swing * 13, 7, 16, 8,
                     new Color(0.22f, 0.16f, 0.12f));
                 Rect(px, W, H, 48 - swing * 13, 7, 16, 8,
@@ -1663,11 +1667,14 @@ namespace ThreeDragons.UI
             }
             // 몸통: 옷 + 겹깃 + 허리띠
             Poly(px, W, H, new[] {
-                34f, 94 + bob, 62f, 94 + bob,
-                60f, hipY, 36f, hipY }, cloth);
+                37f, 94 + bob, 59f, 94 + bob,
+                58f, hipY, 38f, hipY }, cloth);
             Poly(px, W, H, new[] {
-                48f, 94 + bob, 62f, 94 + bob,
-                60f, hipY, 48f, hipY }, dark);
+                49f, 94 + bob, 59f, 94 + bob,
+                58f, hipY, 49f, hipY }, dark);
+            Line(px, W, H, 42, 82 + bob, 41, hipY + 2, 2, dark);
+            Line(px, W, H, 54, 82 + bob, 55, hipY + 2, 2,
+                dark);
             Line(px, W, H, 42, 92 + bob, 52, 76 + bob, 5,
                 light);
             Rect(px, W, H, 35, hipY + 8, 26, 7,
@@ -1687,10 +1694,14 @@ namespace ThreeDragons.UI
                                 : new Color(0.42f, 0.44f, 0.50f));
             }
             // 팔: 다리와 반대로 흔들림
-            Line(px, W, H, 36, 90 + bob, 28 - swing * 9,
-                58 + bob, 10, cloth);
-            Line(px, W, H, 60, 90 + bob, 68 + swing * 9,
-                58 + bob, 10, dark);
+            Line(px, W, H, 38, 90 + bob, 31 - swing * 5,
+                72 + bob, 10, cloth);
+            Line(px, W, H, 31 - swing * 5, 72 + bob,
+                28 - swing * 9, 58 + bob, 6, skin);
+            Line(px, W, H, 58, 90 + bob, 65 + swing * 5,
+                72 + bob, 10, dark);
+            Line(px, W, H, 65 + swing * 5, 72 + bob,
+                68 + swing * 9, 58 + bob, 6, skin);
             Ellipse(px, W, H, 28 - swing * 9, 56 + bob, 6, 6,
                 skin);
             Ellipse(px, W, H, 68 + swing * 9, 56 + bob, 6, 6,
@@ -1735,9 +1746,15 @@ namespace ThreeDragons.UI
                     new Color(0.55f, 0.72f, 0.35f));
             }
             // 머리·머리모양
-            Ellipse(px, W, H, 48, 106 + bob, 13, 15, skin);
-            Ellipse(px, W, H, 43, 107 + bob, 2.2f, 3f, hair);
-            Ellipse(px, W, H, 53, 107 + bob, 2.2f, 3f, hair);
+            Rect(px, W, H, 45, 92 + bob, 6, 8, skin * 0.9f);
+            Ellipse(px, W, H, 48, 107 + bob, 9, 11, skin);
+            Ellipse(px, W, H, 44.5f, 108 + bob, 1.4f, 2f,
+                hair);
+            Ellipse(px, W, H, 51.5f, 108 + bob, 1.4f, 2f,
+                hair);
+            Line(px, W, H, 45.5f, 102 + bob, 50.5f,
+                102 + bob, 1.6f, new Color(0.62f, 0.38f,
+                0.30f));
             if (kind == QuarterFigureKind.Officer ||
                 kind == QuarterFigureKind.Patrol)
             {
@@ -1994,8 +2011,8 @@ namespace ThreeDragons.UI
             Color timber = Shade(new Color(0.38f, 0.26f, 0.16f),
                 dim);
             Color roof = Shade(kind == QuarterBuilding.Palace
-                ? new Color(0.82f, 0.60f, 0.20f)
-                : new Color(0.30f, 0.30f, 0.36f), dim);
+                ? new Color(0.26f, 0.28f, 0.34f)
+                : new Color(0.34f, 0.35f, 0.39f), dim);
             Color roofDark = roof * 0.72f;
             Color stone = Shade(new Color(0.52f, 0.50f, 0.47f),
                 dim);
@@ -2211,8 +2228,13 @@ namespace ThreeDragons.UI
             Color timber, Color roof, Color roofDark,
             QuarterSeason season, bool night, bool plaque)
         {
-            float roofH = Math.Min(h * 0.45f, Math.Max(14f, h * 0.34f));
+            float roofH = Math.Min(h * 0.52f, Math.Max(14f, h * 0.42f));
             float wallTop = y + h - roofH;
+            float depthX = w * 0.16f, depthY = h * 0.16f;
+            QuarterFigureSprites.Poly(px, W, H, new[] {
+                x + w - 8, wallTop, x + w - 8 + depthX,
+                wallTop + depthY, x + w - 8 + depthX,
+                y + depthY, x + w - 8, y }, wall * 0.78f);
             // 벽 + 기둥
             QuarterFigureSprites.Rect(px, W, H, x + 8, y,
                 w - 16, wallTop - y, wall);
@@ -2248,9 +2270,23 @@ namespace ThreeDragons.UI
             }
             // 팔작지붕: 처마 곡선 + 기와줄 + 용마루
             QuarterFigureSprites.Poly(px, W, H, new[] {
+                x + w + 6, wallTop, x + w + 6 + depthX,
+                wallTop + depthY, x + w * 0.82f + depthX,
+                y + h + depthY, x + w * 0.82f, y + h },
+                roofDark);
+            QuarterFigureSprites.Poly(px, W, H, new[] {
                 x - 6, wallTop, x + w + 6, wallTop,
                 x + w * 0.82f, y + h, x + w * 0.18f, y + h },
                 roof);
+            for (int r = 1; r < 5; r++)
+            {
+                float t = r / 5f;
+                float yy = wallTop + roofH * t;
+                QuarterFigureSprites.Line(px, W, H,
+                    x - 6 + (w * 0.18f + 6) * t, yy,
+                    x + w + 6 - (w * 0.18f + 6) * t, yy, 2,
+                    roofDark);
+            }
             QuarterFigureSprites.Poly(px, W, H, new[] {
                 x - 6, wallTop, x + w + 6, wallTop,
                 x + w * 0.90f, wallTop + roofH * 0.45f,
@@ -2696,12 +2732,12 @@ namespace ThreeDragons.UI
                     .GetComponent<RectTransform>();
                 float distance = Vector2.Distance(
                     _rt.anchoredPosition, crt.anchoredPosition);
-                if (distance > 95f)
+                if (distance > 72f)
                 {
                     // 조우 전 예고: 돈 적고 무력>지력인 무장형
                     // 장수의 이동 동선이 관청에서 떨어진 민간인과
                     // 겹치기 시작하면 머리 위에 "약탈할까..?"가
-                    // 잠깐 떴다 사라집니다. 실제 조우(95px)보다
+                    // 잠깐 떴다 사라집니다. 실제 조우(72px, 가까워져 약탈당할 때 도와주세요)보다
                     // 먼저 끝나도록 전방 150~330px 구간에서만
                     // 표시하고, 쿨다운으로 반복 표시를 막습니다.
                     if (moving && ThinkRaid &&
@@ -2726,8 +2762,8 @@ namespace ThreeDragons.UI
                             float side = Mathf.Abs(
                                 relative.x * heading.y -
                                 relative.y * heading.x);
-                            if (ahead >= 150f &&
-                                ahead <= 330f && side <= 115f)
+                            if (ahead >= 170f &&
+                                ahead <= 340f && side <= 115f)
                             {
                                 TokenBubble.Show(_rt,
                                     L.Get(
