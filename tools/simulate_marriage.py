@@ -19,6 +19,15 @@
 - 약탈 대상은 적국 최우선(신뢰도 무하락), 다음 중립지역
   상인단(85%), 그다음 평화 타국입니다. 시뮬레이션에서는
   적국 35%/중립·평화 65%로 근사합니다.
+- 도시 백성 약탈(신규): AI 약탈 행위의 40%는 자기 도시
+  백성을 대상으로 바꿉니다(TaxCaravan.ProcessMonthlyRaids).
+  백성 8명은 남녀 반반이고 미혼 장수는 70% 확률로 여자
+  풀에서 골라 여자 대상 확률이 미혼 85%/기혼 50%입니다.
+  호위는 30+치안/2+중요도*10이라 약 55~120명으로 근사해
+  상인단(350~850)보다 훨씬 약하고, 여자면 가족 동행 35%
+  관문 없이 본인이 처우 대상입니다. 대신 소지금이 작고
+  사병 흡수도 호위 절반 수준이며 자기 도시라 신뢰도 -8을
+  항상 감수합니다. --no-commoners와 같은 시드로 비교합니다.
 - 약탈 승리 시 금·사병 흡수, 가족 동행 시 처우로 배우자 획득.
   중립/평화 대상이면 행위자 신뢰도 -8, 군주 -5.
 - 매력 낮을수록 약탈을 자주 선택하고, 소국 장수는 매력
@@ -99,7 +108,8 @@ def children_of(o):
 class Faction:
     __slots__ = ("officers", "cities", "treasury", "alive",
                  "initial_officers", "initial_cities", "raids",
-                 "raid_wins", "spouses_from_raids", "born",
+                 "raid_wins", "spouses_from_raids", "commoner_raids",
+                 "spouses_from_commoners", "born",
                  "daughter_marriages",
                  "matured", "neighbor_power", "terrain",
                  "fallen_month")
@@ -115,6 +125,8 @@ class Faction:
         self.initial_cities = self.cities
         self.raids = self.raid_wins = 0
         self.spouses_from_raids = 0
+        self.commoner_raids = 0
+        self.spouses_from_commoners = 0
         self.daughter_marriages = 0
         self.born = self.matured = 0
         # 이웃 전력: 중앙값 장수 25명 규모 세력 근사
@@ -135,7 +147,7 @@ class Faction:
         return (self.cities * 2500 + len(self.officers) * 180 +
                 priv * 0.35 + max(0, self.treasury) * 0.3)
 
-def run(rng, years):
+def run(rng, years, commoners=True):
     factions = [Faction(n, rng) for n in FACTION_SIZES]
     pending = []  # (mature_month, faction_index)
     snapshots = {}
@@ -203,6 +215,32 @@ def run(rng, years):
                             f.matured for f in group)),
                         ("daughter_marriages", statistics.mean(
                             f.daughter_marriages for f in group)),
+                        ("spouses_per_officer", statistics.mean(
+                            o.spouses for f in alive_group
+                            for o in f.officers)
+                            if alive_group else 0),
+                        ("multi2", (sum(o.spouses >= 2
+                            for f in alive_group
+                            for o in f.officers) /
+                            max(1, sum(len(f.officers)
+                                       for f in alive_group)))),
+                        ("multi3", (sum(o.spouses >= 3
+                            for f in alive_group
+                            for o in f.officers) /
+                            max(1, sum(len(f.officers)
+                                       for f in alive_group)))),
+                        ("marriage_rate", (sum(o.spouses > 0
+                            for f in alive_group
+                            for o in f.officers) /
+                            max(1, sum(len(f.officers)
+                                       for f in alive_group)))),
+                        ("commoner_spouses", statistics.mean(
+                            f.spouses_from_commoners
+                            for f in group)),
+                        ("trust", statistics.mean(
+                            o.trust for f in alive_group
+                            for o in f.officers)
+                            if alive_group else 0),
                     )
                 },
             )
@@ -237,19 +275,37 @@ def run(rng, years):
                     continue
                 done += 1
                 f.raids += 1
-                escort = rng.uniform(350, 850)
+                # 도시 백성 약탈: 행위의 40%를 자기 도시 백성으로
+                is_commoner = commoners and rng.random() < 0.40
+                if is_commoner:
+                    f.commoner_raids += 1
+                    escort = rng.uniform(55, 120)
+                    female = rng.random() < (0.85 if o.spouses == 0
+                                             else 0.50)
+                    enemy_target = False
+                else:
+                    escort = rng.uniform(350, 850)
+                    female = False
+                    enemy_target = rng.random() < 0.35
                 win_p = 1 / (1 + math.exp(
                     -(o.private * 1.6 - escort) / 350))
-                enemy_target = rng.random() < 0.35
                 if rng.random() < win_p:
                     f.raid_wins += 1
-                    loot = rng.randint(50, 160)
+                    loot = (rng.randint(30, 90) if is_commoner
+                            else rng.randint(50, 160))
                     f.treasury += loot // 2
                     o.private = min(3000, o.private -
                                     int(escort * rng.uniform(0.05, 0.2)) +
                                     int(escort / 2))
+                    if is_commoner:
+                        # 여자 백성 본인이 처우 대상(35% 관문 없음)
+                        if female and rng.random() * 100 < \
+                                family_seize_chance(o.trust, o.charm):
+                            add_spouse(o, rng, month, "daughter")
+                            f.spouses_from_raids += 1
+                            f.spouses_from_commoners += 1
                     # 정해진 35% 가족 동행, 처우는 신뢰도 기반
-                    if rng.random() < 0.35 and rng.random() * 100 < \
+                    elif rng.random() < 0.35 and rng.random() * 100 < \
                             family_seize_chance(o.trust, o.charm):
                         if o.spouses == 0 or rng.random() < 0.8:
                             add_spouse(o, rng, month)
@@ -354,9 +410,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=150)
     ap.add_argument("--years", type=int, default=30)
+    ap.add_argument("--no-commoners", action="store_true",
+                    help="도시 백성 약탈 없이 기존 규칙만 실행")
     args = ap.parse_args()
-    runs = [run(random.Random(s), args.years)
+    runs = [run(random.Random(s), args.years,
+                commoners=not args.no_commoners)
             for s in range(args.seeds)]
+    base_runs = None
+    if not args.no_commoners:
+        base_runs = [run(random.Random(s), args.years,
+                         commoners=False)
+                     for s in range(args.seeds)]
     print(f"행위 기반 약탈 보상(확률 보너스 없음), {args.seeds}회 평균, "
           f"세력 {len(FACTION_SIZES)}개 시작 장수 {sum(FACTION_SIZES)}명")
     print("경과 전체혼인률 소국생존 소국장수(생존) 소국혼인률 "
@@ -393,6 +457,32 @@ def main():
                 f"{m(name + '_matured'):.1f}/"
                 f"{m(name + '_daughter_marriages'):.1f}")
         print(f"{y:>3}년 " + " | ".join(cells))
+    if base_runs is not None:
+        print("\n도시 백성 약탈 효과 (같은 시드, 백성 약탈 없음 -> 있음)")
+        print("경과 구간 생존 장수 처/장수 처2+ 처3+ 혼인률 "
+              "출생/장성 백성처(세력당) 신뢰도")
+        for y in [5, 10, 20, 30]:
+            if y > args.years:
+                continue
+            for name, label in (("small", "소국"),
+                                ("ordinary", "평범대국"),
+                                ("known", "알려진대국")):
+                def mm(rr, k):
+                    return statistics.mean(r[0][y][k] for r in rr)
+                def cell(k, fmt="{:.1f}", scale=1):
+                    return (fmt.format(mm(base_runs, name + k) * scale)
+                            + "->" +
+                            fmt.format(mm(runs, name + k) * scale))
+                print(f"{y:>3}년 {label} "
+                      f"{cell('_survival', '{:.1f}', 100)}% "
+                      f"{cell('_officers')} "
+                      f"{cell('_spouses_per_officer', '{:.2f}')} "
+                      f"{cell('_multi2', '{:.0f}', 100)}% "
+                      f"{cell('_multi3', '{:.0f}', 100)}% "
+                      f"{cell('_marriage_rate', '{:.0f}', 100)}% "
+                      f"{cell('_born')}/{cell('_matured')} "
+                      f"{mm(runs, name + '_commoner_spouses'):.1f} "
+                      f"{cell('_trust')}")
     # 소국 생존 조건 분석
     weak_all = [f for _, fs in runs for f in fs if f.weak]
     survived = [f for f in weak_all if f.alive]
