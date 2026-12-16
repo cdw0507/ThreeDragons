@@ -1153,47 +1153,14 @@ namespace ThreeDragons.UI
 
         private string BuildingInfo(BuildingKind kind)
         {
-            FactionState target;
-            _state.Factions.TryGetValue(_targetFactionId, out target);
-            switch (kind)
-            {
-                case BuildingKind.Farm:
-                    return L.F("spy_inf_info_farm",
-                        _cs != null ? _cs.Cultivation : 0,
-                        _cs != null ? _cs.EffectiveIncome : 0);
-                case BuildingKind.Market:
-                    return L.F("spy_inf_info_market",
-                        _cs != null ? _cs.Commerce : 0,
-                        _cs != null ? _cs.EffectiveIncome : 0);
-                default:
-                {
-                    var names = new List<string>();
-                    foreach (Officer o in _state.OfficersIn(_city.id))
-                    {
-                        string f;
-                        if (_state.OfficerFaction.TryGetValue(o.id,
-                                out f) && f == _targetFactionId)
-                            names.Add(L.Name(o));
-                    }
-                    string officers = names.Count > 0
-                        ? string.Join(", ", names.ToArray())
-                        : L.Get("spy_inf_no_officers");
-                    int gold = target != null ? target.Gold : 0;
-                    int rice = _state.RiceStockOf(_targetFactionId);
-                    int troops = _cs != null ? _cs.Troops : 0;
-                    if (!_isCapital)
-                    {
-                        // 관청은 대략치만
-                        gold = (gold + 250) / 500 * 500;
-                        rice = (rice + 250) / 500 * 500;
-                        troops = (troops + 250) / 500 * 500;
-                    }
-                    return L.F(_isCapital
-                            ? "spy_inf_info_palace"
-                            : "spy_inf_info_office",
-                        rice, troops, gold, officers);
-                }
-            }
+            if (_cs == null) return "";
+            if (kind == BuildingKind.Farm || kind == BuildingKind.Market)
+                return DistrictIntel.Capture(_state, _cs, _state.PlayerFactionId,
+                    kind == BuildingKind.Farm ? District.Farm : District.Market, 0).Text.Trim();
+            CityAccounts.Sync(_state, _cs.OwnerFactionId);
+            return (L.IsEnglish ? "City ledger · Gold " : "도시 장부 · 금 ") +
+                _cs.StoredGold + (L.IsEnglish ? "   Rice " : "   쌀 ") + _cs.StoredRice +
+                (L.IsEnglish ? " · See district report" : " · 장수 명부는 조사 보고서에서 확인");
         }
 
         private bool InCone(Patrol p, Vector2 point)

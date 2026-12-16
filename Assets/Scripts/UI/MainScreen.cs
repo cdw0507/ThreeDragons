@@ -198,11 +198,18 @@ namespace ThreeDragons.UI
             _officerView = _officerRoot.gameObject.AddComponent<OfficerListView>();
             _officerView.Build(_officerRoot, data);
 
+            battleHeaderShield=UiFactory.CreatePanel(bg,"BattleHeaderShield",new Color(0,0,0,.34f));
+            battleHeaderShield.anchorMin=header.anchorMin;
+            battleHeaderShield.anchorMax=header.anchorMax;
+            battleHeaderShield.pivot=header.pivot;
+            battleHeaderShield.sizeDelta=header.sizeDelta;
+            battleHeaderShield.anchoredPosition=Vector2.zero;
+            battleHeaderShield.gameObject.SetActive(false);
             _mapRoot = CreateContentRoot(bg, "MapScreen");
             MapView mapView = _mapRoot.gameObject.AddComponent<MapView>();
             _mapView = mapView.Build(_mapRoot, data);
-            _mapView.OnBattleReport = report =>
-                BattleResultView.Show(_bg, report, null);
+            _mapView.OnBattleReport = (report,resume) =>
+                BattleResultView.Show(_bg, report, resume);
             _mapView.OnWarMenuRequested = cityId => ShowWarMenu(cityId);
 
             ShowTab(false);
@@ -678,7 +685,23 @@ namespace ThreeDragons.UI
         {
             if (_state == null) return;
             SoundManager.Ensure().PlaySfx("turn");
-            TurnEngine.EndTurn(_state, new System.Random());
+            if(_state.GameOver || _mapView.InTransit)return;
+            if(_state.InCustody){
+                TurnEngine.EndTurn(_state,new System.Random());
+                _mapView.SyncColumns();
+                FinishMonth();
+                return;
+            }
+            ShowTab(false);
+            _mapView.LeaveCity();
+            TurnEngine.BeginMonth(_state, new System.Random());
+            if(_state.OnRoad && !_state.GameOver)_mapView.PlayMonth(FinishMonth);
+            else FinishMonth();
+        }
+
+        private void FinishMonth()
+        {
+            _state.Day=Math.Max(1,_state.Day);
             if (_mapView != null) _mapView.RefreshColors();
             RefreshStatus();
             // 턴 종료: 먹 붓질 월 배너 (이벤트 팝업 위에 떠도 입력 무방해)
@@ -696,7 +719,7 @@ namespace ThreeDragons.UI
             // 장수제에서는 ★장수가 본인이라 세력명 중복을 빼고,
             // 군주 모드에서는 세력명을 보여줍니다(상단바 폭 확보).
             string statusPrefix =
-                L.YearMonthText(_state.Year, _state.Month) +
+                L.YearMonthText(_state.Year, _state.Month) + " "+_state.Day+"일" +
                 (playerOfficer != null
                     ? " · " + L.F("status_player_officer",
                         L.Name(playerOfficer))
@@ -970,8 +993,8 @@ namespace ThreeDragons.UI
                     bool allied = !own && _state.AreAllied(
                         _state.PlayerFactionId, to.OwnerFactionId);
                     if (allied) continue;
-                    Officer best = _state.BestOfficerIn(
-                        from.Id, _state.PlayerFactionId, true);
+                    Officer best = own ? _state.BestOfficerIn(from.Id, _state.PlayerFactionId, true)
+                        : SpyDispatch.Commander(_state, from.Id, _state.PlayerFactionId, true);
                     string label = L.Name(from.Def) + " → " +
                         L.Name(to.Def) + " · " + L.Get("troops") + " " +
                         from.Troops + " vs " + to.Troops +
@@ -981,6 +1004,12 @@ namespace ThreeDragons.UI
                             ? " · " + L.Name(best) : "");
                     City fromDef = from.Def;
                     City toDef = to.Def;
+                    if(!own){
+                        var road=CampaignRoad.Get(fromDef,toDef);
+                        int grain=Journey.Rations(from.Troops*2/3,road.ArmyDays);
+                        label+=$" · {road.km}km / {road.ArmyDays}일 · 군량 {grain}";
+                        if(_state.Provisions(from)<grain)label+=" 부족";
+                    }
                     if (!decide)
                     {
                         // 군사급: 출병/이동을 군주에게 제안
@@ -1330,6 +1359,12 @@ namespace ThreeDragons.UI
                 officerIds.RemoveRange(5, officerIds.Count - 5);
 
             string description = EventEngine.Description(ev);
+            if(ev.id=="anti_dong_zhuo_coalition")
+                description+=EventEngine.CanChoose(_state,ev)?
+                    (L.IsEnglish?" Joining sets relations with Dong Zhuo to 0.":" 참가하면 동탁과의 관계가 0이 됩니다."):
+                    (_state.PlayerFactionId=="DongZhuo"?
+                        (L.IsEnglish?" The coalition targets your faction.":" 우리 세력이 연합의 토벌 대상입니다."):
+                        (L.IsEnglish?" Your ruler decides whether to join.":" 연합 참가는 군주가 결정합니다."));
             Officer eventSpeaker = null;
             if (officerIds.Count > 0)
                 _state.Data.OfficerById.TryGetValue(officerIds[0],
@@ -1342,7 +1377,7 @@ namespace ThreeDragons.UI
                             EventEngine.Title(ev) + " — " +
                             DialogueLines.Pick("event", eventSpeaker).Text),
                     });
-            int choiceCount = ev.choices != null && ev.choices.Count > 0
+            int choiceCount = EventEngine.CanChoose(_state,ev)
                 ? ev.choices.Count : 1;
             int descLines = Mathf.Clamp(
                 Mathf.CeilToInt(description.Length / 40f), 2, 6);
@@ -1458,7 +1493,7 @@ namespace ThreeDragons.UI
             y -= descLines * 27f + 26f;
 
             var choiceButtons = new List<Button>();
-            if (ev.choices != null && ev.choices.Count > 0)
+            if (EventEngine.CanChoose(_state,ev))
             {
                 for (int i = 0; i < ev.choices.Count; i++)
                 {
@@ -3325,12 +3360,35 @@ namespace ThreeDragons.UI
             }
         }
 
+        private LuoyangView cell;
+        private RectTransform battleHeaderShield;
         private void Update()
         {
+            bool locked=BattleMapOverlay.Showing || (_mapView && _mapView.InTransit);
+            if(battleHeaderShield && battleHeaderShield.gameObject.activeSelf!=locked)
+                battleHeaderShield.gameObject.SetActive(locked);
+            if(locked){
+                if(_mapView && _mapView.InTransit && _statusText && _state!=null)
+                    _statusText.text=L.YearMonthText(_state.Year,_state.Month)+" "+_mapView.TravelDate+"일";
+                return;
+            }
+            if (_state!=null && _state.InCustody && _selectRoot==null)
+            {
+                if (!cell || !cell.isActiveAndEnabled)
+                {
+                    if(_mapView) _mapView.LeaveCity();
+                    cell=LuoyangView.OpenCell(_bg,_state,EndTurn,()=>{
+                        if(_mapView)_mapView.RefreshColors();
+                        RefreshStatus();
+                    });
+                }
+                return;
+            }
+            if(cell && cell.isActiveAndEnabled)cell.CloseView();
             // ESC(PC)와 안드로이드 뒤로가기는 같은 키로 들어옵니다.
             if (!Input.GetKeyDown(KeyCode.Escape)) return;
             // 미니게임/모달 뒤로 버튼이 ESC를 처리합니다 (타이틀로 튀지 않게)
-            if (UiFactory.HasModalBack) return;
+            if (UiFactory.HasModalBack || BattleMapOverlay.Showing) return;
             if (_overlayRoot != null)
             {
                 Destroy(_overlayRoot.gameObject);

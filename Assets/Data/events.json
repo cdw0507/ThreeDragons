@@ -18,20 +18,7 @@
     "SunJian",
     "GongsunZan"
    ],
-   "effects": [
-    {
-     "type": "relation",
-     "amount": -40,
-     "faction_id": "YuanShao",
-     "target_faction_id": "DongZhuo"
-    },
-    {
-     "type": "relation",
-     "amount": -40,
-     "faction_id": "CaoCao",
-     "target_faction_id": "DongZhuo"
-    }
-   ],
+   "effects": [],
    "choices": [
     {
      "label_ko": "연합에 적극 가담한다",

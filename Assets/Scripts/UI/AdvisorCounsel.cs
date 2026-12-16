@@ -454,7 +454,12 @@ namespace ThreeDragons.UI
             return advice;
         }
 
-        /// <summary>전쟁 출병: 승률·예상 손실과 공격/대기 추천.</summary>
+        public static string Shortage(City to,int days,int need,int stock)
+        {
+            string supply=stock==0?"창고가 비었습니다.":$"창고에 남은 군량은 {stock}입니다.";
+            return $"{L.Name(to)}까지 {days}일, 필요한 군량은 {need}입니다. {supply} 지금은 출진할 수 없습니다. (부족 {need-stock})";
+        }
+
         public static CounselAdvice War(GameState state, CityState from,
             CityState to, out string absentNote)
         {
@@ -463,12 +468,20 @@ namespace ThreeDragons.UI
             if (advice == null || from == null || to == null)
                 return advice;
             int sent = Math.Max(1, from.Troops * 2 / 3);
+            var road=CampaignRoad.Get(from.Def,to.Def);
+            int need=Journey.Rations(sent,road.ArmyDays);
+            int stock=state.Provisions(from);
+            if(stock<need){
+                advice.Text=Shortage(to.Def,road.ArmyDays,need,stock);
+                advice.RecommendedKey="wait";
+                return advice;
+            }
             int defenderTroops = to.OwnerFactionId == "Neutral"
                 ? Math.Max(1, GameState.MilitiaTroops(to))
                 : Math.Max(1, to.Troops);
-            Officer atk = state.BestOfficerIn(from.Id,
+            Officer atk = SpyDispatch.Commander(state, from.Id,
                 state.PlayerFactionId, true);
-            Officer def = state.BestOfficerIn(to.Id, to.OwnerFactionId);
+            Officer def = SpyDispatch.Commander(state, to.Id, to.OwnerFactionId, false, from.Id);
             float atkPower = sent * (atk != null
                 ? state.EffectiveBattlePower(atk) : 120);
             float defPower = defenderTroops * (def != null
@@ -945,8 +958,7 @@ namespace ThreeDragons.UI
             int security = targetCity != null ? targetCity.Security : 50;
             int successChance = Math.Max(5, Math.Min(95,
                 35 + intel / 2 - security / 4));
-            int autoChance = (int)EconomyUnits.AutoSpyChancePct(
-                state, state.PlayerFaction);
+            int autoChance = (int)SpyDispatch.SuccessPercent(intel);
             advice.Text = state.FactionName(targetFactionId) +
                 " 첩자 임무 예상 성공확률 약 " +
                 Estimate(state, advice, successChance,
@@ -954,7 +966,7 @@ namespace ThreeDragons.UI
                 "%, 발각 위험(안전 기준) 약 " +
                 Estimate(state, advice, detectChance,
                     "spy_detect_" + targetFactionId) +
-                "%입니다. 자동 첩보 월 성공확률은 약 " +
+                "%입니다. 같은 지력의 자동 첩보 1회 성공확률은 발각 판정 전 약 " +
                 Estimate(state, advice, autoChance, "spy_auto") +
                 "%입니다.";
             // 잠입 자동 예상: 전체 위험율=(100-지력)%(무력

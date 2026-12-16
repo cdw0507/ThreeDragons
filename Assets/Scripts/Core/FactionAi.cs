@@ -246,7 +246,7 @@ namespace ThreeDragons.Core
             foreach (CityState from in state.CitiesOf(faction.Id))
             {
                 if (from.Troops < 2500) continue;
-                Officer atkOfficer = state.BestOfficerIn(from.Id, faction.Id, true);
+                Officer atkOfficer = SpyDispatch.Commander(state, from.Id, faction.Id, true);
                 if (atkOfficer == null) continue;
                 int send = from.Troops * 2 / 3;
                 float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false,
@@ -266,6 +266,8 @@ namespace ThreeDragons.Core
                     if (!state.Cities.TryGetValue(conn.to, out to)) continue;
                     if (to.OwnerFactionId == faction.Id) continue;
                     if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
+                    if (!state.Supplied(from,to,send))continue;
+                    if (state.Journeys.Exists(j=>!j.Riding && j.Owner==faction.Id && j.From==from.Id))continue;
                     // 불가침 세력은 보통 공격하지 않지만, 신뢰도
                     // 낮은 군주는 약속을 깨고 칠 때가 있습니다.
                     // 동맹/불가침 유지 성향: 매력 높은 군주는
@@ -313,7 +315,7 @@ namespace ThreeDragons.Core
                         relationPenalty *= 1f + caution * otherWars;
                     }
                     Officer defOfficer =
-                        state.BestOfficerIn(to.Id, to.OwnerFactionId);
+                        SpyDispatch.Commander(state, to.Id, to.OwnerFactionId, false, from.Id);
                     FactionState defFaction;
                     state.Factions.TryGetValue(to.OwnerFactionId,
                         out defFaction);
@@ -344,6 +346,9 @@ namespace ThreeDragons.Core
                         ratio *= 1.12f;
                     // 현재 전쟁 상대에게 집중 (하나의 전쟁만)
                     if (currentWar) ratio *= 1.1f;
+                    // Prefer shorter commitments when the expected outcomes are similar.
+                    int travel=CampaignRoad.Get(from.Def,to.Def).ArmyDays;
+                    ratio/=1f+Math.Min(.20f,travel*.004f);
                     if (ratio > bestRatio * relationPenalty)
                     {
                         bestRatio = ratio;
@@ -356,9 +361,7 @@ namespace ThreeDragons.Core
             if (bestFrom != null)
             {
                 CityState from = state.Cities[bestFrom];
-                state.OrderMove(faction.Id, bestFrom, bestTo,
-                    from.Troops * 2 / 3, rng);
-                return true;
+                return state.PlanAttack(faction.Id,bestFrom,bestTo,from.Troops*2/3,false)!=null;
             }
             return false;
         }

@@ -94,6 +94,44 @@ namespace ThreeDragons.Core
             return true;
         }
 
+        const string Coalition="anti_dong_zhuo_coalition";
+
+        public static bool CanChoose(GameState s,HistoricalEvent e)
+        {
+            if(e.choices==null || e.choices.Count==0)return false;
+            if(e.id!=Coalition)return true;
+            return s.PlayerFactionId!="DongZhuo" && InvolvesPlayer(s,e) &&
+                (!s.IsOfficerMode || s.PlayerFaction.RulerOfficerId==s.PlayerOfficerId);
+        }
+
+        static string CoalitionResult(GameState s,HistoricalEvent e,int index)
+        {
+            // The target is involved in the news but is never a signatory.
+            var members=new List<string>();
+            bool decide=CanChoose(s,e) && index>=0 && index<e.choices.Count;
+            foreach(string id in e.related_faction_ids){
+                if(id=="DongZhuo" || !s.Factions.TryGetValue(id,out var faction) || !faction.Alive)continue;
+                bool join=decide && id==s.PlayerFactionId ? index==0 : id=="YuanShao" || id=="CaoCao";
+                if(!join)continue;
+                string key=GameState.PairKey(id,"DongZhuo");
+                s.Alliances.Remove(key);
+                s.MarriageAlliances.Remove(key);
+                s.ClearAlliancePeriod(key);
+                s.AddRelation(id,"DongZhuo",-s.GetRelation(id,"DongZhuo"));
+                foreach(string ally in members)s.RegisterAlliance(id,ally);
+                members.Add(id);
+            }
+            string result=L.F("log_event",Title(e));
+            if(decide){
+                var choice=e.choices[index];
+                ApplyEffects(s,choice.effects,s.PlayerFactionId);
+                result+=" "+(L.IsEnglish?choice.result_en:choice.result_ko);
+            }
+            if(members.Count>0)result+=" · "+string.Join(", ",members.ConvertAll(id=>s.FactionName(id)));
+            s.AddLog(result);
+            return result;
+        }
+
         private static bool InvolvesPlayer(GameState state, HistoricalEvent e)
         {
             if (e.related_faction_ids == null) return false;
@@ -151,6 +189,7 @@ namespace ThreeDragons.Core
             if (rng == null) rng = new Random();
             if (state == null || e == null) return null;
             state.PendingEventIds.Remove(e.id);
+            if(e.id==Coalition)return CoalitionResult(state,e,choiceIndex);
             string actor = PrimaryFaction(state, e);
             ApplyEffects(state, e.effects, actor);
 

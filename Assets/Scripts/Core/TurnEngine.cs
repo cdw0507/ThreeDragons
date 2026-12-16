@@ -5,11 +5,23 @@ namespace ThreeDragons.Core
     /// <summary>
     /// 월 단위 턴 진행.
     /// 순서: AI 세력 행동 → 전 세력 수입/병력 회복 → 날짜 진행.
-    /// 플레이어 행동(이동/공격)은 턴 종료 전에 지도 화면에서 직접 합니다.
+    /// 플레이어와 AI의 공격은 다음 달 첫날 출발하며 도착일 순서로 처리합니다.
     /// </summary>
     public static class TurnEngine
     {
         public static void EndTurn(GameState state, Random rng)
+        {
+            if(state==null || state.GameOver)return;
+            if(rng==null)rng=new Random();
+            BeginMonth(state,rng);
+            while(state.OnRoad && state.Day<30 && !state.GameOver){
+                state.TravelDay(rng);
+                while(state.Arrived!=null)state.Arrive(state.Arrived,rng);
+            }
+            state.Day=Math.Max(1,state.Day);
+        }
+
+        public static void BeginMonth(GameState state, Random rng)
         {
             if (rng == null) rng = new Random();
             if (state == null || state.GameOver) return;
@@ -25,6 +37,7 @@ namespace ThreeDragons.Core
             // AI 장수 약탈 행위(소국일수록 자주): 신뢰도를 깎고
             // 금·쌀·사병과 때로 배우자를 얻는 보상작용입니다.
             TaxCaravanSystem.ProcessMonthlyRaids(state, rng);
+            SpyDispatch.EndMonth(state, rng);
             ApplyMonthlyEconomy(state);
             state.ProcessMonthlyLoyalty(rng);
             state.ProcessMonthlyTrust();
@@ -45,7 +58,14 @@ namespace ThreeDragons.Core
                 state.Year++;
                 state.ProcessDeaths(rng); // 연초 사망/후계 처리
             }
+
+            CityAccounts.SyncAll(state);
+            state.DistrictReports.RemoveAll(r => r.Expires <= state.TurnCount);
+            state.Day=0;
             state.TurnCount++;
+            SpyDispatch.Resolve(state,state.TurnCount*SpyDispatch.MonthDays+1,rng);
+            state.LaunchMarches();
+            SpyDispatch.Schedule(state,rng,true);
             EventEngine.Check(state, rng); // 새 연월의 역사 이벤트
             state.UpdateFactionAlive();
             state.AddLog(L.F("log_turn_end",
@@ -57,6 +77,7 @@ namespace ThreeDragons.Core
         public static void ApplyMonthlyEconomy(GameState state)
         {
             if (state == null) return;
+            CityAccounts.SyncAll(state);
             foreach (CityState cs in state.Cities.Values)
             {
                 if (cs == null || cs.Def == null) continue;
@@ -65,11 +86,12 @@ namespace ThreeDragons.Core
                 if (cs.OwnerFactionId != "Neutral" &&
                     !string.IsNullOrEmpty(cs.OwnerFactionId) &&
                     state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
-                    owner.Gold = Math.Max(0,
-                        owner.Gold +
-                        (int)(cs.EffectiveIncome *
-                              state.CityIncomeMultiplier(cs)) -
-                        cs.MonthlyUpkeep);
+                {
+                    int net = CityAccounts.GoldIncome(state, cs) - cs.MonthlyUpkeep;
+                    owner.Gold = Math.Max(0, owner.Gold + net);
+                    cs.StoredGold = Math.Max(0, cs.StoredGold + net);
+                    cs.StoredRice += CityAccounts.RiceIncome(cs);
+                }
 
                 // 민심은 국가 신뢰도에 따라 정해지는 목표치를 향해
                 // 월 1씩 수렴합니다. 신뢰 높은 군주 아래서는
@@ -94,6 +116,7 @@ namespace ThreeDragons.Core
                     cs.Troops = Math.Max(cap, cs.Troops - cs.Troops / 20);
                 }
             }
+            CityAccounts.SyncAll(state);
         }
     }
 }

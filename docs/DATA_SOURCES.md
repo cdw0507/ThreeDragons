@@ -152,6 +152,20 @@ mountain_foot(산기슭), pass(관문), gorge(협곡), basin(분지), plateau(�
 steppe(초원), oasis(오아시스), desert(사막), corridor(회랑), frontier(변방),
 island(섬), spring(샘) 등을 게임용으로 자체 부여했습니다.
 
+## 행군과 도로
+
+[촉도 연구 자료](https://qinshuroads.org/docs/html/Shu_Roads_Introduction.htm)는 계곡과 고개를 잇는 촉도 및 잔도에 관한 기록을 소개한다. 개별 도로의 삼국시대 선형을 모두 확인할 수 없어 이 게임의 294개 연결은 현대 지형을 이용한 추정 경로로 표현한다. 도시 좌표와 인접 관계, 산길·도하·해로 분류는 cities.json에서 가져온다. 업과 조국은 데이터의 좌표가 같아 최소 거리 1km를 쓴다.
+
+- [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)의 Terrarium 7단계 고도를 약 2km 간격으로 표본화한다. A* 탐색에서 고도 변화가 크거나 바다로 들어가는 경로의 비용을 높인다. 해로에는 바다 회피 비용을 부과하지 않는다. 경유지를 평활화하고 구간별 대권거리를 합산한다. 지도 선, 행군, 기마 이동, 조세 수레가 이 경유지를 공유한다.
+- [Natural Earth 하천 자료](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/)에서 해당 강에 가까운 경유지를 도하 지점으로 삼고, 근방에 자료가 없으면 중간 지점을 쓴다. 강의 유로와 해안선은 시대에 따라 달라질 수 있다.
+- [튀빙겐대의 토블러 보행 함수 설명](https://uni-tuebingen.de/en/91679)을 참고해 평지 대비 시간 배수를 exp(3.5 × 경사)로 잡는다. 오르내림을 합친 절대 표고 변화량을 경로 길이로 나눈 근사 경사를 사용하며 14%로 제한한다. 산악 태그에는 최소 10%를 적용한다. 왕복을 대칭으로 취급한 게임용 보정으로 산길의 이동 시간은 평지보다 약 42~63% 길어진다.
+- [삼국지 위서 무제기 주석](https://www.seisaku.bz/sangokushi/chu/chu01.html)의 위수 도하 기록은 상황에 따른 차이를 보여 준다. 회수 1일, 황하 2일, 장강 3일, 해로 준비 2일은 게임용 가정이다. 장수도 같은 대기 일수를 적용한다. 이동 일수는 인접 구간마다 올림한다.
+- [중국과학원 자연과학사연구소의 한대 농업 연구](https://agri-history.ihns.ac.cn/scholars/ningke1.htm)에 소개된 거연한간의 병사별 배급 기록을 참고했다. 게임에서는 기존 도시 재고와 수입 규모에 맞춰 군량 1을 100인일로 정하고 누적 병력 일수를 100으로 나눠 올림한다. 역사적 도량형과의 직접 환산은 하지 않는다. 저장 버전 51부터 적용하며 버전 50에서 이미 출발한 부대는 종전 일정과 비용을 유지한다.
+
+고도 자료 출처는 [Mapzen의 출처 표기 안내](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)를 따른다. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+
+저장소 루트에서 Python 3.10 이상과 Pillow를 사용해 `python tools/Cartography/build_roads.py`를 실행하면 Assets/Resources/CampaignRoads.json을 재생성한다. 원본 타일과 하천 파일은 시스템 임시 폴더의 td-elevation-z7에 보관한다.
+
 ## 앞으로 추가할 출처 후보
 
 - 한국어 위키백과 (CC BY-SA): 한글 표기 확인용, 사용 시 출처 표기 필요

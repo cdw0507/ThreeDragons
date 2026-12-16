@@ -362,25 +362,6 @@ namespace ThreeDragons.Core
             return Math.Min(36f, 4f + score * 0.32f);
         }
 
-        /// <summary>자동 첩자 월 성공 확률(%): 담당 지력 비례
-        /// (100이면 30%, 81이면 기존 25%, 50이면 17%).</summary>
-        public static float AutoSpyChancePct(GameState state,
-            FactionState faction)
-        {
-            float score = BestAutoScoreInFaction(state, faction,
-                AutoSpyKind);
-            return Math.Min(30f, 4f + score * 0.26f);
-        }
-
-        /// <summary>자동 첩자 정보 단계 상한: 지력 85 이상 담당관만
-        /// 드물게 2단계(장수 위치)까지, 그 외에는 1단계 기본 정보.</summary>
-        public static int AutoSpyLevelCap(GameState state,
-            FactionState faction)
-        {
-            return BestAutoScoreInFaction(state, faction, AutoSpyKind) >= 85f
-                ? 2 : 1;
-        }
-
         /// <summary>정탐 병력 표시 단위: 담당 지력이 높을수록 정확
         /// (85+ 100단위, 65+ 500단위, 그 외 1000단위).</summary>
         public static int ScoutTroopRounding(GameState state, CityState cs)
@@ -784,7 +765,6 @@ namespace ThreeDragons.Core
             ProcessOfficerPay(state);
             OfficerLife.ProcessVisits(state, rng);
             OfficerLife.ProcessAutoSearch(state, rng);
-            ProcessAutoSpy(state, rng);
             ProcessUnitUpkeep(state);
         }
 
@@ -1050,77 +1030,6 @@ namespace ThreeDragons.Core
             }
         }
 
-
-        /// <summary>
-        /// 자동 첩자 구독(성과 제한): 매월 담당 지력에 비례한 확률로
-        /// 국경 인접 적 세력의 기본 정보를 얻습니다. 지력 85 이상
-        /// 담당관만 드물게 2단계(장수 위치)까지 파고듭니다.
-        /// 발각 위험은 낮지만(3%) 발각되면 관계가 나빠집니다.
-        /// AI 세력도 같은 규칙으로 활동해 플레이어 정보가 샐 수
-        /// 있고, 드물게 2단계(장수 위치)까지 파고듭니다.
-        /// 경험치는 오르지 않습니다.
-        /// </summary>
-        private static void ProcessAutoSpy(GameState state, Random rng)
-        {
-            state.IntelReports.RemoveAll(
-                r => r.ExpireTurn < state.TurnCount - 12);
-            foreach (FactionState f in state.Factions.Values)
-            {
-                if (!f.Alive || f.Id == "Neutral" || !f.AutoSpy) continue;
-                var targets = new List<CityState>();
-                foreach (CityState cs in state.CitiesOf(f.Id))
-                {
-                    if (!cs.AutoSpyPaid || cs.Def.connections == null)
-                        continue;
-                    foreach (CityConnection conn in cs.Def.connections)
-                    {
-                        CityState other;
-                        if (state.Cities.TryGetValue(conn.to, out other) &&
-                            other.OwnerFactionId != f.Id &&
-                            other.OwnerFactionId != "Neutral")
-                            targets.Add(other);
-                    }
-                }
-                if (targets.Count == 0 ||
-                    rng.NextDouble() * 100 >= AutoSpyChancePct(state, f))
-                    continue;
-                CityState targetCity = targets[rng.Next(targets.Count)];
-                string targetId = targetCity.OwnerFactionId;
-                if (rng.NextDouble() < 0.03)
-                {
-                    state.AddRelation(f.Id, targetId, -8);
-                    string caught = L.F("log_auto_spy_caught",
-                        state.FactionName(f.Id),
-                        state.FactionName(targetId));
-                    state.AddLog(caught);
-                    if (f.Id == state.PlayerFactionId ||
-                        targetId == state.PlayerFactionId)
-                        state.Alerts.Add(caught);
-                    continue;
-                }
-                int level = 1;
-                // 담당 지력이 높을 때만 드물게 장수 위치까지
-                if (AutoSpyLevelCap(state, f) >= 2 &&
-                    rng.NextDouble() < 0.20) level = 2;
-                state.GrantIntel(f.Id, targetId, targetCity.Id, level);
-                if (f.Id == state.PlayerFactionId)
-                {
-                    string msg = L.F("log_auto_spy",
-                        state.FactionName(targetId),
-                        L.Name(targetCity.Def));
-                    state.AddLog(msg);
-                    state.Alerts.Add(msg);
-                }
-                else if (targetId == state.PlayerFactionId &&
-                         rng.NextDouble() < 0.5)
-                {
-                    string msg = L.F("log_spy_leak",
-                        state.FactionName(f.Id));
-                    state.AddLog(msg);
-                    state.Alerts.Add(msg);
-                }
-            }
-        }
 
         private static void ProcessUnitUpkeep(GameState state)
         {

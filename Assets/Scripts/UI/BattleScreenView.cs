@@ -397,7 +397,8 @@ namespace ThreeDragons.UI
             _cutIn = UiFactory.CreatePanel(root, "CutIn",
                 new Color(0f, 0f, 0f, 0.55f));
             Place(_cutIn, 0, 60, 520, 340);
-            _cutInFace = _cutIn.gameObject.AddComponent<Image>();
+            _cutInFace = UiFactory.CreatePanel(_cutIn, "Portrait", Color.white).GetComponent<Image>();
+            Place(_cutInFace.rectTransform, 0, 36, 250, 250);
             _cutInFace.preserveAspect = true;
             _cutInName = UiFactory.CreateText(_cutIn, "CutInName", "",
                 30, UiFactory.Accent, TextAnchor.MiddleCenter);

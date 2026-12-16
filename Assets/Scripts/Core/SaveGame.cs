@@ -48,6 +48,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveCity
     {
+        public int stored_gold, stored_rice;
         public string id; public string owner; public int troops; public int development;
         public int morale; public int last_command_turn;
         // v3: 치안/훈련/재해 피해
@@ -94,7 +95,7 @@ namespace ThreeDragons.Core
     public class SaveIntel
     {
         public string owner; public string target; public int level;
-        public int captured_turn; public int expire_turn;
+        public bool district_only; public int captured_turn; public int expire_turn;
         public string city; public int city_troops;
         public int city_security; public int city_training;
         public int city_water_damage;
@@ -258,7 +259,14 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 46;
+        public int version = 51;
+        public int day=1;
+        public List<Journey> journeys=new List<Journey>();
+        public string captive;
+        public bool offer;
+        public List<string> prison_talks;
+        public List<DistrictIntel> district_reports = new List<DistrictIntel>();
+        public List<SpyTrip> spy_trips = new List<SpyTrip>();
         public List<SaveRelation> troop_meals = new List<SaveRelation>();
         public List<TavernAccount> taverns = new List<TavernAccount>();
         public string saved_at;        // 표시용 저장 시각
@@ -419,6 +427,7 @@ namespace ThreeDragons.Core
         public static SaveData Capture(GameState state)
         {
             if (state == null || state.Scenario == null) return new SaveData();
+            CityAccounts.SyncAll(state);
             SaveData d = new SaveData
             {
                 saved_at = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
@@ -428,6 +437,8 @@ namespace ThreeDragons.Core
                 player_faction_id = state.PlayerFactionId,
                 player_faction_name = state.FactionName(state.PlayerFactionId),
                 player_officer_id = state.PlayerOfficerId ?? "",
+                captive = state.CustodyId, offer = state.CustodyOffer,
+                prison_talks = new List<string>(state.CustodyTalks),
                 player_officer_name = state.PlayerOfficer != null
                     ? L.Name(state.PlayerOfficer) : "",
                 year = state.Year,
@@ -476,6 +487,7 @@ namespace ThreeDragons.Core
                 d.cities.Add(new SaveCity
                 {
                     id = cs.Id, owner = cs.OwnerFactionId,
+                    stored_gold = cs.StoredGold, stored_rice = cs.StoredRice,
                     troops = cs.Troops, development = cs.Development,
                     morale = cs.Morale, last_command_turn = cs.LastCommandTurn,
                     security = cs.Security, training = cs.Training,
@@ -956,7 +968,7 @@ namespace ThreeDragons.Core
                 d.intel.Add(new SaveIntel
                 {
                     owner = r.OwnerFactionId, target = r.TargetFactionId,
-                    level = r.Level, captured_turn = r.CapturedTurn,
+                    level = r.Level, captured_turn = r.CapturedTurn, district_only = r.DistrictOnly,
                     expire_turn = r.ExpireTurn, city = r.CityId ?? "",
                     city_troops = r.CityTroopsApprox,
                     city_security = r.CitySecurity,
@@ -972,6 +984,10 @@ namespace ThreeDragons.Core
                     officer = v.OfficerId, city = v.CityId,
                     reason = v.Reason, expire_turn = v.ExpireTurn,
                 });
+            d.district_reports.AddRange(state.DistrictReports);
+            d.day=state.Day;
+            foreach(var j in state.Journeys)d.journeys.Add(j.Copy());
+            foreach (var trip in state.SpyTrips) d.spy_trips.Add(trip.Copy());
             return d;
         }
 
@@ -1026,8 +1042,12 @@ namespace ThreeDragons.Core
         public static GameState Load(GameData data, int slot)
         {
             if (data == null || data.Scenarios == null) return null;
-            SaveData d = Peek(slot);
-            if (d == null) return null;
+            return Restore(data, Peek(slot));
+        }
+
+        public static GameState Restore(GameData data, SaveData d)
+        {
+            if (data == null || data.Scenarios == null || d == null) return null;
             Scenario scenario = null;
             foreach (Scenario s in data.Scenarios)
                 if (s != null && s.id == d.scenario_id) scenario = s;
@@ -1252,6 +1272,9 @@ namespace ThreeDragons.Core
                         !string.IsNullOrEmpty(sc.owner) &&
                         state.Factions.ContainsKey(sc.owner)
                             ? sc.owner : "Neutral";
+                    cs.AccountOwner = d.version >= 48 ? cs.OwnerFactionId : null;
+                    cs.StoredGold = Math.Max(0, sc.stored_gold);
+                    cs.StoredRice = Math.Max(0, sc.stored_rice);
                     cs.Troops = sc.troops;
                     cs.Development = sc.development;
                     cs.Morale = sc.morale > 0 ? sc.morale : 65; // 구버전 저장 호환
@@ -1594,7 +1617,7 @@ namespace ThreeDragons.Core
                             OwnerFactionId = si.owner,
                             TargetFactionId = si.target,
                             Level = Math.Max(1, Math.Min(4, si.level)),
-                            CapturedTurn = si.captured_turn,
+                            CapturedTurn = si.captured_turn, DistrictOnly = si.district_only,
                             ExpireTurn = si.expire_turn,
                             CityId = si.city ?? "",
                             CityTroopsApprox = si.city_troops,
@@ -2111,6 +2134,12 @@ namespace ThreeDragons.Core
             }
             // v31: 플레이어 장수 복원 (구버전/빈 값이면 군주 모드).
             // 신무장·자식 장수는 위에서 이미 데이터에 재등록됐습니다.
+            if (d.version>=49 && !string.IsNullOrEmpty(d.captive) && state.PrisonerOf.ContainsKey(d.captive))
+            {
+                state.BeginCustody(d.captive);
+                state.CustodyOffer=d.offer;
+                if(d.prison_talks!=null) state.CustodyTalks.AddRange(d.prison_talks);
+            }
             state.PlayerOfficerId = "";
             if (d.version >= 31 &&
                 !string.IsNullOrEmpty(d.player_officer_id) &&
@@ -2126,6 +2155,34 @@ namespace ThreeDragons.Core
             state.Log.Clear();
             if (d.log != null) state.Log.AddRange(d.log);
             state.AddLog(L.F("log_loaded", d.saved_at));
+            if (d.version >= 47 && d.spy_trips != null)
+                foreach (var trip in d.spy_trips)
+                {
+                    if (trip == null || string.IsNullOrEmpty(trip.OfficerId) ||
+                        string.IsNullOrEmpty(trip.Home) || string.IsNullOrEmpty(trip.Destination) ||
+                        !state.Cities.ContainsKey(trip.Home) || !state.Cities.ContainsKey(trip.Destination) ||
+                        !state.OfficerFaction.TryGetValue(trip.OfficerId, out var owner) ||
+                        owner != trip.Owner || state.SpyTrips.Exists(t => t.OfficerId == trip.OfficerId)) continue;
+                    state.SpyTrips.Add(trip.Copy());
+                    if (!trip.Returned) state.OfficerCity.Remove(trip.OfficerId);
+                }
+            if (d.version >= 48 && d.district_reports != null)
+                foreach (var r in d.district_reports)
+                    if (r != null && !string.IsNullOrEmpty(r.CityId) &&
+                        state.Cities.ContainsKey(r.CityId) && r.Expires > state.TurnCount)
+                        state.DistrictReports.Add(r);
+            CityAccounts.SyncAll(state);
+            if(d.version>=50){
+                state.Day=Math.Max(1,Math.Min(30,d.day));
+                if(d.journeys!=null)foreach(var j in d.journeys){
+                    if(j==null||j.From==null||j.To==null||j.Owner==null||j.Route==null||j.Route.Length<2||
+                        !state.Factions.ContainsKey(j.Owner)||j.Route[0]!=j.From||j.Route[j.Route.Length-1]!=j.To||
+                        Array.Exists(j.Route,id=>id==null||!state.Cities.ContainsKey(id))||
+                        j.Troops<0||j.Speed<=0||j.Distance<=0||j.Done<0||j.Done>j.Distance)continue;
+                    state.Journeys.Add(j.Copy());
+                    if(!string.IsNullOrEmpty(j.Officer))state.OfficerCity.Remove(j.Officer);
+                }
+            }
             return state;
         }
     }

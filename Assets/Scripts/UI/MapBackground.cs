@@ -247,7 +247,8 @@ namespace ThreeDragons.UI
         public void Build(RectTransform mapRoot, Func<float, float, Vector2> project)
         {
             if (mapRoot == null || project == null) return;
-            Texture2D tex = RenderTexture(mapRoot, project);
+            Texture2D tex = Resources.Load<Texture2D>("ChinaRelief");
+            if (!tex) tex = RenderTexture(mapRoot, project);
             RectTransform rt = UiFactory.CreatePanel(mapRoot, "Terrain",
                 Color.white);
             UiFactory.Stretch(rt);
@@ -333,7 +334,17 @@ namespace ThreeDragons.UI
                     float vy = (y / (float)H - 0.5f) * 2f;
                     float vig = 1f - 0.16f *
                         Mathf.Clamp01(vx * vx + vy * vy - 0.55f);
-                    pixels[i] *= vig;
+                    // Wash the relief in warm paper tones while preserving the river network.
+                    var ink=pixels[i];
+                    float paper=.95f+.07f*Hash(x,y)+.03f*Hash(x/6,y/6);
+                    Color baseTone=land[i]?new Color(.98f,.92f,.79f):new Color(.87f,.87f,.79f);
+                    float wash=land[i] && riverDist[i]<2 ? .25f : .73f;
+                    if(land[i]){
+                        float contour=Mathf.Abs(Fbm(lon*3,lat*3,4)-.5f);
+                        paper*=1-.24f*Mathf.Min(1,elev[i])*Mathf.Exp(-contour*11);
+                        if(landDist[i]<2)paper*=.78f;
+                    }
+                    pixels[i]=Color.Lerp(ink,baseTone,wash)*paper*(.92f+.14f*ink.grayscale)*vig;
                     pixels[i].a = 1f;
                 }
             }
@@ -427,10 +438,11 @@ namespace ThreeDragons.UI
         /// 육지 위에만, 도시에서 너무 먼 곳은 페이드아웃합니다.</summary>
         public static Texture2D RenderTerritory(
             List<TerritoryCity> cities,
-            Func<float, float, Vector2> project, Vector2 mapSize)
+            Func<float, float, Vector2> project, Vector2 mapSize, out ushort[] district)
         {
             const int W = 768;
             const int H = 504;
+            district=new ushort[W*H];
             float lon0, dLon, lat0, dLat;
             InverseProject(project, mapSize, W, H,
                 out lon0, out dLon, out lat0, out dLat);
@@ -449,12 +461,16 @@ namespace ThreeDragons.UI
                         continue;
                     }
                     float lon = lon0 + x * dLon;
+                    float curveX=(Fbm(lon*2,lat*2,4)-.5f)*.52f;
+                    float curveY=(Fbm(lat*2+33,lon*2,4)-.5f)*.52f;
                     int best = -1;
                     float bestD = float.MaxValue, secondD = float.MaxValue;
                     for (int k = 0; k < cities.Count; k++)
                     {
                         float dx = (lon - cities[k].Lon) * lonScale;
                         float dy = lat - cities[k].Lat;
+                        float bend=Mathf.Clamp01((dx*dx+dy*dy)*2);
+                        dx+=curveX*bend;dy+=curveY*bend;
                         float d = dx * dx + dy * dy;
                         if (d < bestD)
                         {
@@ -472,26 +488,24 @@ namespace ThreeDragons.UI
                     }
                     TerritoryCity tc = cities[best];
                     float dist = Mathf.Sqrt(bestD);
-                    float fade = Mathf.Clamp01((7.5f - dist) / 2.5f);
+                    float fade = Mathf.Clamp01((5.5f - dist) / 2.8f);
                     if (fade <= 0f)
                     {
                         pixels[i] = new Color(0f, 0f, 0f, 0f);
                         continue;
                     }
+                    district[i]=(ushort)(best+1);
                     Color fill = tc.Neutral
                         ? new Color(0.45f, 0.40f, 0.34f)
                         : tc.Color;
-                    if (tc.IsPlayer)
-                        fill = Color.Lerp(fill, Color.white, 0.18f);
-                    float alpha = (tc.Neutral ? 0.30f
-                        : tc.IsPlayer ? 0.46f : 0.40f) * fade;
+                    float alpha = (tc.Neutral ? 0.19f : 0.62f) * fade;
                     // 국경: 다른 세력과의 거리 차가 작으면 경계선
                     float gap = Mathf.Sqrt(secondD) - dist;
                     if (gap < 0.16f)
                     {
                         Color border = tc.IsPlayer
                             ? new Color(1f, 0.82f, 0.30f)
-                            : Color.Lerp(fill, Color.black, 0.45f);
+                            : Color.Lerp(fill, Color.black, 0.62f);
                         float t = 1f - gap / 0.16f;
                         fill = Color.Lerp(fill, border, t);
                         alpha = Mathf.Max(alpha,
@@ -515,7 +529,13 @@ namespace ThreeDragons.UI
             if (_maskCache != null && _maskKey == key &&
                 _maskW == w && _maskH == h)
                 return _maskCache;
-            _maskCache = RasterizeLand(w, h, lon0, dLon, lat0, dLat);
+            var coast=Resources.Load<TextAsset>("ChinaCoast");
+            byte[] data=coast?coast.bytes:null;
+            if (data!=null && data.Length==w*h){
+                _maskCache=new bool[w*h];
+                for(int y=0;y<h;y++) for(int x=0;x<w;x++)
+                    _maskCache[y*w+x]=data[(h-1-y)*w+x]>=128;
+            } else _maskCache = RasterizeLand(w, h, lon0, dLon, lat0, dLat);
             _maskW = w; _maskH = h; _maskKey = key;
             return _maskCache;
         }
@@ -552,7 +572,17 @@ namespace ThreeDragons.UI
                     }
                 }
             }
-            return mask;
+            var coast=new bool[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                float lon=lon0+x*dLon,lat=lat0+y*dLat;
+                int u=Mathf.Clamp(x+Mathf.RoundToInt(.39f*(Fbm(lon*3,lat*3,4)-.5f)/dLon),0,w-1);
+                int v=Mathf.Clamp(y+Mathf.RoundToInt(.39f*(Fbm(lat*3,lon*3,4)-.5f)/dLat),0,h-1);
+                // Continue the mainland beyond the campaign bounds, retaining the coastal inlets.
+                float westEdge=106.2f+.45f*Mathf.Max(0,18.8f-lat)+.16f*Mathf.Sin(lat*3);
+                coast[y*w+x]=mask[v*w+u] || lon<westEdge || lat>42.1f ||
+                    (lon<116 && lat>39);
+            }
+            return coast;
         }
 
         private static bool[] RasterizeLines(int w, int h,

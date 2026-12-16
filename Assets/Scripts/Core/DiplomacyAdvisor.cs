@@ -128,6 +128,7 @@ namespace ThreeDragons.Core
                 return "absence_illness_severe";
             if (EconomyUnits.IllnessOf(state, id) >= 1)
                 return "absence_illness_light";
+            if (SpyDispatch.Busy(state, id)) return "absence_spy";
             if (state.IsOfficerAway(id))
             {
                 string reason;

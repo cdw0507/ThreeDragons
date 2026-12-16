@@ -415,6 +415,13 @@ namespace ThreeDragons.UI
                             _state.TrustOf(o.id),
                             _state.TrustLevelName(o.id),
                             _state.BetrayalsOf(o.id));
+                var assignment = _state.SpyTrips.Find(t => !t.Returned &&
+                    t.Owner == _state.PlayerFactionId && t.OfficerId == o.id);
+                if (assignment != null)
+                    gameLine += "\n" + L.F("spy_eta",
+                        L.Name(_state.Cities[assignment.Destination].Def),
+                        L.Name(_state.Cities[assignment.Home].Def),
+                        assignment.ReturnDay - _state.TurnCount * SpyDispatch.MonthDays);
                 string familyHolder;
                 string familyKind;
                 if (_state.OfficerFamilyHeldBy.TryGetValue(o.id,

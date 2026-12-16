@@ -56,6 +56,8 @@ namespace ThreeDragons.Core
 
     public class CityState
     {
+        public string AccountOwner;
+        public int StoredGold, StoredRice;
         public City Def;
         public string OwnerFactionId;
         public int Troops;
@@ -121,6 +123,7 @@ namespace ThreeDragons.Core
         public string TargetFactionId;
         public int Level;
         public int CapturedTurn;
+        public bool DistrictOnly;
         public int ExpireTurn;
         public string CityId;
         public int CityTroopsApprox;
@@ -138,7 +141,7 @@ namespace ThreeDragons.Core
     /// 턴 진행/이동/공격은 TurnEngine과 이 클래스의 메서드로 처리합니다.
     /// Unity 오브젝트에 의존하지 않아 규칙만 따로 테스트할 수 있습니다.
     /// </summary>
-    public class GameState
+    public partial class GameState
     {
         public GameData Data;
         public Scenario Scenario;
@@ -272,6 +275,8 @@ namespace ThreeDragons.Core
         public Dictionary<string, int> OfficerStatGrowth =
             new Dictionary<string, int>(); // "장수id|능력" -> 성장 보너스
         // 첩자 정보 보고서 (획득 시점 스냅샷, 일정 기간 유효)
+        public List<SpyTrip> SpyTrips = new List<SpyTrip>();
+        public List<DistrictIntel> DistrictReports = new List<DistrictIntel>();
         public List<IntelReport> IntelReports = new List<IntelReport>();
         // 군사 부재 판정: 전투 출정 등으로 직무 불가한 마지막 턴과 사유 키.
         // 병/포로/사망은 각 상태로 직접 판정합니다 (DiplomacyAdvisor).
@@ -760,6 +765,7 @@ namespace ThreeDragons.Core
             if (!string.IsNullOrEmpty(playerOfficerId))
                 s.SetPlayerOfficer(playerOfficerId);
             EventEngine.Check(s, new System.Random()); // 시작 연월 이벤트
+            CityAccounts.SyncAll(s);
             return s;
         }
 
@@ -1016,6 +1022,7 @@ namespace ThreeDragons.Core
             int n = 0;
             foreach (CityState cs in Cities.Values)
                 if (cs.OwnerFactionId == factionId) n += cs.Troops;
+            foreach(var j in Journeys)if(j.Owner==factionId && j.Departure<=TurnCount)n+=j.Troops;
             return n;
         }
 
@@ -1108,8 +1115,8 @@ namespace ThreeDragons.Core
         {
             int turn;
             return !string.IsNullOrEmpty(officerId) &&
-                OfficerLastCommandTurn.TryGetValue(officerId, out turn) &&
-                turn == TurnCount;
+                (SpyDispatch.Busy(this, officerId) ||
+                 (OfficerLastCommandTurn.TryGetValue(officerId, out turn) && turn == TurnCount));
         }
 
         /// <summary>
@@ -1367,7 +1374,7 @@ namespace ThreeDragons.Core
 
         private string OrderMoveInternal(string factionId, string fromCityId,
             string toCityId, int troops, System.Random rng,
-            BattleResult? preset)
+            BattleResult? preset, Journey march=null)
         {
             if (rng == null) rng = new System.Random();
             CityState from, to;
@@ -1381,7 +1388,15 @@ namespace ThreeDragons.Core
             troops = Math.Min(troops, from.Troops);
             if (troops <= 0) return null;
 
-            Officer attacker = BestOfficerIn(fromCityId, factionId, true);
+            bool battle = to.OwnerFactionId != factionId && !AreAllied(factionId, to.OwnerFactionId);
+            Officer attacker = march!=null ? Traveller(march) : battle
+                ? SpyDispatch.Commander(this, fromCityId, factionId, true)
+                : BestOfficerIn(fromCityId, factionId, true);
+            if (battle && march==null)
+            {
+                SpyDispatch.Resolve(this, SpyDispatch.Deadline(this, fromCityId, toCityId, true), rng, fromCityId);
+                SpyDispatch.Resolve(this, SpyDispatch.Deadline(this, fromCityId, toCityId, false), rng, toCityId);
+            }
             from.Troops -= troops;
 
             if (to.OwnerFactionId == factionId)
@@ -1439,7 +1454,8 @@ namespace ThreeDragons.Core
                         FactionName(factionId),
                         DiplomacyAdvisor.WarCount(this, factionId)));
             }
-            Officer defender = BestOfficerIn(toCityId, defenderFaction);
+            Officer defender = SpyDispatch.Commander(this, toCityId, defenderFaction, false, fromCityId,
+                march==null?(int?)null:TurnCount*SpyDispatch.MonthDays+Day);
             // 정예 사병(체력 2)은 기본 부대 편성 총원 안에서
             // 사병 수만큼 일반 병사를 대체합니다. 편성 총원은
             // 늘지 않고, 편성을 넘는 사병은 출전하지 않습니다.
@@ -1894,6 +1910,7 @@ namespace ThreeDragons.Core
         /// <summary>포로 기록 일괄 제거(해방·등용·처형·사망·멸망).</summary>
         public void ClearPrisoner(string officerId)
         {
+            if (officerId == CustodyId) ResetCustody();
             PrisonerOf.Remove(officerId);
             PrisonerOrigin.Remove(officerId);
             PendingPrisoners.Remove(officerId);
@@ -2212,6 +2229,11 @@ namespace ThreeDragons.Core
                     !Data.OfficerById.TryGetValue(officerId, out o))
                     continue;
                 int months = PrisonMonthsOf(officerId);
+                if (officerId == CustodyId)
+                {
+                    AdvanceCustody(captor, months + 1);
+                    continue;
+                }
                 // 수감 오래될수록 원한 자연 하락 → 등용 쉬워짐
                 if (months > 0 && GrudgeFactionOf(officerId) == captor)
                 {
@@ -4380,8 +4402,8 @@ namespace ThreeDragons.Core
         {
             int until;
             return !string.IsNullOrEmpty(officerId) &&
-                   OfficerAwayUntilTurn.TryGetValue(officerId, out until) &&
-                   until >= TurnCount;
+                   (SpyDispatch.Busy(this, officerId) ||
+                    (OfficerAwayUntilTurn.TryGetValue(officerId, out until) && until >= TurnCount));
         }
 
         public string GrudgeFactionOf(string officerId)
@@ -5220,6 +5242,7 @@ namespace ThreeDragons.Core
         /// <summary>장수를 자기 세력의 다른 도시로 재배치합니다.</summary>
         public string MoveOfficer(string factionId, string officerId, string toCityId)
         {
+            if (SpyDispatch.Busy(this, officerId)) return null;
             Officer o;
             string owner;
             CityState to;
@@ -6614,8 +6637,8 @@ namespace ThreeDragons.Core
             {
                 if (kv.Value != factionId) continue;
                 // 첩자 미션도 주요 행동: 행동 완료·사망·포로 제외
-                if (OfficerActedThisTurn(kv.Key) ||
-                    DeadOfficers.Contains(kv.Key) ||
+                if (OfficerActedThisTurn(kv.Key) || IsOfficerAway(kv.Key) ||
+                    !OfficerCity.ContainsKey(kv.Key) || DeadOfficers.Contains(kv.Key) ||
                     PrisonerOf.ContainsKey(kv.Key)) continue;
                 Officer o;
                 if (Data == null ||
@@ -6646,13 +6669,13 @@ namespace ThreeDragons.Core
             return r != null ? r.Level : 0;
         }
 
-        /// <summary>세력 쌀 소유량 근사: 개간수치×중요도 기반 비축량.</summary>
+        /// <summary>도시별 창고 합계와 아직 배분하지 않은 무역·외교 증감. 구형 저장은 기존 추정치로 초기화.</summary>
         public int RiceStockOf(string factionId)
         {
             int rice = 0;
             foreach (CityState cs in CitiesOf(factionId))
-                rice += cs.Cultivation * cs.Def.importance * 12 +
-                        cs.Troops / 10;
+                rice += cs.AccountOwner == null ? cs.Cultivation * cs.Def.importance * 12 +
+                        cs.Troops / 10 : cs.StoredRice;
             FactionState f;
             if (Factions.TryGetValue(factionId, out f))
                 rice += f.RiceDelta;
@@ -6664,7 +6687,7 @@ namespace ThreeDragons.Core
         /// 보고서는 교체하고, 유효 기간은 단계에 비례합니다.
         /// </summary>
         public IntelReport GrantIntel(string ownerId, string targetId,
-            string cityId, int level)
+            string cityId, int level, bool districtOnly=false)
         {
             FactionState target;
             if (string.IsNullOrEmpty(ownerId) ||
@@ -6681,6 +6704,7 @@ namespace ThreeDragons.Core
             }
             var report = new IntelReport
             {
+                DistrictOnly = districtOnly,
                 OwnerFactionId = ownerId,
                 TargetFactionId = targetId,
                 Level = level,
@@ -6747,9 +6771,10 @@ namespace ThreeDragons.Core
                 factionId == targetFactionId ||
                 !Factions.TryGetValue(factionId, out f) || !f.Alive)
                 return null;
-            if (f.Gold < SpyMissionCost) return null;
+            if (f.Gold < SpyMissionCost || SpyDispatch.Assigned(this, factionId, targetFactionId)) return null;
             Officer executor = BestSpyOfficer(factionId);
             if (executor == null) return null; // 전원 행동 완료
+            if (!SpyDispatch.ManualReturn(this, executor, factionId, targetFactionId, cityId)) return null;
             f.Gold -= SpyMissionCost;
             string who = executor != null ? L.Name(executor)
                 : L.Get("executor_official");
@@ -6784,6 +6809,7 @@ namespace ThreeDragons.Core
                 AddRelation(factionId, targetFactionId, -15);
                 if (executor != null && f.RulerOfficerId != executor.id)
                 {
+                    SpyTrips.RemoveAll(t => t.OfficerId == executor.id);
                     OfficerFaction.Remove(executor.id);
                     OfficerCity.Remove(executor.id);
                     PrisonerOf[executor.id] = targetFactionId;
@@ -6858,7 +6884,7 @@ namespace ThreeDragons.Core
         public string ApplySpyInfiltrationResult(string factionId,
             string targetFactionId, string cityId, bool farmDone,
             bool marketDone, bool officeDone, bool caught,
-            int kills, bool autoPass, System.Random rng)
+            int kills, bool autoPass, System.Random rng, District? districts = null)
         {
             if (rng == null) rng = new System.Random();
             FactionState f;
@@ -6867,9 +6893,10 @@ namespace ThreeDragons.Core
                 factionId == targetFactionId ||
                 !Factions.TryGetValue(factionId, out f) || !f.Alive)
                 return null;
-            if (f.Gold < SpyMissionCost) return null;
+            if (f.Gold < SpyMissionCost || SpyDispatch.Assigned(this, factionId, targetFactionId)) return null;
             Officer executor = BestSpyOfficer(factionId);
             if (executor == null) return null; // 전원 행동 완료
+            if (!SpyDispatch.ManualReturn(this, executor, factionId, targetFactionId, cityId)) return null;
             f.Gold -= SpyMissionCost;
             string who = L.Name(executor);
             // 명마 소지자는 자동·수동 모두 무조건 안 잡힙니다.
@@ -6887,6 +6914,18 @@ namespace ThreeDragons.Core
                 : !marketDone ? 1
                 : !officeDone ? 2 : 3;
             int level = prefix >= 3 && !caught ? 4 : prefix;
+            District areas = districts ?? ((prefix>=1 ? District.Farm : 0) |
+                (prefix>=2 ? District.Market : 0) | (prefix>=3 ? District.Office : 0));
+            if (districts.HasValue)
+            {
+                doneCount = 0;
+                for (int bit = 1; bit <= 8; bit <<= 1)
+                    if (((int)areas & bit) != 0) doneCount++;
+                level = doneCount;
+            }
+            if (caught) areas &= District.Farm;
+            if (Cities.TryGetValue(cityId, out var surveyed))
+                DistrictIntel.Record(this, surveyed, factionId, areas, caught ? 1 : level);
             string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
             if (!autoPass)
             {
@@ -6902,6 +6941,7 @@ namespace ThreeDragons.Core
                 AddRelation(factionId, targetFactionId, -15);
                 if (f.RulerOfficerId != executor.id)
                 {
+                    SpyTrips.RemoveAll(t => t.OfficerId == executor.id);
                     OfficerFaction.Remove(executor.id);
                     OfficerCity.Remove(executor.id);
                     PrisonerOf[executor.id] = targetFactionId;
@@ -6915,6 +6955,11 @@ namespace ThreeDragons.Core
                         "prisoner", rng);
                     if (targetFactionId == PlayerFactionId)
                         PendingPrisoners.Add(executor.id);
+                    else if (factionId==PlayerFactionId && !autoPass)
+                    {
+                        PrisonerCity[executor.id]=PrisonCityFor(targetFactionId,cityId);
+                        BeginCustody(executor.id);
+                    }
                     else DecidePrisonerAi(executor.id, rng);
                     msg = L.F("log_spy_inf_caught_prisoner", who,
                         FactionName(targetFactionId), doneCount);
@@ -6934,7 +6979,7 @@ namespace ThreeDragons.Core
                 if (level > 3) level = 3;
                 if (level >= 1)
                     GrantIntel(factionId, targetFactionId, cityId,
-                        level);
+                        level,true);
                 AddLog(msg);
                 if (factionId == PlayerFactionId ||
                     targetFactionId == PlayerFactionId)
@@ -6948,7 +6993,7 @@ namespace ThreeDragons.Core
                 AddLog(msg);
                 return msg;
             }
-            GrantIntel(factionId, targetFactionId, cityId, level);
+            GrantIntel(factionId, targetFactionId, cityId, level,true);
             float score = Math.Max(0f, Math.Min(1f,
                 level / 4f + kills * 0.03f));
             AddMerit(executor.id, level * 14 +
