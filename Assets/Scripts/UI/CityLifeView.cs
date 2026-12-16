@@ -512,7 +512,7 @@ namespace ThreeDragons.UI
                 {
                     TavernGamblingView.Show(parent,_state,_city,gambler,msg=>Refresh(),true);
                 });
-                AddActionButton("전국 주점 · 매입 · 연회 · 휴식",140,() =>
+                AddActionButton("전국 주점 · 매입 · 연회 · 휴식 · 인연",140,() =>
                 {
                     var guests = new List<Officer>();
                     foreach (var row in people)

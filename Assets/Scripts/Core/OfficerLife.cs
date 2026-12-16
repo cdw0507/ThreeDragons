@@ -40,6 +40,7 @@ namespace ThreeDragons.Core
     /// 주모와 무희는 같은 도시에서 서로 다른 사람입니다.</summary>
     public class TavernStaffMember
     {
+        public int PortraitNumber;
         public string PortraitId; // female_01 ~ female_120
         public string NameKo;
         public string NameEn;
@@ -89,6 +90,7 @@ namespace ThreeDragons.Core
             int given = idx / StaffSurnamesKo.Length;
             return new TavernStaffMember
             {
+                PortraitNumber = idx + 1,
                 PortraitId = "female_" +
                     (idx + 1).ToString("00"),
                 NameKo = StaffSurnamesKo[surname] +
@@ -119,10 +121,12 @@ namespace ThreeDragons.Core
                         idx = (idx * 31 + ch) % 120;
             }
             idx = ((idx % 120) + 120) % 120;
+            TavernAccount account = null;
+            if (state != null && cityId != null) state.Taverns.TryGetValue(cityId,out account);
             return new[]
             {
-                MakeStaffMember(idx + 1, "hostess"),
-                MakeStaffMember((idx + 60) % 120 + 1, "dancer"),
+                MakeStaffMember(account?.HostessNumber > 0 ? account.HostessNumber : idx + 1, "hostess"),
+                MakeStaffMember(account?.DancerNumber > 0 ? account.DancerNumber : (idx + 60) % 120 + 1, "dancer"),
             };
         }
 

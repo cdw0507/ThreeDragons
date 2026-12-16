@@ -442,6 +442,8 @@ namespace ThreeDragons.UI
                     + FamilyPortraitIds.Length)
                     % FamilyPortraitIds.Length];
             // 주점 인물은 60장 공용 풀 대신 도시 고유 시드로 그린다.
+            if(seed>TavernAccount.StaffSeed && seed<=TavernAccount.StaffSeed+120)
+                familyId="female_"+(seed-TavernAccount.StaffSeed).ToString("00");
             Sprite familySprite = seed >= 1800000000 && seed < 1910000000
                 ? null : ArtLoader.LoadSprite(
                 "Commercial/VirtualPortraits/" + familyId)

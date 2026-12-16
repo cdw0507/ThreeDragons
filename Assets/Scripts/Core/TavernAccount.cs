@@ -8,7 +8,9 @@ namespace ThreeDragons.Core
     public sealed class TavernBond
     {
         public string OfficerId;
-        public int Affinity;
+        public int Affinity, DancerAffinity;
+        public bool DancerNext;
+        public int Score(TavernStaffMember m) => m.Role=="dancer" ? DancerAffinity : Affinity;
         public bool Invited;
     }
 
@@ -24,6 +26,8 @@ namespace ThreeDragons.Core
         public string Owner;
         public int FeastMonth = -1;
         public string Joined;
+        public int HostessNumber, DancerNumber;
+        public const int StaffSeed = 1910000000;
         public List<TavernBond> Bonds = new List<TavernBond>();
 
         public bool Owned { get { return !string.IsNullOrEmpty(Owner); } }
@@ -36,7 +40,7 @@ namespace ThreeDragons.Core
             if (Bonds != null)
                 foreach (var b in Bonds)
                     if (b != null) result.Bonds.Add(new TavernBond {
-                        OfficerId = b.OfficerId, Affinity = b.Affinity, Invited = b.Invited });
+                        OfficerId = b.OfficerId, Affinity = b.Affinity, DancerAffinity=b.DancerAffinity, DancerNext=b.DancerNext, Invited = b.Invited });
             return result;
         }
 
@@ -197,24 +201,66 @@ namespace ThreeDragons.Core
             }
         }
 
-        public string Invite(GameState s, string id, string rank)
+        public static int VisitPrice(TavernStaffMember m) => m.Role=="dancer" ? 20 : 10;
+        public const int VisitGain = 12;
+
+        bool Current(GameState s,TavernStaffMember m)
         {
-            if (!string.IsNullOrEmpty(Joined) || Bond(id).Affinity < 60)
+            var active=OfficerLife.TavernStaffFor(s,CityId)[m.Role=="dancer" ? 1 : 0];
+            return active.Role==m.Role && active.PortraitNumber==m.PortraitNumber;
+        }
+
+        public bool Visit(GameState s,string id,TavernStaffMember m)
+        {
+            if(!Current(s,m) || !s.SpendPersonalGold(id,VisitPrice(m)))return false;
+            var bond=Bond(id);
+            int score=Math.Min(100,bond.Score(m)+VisitGain);
+            if(m.Role=="dancer")bond.DancerAffinity=score;
+            else bond.Affinity=score;
+            return true;
+        }
+
+        public void ReplaceStaff(GameState s,bool dancer)
+        {
+            var pair=OfficerLife.TavernStaffFor(s,CityId);
+            var used=new HashSet<int>{pair[0].PortraitNumber,pair[1].PortraitNumber};
+            foreach(var sp in s.OfficerSpouses)used.Add(sp.FaceSeed-StaffSeed);
+            foreach(var sv in s.OfficerServants)used.Add(sv.FaceSeed-StaffSeed);
+            var choices=new List<int>();
+            for(int n=1;n<=120;n++)if(!used.Contains(n))choices.Add(n);
+            if(choices.Count==0)
+                for(int n=1;n<=120;n++)
+                    if(n!=pair[0].PortraitNumber && n!=pair[1].PortraitNumber)choices.Add(n);
+            int next=choices[new Random(Guid.NewGuid().GetHashCode()).Next(choices.Count)];
+            if(dancer)DancerNumber=next;
+            else {HostessNumber=next;Joined=null;}
+            foreach(var b in Bonds)
+                if(dancer)b.DancerAffinity=0;
+                else {b.Affinity=0;b.Invited=false;}
+        }
+
+        public string Invite(GameState s, string id, TavernStaffMember member,string rank)
+        {
+            if (!Current(s,member) || Bond(id).Score(member)<100)
                 return "아직 함께하기로 뜻을 모으지 못했습니다.";
             if (rank == "primary" && MarriageSystem.HasPrimary(s,id)) return "이미 정실이 있습니다.";
             if (rank != "primary" && rank != "secondary" && rank != "servant") return "";
             if (rank == "servant" && !OfficerLife.HasRoom(s,id)) return "자택의 하인 정원이 찼습니다.";
             bool marriage = rank != "servant";
             var city = s.Cities[CityId].Def;
-            string key = "Tavern " + CityId;
+            int seed=StaffSeed+member.PortraitNumber;
+            var profile=CommonWomanProfile.Roll(new Random(seed));
+            profile.FaceSeed=seed;
+            int count=s.OfficerSpouses.Count+s.OfficerServants.Count;
             if (marriage)
-                MarriageSystem.MarryCommon(s,id,"hostess",rank,Hostess,key,
-                    city.name_ko,city.name_en,Profile());
+                MarriageSystem.MarryCommon(s,id,"hostess",rank,member.NameKo,member.NameEn,
+                    city.name_ko,city.name_en,profile);
             else
-                MarriageSystem.TakeCommonAsServant(s,id,"hostess",Hostess,key,
-                    city.name_ko,city.name_en,Profile());
-            Joined = id;
-            string msg = Hostess + (marriage ? " · "+MarriageSystem.RankName(rank)+"로 인연을 맺었습니다." : "가 하녀로 일하기로 했습니다.");
+                MarriageSystem.TakeCommonAsServant(s,id,"hostess",member.NameKo,member.NameEn,
+                    city.name_ko,city.name_en,profile);
+            if(count==s.OfficerSpouses.Count+s.OfficerServants.Count)return "지금은 함께할 수 없습니다.";
+            ReplaceStaff(s,member.Role=="dancer");
+            string msg = member.Name + (marriage ? " · "+MarriageSystem.RankName(rank)+"로 인연을 맺었습니다." : "가 하녀로 일하기로 했습니다.");
             s.AddLog(msg);
             return msg;
         }

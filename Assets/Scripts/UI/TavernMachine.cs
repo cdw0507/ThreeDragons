@@ -23,7 +23,19 @@ namespace ThreeDragons.UI
         private readonly Transform[] _lines = new Transform[3];
         private readonly MeshRenderer[,] _faces = new MeshRenderer[3,12];
         private readonly Text[] _numbers = new Text[12];
-        private readonly Transform[] _pile = new Transform[91];
+        // Settled coins live for the lifetime of the table, including roulette visits.
+        private readonly List<Vector3> _seats = new List<Vector3>();
+        private readonly List<Transform> _pile = new List<Transform>();
+        private int _baseCount;
+        // This is the portion of personal gold represented by the tray, not a second account.
+        public long TrayGold {get;private set;}
+        private long _withdraw;
+        private int _priorCount;
+        private Text _tray;
+        private bool _jackpot;
+        private Material _lamps;
+        private float _nextLight;
+        private static readonly int ShowId=Shader.PropertyToID("_Festival");
         private readonly Material[] _paints = new Material[6];
         private readonly Mesh[] _money = new Mesh[3];
         private Transform _stage, _slot, _wheel, _rotor, _ball, _arm;
@@ -41,6 +53,7 @@ namespace ThreeDragons.UI
         private const float Tilt = 34;
         private const int Layer = 30;
         public bool Busy { get; private set; }
+        public bool Jackpot => _jackpot;
 
         private int _tier;
         private Color Trim { get { return _tier==0 ? Bronze : _tier==1 ? Brass : Gold; } }
@@ -58,7 +71,8 @@ namespace ThreeDragons.UI
             _camera.orthographic = true;
             _camera.orthographicSize = 330;
             _camera.aspect = 720f / 660f;
-            _camera.farClipPlane = 2000;
+            _camera.nearClipPlane=400;
+            _camera.farClipPlane=1750;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(.08f,.047f,.055f);
             _camera.cullingMask = 1 << Layer;
@@ -73,6 +87,12 @@ namespace ThreeDragons.UI
             BuildSlot();
             BuildWheel();
             BuildMoney();
+            BuildLights();
+            _tray=Label("Collected",16,440,32);
+            _tray.rectTransform.anchoredPosition=new Vector2(-38,-309);
+            _tray.gameObject.AddComponent<Outline>();
+            _tray.color=new Color(1,.95f,.72f);
+            ShowTray(0);
             _meter = Label("Payout", 21, 500, 40);
             SetWheel(false);
         }
@@ -117,6 +137,11 @@ namespace ThreeDragons.UI
             _slot.localPosition = Vector3.left * 36;
             var m = new TavernMesh();
             m.Box(0,0,50,580,632,90,Trim);
+            // Stepped lacquer surround, backed by a wider cabinet at perspective depth.
+            m.Box(0,0,-52,664,712,32,Wood);
+            m.Box(0,302,-186,566,34,36,Trim);
+            m.Box(0,301,-210,556,26,12,Jade);
+            m.Box(0,-212,-99,548,214,32,new Color(.16f,.045f,.035f,.3f));
             m.Box(0,0,0,566,618,30,Wood);
             m.Box(0,61,-24,510,340,25,Ink);
             m.Box(0,248,-188,487,36,18,Wood);
@@ -125,7 +150,11 @@ namespace ThreeDragons.UI
             m.Box(0,265,-220,465,50,18,_tier==0 ? Wood : Jade);
             for (int i = -1; i <= 1; i += 2)
             {
-                m.Box(i*269,0,-40,22,590,45,Trim);
+                m.Box(i*269,0,-176,55,606,46,Trim);
+                m.Box(i*269,0,-201,41,592,12,Wood);
+                m.Box(i*269,0,-208,30,586,8,Jade);
+                for(int j=0;j<3;j++)
+                    m.Box(i*(243+j*4),60,-211,2,329,6,j==1?Gold:Bronze);
                 if (_tier>0)
                 {
                     m.Box(i*269,0,-70,7,578,15,Trim);
@@ -149,13 +178,16 @@ namespace ThreeDragons.UI
             m.Box(0,-160,-140,345,11,12,Ink);
             m.Box(0,-298,-270,516,27,38,Brass);
             m.Box(0,-282,-274,508,6,43,Gold);
-            foreach (float y in new[] {-102f,224f})
+            m.Box(0,208,-197,486,28,16,Wood);
+            m.Box(0,-86,-197,486,30,16,Wood);
+            foreach (float y in new[] {-76f,198f})
             {
                 m.Box(0,y,-199,510,19,14,Bronze);
                 m.Box(0,y,-210,502,6,12,Gold);
             }
-            m.Box(311,-2,0,61,64,52,Bronze);
-            m.Orb(new Vector3(335,0,-24),31,Brass);
+            m.Box(343,-2,-40,74,53,46,Bronze);
+            m.Orb(new Vector3(374,0,-58),31,Brass);
+            m.Orb(new Vector3(374,0,-76),20,Gold);
             Part(_slot,"Frame",Own(m.Build()));
             m = new TavernMesh();
             m.Box(0,104,0,16,208,16,Brass);
@@ -163,7 +195,8 @@ namespace ThreeDragons.UI
             m.Box(0,182,0,32,27,32,Bronze);
             m.Orb(new Vector3(0,219,0),33,Red,24);
             _arm = Part(_slot,"Lever",Own(m.Build()));
-            _arm.localPosition = new Vector3(335,0,-35);
+            _arm.localPosition = new Vector3(374,0,-58);
+            _arm.localRotation=Quaternion.Euler(-8,12,0);
 
             Sprite[] art = { MinigameFx.CoinSprite(), MinigameFx.DiamondSprite(),
                 MinigameFx.StarSprite(), MinigameFx.LeafSprite(),
@@ -188,8 +221,9 @@ namespace ThreeDragons.UI
             m = new TavernMesh();
             for (int i = -1; i <= 1; i++)
             {
+                if(i==0)continue;
                 m.Box(0,i*44,0,476,4,4,Gold);
-                if (i != 0) m.Orb(new Vector3(i*238,0,0),8,Gold,6);
+                m.Orb(new Vector3(i*238,0,0),8,Gold,6);
             }
             Mesh line = Own(m.Build());
             for (int col = 0; col < 3; col++)
@@ -297,41 +331,131 @@ namespace ThreeDragons.UI
                 }
                 _money[i] = Own(m.Build());
             }
-            for (int i=0; i<_pile.Length; i++)
-            {
-                _pile[i] = Part(_slot,"Treasure",_money[0]);
-                _pile[i].gameObject.SetActive(false);
+            // Build from the center out. Each new layer rests on the previous one.
+            for(int row=0;row<12;row++)
+                for(int k=0;k<15;k++){
+                    int col=(k%2==0?1:-1)*((k+1)/2);
+                    if(row+Math.Abs(col)>11)continue;
+                    float x=col*30+Mathf.Sin(row*75+k*19)*6;
+                    _seats.Add(new Vector3(x,-275+row*11+Mathf.Sin(k*4+row)*3,
+                        -205-(k%3)*14-row*2));
+                }
+        }
+
+        private void BuildLights()
+        {
+            var bulbs=new TavernMesh();
+            var halos=new TavernMesh();
+            void Lamp(float x,float y,float z,int index){
+                var p=new Vector3(x,y,z);
+                bulbs.Orb(p,9,Brass,6);
+                bulbs.Orb(p+Vector3.back*5,7,Gold,6);
+                halos.Face(p+Vector3.back*14,Vector3.right*34,Vector3.up*34,
+                    new Color(index/48f,0,0,1));
             }
+            for(int side=-1;side<=1;side+=2){
+                for(int j=0;j<13;j++)Lamp(side*269,(j-6)*44,-219,side<0?j:36-j);
+                for(int j=0;j<11;j++){
+                    if(side<0 && Math.Abs(j-5)<4)continue;
+                    Lamp((j-5)*44,side>0?307:-295,side>0?-235:-296,side>0?13+j:47-j);
+                }
+            }
+            // Single additive pass for all lamps, moving sparkles and the lever halo.
+            for(int i=0;i<64;i++)
+                halos.Face(new Vector3((i*173)%441-220,-260+(i*67)%115,-274),
+                    Vector3.right*14,Vector3.up*14,new Color(i/64f,1,0,1));
+            Part(_slot,"Sockets",Own(bulbs.Build()));
+            _lamps=Own(new Material(Resources.Load<Shader>("TavernFestival")));
+            Part(_slot,"Lights",Own(halos.Build())).GetComponent<MeshRenderer>().sharedMaterial=_lamps;
+            var handle=new TavernMesh();
+            handle.Face(new Vector3(0,219,-38),Vector3.right*68,Vector3.up*68,new Color(0,0,1,1));
+            Part(_arm,"Ruby",Own(handle.Build())).GetComponent<MeshRenderer>().sharedMaterial=_lamps;
         }
 
         public void SetWheel(bool wheel)
         {
             if (Busy) return;
             _roulette = wheel;
+            _camera.orthographic=wheel;
+            if(!wheel)_camera.fieldOfView=2*Mathf.Rad2Deg*Mathf.Atan(330f/852f);
+            _tray.enabled=!wheel;
+            _jackpot=false;
+            _revealed=false;
+            _metal.SetVector(ShowId,Vector4.zero);
             _slot.gameObject.SetActive(!wheel);
             _wheel.gameObject.SetActive(wheel);
             foreach (Text n in _numbers) n.enabled = wheel;
             _meter.rectTransform.anchoredPosition = wheel
-                ? new Vector2(0,-301) : new Vector2(-36,265);
+                ? new Vector2(0,-301) : new Vector2(-36,259);
             _meter.text = wheel ? "1 – 12" : "가로 3줄 균등 베팅   ·   레버를 당기세요";
             _meter.color = Gold;
             _pull = 0;
             _dragging = false;
-            ClearPrize();
+            ClearLines();
             _dirty = true;
         }
 
-        private void ClearPrize()
+        private void ClearLines()
         {
             foreach (Transform line in _lines) line.gameObject.SetActive(false);
-            for (int i=0; i<_visible; i++) _pile[i].gameObject.SetActive(false);
-            _visible = 0;
+            _baseCount=_visible;
+        }
+
+        private void ShowTray(long amount)
+        {
+            _tray.text=(L.IsEnglish?"Tray   ":"기계 잔액   ")+amount.ToString("N0");
+        }
+
+        // The game has already debited the stake. Only the uncovered part comes
+        // out of the tray. A failed bet never reaches this method.
+        private void Reserve(int balanceAfterStake)
+        {
+            _priorCount=_visible;
+            _withdraw=Math.Max(0L,TrayGold-Math.Max(0,balanceAfterStake));
+            if(_withdraw==0)return;
+            long left=TrayGold-_withdraw;
+            _baseCount=left==0?0:Math.Max(1,(int)(_priorCount*left/TrayGold));
+            TrayGold=left;
+        }
+
+        public void SyncBalance(int balance)
+        {
+            if(Busy||balance>=TrayGold)return;
+            Reserve(balance);
+            DrawWithdrawal(1);
+            _dirty=true;
+        }
+
+        private void DrawWithdrawal(float elapsed)
+        {
+            if(_withdraw<=0)return;
+            float progress=Mathf.Clamp01(elapsed/.87f);
+            int count=_priorCount-_baseCount;
+            for(int k=0;k<count;k++){
+                int i=_priorCount-1-k;
+                var coin=_pile[i];
+                float t=Mathf.SmoothStep(0,1,(progress-.52f*k/Math.Max(1,count-1))/.48f);
+                if(t>=1){coin.gameObject.SetActive(false);continue;}
+                if(t<=0)continue;
+                Vector3 p=_seats[i];
+                var mouth=new Vector3(Mathf.Clamp(p.x*.55f,-140,140),-160,-149);
+                coin.localPosition=Vector3.Lerp(p,mouth,t)+Vector3.back*(68*Mathf.Sin(t*Mathf.PI));
+                coin.localRotation=Quaternion.Euler(58+300*t,0,12*Mathf.Sin(i+t*5));
+            }
+            ShowTray(TrayGold+(long)Math.Round(_withdraw*(1.0-progress)));
+            if(progress>=1){
+                _visible=_baseCount;
+                _withdraw=0;
+            }
         }
 
         public void Spin(int[,] grid, int[] rates, int pocket, int bet, int paid,
-            int repaid, Action reveal)
+            int repaid,int balanceAfterStake, Action reveal)
         {
-            ClearPrize();
+            if(Busy)return;
+            ClearLines();
+            Reserve(balanceAfterStake);
+            if(_roulette)DrawWithdrawal(1);
             Busy = true;
             _revealed = false;
             _dragging = false;
@@ -340,15 +464,18 @@ namespace ThreeDragons.UI
             _stops = _sounded = 0;
             _grid = grid;
             _rates = rates;
-            _paid = paid - repaid;
+            _paid = Math.Max(0,paid-repaid);
+            _jackpot=!_roulette && _paid>0 && Array.Exists(rates,rate=>rate>=8);
             _kind = bet >= 200 ? 2 : bet >= 50 ? 1 : 0;
-            int unit = _kind == 2 ? TavernAccount.CoinsPerIngot : 1;
-            _pieces = Mathf.Min(_pile.Length, Mathf.CeilToInt(_paid/(float)unit));
+            // The mesh count is symbolic; the caption keeps the exact net receipts.
+            _pieces=_roulette||_paid==0?0:_jackpot?104:
+                Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(_paid)*1.7f),1,34);
             _initialPull = _pull;
             _startAngle = Mathf.Repeat(_angle,360);
             _orbitStart = Mathf.Repeat(_orbit,360);
             _finish = _startAngle + 720 + Mathf.Repeat(270-pocket*30-_startAngle,360);
-            _meter.text = "•••";
+            _meter.text = _withdraw>0
+                ? (L.IsEnglish?"From tray   −":"기계에서 판돈으로   −")+_withdraw.ToString("N0") : "•••";
             _receipt = (_roulette ? (pocket+1) + "번   " : "")
                 + "×" + (paid/(double)bet).ToString("0.##") + "   지급 " + paid.ToString("N0")
                 + (repaid > 0 ? "   상환 " + repaid + "   수령 " + _paid : "");
@@ -395,33 +522,45 @@ namespace ThreeDragons.UI
 
         private void Pour(float elapsed)
         {
-            int count = Mathf.Min(_pieces,1+Mathf.FloorToInt(elapsed*85));
-            for (int i=0; i<count; i++)
-            {
-                Transform piece = _pile[i];
-                if (i >= _visible)
-                {
-                    piece.GetComponent<MeshFilter>().sharedMesh = _money[_kind];
+            int count=Mathf.Min(_pieces,1+Mathf.FloorToInt(elapsed*85));
+            for(int n=0;n<count;n++){
+                int i=_baseCount+n;
+                float age=elapsed-n/85f;
+                if(i<_visible && age-Time.unscaledDeltaTime>.65f)continue;
+                if(i==_pile.Count)_pile.Add(Part(_slot,"Treasure",_money[0]));
+                var piece=_pile[i];
+                if(i>=_visible){
+                    int kind=_jackpot?(n%11==0?2:1):_kind;
+                    piece.GetComponent<MeshFilter>().sharedMesh=_money[kind];
                     piece.gameObject.SetActive(true);
                 }
-                float age = elapsed-i/85f;
-                if (age > .65f && age-Time.unscaledDeltaTime > .65f && i < _visible) continue;
-                float t = Mathf.Clamp01(age/.38f);
-                int index = (i*5+6)%13;
-                int level = i/13;
-                float x = (index-6)*34 + (level%2)*9 - 4;
-                float y = -275 + level*13 + (index%3)*3
-                    + (6-Mathf.Abs(index-6))*level*.6f;
-                float bounce = Mathf.Clamp01((age-.38f)/.27f);
-                float jump = Mathf.Abs(Mathf.Sin(bounce*2*Mathf.PI))*(1-bounce)*19;
-                piece.localPosition = new Vector3(x*(.36f+.64f*t),
-                    Mathf.Lerp(-160,y,t*t)+jump,-155-t*(65+index%3*13+level*2));
-                piece.localRotation = Quaternion.Euler(58+360*(1-t)+jump,0,(i*37)%21-10);
+                // Once the tray is full, incoming pieces disappear behind the crest.
+                bool overflow=i>=_seats.Count;
+                int seat=overflow?_seats.Count-1-(n*7)%36:i;
+                Vector3 end=_seats[seat];
+                float t=Mathf.Clamp01(age/.38f);
+                float bounce=Mathf.Clamp01((age-.38f)/.27f);
+                float jump=Mathf.Abs(Mathf.Sin(bounce*Mathf.PI*2))*(1-bounce)*19;
+                float arc=4*t*(1-t)*(_jackpot?55:18);
+                piece.localPosition=new Vector3(Mathf.Lerp(end.x*.35f,end.x,t),
+                    Mathf.Lerp(-159,end.y,t*t)+arc+jump,Mathf.Lerp(-158,end.z,t));
+                piece.localRotation=Quaternion.Euler(58+360*(1-t)+jump,Mathf.Sin(i*13)*12,(i*37)%25-12);
+                if(overflow && age>=.65f)piece.gameObject.SetActive(false);
             }
-            _visible = count;
-            int landed = Mathf.Clamp(1+Mathf.FloorToInt((elapsed-.38f)*85),0,_pieces);
-            _meter.text = landed == _pieces ? _receipt :
-                Mathf.RoundToInt(_paid*(landed/(float)_pieces)).ToString("N0");
+            _visible=_baseCount+count;
+            int landed=Mathf.Clamp(1+Mathf.FloorToInt((elapsed-.38f)*85),0,_pieces);
+            long shown=(long)_paid*landed/_pieces;
+            _meter.text=(_jackpot?(L.IsEnglish?"JACKPOT   ":"잭팟   "):"")+
+                (landed==_pieces?_receipt:"+"+shown.ToString("N0"));
+            ShowTray(TrayGold+shown);
+        }
+
+        private void Illuminate()
+        {
+            float win=_revealed && _paid>0 ? Mathf.Clamp01(1-(_time-2.34f)*.23f):0;
+            var fx=new Vector4(Time.unscaledTime,win,_jackpot?win:0,Busy&&!_revealed?1:0);
+            _lamps.SetVector(ShowId,fx);
+            _metal.SetVector(ShowId,fx);
         }
 
         private void LateUpdate()
@@ -429,6 +568,7 @@ namespace ThreeDragons.UI
             if (Busy)
             {
                 _time += Time.unscaledDeltaTime;
+                if(_withdraw>0)DrawWithdrawal(_time);
                 float duration = _roulette ? 3.2f : 2.34f;
                 if (!_revealed)
                 {
@@ -448,9 +588,14 @@ namespace ThreeDragons.UI
                     if (!_roulette && _pieces>0) Pour(_time-duration);
                     if (_time >= duration + (_roulette || _pieces==0 ? 0 : .66f+_pieces/85f))
                     {
-                        Busy = false;
-                        _reveal?.Invoke();
-                        _reveal = null;
+                        if(!_roulette){
+                            _visible=Math.Min(_visible,_seats.Count);
+                            TrayGold+=_paid;
+                        }
+                        Busy=false;
+                        var complete=_reveal;
+                        _reveal=null;
+                        complete?.Invoke();
                     }
                 }
                 _dirty = true;
@@ -460,8 +605,13 @@ namespace ThreeDragons.UI
                 _pull = Mathf.MoveTowards(_pull,0,Time.unscaledDeltaTime*3);
                 _dirty = true;
             }
-            if (!_dirty && _target.IsCreated()) return;
-            _arm.localRotation = Quaternion.Euler(-8-126*_pull,0,0);
+            if(!_roulette && !_dragging && !Busy)_time+=Time.unscaledDeltaTime;
+            if(!_dirty && _target.IsCreated() && (_roulette||Time.unscaledTime<_nextLight))return;
+            if(!_roulette){
+                Illuminate();
+                _nextLight=Time.unscaledTime+1f/20;
+            }
+            _arm.localRotation = Quaternion.Euler(-8-126*_pull,12,0);
             _camera.Render();
             _dirty = false;
         }
@@ -476,7 +626,10 @@ namespace ThreeDragons.UI
         private bool OnHandle(PointerEventData e)
         {
             Vector2 p = Local(e,e.pressPosition);
-            return !_roulette && !Busy && p.x>258 && p.y>100 && p.y<270;
+            if(_roulette||Busy)return false;
+            var center=_camera.WorldToViewportPoint(_arm.TransformPoint(0,219,0));
+            var knob=new Vector2((center.x-.5f)*720,(center.y-.5f)*660);
+            return Mathf.Abs(p.x-knob.x)<49 && p.y>knob.y-94 && p.y<knob.y+45;
         }
 
         public void OnPointerClick(PointerEventData e)

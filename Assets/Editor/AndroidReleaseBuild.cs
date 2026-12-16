@@ -13,6 +13,8 @@ namespace ThreeDragons.EditorTools
         public static void BuildApk()
         {
             const string identifier = "com.cdw0507.threedragons";
+            PlayerSettings.bundleVersion = "1.1";
+            PlayerSettings.Android.bundleVersionCode = 2;
             PlayerSettings.companyName = "CDW";
             PlayerSettings.productName = "ThreeDragons";
             PlayerSettings.SetApplicationIdentifier(
@@ -24,7 +26,7 @@ namespace ThreeDragons.EditorTools
             PlayerSettings.Android.targetSdkVersion =
                 AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.Android.targetArchitectures =
-                AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
+                AndroidArchitecture.ARM64;
             EditorUserBuildSettings.buildAppBundle = false;
 
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
@@ -54,6 +56,11 @@ namespace ThreeDragons.EditorTools
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException(
                     "Android APK build failed: " + report.summary.result);
+
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(apkPath))
+                foreach (var lib in new[] { "libunity.so", "libil2cpp.so", "libmain.so" })
+                    if (zip.GetEntry("lib/arm64-v8a/" + lib) == null)
+                        throw new BuildFailedException("Missing ARM64 library: " + lib);
 
             Debug.Log("[ThreeDragons] Android APK ready: " + apkPath +
                 " (" + report.summary.totalSize + " bytes)");

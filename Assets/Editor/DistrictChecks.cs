@@ -9,7 +9,7 @@ using UnityEngine;
 
 public static class DistrictChecks
 {
-    static GameState Fixture()
+    internal static GameState Fixture()
     {
         var data=new GameData {
             Cities=JsonUtility.FromJson<CityFile>(File.ReadAllText("Assets/Data/cities.json")).cities,

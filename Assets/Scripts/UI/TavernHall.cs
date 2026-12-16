@@ -95,10 +95,18 @@ namespace ThreeDragons.UI
             Label(L.Name(_host)+"   ·   "+_state.PersonalGoldOf(id)+"금화   ·   기력 "
                 +EconomyUnits.StaminaOf(_state,id)+"   ·   "+EconomyUnits.IllnessLabel(_state,id),
                 0,240,19,980);
-            Dancer(-313,58,present ? 0 : 1,false);
-            Table(-313,-107);
-            Label(present ? _account.Hostess+"   ·   성인   ·   친밀도 "+bond.Affinity
-                : "새 접객인", -313,-161,19,442);
+            var staff=OfficerLife.TavernStaffFor(_state,_account.CityId);
+            for(int i=0;i<2;i++)
+            {
+                var m=staff[i];
+                int x=-434+i*242;
+                Prop(_content,x,56,188,194,UiFactory.Accent);
+                var image=Prop(_content,x,56,184,190,Color.white).GetComponent<Image>();
+                image.sprite=ArtLoader.LoadSprite("Commercial/VirtualPortraits/"+m.PortraitId);
+                image.preserveAspect=true;
+                Label(m.RoleName+" · "+m.Name,x,-68,19,232);
+                Label("친밀도 "+bond.Score(m)+" / 100",x,-108,17,232);
+            }
             Label(_invitation ? "“좀 쉬다가세요. 술과 안주를 준비했어요.”"
                 : owner ? "“오늘도 편하게 쉬어 가세요.”" : "“따뜻한 술을 내올까요?”",
                 -313,192,20,516);
@@ -152,15 +160,22 @@ namespace ThreeDragons.UI
                         Draw(result);
                     });
             else if (present) Label("큰 판돈을 걸거나 크게 이기면 휴식 초대를 받습니다.",243,-11,17,580);
-            if (present && bond.Affinity>=60)
+            for(int i=0;i<2;i++)
             {
-                Label("“저도 함께하고 싶어요. 어떤 인연을 맺을까요?”",243,-77,18,582);
-                if (!MarriageSystem.HasPrimary(_state,id))
-                    Button("정실로 맞이",53,-139,181,()=>Draw(_account.Invite(_state,id,"primary")));
-                Button("측실로 맞이",243,-139,181,()=>Draw(_account.Invite(_state,id,"secondary")));
-                Button("하녀로 고용",433,-139,181,()=>Draw(_account.Invite(_state,id,"servant")));
+                var m=staff[i];
+                int y=-79-64*i;
+                Label(m.RoleName,3,y,18,92);
+                if(bond.Score(m)<100)
+                {
+                    Label("친밀도 100에 데려오기 가능",286,y,17,440);
+                    continue;
+                }
+                if(!MarriageSystem.HasPrimary(_state,id))
+                    Button("정실로 맞이",133,y,146,()=>Draw(_account.Invite(_state,id,m,"primary")));
+                else Label("정실 있음",133,y,16,146);
+                Button("측실로 맞이",290,y,146,()=>Draw(_account.Invite(_state,id,m,"secondary")));
+                Button("하녀로 고용",447,y,146,()=>Draw(_account.Invite(_state,id,m,"servant")));
             }
-            else if (present) Label("친밀도 60부터 함께할 인연을 선택할 수 있습니다.",243,-102,17,580);
             _status = Label(message,246,-221,17,606);
             Button(_invitation ? "지금은 사양하기" : "돌아가기",242,-294,342,Close);
         }

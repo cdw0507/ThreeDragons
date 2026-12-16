@@ -259,7 +259,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 51;
+        public int version = 52;
         public int day=1;
         public List<Journey> journeys=new List<Journey>();
         public string captive;
@@ -1669,7 +1669,11 @@ namespace ThreeDragons.Core
             if (d.version >= 43 && d.taverns != null)
                 foreach (var account in d.taverns)
                     if (account != null && state.Cities.ContainsKey(account.CityId ?? ""))
-                        state.Taverns[account.CityId] = account.Copy();
+                    {
+                        var copy=account.Copy();
+                        state.Taverns[account.CityId]=copy;
+                        if(d.version<52 && !string.IsNullOrEmpty(copy.Joined))copy.ReplaceStaff(state,false);
+                    }
             state.OfficerGamblingDebt.Clear();
             state.OfficerGamblingPlays.Clear();
             if (d.version >= 15)
