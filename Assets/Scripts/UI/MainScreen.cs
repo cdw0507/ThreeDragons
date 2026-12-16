@@ -95,45 +95,57 @@ namespace ThreeDragons.UI
             header.anchorMax = new Vector2(1f, 1f);
             header.pivot = new Vector2(0.5f, 1f);
             header.anchoredPosition = Vector2.zero;
-            header.sizeDelta = new Vector2(0f, 106f);
+            header.sizeDelta = new Vector2(0f, 52f);
             header.GetComponent<Image>().raycastTarget = false;
 
-            Text title = UiFactory.CreateText(bg, "Title", "ThreeDragons", 22,
-                UiFactory.Accent);
-            UiFactory.SetRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(14f, -10f), new Vector2(168f, 38f));
+            var row = header.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset(8,8,4,4);
+            row.spacing = 4;
+            row.childControlWidth = row.childControlHeight = true;
+            row.childForceExpandHeight = true;
+            row.childForceExpandWidth = false;
+            void AddTool(Button button,float weight=1)
+            {
+                button.transform.SetParent(header,false);
+                var size=button.gameObject.AddComponent<LayoutElement>();
+                size.preferredWidth=0;
+                size.flexibleWidth=weight;
+                var text=button.GetComponentInChildren<Text>();
+                text.resizeTextForBestFit=true;
+                text.resizeTextMinSize=10;
+                text.resizeTextMaxSize=text.fontSize;
+                text.horizontalOverflow=HorizontalWrapMode.Wrap;
+            }
 
             _officerTab = UiFactory.CreateIconButton(bg, "TabOfficers",
                 MenuIcon.Officers, L.Get("tab_officers"), 18,
-                UiFactory.PanelLight, () => ShowTab(true), 36f);
-            UiFactory.SetRect(_officerTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(186f, -6f),
-                new Vector2(106f, 46f));
+                UiFactory.PanelLight, () => ShowTab(true), 26f);
+            AddTool(_officerTab);
 
             _mapTab = UiFactory.CreateIconButton(bg, "TabMap",
                 MenuIcon.Map, L.Get("tab_map"), 18,
-                UiFactory.PanelLight, () => ShowTab(false), 36f);
-            UiFactory.SetRect(_mapTab.GetComponent<RectTransform>(),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(298f, -6f),
-                new Vector2(106f, 46f));
+                UiFactory.PanelLight, () => ShowTab(false), 26f);
+            AddTool(_mapTab);
 
-            _statusText = UiFactory.CreateText(bg, "Status",
+            var footer=UiFactory.CreatePanel(bg,"Summary",UiFactory.Panel);
+            footer.anchorMin=Vector2.zero;
+            footer.anchorMax=Vector2.right;
+            footer.pivot=new Vector2(.5f,0);
+            footer.anchoredPosition=Vector2.zero;
+            footer.sizeDelta=new Vector2(0,26);
+            _statusText = UiFactory.CreateText(footer, "Status",
                 L.Get("officer") + " " + data.Officers.Count +
                 " · " + L.Get("city") + " " + data.Cities.Count,
-                15, UiFactory.TextSub, TextAnchor.MiddleRight);
-            UiFactory.SetRect(_statusText.rectTransform, new Vector2(1f, 1f),
-                new Vector2(1f, 1f), new Vector2(-330f, -14f), new Vector2(542f, 32f));
+                16, UiFactory.TextSub, TextAnchor.MiddleCenter);
+            UiFactory.Stretch(_statusText.rectTransform);
+            _statusText.resizeTextForBestFit=true;
+            _statusText.resizeTextMinSize=11;
+            _statusText.resizeTextMaxSize=16;
 
-            // 개인돈 칩: 국가 자금(상태줄 끝) 바로 옆에 엽전 아이콘과
-            // 함께 상시 표시. 호버 툴팁/클릭 토스트로 국가 자금과의
-            // 차이를 설명합니다. 게임 시작 전에는 숨깁니다.
             _personalChip = UiFactory.CreateIconButton(bg, "PersonalGoldChip",
                 MenuIcon.Commerce, L.F("status_personal_chip", "-"), 15,
                 UiFactory.PanelLight,
-                () => UiPolish.Toast(_bg, _fundsTooltip), 32f);
-            UiFactory.SetRect(_personalChip.GetComponent<RectTransform>(),
-                new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-170f, -8f), new Vector2(152f, 42f));
+                () => UiPolish.Toast(_bg, _fundsTooltip), 26f);
             _personalText = _personalChip.GetComponentInChildren<Text>();
             _fundsTooltip = L.F("status_funds_tooltip", "-");
             UiPolish.SetTooltip(_personalChip, _fundsTooltip);
@@ -141,11 +153,7 @@ namespace ThreeDragons.UI
 
             Button endTurn = UiFactory.CreateIconButton(bg, "EndTurn",
                 MenuIcon.EndTurn, L.Get("end_turn"), 19,
-                UiFactory.Accent, EndTurn, 40f);
-            UiFactory.SetRect(endTurn.GetComponent<RectTransform>(),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -6f),
-                new Vector2(150f, 46f));
-
+                UiFactory.Accent, EndTurn, 26f);
             // 국가 단위 메뉴(전쟁·외교·내정·등용)는 [국가] 하나로
             // 묶고, 역할에 맞지 않는 메뉴는 RefreshMenuVisibility가
             // 숨깁니다(군주 아닌 장수에게는 국가/신무장 숨김).
@@ -185,13 +193,13 @@ namespace ThreeDragons.UI
                 Button menu = UiFactory.CreateIconButton(bg,
                     "Menu_" + menuLabels[i], menuIcons[i],
                     menuLabels[i], 15, UiFactory.PanelLight,
-                    () => captured(), 38f);
-                UiFactory.SetRect(menu.GetComponent<RectTransform>(),
-                    new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(12f + i * 125f, -56f), new Vector2(119f, 44f));
+                    () => captured(), 26f);
+                AddTool(menu);
                 _menuButtons.Add(menu);
                 _menuRoles.Add(menuRoles[i]);
             }
+            AddTool(_personalChip,1.5f);
+            AddTool(endTurn,1.25f);
             RefreshMenuVisibility();
 
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
@@ -223,8 +231,8 @@ namespace ThreeDragons.UI
             RectTransform rt = go.GetComponent<RectTransform>();
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = new Vector2(0f, -106f);
+            rt.offsetMin = new Vector2(0,26);
+            rt.offsetMax = new Vector2(0,-52);
             return rt;
         }
 
@@ -239,10 +247,6 @@ namespace ThreeDragons.UI
             UiTheme.SetButtonColor(_mapTab,
                 officers ? UiFactory.PanelLight : UiFactory.Accent);
             // 선택 탭 밑줄이 미끄러져 이동
-            Button selected = officers ? _officerTab : _mapTab;
-            if (_bg != null && selected != null)
-                UiPolish.TabIndicator(_bg,
-                    selected.GetComponent<RectTransform>());
         }
 
         // ---------- 시나리오 / 세력 선택 ----------
@@ -281,34 +285,7 @@ namespace ThreeDragons.UI
                 dim.GetComponent<Image>().raycastTarget = false;
             }
 
-            // 장식: 세 개의 용을 상징하는 원 세 개 (위/촉/오 색)
-            Color[] dragonColors =
-            {
-                new Color(0.20f, 0.35f, 0.75f), new Color(0.20f, 0.60f, 0.30f),
-                new Color(0.75f, 0.25f, 0.20f),
-            };
-            string[] dragonLabels =
-            {
-                L.FactionCodeName("Wei"), L.FactionCodeName("Shu"),
-                L.FactionCodeName("Wu"),
-            };
-            for (int i = 0; i < 3; i++)
-            {
-                RectTransform circle = UiFactory.CreatePanel(_selectRoot,
-                    "Dragon_" + i, dragonColors[i]);
-                circle.GetComponent<Image>().sprite = UiFactory.CircleSprite();
-                circle.GetComponent<Image>().raycastTarget = false;
-                circle.anchorMin = circle.anchorMax = new Vector2(0.5f, 1f);
-                circle.pivot = new Vector2(0.5f, 1f);
-                circle.anchoredPosition = new Vector2((i - 1) * 140f, -46f);
-                circle.sizeDelta = new Vector2(96f, 96f);
-                Text label = UiFactory.CreateText(circle, "Label", dragonLabels[i],
-                    44, Color.white, TextAnchor.MiddleCenter);
-                UiFactory.Stretch(label.rectTransform);
-                label.raycastTarget = false;
-            }
-
-            UiTheme.AddGlow(_selectRoot, new Vector2(0f, 170f),
+            UiTheme.AddGlow(_selectRoot, new Vector2(0f, 245f),
                 new Vector2(900f, 360f),
                 new Color(0.85f, 0.65f, 0.25f, 0.28f));
             Text title = UiFactory.CreateText(_selectRoot, "GameTitle",
@@ -316,7 +293,7 @@ namespace ThreeDragons.UI
             title.rectTransform.anchorMin = title.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
-            title.rectTransform.anchoredPosition = new Vector2(0f, -156f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -18f);
             title.rectTransform.sizeDelta = new Vector2(1000f, 90f);
 
             Text subtitle = UiFactory.CreateText(_selectRoot, "Subtitle",
@@ -328,7 +305,7 @@ namespace ThreeDragons.UI
             subtitle.rectTransform.anchorMin = subtitle.rectTransform.anchorMax =
                 new Vector2(0.5f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -248f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -108f);
             subtitle.rectTransform.sizeDelta = new Vector2(1000f, 36f);
 
             string[] labels =
@@ -352,24 +329,29 @@ namespace ThreeDragons.UI
                 MenuIcon.NewGame, MenuIcon.Load, MenuIcon.Codex,
                 MenuIcon.Map, MenuIcon.Settings, MenuIcon.Help,
             };
-            UiTheme.AddDivider(_selectRoot, -292f, 330f, -330f);
-            float y = -312f;
+            UiTheme.AddDivider(_selectRoot, -150f, 330f, -330f);
+            var menu=UiFactory.CreatePanel(_selectRoot,"TitleActions",Color.clear);
+            menu.GetComponent<Image>().raycastTarget=false;
+            menu.anchorMin=new Vector2(.5f,0);
+            menu.anchorMax=new Vector2(.5f,1);
+            menu.offsetMin=new Vector2(-210,26);
+            menu.offsetMax=new Vector2(210,-170);
+            var layout=menu.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childAlignment=TextAnchor.UpperCenter;
+            layout.spacing=10;
+            layout.childControlWidth=layout.childControlHeight=true;
+            layout.childForceExpandHeight=false;
             for (int i = 0; i < labels.Length; i++)
             {
                 Action captured = actions[i];
-                Button b = UiFactory.CreateIconButton(_selectRoot,
+                Button b = UiFactory.CreateIconButton(menu,
                     "TitleMenu_" + labels[i], titleIcons[i],
                     labels[i], 25, i == 0 ? UiFactory.Accent : UiFactory.PanelLight,
                     () => captured(), 48f);
-                RectTransform rt = b.GetComponent<RectTransform>();
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-                rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, y);
-                rt.sizeDelta = new Vector2(420f, 56f);
-                y -= 66f;
+                b.gameObject.AddComponent<LayoutElement>().preferredHeight=60;
             }
             // 타이틀 메뉴 캐스케이드 진입
-            UiPolish.Cascade(_selectRoot, 0.06f);
+            UiPolish.Cascade(menu, 0.06f);
         }
 
                 private void ShowLoadSelect(RectTransform bg)
@@ -792,20 +774,13 @@ namespace ThreeDragons.UI
         {
             bool canNation = _state != null && _state.PlayerCanViewNation;
             bool canRuler = _state != null && _state.PlayerCanDecideNation;
-            int slot = 0;
             for (int i = 0; i < _menuButtons.Count; i++)
             {
                 bool visible = _menuRoles[i] == "" ||
                     (_menuRoles[i] == "nation" && canNation) ||
                     (_menuRoles[i] == "ruler" && canRuler);
                 _menuButtons[i].gameObject.SetActive(visible);
-                if (!visible) continue;
-                UiFactory.SetRect(
-                    _menuButtons[i].GetComponent<RectTransform>(),
-                    new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(12f + slot * 125f, -56f),
-                    new Vector2(119f, 44f));
-                slot++;
+
             }
         }
 

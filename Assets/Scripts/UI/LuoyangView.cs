@@ -62,7 +62,7 @@ namespace ThreeDragons.UI
             Control("-",1,()=>view.Zoom(1.25f));
             Control(L.IsEnglish?"Turn":"회전",2,()=>{view.yaw+=45;view.dirty=true;});
             Control(L.IsEnglish?"Reset":"원위치",3,view.Home);
-            var label=UiFactory.CreateText(panel,"City",(city==null?T("낙양","Luoyang"):L.Name(city.Def))+(view.spy?T(" · 잠입"," · Infiltration"):T(" · 3D 전경"," · 3D")),
+            var label=UiFactory.CreateText(panel,"City",(city==null?T("낙양","Luoyang"):L.Name(city.Def))+(view.spy?T(" · 잠입"," · Infiltration"):""),
                 20,Color.white,TextAnchor.MiddleCenter);
             label.rectTransform.anchorMin=label.rectTransform.anchorMax=new Vector2(.5f,1);
             label.rectTransform.anchoredPosition=new Vector2(0,-33);
@@ -155,7 +155,7 @@ namespace ThreeDragons.UI
         {
             if(!eye) return;
             if(inCell){CellFrame();return;}
-            if(Input.touchCount==2){
+            if(Input.touchCount==2 && !(stick && stick.Held)){
                 float span=Vector2.Distance(Input.GetTouch(0).position,Input.GetTouch(1).position);
                 if(pinch>1 && span>1) Zoom(pinch/span);
                 pinch=span;

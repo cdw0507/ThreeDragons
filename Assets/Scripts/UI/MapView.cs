@@ -2937,18 +2937,9 @@ namespace ThreeDragons.UI
                             true);
                         y -= 52f;
                     }
-                    // 도시 전경 (쿼터뷰): 건물 클릭으로 진입
+                    // 생활 시설은 3D 도시에서 직접 방문한다.
                     {
                         City capturedCity = c;
-                        Button qb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Quarter", MenuIcon.Map,
-                            L.IsEnglish ? "2D view" : "2D 전경", 16,
-                            new Color(0.30f, 0.45f, 0.40f),
-                            () => ShowCityQuarter(capturedCity));
-                        UiFactory.SetRect(qb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(0.5f, 1f),
-                            new Vector2(16f, y), new Vector2(-4f, 40f),
-                            true);
                         int prisonerCount = _state
                             .PrisonOccupancyOf(capturedCity.id);
                         Button pb = UiFactory.CreateIconButton(panel,
@@ -2972,101 +2963,8 @@ namespace ThreeDragons.UI
                                     });
                             });
                         UiFactory.SetRect(pb.GetComponent<RectTransform>(),
-                            new Vector2(0.5f, 1f), new Vector2(1f, 1f),
-                            new Vector2(4f, y), new Vector2(-16f, 40f),
-                            true);
-                        y -= 46f;
-                    }
-                    // 시장(명품 구입) / 주점(장수 만남): 장수 생활
-                    {
-                        City capturedCity = c;
-                        Button mb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Market", MenuIcon.Market,
-                            L.Get("life_market"), 16,
-                            new Color(0.55f, 0.42f, 0.20f),
-                            () =>
-                            {
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                CityLifeView.Show(parent, _state,
-                                    capturedCity, false, msg =>
-                                    {
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        UiFactory.SetRect(mb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f),
-                            new Vector2(0.25f, 1f),
-                            new Vector2(16f, y), new Vector2(-4f, 40f),
-                            true);
-                        Button vb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Tavern", MenuIcon.Tavern,
-                            L.Get("life_tavern"), 16,
-                            new Color(0.45f, 0.30f, 0.35f),
-                            () =>
-                            {
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                CityLifeView.Show(parent, _state,
-                                    capturedCity, true, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        UiFactory.SetRect(vb.GetComponent<RectTransform>(),
-                            new Vector2(0.25f, 1f),
-                            new Vector2(0.50f, 1f),
-                            new Vector2(4f, y), new Vector2(-4f, 40f),
-                            true);
-                        Button ab = UiFactory.CreateIconButton(panel,
-                            "Cmd_Academy", MenuIcon.Codex,
-                            L.Get("life_academy"), 16,
-                            new Color(0.24f, 0.42f, 0.40f),
-                            () =>
-                            {
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                CityLifeView.ShowVenue(parent, _state,
-                                    capturedCity, 2, msg =>
-                                    {
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        UiFactory.SetRect(ab.GetComponent<RectTransform>(),
-                            new Vector2(0.50f, 1f),
-                            new Vector2(0.75f, 1f),
-                            new Vector2(4f, y), new Vector2(-4f, 40f),
-                            true);
-                        Button hb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Residence", MenuIcon.Residence,
-                            L.Get("life_residence"), 16,
-                            new Color(0.34f, 0.46f, 0.38f),
-                            () =>
-                            {
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                ResidenceView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        UiFactory.SetRect(hb.GetComponent<RectTransform>(),
-                            new Vector2(0.75f, 1f), new Vector2(1f, 1f),
-                            new Vector2(4f, y), new Vector2(-16f, 40f),
+                            new Vector2(0f, 1f), new Vector2(1f, 1f),
+                            new Vector2(16f, y), new Vector2(-16f, 40f),
                             true);
                         y -= 46f;
                     }

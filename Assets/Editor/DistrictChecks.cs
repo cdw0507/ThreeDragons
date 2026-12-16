@@ -198,6 +198,9 @@ public static class DistrictChecks
             Debug.Log("Caravan and city area OK "+tinted);
             visit.transform.parent.Find("CityCommands").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
             Check(panel.Find("CityDetail").gameObject.activeInHierarchy,"city commands");
+            var commands=panel.Find("CityDetail").GetComponentsInChildren<UnityEngine.UI.Button>()
+                .Select(button=>button.name).ToArray();
+            Check(!commands.Intersect(new[]{"Cmd_Quarter","Cmd_Market","Cmd_Tavern","Cmd_Academy","Cmd_Residence"}).Any(),"no venue shortcuts");
             Check(typeof(LuoyangView).GetField("pawn",flags).GetValue(visit)!=null,"visitor");
             visit.CloseView();
             Click(c.Id);

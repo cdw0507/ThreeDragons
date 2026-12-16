@@ -177,6 +177,12 @@ public static class TavernSlotChecks
             var next=OfficerLife.TavernStaffFor(state,town.Id);
             Check(state.OfficerSpouses.Count==spouses+1 && state.OfficerSpouses[spouses].FaceSeed==TavernAccount.StaffSeed+pair[1].PortraitNumber,"family");
             Check(next[1].PortraitId!=pair[1].PortraitId && next[1].PortraitId!=pair[0].PortraitId && bond.DancerAffinity==0 && bond.Affinity==12,"replacement");
+            account.HostessNumber=5;
+            account.HostessFace=0;
+            var young=OfficerLife.TavernStaffFor(state,town.Id);
+            Check(young[0].PortraitNumber!=5 && young[0].PortraitId!=young[1].PortraitId && bond.Affinity==12,"hostess portrait");
+            account.ReplaceStaff(state,true);
+            Check(OfficerLife.TavernStaffFor(state,town.Id)[0].PortraitId==young[0].PortraitId,"stable hostess");
             Debug.Log("Tavern checks OK");
         }finally{UnityEngine.Object.Destroy(host.gameObject);}
     }

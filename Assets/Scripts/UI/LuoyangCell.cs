@@ -22,6 +22,7 @@ namespace ThreeDragons.UI
             var v=surface.AddComponent<LuoyangView>();
             v.panel=modal;v.state=s;v.inCell=true;
             v.BuildCell(wait,refresh);
+            if(Application.isMobilePlatform)v.stick=CityStick.Create(modal);
             return v;
         }
 
@@ -107,11 +108,10 @@ namespace ThreeDragons.UI
         {
             if(!state.InCustody){CloseView();return;}
             if(panel.GetSiblingIndex()!=panel.parent.childCount-1)panel.SetAsLastSibling();
-            int Key(KeyCode a,KeyCode b)=>Input.GetKey(a)||Input.GetKey(b)?1:0;
-            V dir=new V(Key(KeyCode.RightArrow,KeyCode.D)-Key(KeyCode.LeftArrow,KeyCode.A),0,
-                Key(KeyCode.UpArrow,KeyCode.W)-Key(KeyCode.DownArrow,KeyCode.S));
+            var input=Movement();
+            V dir=new V(input.x,0,input.y);
             V p=pawn.localPosition;
-            if(dir!=V.zero)destination=p+dir.normalized*(4*Time.unscaledDeltaTime);
+            if(dir!=V.zero)destination=p+dir*(4*Time.unscaledDeltaTime);
             destination=new V(Mathf.Clamp(destination.x,-6.6f,6.6f),.11f,Mathf.Clamp(destination.z,-3.9f,1));
             if(p==destination)return;
             pawn.localRotation=Quaternion.LookRotation(destination-p);

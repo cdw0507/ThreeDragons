@@ -26,7 +26,7 @@ namespace ThreeDragons.Core
         public string Owner;
         public int FeastMonth = -1;
         public string Joined;
-        public int HostessNumber, DancerNumber;
+        public int HostessNumber, DancerNumber, HostessFace;
         public const int StaffSeed = 1910000000;
         public List<TavernBond> Bonds = new List<TavernBond>();
 
@@ -227,13 +227,14 @@ namespace ThreeDragons.Core
             foreach(var sp in s.OfficerSpouses)used.Add(sp.FaceSeed-StaffSeed);
             foreach(var sv in s.OfficerServants)used.Add(sv.FaceSeed-StaffSeed);
             var choices=new List<int>();
-            for(int n=1;n<=120;n++)if(!used.Contains(n))choices.Add(n);
+            bool Eligible(int n) => dancer || OfficerLife.IsHostessFace(n);
+            for(int n=1;n<=120;n++)if(Eligible(n) && !used.Contains(n))choices.Add(n);
             if(choices.Count==0)
                 for(int n=1;n<=120;n++)
-                    if(n!=pair[0].PortraitNumber && n!=pair[1].PortraitNumber)choices.Add(n);
+                    if(Eligible(n) && n!=pair[0].PortraitNumber && n!=pair[1].PortraitNumber)choices.Add(n);
             int next=choices[new Random(Guid.NewGuid().GetHashCode()).Next(choices.Count)];
             if(dancer)DancerNumber=next;
-            else {HostessNumber=next;Joined=null;}
+            else {HostessNumber=HostessFace=next;Joined=null;}
             foreach(var b in Bonds)
                 if(dancer)b.DancerAffinity=0;
                 else {b.Affinity=0;b.Invited=false;}

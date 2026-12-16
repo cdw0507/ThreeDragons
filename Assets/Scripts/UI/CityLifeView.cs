@@ -102,40 +102,11 @@ namespace ThreeDragons.UI
 
             _title = UiFactory.CreateText(root, "Title", "", 28,
                 UiFactory.Accent, TextAnchor.MiddleCenter);
-            Place(_title.rectTransform, 0, 322, 1000, 38);
-
-            Button marketTab = UiFactory.CreateIconButton(root, "MarketTab",
-                MenuIcon.Market, L.Get("life_market"), 18, UiFactory.PanelLight, () =>
-                {
-                    _venue = 0;
-                    _animateRows = true;
-                    SoundManager.Ensure().PlaySfx("whoosh");
-                    Refresh();
-                });
-            Place(marketTab.GetComponent<RectTransform>(), -320, 272, 300, 44);
-            Button tavernTab = UiFactory.CreateIconButton(root, "TavernTab",
-                MenuIcon.Tavern, L.Get("life_tavern"), 18, UiFactory.PanelLight, () =>
-                {
-                    _venue = 1;
-                    _animateRows = true;
-                    SoundManager.Ensure().PlaySfx("whoosh");
-                    Refresh();
-                });
-            Place(tavernTab.GetComponent<RectTransform>(), 0, 272, 300, 44);
-            Button academyTab = UiFactory.CreateIconButton(root,
-                "AcademyTab", MenuIcon.Codex, L.Get("life_academy"),
-                18, UiFactory.PanelLight, () =>
-                {
-                    _venue = 2;
-                    _animateRows = true;
-                    SoundManager.Ensure().PlaySfx("whoosh");
-                    Refresh();
-                });
-            Place(academyTab.GetComponent<RectTransform>(), 320, 272, 300, 44);
+            Place(_title.rectTransform, 0, 296, 1000, 38);
 
             _status = UiFactory.CreateText(root, "Status", "", 17,
                 UiFactory.TextMain, TextAnchor.MiddleCenter);
-            Place(_status.rectTransform, 0, 228, 1140, 30);
+            Place(_status.rectTransform, 0, 244, 1140, 30);
 
             _listRoot = UiFactory.CreatePanel(root, "List",
                 new Color(0f, 0f, 0f, 0f));

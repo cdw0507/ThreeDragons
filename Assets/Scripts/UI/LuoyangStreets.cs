@@ -194,6 +194,15 @@ namespace ThreeDragons.UI
             return b;
         }
         Text indicator;
+        CityStick stick;
+        Vector2 Movement()
+        {
+            if(stick && stick.Held)return stick.Axis;
+            int Key(KeyCode a,KeyCode b)=>Input.GetKey(a)||Input.GetKey(b)?1:0;
+            return new Vector2(Key(KeyCode.RightArrow,KeyCode.D)-Key(KeyCode.LeftArrow,KeyCode.A),
+                Key(KeyCode.UpArrow,KeyCode.W)-Key(KeyCode.DownArrow,KeyCode.S)).normalized;
+        }
+
         void BuildControls()
         {
             for(int i=0;i<Stops.Length;i++){
@@ -214,6 +223,7 @@ namespace ThreeDragons.UI
                 sign.gameObject.AddComponent<Outline>().effectColor=new Color(.1f,.06f,.02f,.95f);
             }
             if(spectator){ RefreshOverlay();return; }
+            if(Application.isMobilePlatform)stick=CityStick.Create(panel);
             indicator=UiFactory.CreateText(panel,"PlayerName","",17,UiFactory.Accent,TextAnchor.MiddleCenter);
             indicator.text="◆ "+(agent!=null?L.Name(agent):T("방문객","Visitor"));
             indicator.gameObject.AddComponent<Shadow>();
@@ -379,7 +389,7 @@ namespace ThreeDragons.UI
             started=follow=freeWalk=true;
             route.Clear();
             notice="";
-            V dir=Quaternion.Euler(0,yaw,0)*new V(input.x,0,input.y).normalized;
+            V dir=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(input.x,0,input.y),1);
             V p=pawn.localPosition;
             V dx=V.right*(dir.x*dt*5.8f),dz=V.forward*(dir.z*dt*5.8f);
             if(Clear(p+dx))p+=dx;
@@ -395,9 +405,7 @@ namespace ThreeDragons.UI
             if(panel.GetChild(panel.childCount-1).name=="DistrictReport")return;
             if(EventSystem.current && EventSystem.current.currentSelectedGameObject &&
                 EventSystem.current.currentSelectedGameObject.GetComponent<InputField>())return;
-            int Key(KeyCode a,KeyCode b)=>Input.GetKey(a)||Input.GetKey(b)?1:0;
-            Walk(new Vector2(Key(KeyCode.RightArrow,KeyCode.D)-Key(KeyCode.LeftArrow,KeyCode.A),
-                Key(KeyCode.UpArrow,KeyCode.W)-Key(KeyCode.DownArrow,KeyCode.S)),dt);
+            Walk(Movement(),dt);
             if(route.Count>0){
                 V next=Roads[route.Peek()];
                 V dir=next-pawn.localPosition;

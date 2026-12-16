@@ -101,10 +101,14 @@ namespace ThreeDragons.Core
             };
         }
 
-        /// <summary>도시 주점의 주모와 무희를 돌려줍니다.
-        /// 도시 목록 순서(0~119)가 주모 초상화 번호가 되고,
-        /// 무희는 60칸 뒤 번호를 써서 120도시 모두 주모·무희가
-        /// 서로 다르고 도시끼리도 겹치지 않습니다.</summary>
+        // 여성 신무장 초상화 중 평상복 차림의 젊은 성인 여성.
+        static readonly int[] HostessFaces = {
+            1,2,6,7,8,10,11,12,15,17,19,61,64,66,67,68,69,70,72,
+            73,74,76,79,82,85,86,88,89,94,96,98,100,103,104,106,110,112,114,119
+        };
+
+        internal static bool IsHostessFace(int n) => Array.IndexOf(HostessFaces,n)>=0;
+
         public static TavernStaffMember[] TavernStaffFor(
             GameState state, string cityId)
         {
@@ -123,10 +127,24 @@ namespace ThreeDragons.Core
             idx = ((idx % 120) + 120) % 120;
             TavernAccount account = null;
             if (state != null && cityId != null) state.Taverns.TryGetValue(cityId,out account);
+            int dancer=account?.DancerNumber > 0 ? account.DancerNumber : (idx+60)%120+1;
+            int id=account?.HostessNumber > 0 ? account.HostessNumber : idx+1;
+            var hostess=MakeStaffMember(id,"hostess");
+            // 기존 이름과 인연은 유지하고 그림만 교체한다.
+            int face=account?.HostessFace > 0 ? account.HostessFace : id;
+            if(!IsHostessFace(face) || face==dancer)
+            {
+                int slot=(id*17)%HostessFaces.Length;
+                face=HostessFaces[slot];
+                if(face==dancer)face=HostessFaces[(slot+1)%HostessFaces.Length];
+                if(account!=null)account.HostessFace=face;
+            }
+            hostess.PortraitNumber=face;
+            hostess.PortraitId="female_"+face.ToString("00");
             return new[]
             {
-                MakeStaffMember(account?.HostessNumber > 0 ? account.HostessNumber : idx + 1, "hostess"),
-                MakeStaffMember(account?.DancerNumber > 0 ? account.DancerNumber : (idx + 60) % 120 + 1, "dancer"),
+                hostess,
+                MakeStaffMember(dancer,"dancer"),
             };
         }
 
