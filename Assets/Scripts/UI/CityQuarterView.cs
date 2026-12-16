@@ -35,6 +35,27 @@ namespace ThreeDragons.UI
         Market, Tavern, Academy, Residence, Houses, Landmark, Gate,
     }
 
+    /// <summary>
+    /// 쿼터뷰 사용 맥락. 같은 도시 그림이라도 표현이 갈립니다.
+    /// CityLife(내 도시 생활): 플레이어 장수를 방향키/클릭으로
+    /// 움직이고 장소에 닿으면 그 장소 명령 UI가 활성화됩니다.
+    /// SpyMission(계략·첩보로 타국 잠입): 명령 UI를 절대 띄우지
+    /// 않고 조사 구역·순찰·탈출만으로 표현합니다. Background는
+    /// 치안 타워디펜스 같은 배경 전용입니다.
+    /// </summary>
+    public enum QuarterMode
+    {
+        Background, CityLife, SpyMission,
+    }
+
+    /// <summary>장소에 닿았을 때 활성화되는 명령 하나.</summary>
+    public class QuarterPlaceCommand
+    {
+        public string Label;
+        public bool Enabled = true;
+        public Action OnClick;
+    }
+
     public class QuarterBuildingLayout
     {
         public QuarterBuilding Kind;
@@ -643,6 +664,13 @@ namespace ThreeDragons.UI
 
         public class RenderOptions
         {
+            public QuarterMode Mode = QuarterMode.Background;
+            // CityLife에서 방향키/클릭으로 직접 움직일 플레이어 장수
+            public string ControllableOfficerId;
+            // 장소(건물)별 명령 목록. CityLife에서만 호출되며
+            // SpyMission에서는 참조조차 하지 않습니다.
+            public Func<QuarterBuilding,
+                List<QuarterPlaceCommand>> PlaceCommands;
             public bool Night;             // 잠입용 밤 분위기
             public bool ShowLabels = true;
             public bool ShowPatrolRoutes;
@@ -991,6 +1019,13 @@ namespace ThreeDragons.UI
                 b.Pos.y - b.Size.y / 2f - 20f);
         }
 
+        /// <summary>장소 앞 도달 지점(플레이어 조종용).</summary>
+        public static Vector2 FrontPointPublic(
+            QuarterBuildingLayout b)
+        {
+            return FrontPoint(b, 0f);
+        }
+
         private static QuarterBuilding PrimaryWorkplace(Officer o)
         {
             if (o == null || o.stats == null)
@@ -1143,6 +1178,41 @@ namespace ThreeDragons.UI
                         ? 4 : 0) +
                     options.State.RaidActionChance(officer,
                         factionId) / 2;
+                bool controllable =
+                    options.Mode == QuarterMode.CityLife &&
+                    !string.IsNullOrEmpty(
+                        options.ControllableOfficerId) &&
+                    options.ControllableOfficerId == officer.id;
+                if (controllable)
+                {
+                    // 플레이어 장수 표시: 하늘색 링 + ★
+                    RectTransform ring = Panel(token, "PlayerRing",
+                        new Color(0.45f, 0.85f, 1f, 0.95f));
+                    Place(ring, 0, 0, tokenSize + 14f,
+                        tokenSize + 14f);
+                    Image ringImg = ring.GetComponent<Image>();
+                    if (ringImg != null)
+                    {
+                        ringImg.sprite = MinigameFx.RingSprite();
+                        ringImg.raycastTarget = false;
+                    }
+                    ring.SetAsFirstSibling();
+                    Text star = UiFactory.CreateText(token, "Star",
+                        "★", 22, new Color(0.55f, 0.90f, 1f),
+                        TextAnchor.MiddleCenter);
+                    Place(star.rectTransform, -tokenSize / 2f,
+                        tokenSize / 2f, 28f, 28f);
+                    star.raycastTarget = false;
+                    var controller = token.gameObject
+                        .AddComponent<PlayerQuarterController>();
+                    controller.Layout = layout;
+                    controller.Options = options;
+                    controller.UiRoot =
+                        root.parent as RectTransform ?? root;
+                    controller.Officer = officer;
+                    idx++;
+                    continue;
+                }
                 var mover = token.gameObject
                     .AddComponent<OfficerTokenMover>();
                 mover.Points = points.ToArray();
@@ -1428,7 +1498,13 @@ namespace ThreeDragons.UI
                 name.raycastTarget = false;
             }
 
-            bool clickable = options.OnBuildingClick != null &&
+            // SpyMission에서는 건물 클릭으로 명령/메뉴가 열리면
+            // 안 됩니다(조사·순찰 표현만). CityLife에서는 건물
+            // 클릭이 플레이어 장수의 이동 목표가 됩니다.
+            bool clickable = options.Mode != QuarterMode.SpyMission &&
+                (options.OnBuildingClick != null ||
+                 (options.Mode == QuarterMode.CityLife &&
+                  options.PlaceCommands != null)) &&
                 (options.Clickable == null || options.Clickable(b.Kind));
             if (clickable)
             {
@@ -1437,8 +1513,19 @@ namespace ThreeDragons.UI
                 Button btn = body.gameObject.AddComponent<Button>();
                 btn.targetGraphic = img;
                 QuarterBuilding kind = b.Kind;
-                btn.onClick.AddListener(
-                    () => options.OnBuildingClick(kind));
+                btn.onClick.AddListener(() =>
+                {
+                    // CityLife: 먼저 장수가 그 장소까지 걸어가고
+                    // 도착하면 명령 UI가 활성화됩니다. 조종 장수가
+                    // 없으면 기존 즉시 진입으로 폴백합니다.
+                    if (options.Mode == QuarterMode.CityLife &&
+                        PlayerQuarterController.Active != null &&
+                        PlayerQuarterController.Active
+                            .GoToBuilding(kind))
+                        return;
+                    if (options.OnBuildingClick != null)
+                        options.OnBuildingClick(kind);
+                });
             }
         }
 
@@ -1828,6 +1915,294 @@ namespace ThreeDragons.UI
                             L.Get("quarter_raid_no_watch"));
                     });
                 return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 도시 생활(CityLife) 전용 플레이어 장수 조종.
+    ///
+    /// 방향키/WASD는 쿼터뷰 대각선 축으로 변환됩니다:
+    ///   →/D = 북동(+x,+y/2), ↑/W = 북서(-x,+y/2),
+    ///   ←/A = 남서(-x,-y/2), ↓/S = 남동(+x,-y/2).
+    /// 두 키를 같이 누르면 합쳐져 화면 상하좌우로 움직입니다.
+    /// 건물 클릭 시 도로 경로로 걸어가고, 장소 앞(도달 반경)에
+    /// 닿으면 그 장소 명령 패널이 활성화됩니다. 직접 걸어서
+    /// 닿아도 마찬가지이고, 멀어지면 패널이 닫힙니다.
+    ///
+    /// 이 컴포넌트는 CityLife에서만 붙습니다. 계략·첩보
+    /// 잠입(SpyMission) 화면에는 생성되지 않으므로 타국에서
+    /// 미션을 수행할 때 도시 명령 UI가 나타날 수 없습니다.
+    /// </summary>
+    public class PlayerQuarterController : MonoBehaviour
+    {
+        public static PlayerQuarterController Active;
+        public CityQuarterLayout Layout;
+        public CityQuarterView.RenderOptions Options;
+        public RectTransform UiRoot;
+        public Officer Officer;
+
+        private RectTransform _rt;
+        private readonly List<Vector2> _path =
+            new List<Vector2>();
+        private QuarterBuilding? _targetBuilding;
+        private QuarterBuilding? _nearBuilding;
+        private RectTransform _panel;
+        private float _hintCooldown;
+        private bool _hasMoved;
+
+        private void OnEnable() { Active = this; }
+        private void OnDisable()
+        {
+            if (Active == this) Active = null;
+            ClosePanel();
+        }
+        private void OnDestroy()
+        {
+            if (Active == this) Active = null;
+        }
+
+        private void Start()
+        {
+            _rt = GetComponent<RectTransform>();
+            TokenBubble.Show(_rt,
+                L.Get("quarter_player_control_hint"),
+                new Color(0.85f, 0.95f, 1f, 0.97f), 3.2f);
+        }
+
+        /// <summary>건물 클릭: 그 장소 앞까지 도로로 걸어갑니다.
+        /// 이미 닿아 있으면 명령 패널을 바로 엽니다.</summary>
+        public bool GoToBuilding(QuarterBuilding kind)
+        {
+            if (Layout == null || Options == null ||
+                Options.Mode != QuarterMode.CityLife)
+                return false;
+            QuarterBuildingLayout b = Layout.Find(kind);
+            if (b == null) return false;
+            if (_rt == null) _rt = GetComponent<RectTransform>();
+            Vector2 front = CityQuarterView.FrontPointPublic(b);
+            _targetBuilding = b.Kind;
+            if (Vector2.Distance(_rt.anchoredPosition, front) <
+                46f)
+            {
+                _path.Clear();
+                OpenPanel(b.Kind);
+                return true;
+            }
+            _path.Clear();
+            _path.AddRange(CityQuarterView.FindRoadPath(
+                Layout, _rt.anchoredPosition, front, true, 6f));
+            ClosePanel();
+            return true;
+        }
+
+        private void Update()
+        {
+            if (_rt == null) _rt = GetComponent<RectTransform>();
+            if (Layout == null) return;
+            float dt = Time.unscaledDeltaTime;
+            _hintCooldown -= dt;
+
+            // 쿼터뷰 대각선 축 변환
+            Vector2 axis = Vector2.zero;
+            if (Input.GetKey(KeyCode.RightArrow) ||
+                Input.GetKey(KeyCode.D))
+                axis += new Vector2(1f, 0.5f);   // 북동
+            if (Input.GetKey(KeyCode.UpArrow) ||
+                Input.GetKey(KeyCode.W))
+                axis += new Vector2(-1f, 0.5f);  // 북서
+            if (Input.GetKey(KeyCode.LeftArrow) ||
+                Input.GetKey(KeyCode.A))
+                axis += new Vector2(-1f, -0.5f); // 남서
+            if (Input.GetKey(KeyCode.DownArrow) ||
+                Input.GetKey(KeyCode.S))
+                axis += new Vector2(1f, -0.5f);  // 남동
+
+            if (axis.sqrMagnitude > 0.01f)
+            {
+                _hasMoved = true;
+                _path.Clear();
+                _targetBuilding = null;
+                float speed = Input.GetKey(KeyCode.LeftShift) ||
+                    Input.GetKey(KeyCode.RightShift)
+                    ? 300f : 195f;
+                TryMove(axis.normalized * speed * dt);
+            }
+            else if (_path.Count > 0)
+            {
+                _hasMoved = true;
+                Vector2 to = _path[0] - _rt.anchoredPosition;
+                float step = 235f * dt;
+                if (to.magnitude <= step)
+                {
+                    _rt.anchoredPosition = _path[0];
+                    _path.RemoveAt(0);
+                    if (_path.Count == 0 &&
+                        _targetBuilding.HasValue)
+                    {
+                        OpenPanel(_targetBuilding.Value);
+                        _targetBuilding = null;
+                    }
+                }
+                else TryMove(to.normalized * step, true);
+            }
+            UpdateProximity();
+        }
+
+        private void TryMove(Vector2 delta, bool pathing = false)
+        {
+            Vector2 pos = _rt.anchoredPosition;
+            // 축 분리 이동: 건물 모서리에 걸려도 미끄러집니다.
+            Vector2 nextX = pos + new Vector2(delta.x, 0f);
+            if (pathing || !Blocked(nextX)) pos = nextX;
+            Vector2 nextY = pos + new Vector2(0f, delta.y);
+            if (pathing || !Blocked(nextY)) pos = nextY;
+            pos.x = Mathf.Clamp(pos.x,
+                -CityQuarterView.ArenaW / 2f + 34f,
+                CityQuarterView.ArenaW / 2f - 34f);
+            pos.y = Mathf.Clamp(pos.y,
+                -CityQuarterView.ArenaH / 2f + 34f,
+                CityQuarterView.ArenaH / 2f - 34f);
+            pos.y += Mathf.Abs(Mathf.Sin(
+                Time.unscaledTime * 9f)) * 0.5f;
+            _rt.anchoredPosition = pos;
+        }
+
+        private bool Blocked(Vector2 pos)
+        {
+            // 도시 생활에서는 농지·상가·관청 포함 모든 건물
+            // 위로 올라가지 않습니다(장소 앞까지만).
+            foreach (QuarterBuildingLayout b in Layout.Buildings)
+            {
+                if (b.Kind == QuarterBuilding.Gate) continue;
+                if (Math.Abs(pos.x - b.Pos.x) <
+                        b.Size.x / 2f + 8f &&
+                    Math.Abs(pos.y - b.Pos.y) <
+                        b.Size.y / 2f + 8f)
+                    return true;
+            }
+            return false;
+        }
+
+        private QuarterBuilding? NearestPlace()
+        {
+            QuarterBuilding? best = null;
+            float bestDist = 78f;
+            foreach (QuarterBuildingLayout b in Layout.Buildings)
+            {
+                Vector2 front =
+                    CityQuarterView.FrontPointPublic(b);
+                float d = Vector2.Distance(
+                    _rt.anchoredPosition, front);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = b.Kind;
+                }
+            }
+            return best;
+        }
+
+        private void UpdateProximity()
+        {
+            QuarterBuilding? near = NearestPlace();
+            if (near == _nearBuilding) return;
+            _nearBuilding = near;
+            // 시작 위치가 업무장소 앞이라 처음부터 패널이
+            // 열리지 않게, 한 번 움직인 뒤부터 도달로 칩니다.
+            if (near.HasValue && _path.Count == 0 && _hasMoved)
+                OpenPanel(near.Value);
+            else if (!near.HasValue)
+                ClosePanel();
+        }
+
+        private void OpenPanel(QuarterBuilding kind)
+        {
+            ClosePanel();
+            if (Options == null ||
+                Options.Mode != QuarterMode.CityLife ||
+                Options.PlaceCommands == null || UiRoot == null)
+                return;
+            List<QuarterPlaceCommand> commands =
+                Options.PlaceCommands(kind);
+            if (commands == null || commands.Count == 0)
+            {
+                if (_hintCooldown <= 0f)
+                {
+                    TokenBubble.Show(_rt,
+                        L.Get("quarter_place_no_command"),
+                        new Color(1f, 0.97f, 0.88f, 0.96f),
+                        1.8f);
+                    _hintCooldown = 4f;
+                }
+                return;
+            }
+            QuarterBuildingLayout b = Layout.Find(kind);
+            string placeName = b == null ? kind.ToString()
+                : !string.IsNullOrEmpty(b.LabelOverride)
+                    ? b.LabelOverride : L.Get(b.LabelKey);
+            float height = 58f + commands.Count * 48f;
+            _panel = UiFactory.CreatePanel(UiRoot,
+                "PlaceCommandPanel",
+                new Color(0.08f, 0.07f, 0.05f, 0.94f));
+            _panel.anchorMin = new Vector2(0.5f, 0.5f);
+            _panel.anchorMax = new Vector2(0.5f, 0.5f);
+            _panel.pivot = new Vector2(0.5f, 0.5f);
+            // 장소 근처에 띄우되 아레나 밖으로 나가지 않게
+            Vector2 anchor = b != null ? b.Pos
+                : _rt.anchoredPosition;
+            float px = Mathf.Clamp(anchor.x, -400f, 400f);
+            float py = Mathf.Clamp(anchor.y - 150f,
+                -CityQuarterView.ArenaH / 2f + height / 2f + 6f,
+                CityQuarterView.ArenaH / 2f - height / 2f - 6f);
+            _panel.anchoredPosition = new Vector2(px, py);
+            _panel.sizeDelta = new Vector2(360f, height);
+            Text title = UiFactory.CreateText(_panel, "Title",
+                "📍 " + placeName + " — " +
+                L.Get("quarter_place_commands"),
+                18, UiFactory.Accent, TextAnchor.MiddleCenter);
+            title.fontStyle = FontStyle.Bold;
+            title.rectTransform.anchorMin =
+                new Vector2(0.5f, 1f);
+            title.rectTransform.anchorMax =
+                new Vector2(0.5f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition =
+                new Vector2(0f, -6f);
+            title.rectTransform.sizeDelta =
+                new Vector2(344f, 30f);
+            title.raycastTarget = false;
+            for (int i = 0; i < commands.Count; i++)
+            {
+                QuarterPlaceCommand cmd = commands[i];
+                Button btn = UiFactory.CreateButton(_panel,
+                    "PlaceCmd_" + i, cmd.Label, 16,
+                    cmd.Enabled ? UiFactory.Accent
+                        : UiFactory.PanelLight,
+                    () =>
+                    {
+                        ClosePanel();
+                        if (cmd.OnClick != null) cmd.OnClick();
+                    });
+                btn.interactable = cmd.Enabled;
+                RectTransform brt =
+                    btn.GetComponent<RectTransform>();
+                brt.anchorMin = new Vector2(0.5f, 1f);
+                brt.anchorMax = new Vector2(0.5f, 1f);
+                brt.pivot = new Vector2(0.5f, 1f);
+                brt.anchoredPosition =
+                    new Vector2(0f, -42f - i * 48f);
+                brt.sizeDelta = new Vector2(330f, 42f);
+            }
+            _panel.SetAsLastSibling();
+        }
+
+        private void ClosePanel()
+        {
+            if (_panel != null)
+            {
+                UnityEngine.Object.Destroy(_panel.gameObject);
+                _panel = null;
             }
         }
     }

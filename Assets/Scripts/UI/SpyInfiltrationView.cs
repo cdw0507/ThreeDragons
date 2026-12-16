@@ -317,6 +317,9 @@ namespace ThreeDragons.UI
             CityQuarterView.Render(_arena, layout,
                 new CityQuarterView.RenderOptions
                 {
+                    // 계략·첩보 타국 미션: 도시 명령 UI 금지.
+                    // 조사 구역·순찰·탈출 표현만 사용합니다.
+                    Mode = QuarterMode.SpyMission,
                     Night = true,
                     ShowLabels = false,
                     ShowPatrolRoutes = _intel >= 70,

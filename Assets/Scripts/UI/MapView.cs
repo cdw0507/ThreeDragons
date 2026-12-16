@@ -1174,9 +1174,33 @@ namespace ThreeDragons.UI
                 layout.Find(QuarterBuilding.Office);
             Vector2 officePos = officeLayout != null
                 ? officeLayout.Pos : new Vector2(0f, 160f);
+            // 조종 장수: 장수제 본인(같은 도시) 우선, 없으면
+            // 이 도시에 있는 플레이어 군주. 둘 다 없으면
+            // 건물 클릭 즉시 진입으로 폴백합니다.
+            Officer controllable = null;
+            if (_state.PlayerOfficer != null &&
+                _state.OfficersIn(captured.id).Contains(
+                    _state.PlayerOfficer))
+                controllable = _state.PlayerOfficer;
+            else
+            {
+                Officer ruler = _state.RulerOf(
+                    _state.PlayerFactionId);
+                if (ruler != null &&
+                    _state.OfficersIn(captured.id).Contains(ruler))
+                    controllable = ruler;
+            }
+            RectTransform capturedParent = parent;
+            GameObject capturedGo = go;
             CityQuarterView.Render(arena, layout,
                 new CityQuarterView.RenderOptions
                 {
+                    Mode = QuarterMode.CityLife,
+                    ControllableOfficerId = controllable != null
+                        ? controllable.id : null,
+                    PlaceCommands = kind => QuarterPlaceCommands(
+                        root, capturedParent, capturedGo, captured,
+                        kind, quarterCommoners, officePos),
                     ShowLabels = true,
                     State = _state,
                     CityId = captured.id,
@@ -1189,13 +1213,9 @@ namespace ThreeDragons.UI
                         HandleOfficerRaidBubble(root, captured,
                             officer, commoner, pos, watched,
                             showResult),
-                    Clickable = kind =>
-                        kind == QuarterBuilding.Market ||
-                        kind == QuarterBuilding.Tavern ||
-                        kind == QuarterBuilding.Academy ||
-                        kind == QuarterBuilding.Residence ||
-                        kind == QuarterBuilding.Office ||
-                        kind == QuarterBuilding.Palace,
+                    // 모든 건물이 이동 목표입니다. 도착하면
+                    // 장소 명령 패널이 활성화됩니다.
+                    Clickable = kind => true,
                     OnBuildingClick = kind =>
                     {
                         // 관청/궁전 건물 앞 약탈: 순찰병 최대 100명
@@ -1245,6 +1265,211 @@ namespace ThreeDragons.UI
         }
 
 
+
+        /// <summary>
+        /// 도시 생활 장소별 명령. 플레이어 장수가 장소 앞까지
+        /// 걸어가 닿거나 건물을 클릭해 도착하면 활성화됩니다.
+        /// 첩보 잠입(SpyMission)에서는 이 목록 자체가 호출되지
+        /// 않으므로 타국 미션 중 도시 명령이 뜨지 않습니다.
+        /// </summary>
+        private System.Collections.Generic.List<QuarterPlaceCommand>
+            QuarterPlaceCommands(RectTransform quarterRoot,
+                RectTransform parent, GameObject quarterGo,
+                City city, QuarterBuilding kind,
+                System.Collections.Generic.List<CityCommoner>
+                    commoners, Vector2 officePos)
+        {
+            var list =
+                new System.Collections.Generic.List<
+                    QuarterPlaceCommand>();
+            CityState cs;
+            _state.Cities.TryGetValue(city.id, out cs);
+            bool own = cs != null &&
+                cs.OwnerFactionId == _state.PlayerFactionId;
+            System.Action<System.Action> openVenue = show =>
+            {
+                Destroy(quarterGo);
+                show();
+            };
+            System.Action<string, int> venue = (labelKey, venueKind) =>
+                list.Add(new QuarterPlaceCommand
+                {
+                    Label = L.Get(labelKey),
+                    OnClick = () => openVenue(() =>
+                        CityLifeView.ShowVenue(parent, _state, city,
+                            venueKind, msg =>
+                            {
+                                RefreshColors();
+                                if (_onStateChanged != null)
+                                    _onStateChanged();
+                                ShowCity(city);
+                            })),
+                });
+            // 직접 미니게임 명령 (담당·완료·자금으로 활성 판정)
+            System.Action<string, GameState.CityCommand,
+                System.Action> manual =
+                (labelKey, command, show) =>
+            {
+                Officer executor = own
+                    ? _state.BestOfficerForCommand(city.id,
+                        _state.PlayerFactionId, command) : null;
+                bool done = cs != null &&
+                    _state.CityCommandDoneThisTurn(cs, command);
+                list.Add(new QuarterPlaceCommand
+                {
+                    Label = CommandLabelFor(L.Get(labelKey),
+                        GameState.CommandCost(command), executor,
+                        command, done),
+                    Enabled = own && !done && executor != null &&
+                        _state.PlayerFaction != null &&
+                        _state.PlayerFaction.Gold >=
+                            GameState.CommandCost(command),
+                    OnClick = () => openVenue(show),
+                });
+            };
+            System.Action<string, GameState.CityCommand> auto =
+                (labelKey, command) =>
+            {
+                Officer executor = own
+                    ? _state.BestOfficerForCommand(city.id,
+                        _state.PlayerFactionId, command) : null;
+                bool done = cs != null &&
+                    _state.CityCommandDoneThisTurn(cs, command);
+                list.Add(new QuarterPlaceCommand
+                {
+                    Label = CommandLabelFor(L.Get(labelKey),
+                        GameState.CommandCost(command), executor,
+                        command, done),
+                    Enabled = own && !done && executor != null &&
+                        _state.PlayerFaction != null &&
+                        _state.PlayerFaction.Gold >=
+                            GameState.CommandCost(command),
+                    OnClick = () =>
+                    {
+                        _state.ExecuteCityCommand(
+                            _state.PlayerFactionId, city.id, command,
+                            new System.Random());
+                        RefreshColors();
+                        if (_onStateChanged != null)
+                            _onStateChanged();
+                        Destroy(quarterGo);
+                        ShowCityQuarter(city);
+                    },
+                });
+            };
+            System.Action<RectTransform, string> back =
+                (par, msg) =>
+                {
+                    RefreshColors();
+                    if (_onStateChanged != null) _onStateChanged();
+                    ShowCity(city);
+                };
+
+            switch (kind)
+            {
+                case QuarterBuilding.Farm:
+                    manual("cmd_cultivate_manual",
+                        GameState.CityCommand.Cultivate, () =>
+                            FarmMinigameView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    auto("cmd_cultivate_auto",
+                        GameState.CityCommand.Cultivate);
+                    break;
+                case QuarterBuilding.Shops:
+                    manual("cmd_commerce_manual",
+                        GameState.CityCommand.Commerce, () =>
+                            CommerceRouletteView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    auto("cmd_commerce_auto",
+                        GameState.CityCommand.Commerce);
+                    break;
+                case QuarterBuilding.Market:
+                    venue("life_market", 0);
+                    manual("cmd_search_manual",
+                        GameState.CityCommand.Search, () =>
+                            SearchSlotView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    break;
+                case QuarterBuilding.Tavern:
+                    venue("life_tavern", 1);
+                    break;
+                case QuarterBuilding.Academy:
+                    venue("life_academy", 2);
+                    break;
+                case QuarterBuilding.Residence:
+                    list.Add(new QuarterPlaceCommand
+                    {
+                        Label = L.Get("life_residence"),
+                        OnClick = () => openVenue(() =>
+                            ResidenceView.Show(parent, _state, city,
+                                msg => back(parent, msg))),
+                    });
+                    break;
+                case QuarterBuilding.Barracks:
+                    manual("cmd_train_manual",
+                        GameState.CityCommand.Train, () =>
+                            TrainingMinigameView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    manual("cmd_train_yabawi",
+                        GameState.CityCommand.Train, () =>
+                            ShellGameView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    manual("cmd_conscript_manual",
+                        GameState.CityCommand.Conscript, () =>
+                            GemConscriptView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    auto("cmd_train_auto",
+                        GameState.CityCommand.Train);
+                    break;
+                case QuarterBuilding.Warehouse:
+                    manual("cmd_develop_manual",
+                        GameState.CityCommand.Develop, () =>
+                            JuiceSortView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    auto("cmd_develop",
+                        GameState.CityCommand.Develop);
+                    break;
+                case QuarterBuilding.Office:
+                case QuarterBuilding.Palace:
+                    manual("cmd_security_manual",
+                        GameState.CityCommand.Pacify, () =>
+                            SecurityDefenseView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    auto("cmd_pacify",
+                        GameState.CityCommand.Pacify);
+                    list.Add(new QuarterPlaceCommand
+                    {
+                        Label = L.Get("prison_title") + " (" +
+                            _state.PrisonOccupancyOf(city.id) +
+                            "/" + _state.PrisonCapacityOf(city.id) +
+                            ")",
+                        OnClick = () => openVenue(() =>
+                            PrisonView.Show(parent, _state, city,
+                                msg => back(parent, msg))),
+                    });
+                    if (commoners != null && commoners.Count > 0)
+                        list.Add(new QuarterPlaceCommand
+                        {
+                            Label = L.Get(
+                                "quarter_office_raid"),
+                            OnClick = () => ShowCommonerPanel(
+                                quarterRoot, city, commoners[0],
+                                officePos, true),
+                        });
+                    break;
+                case QuarterBuilding.Houses:
+                    auto("cmd_pacify",
+                        GameState.CityCommand.Pacify);
+                    manual("cmd_search_manual",
+                        GameState.CityCommand.Search, () =>
+                            SearchSlotView.Show(parent, _state,
+                                city, msg => back(parent, msg)));
+                    break;
+                default:
+                    break; // 랜드마크·성문: 명령 없음
+            }
+            return list;
+        }
 
         /// <summary>
         /// 도시 전경 장수 약탈 말풍선 처리. 클릭(watched)이면
