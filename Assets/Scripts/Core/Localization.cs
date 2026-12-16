@@ -1104,6 +1104,7 @@ namespace ThreeDragons.Core
             { "quarter_work_shops", new[] { "상가를 둘러보자.", "Look over the shops." } },
             { "quarter_work_office", new[] { "관청 업무를 보자.", "Office work to do." } },
             { "quarter_work_houses", new[] { "민가를 살펴보자.", "Check on the houses." } },
+            { "quarter_raid_think_maybe", new[] { "약탈할까..?", "Should I raid..?" } },
             { "quarter_raid_think_wife", new[] { "저 여인을 처로 삼으면…", "If I took her as a wife…" } },
             { "quarter_raid_think_gold", new[] { "저 자의 소지금이 탐나는군…", "That purse looks tempting…" } },
             { "quarter_help_bubble", new[] { "도와주세요!", "Help me!" } },

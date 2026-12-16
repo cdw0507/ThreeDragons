@@ -154,6 +154,22 @@ def salary_of(f, o):
         return 96 - o.grade * 8 if o.grade else 8
     return 12 + merit_tier(o.merit) * 10
 
+def low_rank_poor_warrior(o):
+    # GameState.IsLowRankPoorWarrior와 동일: 직급 낮고
+    # (종사·부장) 돈 적고(개인돈 80 미만) 무력>지력.
+    return (o.might > o.intel and o.personal < 80 and
+            o.rank_tier <= 1)
+
+def commoner_raid_preference(o):
+    # GameState.CommonerRaidPreference와 동일(%)
+    if low_rank_poor_warrior(o):
+        return 75
+    if o.might > o.intel and o.personal < 80:
+        return 55
+    if o.rank_tier >= 3 and o.personal >= 150:
+        return 20
+    return 40
+
 def raid_action_chance(o, f, officers):
     # GameState.RaidActionChance와 동일식(매력 직접 항 없음)
     # 필요 기반 동기: 처가 없으면 가문·후계 필요로 약탈
@@ -185,8 +201,12 @@ def raid_action_chance(o, f, officers):
     warrior = max(-3, min(3, int(o.might - o.intel) // 10))
     if warrior > 0 and pressure >= 12 and o.trust < 50:
         warrior += 2  # 타국/중립 약탈 기회를 더 찾아다님
+    # 직급 낮고 돈 적은 무장은 녹봉이 적고 잃을 직급도
+    # 작아 민간인 약탈 유인이 큼(경쟁구도 상한은 아래 유지)
+    low_rank_poor = 4 if low_rank_poor_warrior(o) else 0
     c = (1 + pressure // 3 +
          max(0, 60 - o.trust) // 8 + need + warrior +
+         low_rank_poor +
          (2 if o.personal < 80 else 0) +
          (1 if o.private < 600 else 0) +
          (-3 if satiated else 0))
@@ -543,10 +563,12 @@ def run(rng, years, commoners=True, old_ai=False):
                     f.raids_king += 1
                 else:
                     f.raids_nonking += 1
-                # 도시 백성 약탈: 행위의 40%가 백성 대상.
+                # 도시 백성 약탈 선호도: 직급 낮고 돈 적은
+                # 무장은 75%, 그 외는 조건별 20~55%.
                 # 구방식은 전부 자국, 신방식은 적국/중립 우선,
                 # 자국은 신뢰도<40·소지금>=50일 때 8%만.
-                is_commoner = commoners and rng.random() < 0.40
+                is_commoner = commoners and rng.random() * 100 < \
+                    commoner_raid_preference(o)
                 own_commoner = False
                 if is_commoner:
                     f.commoner_raids += 1

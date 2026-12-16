@@ -1092,6 +1092,9 @@ namespace ThreeDragons.UI
                 int propensity = Math.Max(0, 60 - trust) / 4 +
                     Math.Max(0, warrior) / 6 +
                     (spouses == 0 ? 6 : spouses >= 2 ? -4 : 0) +
+                    // 직급 낮고 돈 적은 무장의 민간인 선호 유인
+                    (options.State.IsLowRankPoorWarrior(officer)
+                        ? 4 : 0) +
                     options.State.RaidActionChance(officer,
                         factionId) / 2;
                 var mover = token.gameObject
@@ -1150,6 +1153,19 @@ namespace ThreeDragons.UI
                         options.State.PlayerFactionId).id ==
                         officer.id))
                     mover.RaidPropensity = 0;
+                // 조우 전 고민 말풍선 대상: 직급 낮고 돈이
+                // 적으며 지력보다 무력이 높은 무장형 장수.
+                // 실제로 약탈 장면으로 이어질 수 있는 경우에만
+                // 띄워, 생각만 하고 사라지는 예고가 됩니다.
+                QuarterBuildingLayout officeLayout =
+                    layout.Find(QuarterBuilding.Office) ??
+                    layout.Find(QuarterBuilding.Palace);
+                mover.OfficePos = officeLayout != null
+                    ? officeLayout.Pos : new Vector2(0f, 160f);
+                mover.ThinkRaid =
+                    options.State.IsLowRankPoorWarrior(officer) &&
+                    !mover.Restraining &&
+                    mover.RaidPropensity >= 8;
                 idx++;
             }
         }
@@ -1529,10 +1545,14 @@ namespace ThreeDragons.UI
         public Officer Officer;
         public bool Restraining;
         public string RestraintLine = "";
+        // 돈 적고 무력>지력인 무장형: 조우 전 "약탈할까..?"
+        public bool ThinkRaid;
+        public Vector2 OfficePos = new Vector2(0f, 160f);
         public Action<Officer, CityCommoner, Vector2, bool,
             Action<string>> OnRaid;
         private bool _raidPending;
         private float _restraintCooldown;
+        private float _thinkCooldown;
         private int _next = 1;
         private float _dwellLeft;
         private float _raidCooldown;
@@ -1558,11 +1578,12 @@ namespace ThreeDragons.UI
             float dt = Time.unscaledDeltaTime;
             _raidCooldown -= dt;
             _restraintCooldown -= dt;
+            _thinkCooldown -= dt;
             if (_raidPending) return;
             if (_dwellLeft > 0f)
             {
                 _dwellLeft -= dt;
-                CheckRaidOpportunity();
+                CheckRaidOpportunity(false);
                 return;
             }
             Vector2 target = Points[_next % Points.Length];
@@ -1594,10 +1615,10 @@ namespace ThreeDragons.UI
                     Time.unscaledTime * 7f + Phase * 20f)) * 0.6f;
                 _rt.anchoredPosition = pos;
             }
-            CheckRaidOpportunity();
+            CheckRaidOpportunity(true);
         }
 
-        private void CheckRaidOpportunity()
+        private void CheckRaidOpportunity(bool moving)
         {
             if (_raidPending || transform.parent == null) return;
             if (_commoners == null)
@@ -1609,8 +1630,52 @@ namespace ThreeDragons.UI
                     continue;
                 RectTransform crt = commoner
                     .GetComponent<RectTransform>();
-                if (Vector2.Distance(_rt.anchoredPosition,
-                        crt.anchoredPosition) > 95f) continue;
+                float distance = Vector2.Distance(
+                    _rt.anchoredPosition, crt.anchoredPosition);
+                if (distance > 95f)
+                {
+                    // 조우 전 예고: 돈 적고 무력>지력인 무장형
+                    // 장수의 이동 동선이 관청에서 떨어진 민간인과
+                    // 겹치기 시작하면 머리 위에 "약탈할까..?"가
+                    // 잠깐 떴다 사라집니다. 실제 조우(95px)보다
+                    // 먼저 끝나도록 전방 150~330px 구간에서만
+                    // 표시하고, 쿨다운으로 반복 표시를 막습니다.
+                    if (moving && ThinkRaid &&
+                        _thinkCooldown <= 0f &&
+                        _raidCooldown <= 0f &&
+                        Vector2.Distance(crt.anchoredPosition,
+                            OfficePos) >= 300f &&
+                        Vector2.Distance(_rt.anchoredPosition,
+                            OfficePos) >= 240f &&
+                        Points != null && Points.Length >= 2)
+                    {
+                        Vector2 heading = Points[
+                            _next % Points.Length] -
+                            _rt.anchoredPosition;
+                        Vector2 relative = crt.anchoredPosition -
+                            _rt.anchoredPosition;
+                        if (heading.sqrMagnitude > 1f)
+                        {
+                            heading.Normalize();
+                            float ahead = Vector2.Dot(
+                                relative, heading);
+                            float side = Mathf.Abs(
+                                relative.x * heading.y -
+                                relative.y * heading.x);
+                            if (ahead >= 150f &&
+                                ahead <= 330f && side <= 115f)
+                            {
+                                TokenBubble.Show(_rt,
+                                    L.Get(
+                                        "quarter_raid_think_maybe"),
+                                    new Color(1f, 0.96f, 0.78f,
+                                        0.97f), 1.5f);
+                                _thinkCooldown = 12f;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // 칭왕 이상 경쟁구도 장수: 지나치며 자제 장면
                 if (Restraining)
                 {

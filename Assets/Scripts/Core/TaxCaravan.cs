@@ -890,7 +890,10 @@ namespace ThreeDragons.Core
                         if (kv.Value == faction.Id) imprisoned++;
                     bool prisonRisk = imprisoned >=
                         Math.Max(1, officers / 8);
-                    if (!prisonRisk && rng.Next(100) < 40)
+                    // 민간인 선호도: 직급 낮고 돈 적은 무장은
+                    // 상인단보다 가까운 민간인을 먼저 노립니다.
+                    if (!prisonRisk && rng.Next(100) <
+                        state.CommonerRaidPreference(actor))
                     {
                         string actorCityId;
                         state.OfficerCity.TryGetValue(actor.id,

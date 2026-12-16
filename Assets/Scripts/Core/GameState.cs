@@ -3991,6 +3991,41 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
+        /// 직급이 낮고(종사·부장) 돈이 적으며(개인돈 80 미만)
+        /// 지력보다 무력이 높은 무장형 장수인지 여부. 녹봉이
+        /// 적고 잃을 직급도 작아, 민간인 약탈의 유인이 가장
+        /// 크게 작용하는 부류입니다.
+        /// </summary>
+        public bool IsLowRankPoorWarrior(Officer officer)
+        {
+            return officer != null && officer.stats != null &&
+                officer.stats.might > officer.stats.intelligence &&
+                PersonalGoldOf(officer.id) < 80 &&
+                RankTierOf(officer.id) <= 1;
+        }
+
+        /// <summary>
+        /// 약탈 행위를 하기로 한 AI 장수가 상인단보다 도시
+        /// 민간인을 먼저 노릴 선호도(%). 직급 낮고 돈 적은
+        /// 무장은 가까운 민간인을 선호하고(75%), 직급이
+        /// 높고 돈이 넉넉하면 민간인을 피합니다(20%).
+        /// </summary>
+        public int CommonerRaidPreference(Officer officer)
+        {
+            if (officer == null || officer.stats == null)
+                return 40;
+            if (IsLowRankPoorWarrior(officer)) return 75;
+            bool warrior = officer.stats.might >
+                officer.stats.intelligence;
+            bool poor = PersonalGoldOf(officer.id) < 80;
+            if (warrior && poor) return 55;
+            if (RankTierOf(officer.id) >= 3 &&
+                PersonalGoldOf(officer.id) >= 150)
+                return 20;
+            return 40;
+        }
+
+        /// <summary>
         /// AI 장수가 이번 달 약탈 행위를 선택할 확률(%).
         /// 매력이 낮다는 것만으로는 약탈하지 않습니다. 동인은
         /// 필요(장수 부족 압박·미혼·개인돈 부족)와 잃을 것의
@@ -4046,8 +4081,15 @@ namespace ThreeDragons.Core
             bool satiated = spouses > 0 &&
                 PersonalGoldOf(officer.id) >= 150 &&
                 OfficerLife.PrivateTroopsOf(this, officer.id) >= 1000;
+            // 직급 낮고 돈 적은 무장은 녹봉이 적고 잃을
+            // 직급도 작아 민간인 약탈 유인이 큽니다. 단,
+            // 아래 진급 경쟁구도에 들면 이 유인보다 탈락
+            // 위험이 커서 자제 상한이 그대로 적용됩니다.
+            int lowRankPoorWarrior =
+                IsLowRankPoorWarrior(officer) ? 4 : 0;
             int chance = 1 + pressure / 3 +
                 Math.Max(0, 60 - trust) / 8 + need + warrior +
+                lowRankPoorWarrior +
                 (PersonalGoldOf(officer.id) < 80 ? 2 : 0) +
                 (OfficerLife.PrivateTroopsOf(this, officer.id) < 600
                     ? 1 : 0) +
