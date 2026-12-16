@@ -108,7 +108,11 @@ def buildings(c):
         (5, "market", (125+com*.55, 75+com*.35), 3+com//12, None),
         (6, "tavern", (120+morale*.45+com*.15, 75+morale*.3),
          2+morale//34, None),
-        (7, "residence", (170+imp*14, 70+imp*4), imp, None),
+        (7, "residence", (min(170+imp*14,
+                               min(280,(235 if c["capital"] else 195)+imp*9)-28),
+                          min(70+imp*4,
+                              min(170,(140 if c["capital"] else 115)+imp*6)-30)),
+         imp, None),
         (8, "houses", (170+dev*.8, 68+dev*.22), houses, None),
         (9, "academy", (130+dev*.5, 62+dev*.22),
          3+dev//14+com//20, None),
@@ -122,7 +126,50 @@ def buildings(c):
         size = (min(size[0], SLOT_MAX[slot][0]), min(size[1], SLOT_MAX[slot][1]))
         out.append({"slot": slot, "kind": kind, "pos": SLOT_POS[slot],
                     "size": size, "detail": detail, "label": label})
+    # 플레이어 자택 = 직급 크기: 하위(계급0~1)는 민가와 같은
+    # 크기, 오를수록 커지되 관청/궁전보다 항상 작음.
+    if c.get("player_home"):
+        rank = c.get("home_rank", 1)  # 6=군주
+        scale = 1.20 if rank >= 6 else 1.0 if rank <= 1 else \
+            1.04 if rank == 2 else 1.08 if rank == 3 else \
+            1.12 if rank == 4 else 1.16
+        office = out[0]["size"]; houses = out[8]["size"]
+        res = out[7]
+        res["size"] = (min(SLOT_MAX[7][0], houses[0]*scale, office[0]-28),
+                       min(SLOT_MAX[7][1], houses[1]*scale, office[1]-30))
+        res["detail"] = 9 if rank >= 6 else 2 if rank <= 1 else \
+            4 if rank == 2 else 5 if rank == 3 else 7 if rank == 4 else 8
     return out
+
+
+def house_unit_rects(detail):
+    """CityQuarterView.HouseUnitRects와 동일: 소/중/대 혼합.
+    (x, y, w, h, tier) 건물 내부 비율, y는 아래 기준."""
+    units = max(3, min(12, detail))
+    pattern = [2, 0, 1, 0, 1, 2, 0, 2, 1, 0, 1, 2]
+    rows = 1 if units <= 4 else 2
+    rects = []
+    idx = 0
+    for r in range(rows):
+        in_row = (units + rows - 1)//rows if r == 0 else \
+            units - (units + rows - 1)//rows
+        if in_row <= 0:
+            continue
+        weights = [0.78 if pattern[(idx+i) % 12] == 0 else
+                   1.0 if pattern[(idx+i) % 12] == 1 else 1.32
+                   for i in range(in_row)]
+        row_h = 0.80/rows
+        row_bottom = 0.08 + (rows-1-r)*row_h
+        x = 0.04
+        avail = 0.92 - 0.012*(in_row-1)
+        for i in range(in_row):
+            t = pattern[idx % 12]
+            w = avail*weights[i]/sum(weights)
+            h = row_h*(0.68 if t == 0 else 0.84 if t == 1 else 1.0)
+            rects.append((x, row_bottom, w, h, t))
+            x += w + 0.012
+            idx += 1
+    return rects
 
 
 
@@ -247,11 +294,10 @@ def draw_building(img, d, b, night, season="summer", player_home=False):
         d.line([cx-26*S,cy-8*S,cx+26*S,cy-8*S],fill=(107,77,46),width=max(2,int(4*S)))
         d.ellipse([cx-11*S,cy-52*S,cx+11*S,cy-30*S],fill=(224,194,122))
     elif kind=="houses":
-        units=max(2,min(14,b["detail"])); cols=units if units<=5 else 5 if units<=10 else 7
-        rows=math.ceil(units/cols)
-        for i in range(units):
-            c,r=i%cols,i//cols; uw,uh=w/cols,(h-18)/rows
-            hall(d,x-w/2+uw/2+c*uw,y+h/2-uh/2-12-r*uh,uw-8,uh-8,season,night,False)
+        # 소·중·대 민가가 섞인 동네 (게임과 같은 배치)
+        for fx,fy,fw,fh,tier_u in house_unit_rects(b["detail"]):
+            hall(d,x+(fx+fw/2-.5)*w,y+(fy+fh/2-.5)*h,
+                 fw*w-4,fh*h-4,season,night,tier_u==2)
     elif kind=="gate":
         rect(d,x,y-12,w,96,(133,128,120))
         for i in range(10): rect(d,x-w/2+18+i*(w-30)/9,y+42,18,16,(120,115,108))
@@ -262,6 +308,12 @@ def draw_building(img, d, b, night, season="summer", player_home=False):
         for f in range(2+tier):
             wd=190-f*34
             hall(d,x,y-h/2+34+f*46,wd,54,season,night,f==1+tier,roof_col,(158,56,41))
+    elif kind=="residence" and b["detail"]<=2:
+        # 하위직급 자택: 민가 한 채와 같은 모습·크기
+        hall(d,x,y-2,w-24,h-10,season,night,player_home,roof_col,pillar)
+        rect(d,x,y-h/2+14,w,16,(224,204,168))
+        rect(d,x,y-h/2+24,w+8,7,roof_col)
+        tree(d,x-w/2+26,y-h/2+40,season)
     else:
         if tier>=1:
             hall(d,x-w/2+52,y-8,96,104,season,night,False)
@@ -481,11 +533,11 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
     cx, cy = xy(x, y)
     frame = (abs(int(x*3+y)) % 4)
     if patrol:
-        draw_figure(d,cx,cy,"patrol",(77,97,158),0.32,frame); label=name
+        draw_figure(d,cx,cy,"patrol",(77,97,158),0.225,frame); label=name
     elif officer or player:
         if player:
-            d.ellipse([cx-20*S,cy+18*S,cx+20*S,cy+28*S],outline=(115,217,255),width=max(3,int(4*S)))
-        draw_figure(d,cx,cy,"officer",(92,110,160) if not player else (70,140,90),0.34,frame)
+            d.ellipse([cx-15*S,cy+13*S,cx+15*S,cy+21*S],outline=(115,217,255),width=max(3,int(4*S)))
+        draw_figure(d,cx,cy,"officer",(92,110,160) if not player else (70,140,90),0.24,frame)
         label=("★ " if player else "")+name
     else:
         kind=typ or ("merchant_female" if name.startswith("상인") and female else
@@ -494,28 +546,28 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
         color={"merchant_male":(184,115,41),"merchant_female":(46,140,128),
                "citizen_female":(199,107,133),"citizen_male":(82,112,158),
                "residence_woman":(204,122,148)}[kind]
-        draw_figure(d,cx,cy,kind,color,0.29 if kind=="residence_woman" else 0.32,frame)
+        draw_figure(d,cx,cy,kind,color,0.20 if kind=="residence_woman" else 0.225,frame)
         if kind.startswith(("merchant","citizen")):
-            merchant=kind.startswith("merchant"); br=int(9*S); bx,by=cx+14*S,cy-18*S
+            merchant=kind.startswith("merchant"); br=int(8*S); bx,by=cx+11*S,cy-13*S
             d.ellipse([bx-br,by-br,bx+br,by+br],fill=(140,82,13) if merchant else (41,71,107),outline="white",width=max(1,int(2*S)))
             d.text((bx,by),"상" if merchant else "민",font=font(10,True),fill="white",anchor="mm")
         label=name
     lw = 42 if name.startswith(("상인", "시민")) else 32
-    d.rounded_rectangle([cx-lw*S, cy+24*S, cx+lw*S, cy+42*S], radius=6, fill=(0, 0, 0, 150))
-    d.text((cx, cy+33*S), label, font=font(12, officer), fill="white", anchor="mm")
+    d.rounded_rectangle([cx-lw*S, cy+17*S, cx+lw*S, cy+35*S], radius=6, fill=(0, 0, 0, 150))
+    d.text((cx, cy+26*S), label, font=font(12, officer), fill="white", anchor="mm")
     if bubble:
         # Portrait only inside the dialogue bubble (officers).
         has_portrait = (officer or player) and oid
         pw = 52*S if has_portrait else 0
         tw = max(120, len(bubble)*17) * S + pw
-        bx0,bx1=cx-tw/2,cx+tw/2; by0,by1=cy-66*S,cy-26*S
+        bx0,bx1=cx-tw/2,cx+tw/2; by0,by1=cy-58*S,cy-20*S
         d.rounded_rectangle([bx0,by0,bx1,by1],radius=10,fill=(255,248,220),outline=(180,140,60),width=max(2,int(2*S)))
         d.polygon([(cx-8*S,by1),(cx+8*S,by1),(cx,by1+10*S)],fill=(255,248,220))
         if has_portrait:
             img.paste(portrait(oid,int(40*S)),(int(bx0+6*S),int(by0+1*S)))
             d=ImageDraw.Draw(img,"RGBA")
             d.rectangle([bx0+6*S,by0+1*S,bx0+46*S,by0+41*S],outline=(180,140,60),width=max(2,int(2*S)))
-        d.text((cx+pw/2, cy-46*S), bubble, font=font(15, True), fill=(60,40,20), anchor="mm")
+        d.text((cx+pw/2, cy-39*S), bubble, font=font(15, True), fill=(60,40,20), anchor="mm")
 
 def render(c, filename):
     night = c.get("night", False)
@@ -703,8 +755,8 @@ PATROLS6 = [
 
 SCENES = [
     dict(title="대도시 · 낙양 (수도) — 발전도 95",
-         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
-         importance=5, capital=True, template="capital", water=True, seed=11, player_home=True,
+         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 걷는 장수·상인·시민(건물 비율) · 민가 소·중·대 · ★내 자택(직급 크기)",
+         importance=5, capital=True, template="capital", water=True, seed=11, player_home=True, home_rank=4,
          cultivation=90, commerce=92, security=88, training=85,
          development=95, morale=82, troops=12000, landmark="백마사",
          people=[("player", -70, 55, "관우", "guan_yu", 0, "상가를 둘러보자."),
@@ -721,8 +773,8 @@ SCENES = [
                    ("merchant_female",362,55,"상인 이옥","female_12",0,"도와주세요!")
                    for c in COMMON] + PATROLS6),
     dict(title="중도시 · 하내 — 발전도 55",
-         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
-         importance=3, capital=False, template="plain", water=True, seed=22, player_home=True,
+         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 걷는 장수·상인·시민(건물 비율) · 민가 소·중·대 · ★내 자택(직급 크기)",
+         importance=3, capital=False, template="plain", water=True, seed=22, player_home=True, home_rank=6,
          cultivation=55, commerce=52, security=55, training=50,
          development=55, morale=62, troops=4500,
          people=[("player", 0, -95, "유비", "liu_bei", 0, "관청 업무를 보자."),
@@ -734,9 +786,9 @@ SCENES = [
                    ("residence_woman", -382, -178, "하녀", None, 0, None)]
                 + COMMON[:7] + PATROLS6[:4]),
     dict(title="소도시 · 삭방 (변경) — 발전도 22",
-         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
+         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 걷는 장수·상인·시민(건물 비율) · 민가 소·중·대 · ★내 자택(직급 크기)",
          importance=2, capital=False, template="frontier", water=True,
-         mountains=True, seed=33, player_home=True, cultivation=25, commerce=20, security=30,
+         mountains=True, seed=33, player_home=True, home_rank=1, cultivation=25, commerce=20, security=30,
          training=35, development=22, morale=48, troops=1200,
          people=[("player", -330, 55, "마초", "ma_chao", 0, "약탈할까..?"),
                  ("officer", -402, 55, "방덕", "pang_de", 0, None),
@@ -766,7 +818,7 @@ for _season, _label, _months in [
     _scene = copy.deepcopy(SCENES[1])
     _scene["season"] = _season
     _scene["title"] = f"계절 · 하내 {_label} — 발전도 55"
-    _scene["subtitle"] = _months + " · 순찰 4명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택"
+    _scene["subtitle"] = _months + " · 순찰 4명 · 걷는 장수·상인·시민(건물 비율) · 민가 소·중·대 · ★내 자택(직급 크기)"
     SCENES.append(_scene)
 
 if __name__ == "__main__":

@@ -102,7 +102,11 @@ def generate(city, stats, is_capital):
     add(4, "Warehouse", 170 + (com + dev) * 0.4, 80 + dev * 0.3)
     add(5, "Market", 125 + com * 0.55, 75 + com * 0.35)
     add(6, "Tavern", 120 + morale * 0.45 + com * 0.15, 75 + morale * 0.3)
-    add(7, "Residence", 170 + imp * 14, 70 + imp * 4)
+    office_w = min(280, (235 if is_capital else 195) + imp * 9)
+    office_h = min(170, (140 if is_capital else 115) + imp * 6)
+    # 자택은 관청/궁전보다 작게 (직급 크기 조정 때도 동일 상한)
+    add(7, "Residence", min(170 + imp * 14, office_w - 28),
+        min(70 + imp * 4, office_h - 30))
     add(8, "Houses", 170 + dev * 0.8, 68 + dev * 0.22)
     add(9, "Academy", 130 + dev * 0.5, 62 + dev * 0.22)
     if city["id"] in LANDMARKS:
@@ -385,6 +389,13 @@ def find_road_path(buildings, start, goal):
     return result
 
 
+def house_unit_tiers(detail):
+    """CityQuarterView.HouseUnitRects와 같은 소/중/대 패턴."""
+    units = max(3, min(12, detail))
+    pattern = [2, 0, 1, 0, 1, 2, 0, 2, 1, 0, 1, 2]
+    return [pattern[i % len(pattern)] for i in range(units)]
+
+
 def movement_errors(city_id, buildings):
     """장수 업무 순환·시민 민가↔상가 동선이 건물 내부를
     지나는지 검사. 중심점이 건물 사각형에 들어가면 실패."""
@@ -419,7 +430,7 @@ def movement_errors(city_id, buildings):
     # 시민: 차선 4종 x 민가→상가 (중간점 차선 오프셋 포함)
     houses, shops = by_kind["Houses"], by_kind["Shops"]
     for lane in (-24, -8, 8, 24):
-        start = (houses[1] + lane, houses[2] + houses[4] / 2 + 20)
+        start = (houses[1] + lane, houses[2] - houses[4] / 2 - 20)
         goal = (shops[1] + lane, shops[2] - shops[4] / 2 - 20)
         points = [start]
         for wp in find_road_path(buildings, start, goal):
@@ -457,6 +468,20 @@ def main():
                 imp = max(1, min(5, city["importance"]))
                 plan = patrol_plan(imp, stats[2], stats[4],
                                    is_capital)
+                by_kind = {}
+                for b in buildings:
+                    by_kind.setdefault(b[0], b)
+                office_b = by_kind.get("Office") or by_kind.get("Palace")
+                res_b = by_kind["Residence"]
+                if res_b[3] >= office_b[3] or res_b[4] >= office_b[4]:
+                    errors.append(
+                        f"{city['id']} residence {res_b[3]}x{res_b[4]} "
+                        f"not smaller than office "
+                        f"{office_b[3]}x{office_b[4]}")
+                houses_detail = 3 + stats[4] // 12 + imp + stats[5] // 25
+                if set(house_unit_tiers(houses_detail)) != {0, 1, 2}:
+                    errors.append(
+                        f"{city['id']} houses not mixed small/med/large")
                 if sum(plan) > 6 or max(plan) > 2 or min(plan) < 1:
                     errors.append(
                         f"{city['id']} patrol plan {plan} over cap")
