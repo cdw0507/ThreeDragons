@@ -43,6 +43,18 @@
   (가족 처우 확률에만 신뢰도·매력이 남습니다.)
 - 부인이 여럿이면 배우자마다 매달 따로 임신 판정을 굴려
   자식이 많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한).
+- 혼인율 분해(2026-12-16 진단): 소국은 약탈/장수·년이
+  대국의 약 5배인데도 혼인률(배우자 1명 이상 비율)은
+  10년 1.6배에 그쳤습니다. 이유는 (1) 세력당 월 상한
+  1회가 소국에만 걸리고, (2) 약탈 배우자가 이미 기혼인
+  장수에게 반복 배정돼 처/장수만 오르고 혼인률은 포화되며,
+  (3) 대국은 성인 딸 주선이 아버지 수에 비례해 장수당
+  같은 속도로 미혼자를 결혼시키고, (4) 시뮬레이터에만 있던
+  무작위 혼인·군주 포로 경로가 전 세력 혼인률을 끌어올려
+  비율을 압축했습니다. 조정은 행위 기반입니다: 미혼 장수가
+  처를 얻으려 약탈에 먼저 자원하고(상한 슬롯 우선), 기혼
+  장수는 여자 백성보다 소지금 약탈을 노리며, 시뮬레이터
+  전용 경로는 기본 끕니다(SIM_ONLY_PATHS=1로 재현).
 - 같은 세력 안 성인 딸 혼인: 36세 이상 장수 중 55%가 성인
   딸 보유(HasAdultDaughter 근사), 아버지마다 월 1.5% 주선,
   성립 확률 약 50%(MarriageProposalChance 근사), 미혼 장수
@@ -57,7 +69,13 @@
 
 사용법: python3 tools/simulate_marriage.py [--seeds 300] [--years 30]
 """
-import argparse, math, random, statistics
+import argparse, math, os, random, statistics
+CAP_MODE=os.environ.get('CAP_MODE','faction')  # faction|none
+UNMARRIED_BONUS=int(os.environ.get('UNMARRIED_BONUS','2'))
+UNMARRIED_FIRST=os.environ.get('UNMARRIED_FIRST','1')=='1'
+MARRIED_FEMALE=float(os.environ.get('MARRIED_FEMALE','0.20'))
+DAUGHTER_UNMARRIED_FIRST=os.environ.get('DAUGHTER_UNMARRIED_FIRST','1')=='1'
+SIM_ONLY_PATHS=os.environ.get('SIM_ONLY_PATHS','0')=='1'  # 게임에 없는 군주포로/무작위 혼인
 
 FACTION_SIZES = [90, 70, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 8]
 
@@ -129,7 +147,7 @@ def raid_action_chance(o, f, officers):
     # GameState.RaidActionChance와 동일식(매력 직접 항 없음)
     c = (1 + scarcity_pressure(officers) // 3 +
          max(0, 60 - o.trust) // 8 +
-         (2 if o.spouses == 0 else 0) +
+         (UNMARRIED_BONUS if o.spouses == 0 else 0) +
          (2 if o.personal < 80 else 0))
     if (f.title_rank >= 1 and f.officers and
             o is not f.officers[0] and o.competition):
@@ -195,7 +213,10 @@ class Faction:
                  "raid_wins", "spouses_from_raids", "commoner_raids",
                  "spouses_from_commoners", "born", "imprisonments",
                  "own_commoner_raids", "max_prisoners", "title_rank",
-                 "daughter_marriages",
+                 "daughter_marriages", "female_targets",
+                 "family_present", "seize_wins",
+                 "spouses_to_unmarried", "daughter_to_unmarried",
+                 "other_spouses", "caravan_raids",
                  "raids_king", "raids_nonking",
                  "officer_months_king", "officer_months_nonking",
                  "matured", "neighbor_power", "terrain",
@@ -215,6 +236,13 @@ class Faction:
         self.commoner_raids = 0
         self.spouses_from_commoners = 0
         self.daughter_marriages = 0
+        self.female_targets = 0
+        self.family_present = 0
+        self.seize_wins = 0
+        self.spouses_to_unmarried = 0
+        self.daughter_to_unmarried = 0
+        self.other_spouses = 0
+        self.caravan_raids = 0
         self.raids_king = self.raids_nonking = 0
         self.officer_months_king = 0
         self.officer_months_nonking = 0
@@ -431,7 +459,9 @@ def run(rng, years, commoners=True, old_ai=False):
             elif f.title_rank == 1 and rng.random() < 0.02:
                 f.title_rank = 2
             # --- 약탈 행위 (행위 빈도만 세력 규모에 따라 다름) ---
-            cap = min(4, 1 + n // 25)
+            cap = (999 if CAP_MODE=='none' else
+                   1 + scarcity_pressure(n) // 18 if CAP_MODE=='scarcity'
+                   else min(4, 1 + n // 25))
             done = 0
             prisoners_now = sum(o.prison_until > month
                                 for o in f.officers)
@@ -451,6 +481,8 @@ def run(rng, years, commoners=True, old_ai=False):
                 cap = 0  # 수감자 많으면 그 달 약탈 쉼
             order = list(f.officers)
             rng.shuffle(order)
+            if UNMARRIED_FIRST:
+                order.sort(key=lambda o: o.spouses > 0)
             for o in order:
                 if done >= cap:
                     break
@@ -493,8 +525,9 @@ def run(rng, years, commoners=True, old_ai=False):
                     if own_commoner:
                         f.own_commoner_raids += 1
                     female = rng.random() < (0.85 if o.spouses == 0
-                                             else 0.50)
+                                             else MARRIED_FEMALE)
                 else:
+                    f.caravan_raids += 1
                     escort = rng.uniform(350, 850)
                     female = False
                     enemy_target = rng.random() < 0.35
@@ -510,17 +543,28 @@ def run(rng, years, commoners=True, old_ai=False):
                                     int(escort / 2))
                     if is_commoner:
                         # 여자 백성 본인이 처우 대상(35% 관문 없음)
-                        if female and rng.random() * 100 < \
-                                family_seize_chance(o.trust, o.charm):
-                            add_spouse(o, rng, month, "daughter")
-                            f.spouses_from_raids += 1
-                            f.spouses_from_commoners += 1
+                        if female:
+                            f.female_targets += 1
+                            if rng.random() * 100 < \
+                                    family_seize_chance(o.trust,
+                                                        o.charm):
+                                f.seize_wins += 1
+                                if o.spouses == 0:
+                                    f.spouses_to_unmarried += 1
+                                add_spouse(o, rng, month, "daughter")
+                                f.spouses_from_raids += 1
+                                f.spouses_from_commoners += 1
                     # 정해진 35% 가족 동행, 처우는 신뢰도 기반
-                    elif rng.random() < 0.35 and rng.random() * 100 < \
-                            family_seize_chance(o.trust, o.charm):
-                        if o.spouses == 0 or rng.random() < 0.8:
-                            add_spouse(o, rng, month)
-                            f.spouses_from_raids += 1
+                    elif rng.random() < 0.35:
+                        f.family_present += 1
+                        if rng.random() * 100 < \
+                                family_seize_chance(o.trust, o.charm):
+                            f.seize_wins += 1
+                            if o.spouses == 0 or rng.random() < 0.8:
+                                if o.spouses == 0:
+                                    f.spouses_to_unmarried += 1
+                                add_spouse(o, rng, month)
+                                f.spouses_from_raids += 1
                 else:
                     o.private = max(0, o.private -
                                     int(o.private * rng.uniform(0.2, 0.5)))
@@ -537,14 +581,16 @@ def run(rng, years, commoners=True, old_ai=False):
                         f.officers[0].trust = max(
                             0, f.officers[0].trust - 5)
             # --- 기타 혼인 경로 (전 세력 동일 확률) ---
-            if f.officers and rng.random() < 0.35:
+            if SIM_ONLY_PATHS and f.officers and rng.random() < 0.35:
                 ruler = f.officers[0]
                 if rng.random() < 0.30 and rng.random() * 100 < \
                         family_seize_chance(ruler.trust, ruler.charm):
                     add_spouse(ruler, rng, month)
+                    f.other_spouses += 1
             for o in f.officers:
-                if o.spouses == 0 and rng.random() < 0.0015:
+                if SIM_ONLY_PATHS and o.spouses == 0 and rng.random() < 0.0015:
                     add_spouse(o, rng, month)
+                    f.other_spouses += 1
             # --- 같은 세력 안 성인 딸 혼인 주선 ---
             used_suitors = set()
             for father in list(f.officers):
@@ -559,9 +605,11 @@ def run(rng, years, commoners=True, old_ai=False):
                            16 <= o.age + month // 12 <= 55]
                 if not suitors:
                     continue
-                suitors.sort(key=lambda o: o.spouses)
+                suitors.sort(key=lambda o: o.spouses if DAUGHTER_UNMARRIED_FIRST else 0)
                 suitor = suitors[0]
                 if rng.random() < 0.50:
+                    if suitor.spouses == 0:
+                        f.daughter_to_unmarried += 1
                     add_spouse(suitor, rng, month, "daughter")
                     father.daughter_married = True
                     f.daughter_marriages += 1
@@ -748,6 +796,26 @@ def main():
                       f"{cell('_born')}/{cell('_matured')} "
                       f"{mm(runs, name + '_commoner_spouses'):.1f} "
                       f"{cell('_trust')}")
+    # 혼인 경로 분해: 초기 장수 100명당 누적(전 세력 포함)
+    print("\n혼인 경로 분해 (초기 장수 100명당 누적, "
+          f"{args.years}년)")
+    print("구간 약탈 승리 백성/행렬 여자표적 가족동행 처우성공 "
+          "약탈배우자(미혼행) 딸혼인(미혼행) 기타")
+    for label, pred in (("소국", lambda f: f.initial_officers <= 16),
+                        ("평범대국", lambda f: 35 <= f.initial_officers <= 60),
+                        ("알려진대국", lambda f: f.initial_officers >= 70)):
+        group = [f for _, fs in runs for f in fs if pred(f)]
+        base = sum(f.initial_officers for f in group) / 100
+        per = lambda attr: sum(getattr(f, attr) for f in group) / base
+        print(f"{label} {per('raids'):.0f} {per('raid_wins'):.0f} "
+              f"{per('commoner_raids'):.0f}/{per('caravan_raids'):.0f} "
+              f"{per('female_targets'):.0f} {per('family_present'):.0f} "
+              f"{per('seize_wins'):.0f} "
+              f"{per('spouses_from_raids'):.0f}"
+              f"({per('spouses_to_unmarried'):.0f}) "
+              f"{per('daughter_marriages'):.0f}"
+              f"({per('daughter_to_unmarried'):.0f}) "
+              f"{per('other_spouses'):.0f}")
     # 소국 생존 조건 분석
     weak_all = [f for _, fs in runs for f in fs if f.weak]
     survived = [f for f in weak_all if f.alive]

@@ -792,6 +792,15 @@ namespace ThreeDragons.Core
                     candidates[i] = candidates[j];
                     candidates[j] = tmp;
                 }
+                // 미혼 장수가 처를 얻으려 먼저 자원합니다. 세력당
+                // 월 상한 슬롯이 이미 기혼인 장수의 반복 약탈로
+                // 소모되면 처/장수만 오르고 혼인률은 포화되므로,
+                // 같은 확률 판정이라도 미혼자를 앞에 둡니다.
+                // 결과 확률 보너스가 아니라 행위 순서입니다.
+                candidates.Sort((a, b) =>
+                    (MarriageSystem.SpousesOf(state, a.id).Count > 0)
+                    .CompareTo(MarriageSystem.SpousesOf(
+                        state, b.id).Count > 0));
                 foreach (Officer actor in candidates)
                 {
                     if (done >= cap) break;
@@ -883,6 +892,15 @@ namespace ThreeDragons.Core
                                 var women = commoners.FindAll(
                                     c => c.Female);
                                 if (women.Count > 0) pool = women;
+                            }
+                            else if (!unmarried &&
+                                     rng.Next(100) < 80)
+                            {
+                                // 기혼 장수는 처보다 소지금을
+                                // 노려 남자 백성을 주로 고릅니다.
+                                var men = commoners.FindAll(
+                                    c => !c.Female);
+                                if (men.Count > 0) pool = men;
                             }
                             // 순찰 적은 쪽 가중 선택
                             pool.Sort((a, b) =>
