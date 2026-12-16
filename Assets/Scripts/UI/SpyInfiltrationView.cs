@@ -580,16 +580,16 @@ namespace ThreeDragons.UI
                 "Patrol", new Color(0, 0, 0, 0));
             Image rootImg = root.GetComponent<Image>();
             if (rootImg != null) rootImg.raycastTarget = false;
-            Place(root, p.Pos.x, p.Pos.y, 52, 72);
+            Place(root, p.Pos.x, p.Pos.y, 30, 42);
             QuarterFigureAnimator figure =
                 CityQuarterView.CreateFigure(root,
                     QuarterFigureKind.Patrol,
-                    new Color(0.30f, 0.38f, 0.62f), 52, 72);
+                    new Color(0.30f, 0.38f, 0.62f), 30, 42);
             Image body = figure.GetComponent<Image>();
-            Text mark = UiFactory.CreateText(root, "Mark", "", 26,
+            Text mark = UiFactory.CreateText(root, "Mark", "", 20,
                 new Color(1f, 0.85f, 0.3f),
                 TextAnchor.MiddleCenter);
-            Place(mark.rectTransform, 0, 48, 40, 34);
+            Place(mark.rectTransform, 0, 30, 34, 26);
             p.Root = root;
             p.BodyImage = body;
             p.Mark = mark;
@@ -606,10 +606,10 @@ namespace ThreeDragons.UI
                 "Player", new Color(0, 0, 0, 0));
             Image rootImg = root.GetComponent<Image>();
             if (rootImg != null) rootImg.raycastTarget = false;
-            Place(root, _playerPos.x, _playerPos.y, 56, 76);
+            Place(root, _playerPos.x, _playerPos.y, 33, 45);
             _playerFigure = CityQuarterView.CreateFigure(root,
                 QuarterFigureKind.CitizenMale, DisguiseColor(),
-                56, 76);
+                33, 45);
             Image body = _playerFigure.GetComponent<Image>();
             RectTransform glow = UiFactory.CreatePanel(root, "Glow",
                 new Color(1f, 0.9f, 0.45f, 0.55f));
@@ -619,11 +619,11 @@ namespace ThreeDragons.UI
                 glowImg.sprite = MinigameFx.RingSprite();
                 glowImg.raycastTarget = false;
             }
-            Place(glow, 0, -30, 62, 24);
+            Place(glow, 0, -19, 42, 16);
             glow.SetAsFirstSibling();
             _playerLabel = UiFactory.CreateText(root, "Label", "", 15,
                 Color.white, TextAnchor.MiddleCenter);
-            Place(_playerLabel.rectTransform, 0, 52, 150, 26);
+            Place(_playerLabel.rectTransform, 0, 33, 150, 24);
             _playerRoot = root;
             _playerBody = body;
             RefreshDisguiseLabel();
@@ -634,7 +634,7 @@ namespace ThreeDragons.UI
                 TextAnchor.MiddleCenter);
             _ambushPrompt.fontStyle = FontStyle.Bold;
             Place(_ambushPrompt.rectTransform, _playerPos.x,
-                _playerPos.y + 58, 240, 30);
+                _playerPos.y + 38, 240, 28);
             _ambushPrompt.gameObject.SetActive(false);
         }
 

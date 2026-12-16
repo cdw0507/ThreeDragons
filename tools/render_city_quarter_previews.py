@@ -387,8 +387,8 @@ def draw_figure(d, cx, cy, kind, color, scale=1.0, frame=1):
             for c in range(4):
                 col=(168,174,184) if (r+c)%2==0 else (112,118,132)
                 ax=cx+(-9+c*4.8)*u; ay=shoulder_y+(12+r*6)*u
-                d.rounded_rectangle([ax,ay,ax+4.4*u,ay+5.4*u],radius=0.7*u,
-                                    fill=col,outline=(70,74,86))
+                d.rectangle([ax,ay,ax+4.4*u,ay+5.4*u],
+                            fill=col,outline=(70,74,86))
         # shoulder guards
         for side in (-1,1):
             d.polygon([(cx+side*9*u,shoulder_y-1*u),(cx+side*16*u,shoulder_y+5*u),
@@ -481,11 +481,11 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
     cx, cy = xy(x, y)
     frame = (abs(int(x*3+y)) % 4)
     if patrol:
-        draw_figure(d,cx,cy,"patrol",(77,97,158),0.60,frame); label=name
+        draw_figure(d,cx,cy,"patrol",(77,97,158),0.32,frame); label=name
     elif officer or player:
         if player:
-            d.ellipse([cx-30*S,cy+34*S,cx+30*S,cy+50*S],outline=(115,217,255),width=max(3,int(4*S)))
-        draw_figure(d,cx,cy,"officer",(92,110,160) if not player else (70,140,90),0.66,frame)
+            d.ellipse([cx-20*S,cy+18*S,cx+20*S,cy+28*S],outline=(115,217,255),width=max(3,int(4*S)))
+        draw_figure(d,cx,cy,"officer",(92,110,160) if not player else (70,140,90),0.34,frame)
         label=("★ " if player else "")+name
     else:
         kind=typ or ("merchant_female" if name.startswith("상인") and female else
@@ -494,28 +494,28 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
         color={"merchant_male":(184,115,41),"merchant_female":(46,140,128),
                "citizen_female":(199,107,133),"citizen_male":(82,112,158),
                "residence_woman":(204,122,148)}[kind]
-        draw_figure(d,cx,cy,kind,color,0.55 if kind=="residence_woman" else 0.62,frame)
+        draw_figure(d,cx,cy,kind,color,0.29 if kind=="residence_woman" else 0.32,frame)
         if kind.startswith(("merchant","citizen")):
-            merchant=kind.startswith("merchant"); br=int(13*S); bx,by=cx+22*S,cy-34*S
+            merchant=kind.startswith("merchant"); br=int(9*S); bx,by=cx+14*S,cy-18*S
             d.ellipse([bx-br,by-br,bx+br,by+br],fill=(140,82,13) if merchant else (41,71,107),outline="white",width=max(1,int(2*S)))
-            d.text((bx,by),"상" if merchant else "민",font=font(14,True),fill="white",anchor="mm")
+            d.text((bx,by),"상" if merchant else "민",font=font(10,True),fill="white",anchor="mm")
         label=name
-    lw = 46 if name.startswith(("상인", "시민")) else 36
-    d.rounded_rectangle([cx-lw*S, cy+44*S, cx+lw*S, cy+64*S], radius=6, fill=(0, 0, 0, 150))
-    d.text((cx, cy+54*S), label, font=font(13, officer), fill="white", anchor="mm")
+    lw = 42 if name.startswith(("상인", "시민")) else 32
+    d.rounded_rectangle([cx-lw*S, cy+24*S, cx+lw*S, cy+42*S], radius=6, fill=(0, 0, 0, 150))
+    d.text((cx, cy+33*S), label, font=font(12, officer), fill="white", anchor="mm")
     if bubble:
         # Portrait only inside the dialogue bubble (officers).
         has_portrait = (officer or player) and oid
         pw = 52*S if has_portrait else 0
         tw = max(120, len(bubble)*17) * S + pw
-        bx0,bx1=cx-tw/2,cx+tw/2; by0,by1=cy-92*S,cy-50*S
+        bx0,bx1=cx-tw/2,cx+tw/2; by0,by1=cy-66*S,cy-26*S
         d.rounded_rectangle([bx0,by0,bx1,by1],radius=10,fill=(255,248,220),outline=(180,140,60),width=max(2,int(2*S)))
         d.polygon([(cx-8*S,by1),(cx+8*S,by1),(cx,by1+10*S)],fill=(255,248,220))
         if has_portrait:
             img.paste(portrait(oid,int(40*S)),(int(bx0+6*S),int(by0+1*S)))
             d=ImageDraw.Draw(img,"RGBA")
             d.rectangle([bx0+6*S,by0+1*S,bx0+46*S,by0+41*S],outline=(180,140,60),width=max(2,int(2*S)))
-        d.text((cx+pw/2, cy-71*S), bubble, font=font(15, True), fill=(60,40,20), anchor="mm")
+        d.text((cx+pw/2, cy-46*S), bubble, font=font(15, True), fill=(60,40,20), anchor="mm")
 
 def render(c, filename):
     night = c.get("night", False)

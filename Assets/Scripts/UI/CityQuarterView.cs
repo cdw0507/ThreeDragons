@@ -978,7 +978,10 @@ namespace ThreeDragons.UI
                 ? ruler : null;
         }
 
-        /// <summary>걷는 전신 스프라이트를 토큰에 붙입니다.
+        /// <summary>사람 키는 건물 높이(62~170)의 약 1/3인
+        /// 32~43으로 맞춥니다(예전 78~85는 건물과 비슷해
+        /// 거인처럼 보였습니다). 걷는 전신 스프라이트를
+        /// 토큰에 붙입니다.
         /// 초상화 칩이 아니라 사람 모습이며, 이동 거리로
         /// 프레임이 넘어가 깜빡임 없이 걷습니다.</summary>
         public static QuarterFigureAnimator CreateFigure(
@@ -1049,7 +1052,7 @@ namespace ThreeDragons.UI
                 // 시민 남녀(상투/치마)가 실루엣으로 갈립니다.
                 RectTransform token = Panel(root,
                     "Commoner_" + idx, new Color(0, 0, 0, 0));
-                Place(token, from.x, from.y, 62f, 84f);
+                Place(token, from.x, from.y, 46f, 58f);
                 Image tokenImg = token.GetComponent<Image>();
                 if (tokenImg != null)
                     tokenImg.raycastTarget =
@@ -1067,14 +1070,14 @@ namespace ThreeDragons.UI
                         ? new Color(0.78f, 0.42f, 0.52f)
                         : new Color(0.32f, 0.44f, 0.62f);
                 CreateFigure(token, figKind, figColor,
-                    58f, 78f, options.OnCommonerClick != null);
+                    30f, 40f, options.OnCommonerClick != null);
                 {
                     // 역할 배지: 상인=상, 시민=민 (오른쪽 위)
                     RectTransform badge = Panel(token, "RoleBadge",
                         commoner.IsMerchant
                             ? new Color(0.55f, 0.32f, 0.05f, 0.97f)
                             : new Color(0.16f, 0.28f, 0.42f, 0.95f));
-                    Place(badge, 24f, 32f, 24f, 24f);
+                    Place(badge, 15f, 16f, 17f, 17f);
                     Image badgeImg = badge.GetComponent<Image>();
                     if (badgeImg != null)
                     {
@@ -1085,9 +1088,9 @@ namespace ThreeDragons.UI
                         "Role", L.IsEnglish
                             ? (commoner.IsMerchant ? "M" : "C")
                             : (commoner.IsMerchant ? "상" : "민"),
-                        14, Color.white, TextAnchor.MiddleCenter);
+                        10, Color.white, TextAnchor.MiddleCenter);
                     badgeText.fontStyle = FontStyle.Bold;
-                    Place(badgeText.rectTransform, 0, 0, 24f, 24f);
+                    Place(badgeText.rectTransform, 0, 0, 17f, 17f);
                     badgeText.raycastTarget = false;
                 }
                 Text name = UiFactory.CreateText(token, "Name",
@@ -1096,14 +1099,14 @@ namespace ThreeDragons.UI
                         : (commoner.IsMerchant ? "상인 " : "시민 ")) +
                     (L.IsEnglish ? commoner.NameEn
                                  : commoner.NameKo),
-                    14, Color.white, TextAnchor.MiddleCenter);
+                    12, Color.white, TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
-                Place(name.rectTransform, 0, -50f, 132f, 22f);
+                Place(name.rectTransform, 0, -31f, 112f, 20f);
                 name.raycastTarget = false;
                 // 이름표 배경
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0f, 0f, 0f, 0.45f));
-                Place(nameBg, 0, -50f, 124f, 22f);
+                Place(nameBg, 0, -31f, 104f, 20f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
                 name.rectTransform.SetAsLastSibling();
@@ -1251,9 +1254,9 @@ namespace ThreeDragons.UI
                 // 장수는 초상화 칩이 아니라 갑옷·투구·망토·
                 // 검을 찬 걷는 전신 스프라이트입니다. 초상화는
                 // 대사 말풍선이 뜰 때만 그 안에 들어갑니다.
-                float tokenSize = officers.Count > 36 ? 44f
-                    : officers.Count > 20 ? 54f : 64f;
-                float tokenH = tokenSize * 1.32f;
+                float tokenSize = officers.Count > 36 ? 24f
+                    : officers.Count > 20 ? 28f : 32f;
+                float tokenH = tokenSize * 1.34f;
                 RectTransform token = Panel(root,
                     "Officer_" + officer.id, new Color(0, 0, 0, 0));
                 Place(token, points[0].x, points[0].y,
@@ -1266,20 +1269,20 @@ namespace ThreeDragons.UI
                 RectTransform flag = Panel(token, "Flag",
                     factionColor);
                 Place(flag, tokenSize * 0.42f,
-                    tokenH * 0.40f, 24f, 15f);
+                    tokenH * 0.40f, 17f, 11f);
                 Text name = UiFactory.CreateText(token, "Name",
                     "⚔ " + L.Name(officer),
-                    officers.Count > 36 ? 11 : 13,
+                    officers.Count > 36 ? 11 : 12,
                     new Color(1f, 0.88f, 0.45f),
                     TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
                 Place(name.rectTransform, 0,
-                    -tokenH / 2f - 11f, 120f, 22f);
+                    -tokenH / 2f - 10f, 104f, 20f);
                 name.raycastTarget = false;
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0.08f, 0.05f, 0f, 0.72f));
-                Place(nameBg, 0, -tokenH / 2f - 11f,
-                    108f, 22f);
+                Place(nameBg, 0, -tokenH / 2f - 10f,
+                    96f, 20f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
                 name.rectTransform.SetAsLastSibling();
@@ -1310,8 +1313,8 @@ namespace ThreeDragons.UI
                     // 플레이어 장수 표시: 하늘색 링 + ★
                     RectTransform ring = Panel(token, "PlayerRing",
                         new Color(0.45f, 0.85f, 1f, 0.95f));
-                    Place(ring, 0, -tokenH / 2f + 8f,
-                        tokenSize + 16f, 26f);
+                    Place(ring, 0, -tokenH / 2f + 5f,
+                        tokenSize + 12f, 18f);
                     Image ringImg = ring.GetComponent<Image>();
                     if (ringImg != null)
                     {
@@ -1320,10 +1323,10 @@ namespace ThreeDragons.UI
                     }
                     ring.SetAsFirstSibling();
                     Text star = UiFactory.CreateText(token, "Star",
-                        "★", 22, new Color(0.55f, 0.90f, 1f),
+                        "★", 17, new Color(0.55f, 0.90f, 1f),
                         TextAnchor.MiddleCenter);
                     Place(star.rectTransform, -tokenSize / 2f,
-                        tokenH / 2f, 28f, 28f);
+                        tokenH / 2f, 20f, 20f);
                     star.raycastTarget = false;
                     var controller = token.gameObject
                         .AddComponent<PlayerQuarterController>();
@@ -1431,17 +1434,17 @@ namespace ThreeDragons.UI
                     "ResidenceWoman_" + idx, new Color(0, 0, 0, 0));
                 float x = home.Pos.x - home.Size.x / 2f + 34f +
                     idx * 38f;
-                Place(token, x, home.Pos.y - 10f, 40f, 56f);
+                Place(token, x, home.Pos.y - 10f, 30f, 42f);
                 Image img = token.GetComponent<Image>();
                 if (img != null) img.raycastTarget = false;
                 CreateFigure(token,
                     QuarterFigureKind.ResidenceWoman,
-                    new Color(0.80f, 0.48f, 0.58f), 38f, 54f);
+                    new Color(0.80f, 0.48f, 0.58f), 26f, 36f);
                 Text name = UiFactory.CreateText(token, "Name",
                     MarriageSystem.SpouseDisplayName(
                         options.State, spouse),
-                    11, Color.white, TextAnchor.MiddleCenter);
-                Place(name.rectTransform, 0, -36f, 80f, 18f);
+                    10, Color.white, TextAnchor.MiddleCenter);
+                Place(name.rectTransform, 0, -27f, 72f, 17f);
                 name.raycastTarget = false;
                 var mover = token.gameObject
                     .AddComponent<ResidenceWomanMover>();
@@ -2490,7 +2493,7 @@ namespace ThreeDragons.UI
             bubble.pivot = new Vector2(0.5f, 0.5f);
             bool longText = text.Length > 24;
             bubble.anchoredPosition = new Vector2(0,
-                longText ? 72f : 58f);
+                longText ? 56f : 44f);
             float portraitW = speaker != null ? 52f : 0f;
             bubble.sizeDelta = longText
                 ? new Vector2(340f + portraitW, 64f)
