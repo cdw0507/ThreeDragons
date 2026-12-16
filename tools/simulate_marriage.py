@@ -31,8 +31,16 @@
   같은 시드 비교합니다.
 - 약탈 승리 시 금·사병 흡수, 가족 동행 시 처우로 배우자 획득.
   중립/평화 대상이면 행위자 신뢰도 -8, 군주 -5.
-- 매력 낮을수록 약탈을 자주 선택하고, 소국 장수는 매력
-  평균이 낮다고 가정합니다(소국 45, 대국 58).
+- 구품관인법: 칭왕 이상은 관직 정원(품계 안 장수수의 2/3,
+  높은 계급일수록 희소)이 장수수보다 적고 승진 심사가
+  공적+(신뢰도-60)*4라 신뢰도 낮으면 공적을 쌓아도 밀립니다.
+  품계 안 녹봉 1품 88~9품 24, 무품 8. 칭왕 이하는 정원 없이
+  공적만으로 진급(녹봉 12~62)해 신뢰도가 낮아도 막히지
+  않습니다. 약탈 확률에서 매력 직접 항은 제거했고, 동인은
+  필요(장수 부족·미혼·개인돈 부족)와 잃을 관직입니다:
+  칭왕 이상 품계 안/진급 앞둔 장수는 신뢰도를 지키려
+  자제하고, 소국은 자제할 이유가 없어 더 자주 약탈합니다.
+  (가족 처우 확률에만 신뢰도·매력이 남습니다.)
 - 부인이 여럿이면 배우자마다 매달 따로 임신 판정을 굴려
   자식이 많아질 수 있습니다(배우자당 2명·장수당 총 3명 상한).
 - 같은 세력 안 성인 딸 혼인: 36세 이상 장수 중 55%가 성인
@@ -62,10 +70,75 @@ def scarcity_pressure(officers):
 def charm_bias(charm):
     return round((charm - 50) / 2)  # 매력 0:-25, 50:0, 100:+25
 
-def raid_action_chance(trust, charm, officers, unmarried):
+MERIT_THRESHOLDS = [0, 50, 120, 250, 450, 750]
+
+def merit_tier(merit):
+    tier = 0
+    for i, t in enumerate(MERIT_THRESHOLDS):
+        if merit >= t:
+            tier = i
+    return tier
+
+def rank_slots(officers, tier):
+    return max(1, {1: officers * 2 // 3, 2: officers // 2,
+                   3: officers // 3, 4: officers // 6}.get(
+                       tier, officers // 12))
+
+def assign_grades(f):
+    """구품관인법 근사: 공적으로 직급 후보를 먼저 정하고,
+    후보가 정원보다 많으면 경쟁구도(competition=True).
+    officers[0]=군주 제외, 심사 공적+(신뢰도-60)*4."""
+    for o in f.officers:
+        o.grade = 0
+        o.rank_tier = merit_tier(o.merit)
+        o.competition = False
+    if f.title_rank < 1 or not f.officers:
+        return
+    f.officers[0].grade = 1
+    n = len(f.officers)
+    pool = sorted(f.officers[1:],
+                  key=lambda o: -(o.merit + (o.trust - 60) * 4))
+    candidates = {t: sum(1 for o in pool
+                         if merit_tier(o.merit) >= t)
+                  for t in range(1, 6)}
+    ahead = {t: 0 for t in range(1, 6)}
+    for o in pool:
+        tier = merit_tier(o.merit)
+        o.competition = (tier >= 1 and
+                         candidates[tier] > rank_slots(n, tier))
+        o.rank_tier = 0
+        for t in range(tier, 0, -1):
+            if ahead[t] < rank_slots(n, t):
+                o.rank_tier = t
+                o.ahead = ahead[t]
+                break
+        if o.rank_tier:
+            upper = o.ahead * 2 < rank_slots(n, o.rank_tier)
+            o.grade = {5: 1 if upper else 2, 4: 3 if upper else 4,
+                       3: 5 if upper else 6, 2: 7}.get(
+                           o.rank_tier, 8 if upper else 9)
+        for t in range(1, tier + 1):
+            ahead[t] += 1
+
+def salary_of(f, o):
+    if f.title_rank >= 1:
+        return 96 - o.grade * 8 if o.grade else 8
+    return 12 + merit_tier(o.merit) * 10
+
+def raid_action_chance(o, f, officers):
+    # GameState.RaidActionChance와 동일식(매력 직접 항 없음)
     c = (1 + scarcity_pressure(officers) // 3 +
-         max(0, 60 - trust) // 6 - charm_bias(charm) * 2 // 3 +
-         (2 if unmarried else 0))
+         max(0, 60 - o.trust) // 8 +
+         (2 if o.spouses == 0 else 0) +
+         (2 if o.personal < 80 else 0))
+    if (f.title_rank >= 1 and f.officers and
+            o is not f.officers[0] and o.competition):
+        # 경쟁구도 장수는 신뢰도 저하가 곧 탈락이라 약탈을
+        # 사실상 하지 않음(신뢰도 35 미만도 최대 3%)
+        stake = (10 - o.grade) // 2 + 6 if o.grade else 6
+        if o.trust >= 50:
+            stake += 2
+        c = min(c - stake, 3 if o.trust < 35 else 1)
     return max(0, min(25, c))
 
 def family_seize_chance(trust, charm):
@@ -91,7 +164,8 @@ class Officer:
                  "dues",
                  "has_daughter", "daughter_married",
                  "age", "trust", "charm", "private", "personal",
-                 "prison_until", "prison_months")
+                 "prison_until", "prison_months", "merit",
+                 "grade", "rank_tier", "ahead", "competition")
     def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
         self.spouse_children = []
@@ -106,6 +180,11 @@ class Officer:
         self.personal = rng.randint(50, 300)
         self.prison_until = -1
         self.prison_months = 0
+        self.merit = int(rng.expovariate(1 / 180)) if age is None else 0
+        self.grade = 0
+        self.rank_tier = merit_tier(self.merit)
+        self.ahead = 0
+        self.competition = False
 
 def children_of(o):
     return sum(o.spouse_children)
@@ -117,6 +196,8 @@ class Faction:
                  "spouses_from_commoners", "born", "imprisonments",
                  "own_commoner_raids", "max_prisoners", "title_rank",
                  "daughter_marriages",
+                 "raids_king", "raids_nonking",
+                 "officer_months_king", "officer_months_nonking",
                  "matured", "neighbor_power", "terrain",
                  "fallen_month")
     def __init__(self, n, rng):
@@ -134,6 +215,9 @@ class Faction:
         self.commoner_raids = 0
         self.spouses_from_commoners = 0
         self.daughter_marriages = 0
+        self.raids_king = self.raids_nonking = 0
+        self.officer_months_king = 0
+        self.officer_months_nonking = 0
         self.born = self.matured = 0
         self.imprisonments = 0
         self.own_commoner_raids = 0
@@ -231,6 +315,23 @@ def run(rng, years, commoners=True, old_ai=False):
                         ("imprisonments", statistics.mean(
                             f.imprisonments for f in group)
                             if group else 0),
+                        ("raids_per_officer_year", (
+                            sum(f.raids_king if name == "king"
+                                else f.raids_nonking
+                                for f in factions) * 12 /
+                            max(1, sum(
+                                f.officer_months_king
+                                if name == "king" else
+                                f.officer_months_nonking
+                                for f in factions)))),
+                        ("graded_share", (
+                            sum(o.grade > 0 for f in group
+                                for o in f.officers) /
+                            max(1, sum(len(f.officers)
+                                       for f in group)))),
+                        ("avg_salary", statistics.mean(
+                            salary_of(f, o) for f in group
+                            for o in f.officers) if group else 0),
                     )
                 },
                 weak_matured=statistics.mean(
@@ -335,10 +436,17 @@ def run(rng, years, commoners=True, old_ai=False):
             prisoners_now = sum(o.prison_until > month
                                 for o in f.officers)
             f.max_prisoners = max(f.max_prisoners, prisoners_now)
+            assign_grades(f)
+            if f.title_rank >= 1:
+                f.officer_months_king += n
+            else:
+                f.officer_months_nonking += n
             for o in f.officers:
                 if o.prison_until > month:
                     o.prison_months += 1
-                o.personal = min(400, o.personal + 12)  # 녹봉 근사
+                o.personal = min(400, o.personal +
+                                 salary_of(f, o))  # 구품 녹봉
+                o.merit += rng.randint(0, 4)  # 명령 공적 근사
             if not old_ai and prisoners_now >= max(1, n // 8):
                 cap = 0  # 수감자 많으면 그 달 약탈 쉼
             order = list(f.officers)
@@ -350,10 +458,14 @@ def run(rng, years, commoners=True, old_ai=False):
                         not (18 <= o.age + month // 12 <= 60):
                     continue
                 if rng.random() * 100 >= raid_action_chance(
-                        o.trust, o.charm, n, o.spouses == 0):
+                        o, f, n):
                     continue
                 done += 1
                 f.raids += 1
+                if f.title_rank >= 1:
+                    f.raids_king += 1
+                else:
+                    f.raids_nonking += 1
                 # 도시 백성 약탈: 행위의 40%가 백성 대상.
                 # 구방식은 전부 자국, 신방식은 적국/중립 우선,
                 # 자국은 신뢰도<40·소지금>=50일 때 8%만.
@@ -605,6 +717,9 @@ def main():
                     f"처{m(name+'_spouses'):.2f} "
                     f"{m(name+'_born'):.1f}/{m(name+'_matured'):.1f} "
                     f"신뢰{m(name+'_trust'):.1f} "
+                    f"약탈/장수년{m(name+'_raids_per_officer_year'):.2f} "
+                    f"품계안{m(name+'_graded_share')*100:.0f}% "
+                    f"평균녹봉{m(name+'_avg_salary'):.0f} "
                     f"구속{m(name+'_imprisonments'):.1f}")
         print(f"{y:>3}년 {cell('king')} | {cell('nonking')}")
     if base_runs is not None:

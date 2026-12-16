@@ -1000,7 +1000,21 @@ namespace ThreeDragons.Core
         /// 초과분을 무관은 사병, 문관은 책에 자동 지출합니다.</summary>
         public static int SalaryOf(GameState state, string officerId)
         {
-            int pay = 12 + state.RankTierOf(officerId) * 10;
+            // 구품관인법: 칭왕 이상 품계 안(1품 88~9품 24)은
+            // 녹봉이 많고 무품은 월 8로 적습니다. 칭왕 이하는
+            // 기존 계급 비례(12~62)입니다.
+            int grade = state.GradeOf(officerId);
+            string gradeFactionId;
+            FactionState gradeFaction;
+            bool kingCourt =
+                state.OfficerFaction.TryGetValue(officerId,
+                    out gradeFactionId) &&
+                state.Factions.TryGetValue(gradeFactionId,
+                    out gradeFaction) &&
+                gradeFaction.TitleRank >= 1;
+            int pay = grade > 0 ? 96 - grade * 8
+                : kingCourt ? 8
+                : 12 + state.RankTierOf(officerId) * 10;
             string factionId;
             FactionState f;
             if (state.OfficerFaction.TryGetValue(officerId,

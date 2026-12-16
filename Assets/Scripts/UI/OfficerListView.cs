@@ -379,6 +379,16 @@ namespace ThreeDragons.UI
                                     _state.TrustOf(o.id),
                                     _state.TrustLevelName(o.id),
                                     _state.BetrayalsOf(o.id)) +
+                                (_state.HasPromotionCompetition(o.id)
+                                    ? "\n" + L.F(
+                                        "officer_promotion_competition",
+                                        _state.MeritRankNameOf(o.id),
+                                        _state.PromotionCandidatesOf(
+                                            o.id),
+                                        _state.PromotionRankOf(o.id),
+                                        _state.RankSlotsOf(fid,
+                                            _state.MeritTierOf(o.id)))
+                                    : "") +
                                 "\n" + (OfficerLife.BookTitlesOf(
                                         _state, o.id).Count > 0
                                     ? L.F("life_owned_books",

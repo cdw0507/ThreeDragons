@@ -3615,28 +3615,57 @@ namespace ThreeDragons.Core
             int pct = rulerTrust >= 85 ? 60
                 : rulerTrust >= 60 ? 35
                 : rulerTrust >= 45 ? 20 : 10;
+            // 칭왕 이상은 관직 정원이 장수수보다 적어 경쟁이
+            // 생기므로 신뢰도 심사가 더 엄격해집니다. 칭왕
+            // 이하 소국은 경쟁자가 없어 상대 평가만 남습니다.
+            FactionState fs;
+            if (Factions.TryGetValue(factionId, out fs) &&
+                fs.TitleRank >= 1)
+                pct = Math.Min(90, pct + 25);
             return -gap * pct / 100;
         }
 
         /// <summary>
-        /// AI 장수가 이번 달 약탈 행위(중립지역 탐색 중 상인
-        /// 약탈, 조세 행렬 약탈)를 선택할 확률(%). 장수 부족
-        /// 압박이 큰 소국일수록, 신뢰도가 낮을수록, 매력이
-        /// 낮을수록(소국에는 매력 낮은 장수가 많아 더 자주),
-        /// 미혼일수록 자주 선택합니다. 매력 높은 장수는 체면과
-        /// 평판을 생각해 약탈을 꺼립니다. 이것은 행위 빈도일 뿐이며 약탈
-        /// 결과(가족 동행·전투·처우) 확률은 정해진 값을 씁니다.
-        /// 신뢰도 하락을 감수하고 자원을 얻는 보상작용입니다.
+        /// AI 장수가 이번 달 약탈 행위를 선택할 확률(%).
+        /// 매력이 낮다는 것만으로는 약탈하지 않습니다. 동인은
+        /// 필요(장수 부족 압박·미혼·개인돈 부족)와 잃을 것의
+        /// 크기입니다. 칭왕 이상은 구품관인법으로 관직 정원이
+        /// 장수수보다 적고 승진 심사에 신뢰도가 들어가므로,
+        /// 품계 안이거나 진급을 앞둔 장수는 신뢰도를 지키려
+        /// 약탈을 자제합니다(이미 신뢰도가 무너져 진급이 막힌
+        /// 장수는 잃을 것이 적어 덜 자제합니다). 칭왕 이하
+        /// 소국은 경쟁이 없어 신뢰도가 낮아도 진급이 막히지
+        /// 않으므로 자제할 이유가 없고, 장수 부족 압박까지
+        /// 겹쳐 약탈을 자주 선택합니다. 행위 빈도일 뿐 결과
+        /// 확률(가족 동행·전투·처우)은 정해진 값을 씁니다.
         /// </summary>
         public int RaidActionChance(Officer officer,
             string factionId, bool unmarried)
         {
             if (officer == null) return 0;
+            int trust = TrustOf(officer.id);
             int chance = 1 +
                 OfficerScarcityPressure(factionId) / 3 +
-                Math.Max(0, 60 - TrustOf(officer.id)) / 6 -
-                CharmVirtueBiasOf(officer.id) * 2 / 3 +
-                (unmarried ? 2 : 0);
+                Math.Max(0, 60 - trust) / 8 +
+                (unmarried ? 2 : 0) +
+                (PersonalGoldOf(officer.id) < 80 ? 2 : 0);
+            FactionState fs;
+            if (!string.IsNullOrEmpty(factionId) &&
+                Factions.TryGetValue(factionId, out fs) &&
+                fs.TitleRank >= 1 &&
+                officer.id != fs.RulerOfficerId &&
+                HasPromotionCompetition(officer.id))
+            {
+                // 공적으로 정해진 직급의 후보가 정원보다 많아
+                // 경쟁구도에 든 장수는 신뢰도 저하가 곧 탈락이라
+                // 약탈을 사실상 하지 않습니다. 경쟁이 없으면
+                // (후보가 정원 이하) 자제할 이유도 없습니다.
+                int grade = GradeOf(officer.id);
+                int stake = (grade > 0 ? (10 - grade) / 2 + 6 : 6) +
+                            (trust >= 50 ? 2 : 0);
+                chance = Math.Min(chance - stake,
+                    trust < 35 ? 3 : 1);
+            }
             return Math.Max(0, Math.Min(25, chance));
         }
 
@@ -4016,8 +4045,8 @@ namespace ThreeDragons.Core
                    OfficerMerit.TryGetValue(officerId, out v) ? v : 0;
         }
 
-        /// <summary>공적 구간에 따른 계급 단계 0~5.</summary>
-        public int RankTierOf(string officerId)
+        /// <summary>공적만으로 본 계급 단계 0~5 (진급 자격).</summary>
+        public int MeritTierOf(string officerId)
         {
             int merit = MeritOf(officerId);
             int tier = 0;
@@ -4026,15 +4055,203 @@ namespace ThreeDragons.Core
             return tier;
         }
 
-        public string RankNameOf(string officerId)
+        /// <summary>
+        /// 구품관인법 승진 심사 점수: 공적에 신뢰도를 더합니다.
+        /// 신뢰도 30이면 공적 120만큼, 85면 공적 100만큼
+        /// 가감되므로 칭왕 이상에서는 공적을 쌓아도 신뢰도가
+        /// 낮으면 경쟁자에게 밀려 진급이 막힙니다.
+        /// </summary>
+        public int PromotionScoreOf(string officerId)
         {
-            return L.Get(RankKeys[RankTierOf(officerId)]);
+            return MeritOf(officerId) +
+                   (TrustOf(officerId) - 60) * 4;
         }
 
-        /// <summary>다음 진급까지 남은 공적 (최고 계급이면 -1).</summary>
+        /// <summary>
+        /// 칭왕 이상 관직 정원: 품계 안(계급 1 이상) 자리는
+        /// 장수수의 2/3뿐이라 항상 장수수보다 적고, 높은
+        /// 계급일수록 더 희소합니다. 칭왕 이하는 정원 없음.
+        /// </summary>
+        public int RankSlotsOf(string factionId, int tier)
+        {
+            FactionState f;
+            if (string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f) ||
+                f.TitleRank < 1 || tier <= 0)
+                return int.MaxValue;
+            int officers = Math.Max(1, OfficerCountOf(factionId));
+            int slots = tier == 1 ? officers * 2 / 3
+                : tier == 2 ? officers / 2
+                : tier == 3 ? officers / 3
+                : tier == 4 ? officers / 6
+                : officers / 12;
+            return Math.Max(1, slots);
+        }
+
+        // 같은 계급 자격자 중 심사 점수가 앞선 경쟁자 수.
+        private int PromotionRivalsAhead(string officerId,
+            string factionId, int tier)
+        {
+            FactionState f;
+            Factions.TryGetValue(factionId, out f);
+            int myScore = PromotionScoreOf(officerId);
+            int ahead = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     OfficerFaction)
+            {
+                if (kv.Value != factionId || kv.Key == officerId ||
+                    DeadOfficers.Contains(kv.Key) ||
+                    (f != null && kv.Key == f.RulerOfficerId) ||
+                    MeritTierOf(kv.Key) < tier)
+                    continue;
+                int score = PromotionScoreOf(kv.Key);
+                if (score > myScore ||
+                    (score == myScore &&
+                     string.CompareOrdinal(kv.Key, officerId) < 0))
+                    ahead++;
+            }
+            return ahead;
+        }
+
+        /// <summary>
+        /// 실제 계급 단계 0~5. 칭왕 이하는 공적 구간 그대로
+        /// 진급합니다(경쟁이 없어 신뢰도가 낮아도 막히지 않음).
+        /// 칭왕 이상은 구품관인법 정원에 들어야 하며, 심사
+        /// 점수(공적+신뢰도) 순으로 자리가 찹니다. 군주 제외.
+        /// </summary>
+        public int RankTierOf(string officerId)
+        {
+            int desired = MeritTierOf(officerId);
+            string factionId;
+            FactionState f;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.TryGetValue(officerId,
+                    out factionId) ||
+                !Factions.TryGetValue(factionId, out f) ||
+                f.TitleRank < 1 || officerId == f.RulerOfficerId)
+                return desired;
+            for (int tier = desired; tier >= 1; tier--)
+                if (PromotionRivalsAhead(officerId, factionId,
+                        tier) < RankSlotsOf(factionId, tier))
+                    return tier;
+            return 0;
+        }
+
+        /// <summary>
+        /// 구품 품계 1~9 (0=무품/구품 밖). 칭왕 이상에서만
+        /// 매겨지며 계급과 정원 내 순위로 정해집니다:
+        /// 대장군 1~2품, 장군 3~4품, 중랑장 5~6품, 교위 7품,
+        /// 부장 8~9품. 품계 안 녹봉이 많고 무품은 적습니다.
+        /// </summary>
+        public int GradeOf(string officerId)
+        {
+            string factionId;
+            FactionState f;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.TryGetValue(officerId,
+                    out factionId) ||
+                !Factions.TryGetValue(factionId, out f) ||
+                f.TitleRank < 1)
+                return 0;
+            if (officerId == f.RulerOfficerId) return 1;
+            int tier = RankTierOf(officerId);
+            if (tier <= 0) return 0;
+            int ahead = PromotionRivalsAhead(officerId,
+                factionId, tier);
+            int slots = RankSlotsOf(factionId, tier);
+            bool upperHalf = ahead * 2 < slots;
+            return tier == 5 ? (upperHalf ? 1 : 2)
+                : tier == 4 ? (upperHalf ? 3 : 4)
+                : tier == 3 ? (upperHalf ? 5 : 6)
+                : tier == 2 ? 7
+                : (upperHalf ? 8 : 9);
+        }
+
+        /// <summary>
+        /// 공적 수치로 먼저 정해진 직급(MeritTier)의 후보 수.
+        /// 같은 직급 자격을 갖춘 경쟁 후보가 정원보다 많으면
+        /// 경쟁구도이며, 심사 점수(공적+신뢰도) 순으로 밀린
+        /// 장수는 그 직급을 받지 못합니다.
+        /// </summary>
+        public int PromotionCandidatesOf(string officerId)
+        {
+            string factionId;
+            FactionState f;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.TryGetValue(officerId,
+                    out factionId) ||
+                !Factions.TryGetValue(factionId, out f) ||
+                f.TitleRank < 1 || officerId == f.RulerOfficerId)
+                return 0;
+            int tier = MeritTierOf(officerId);
+            if (tier <= 0) return 0;
+            int count = 0;
+            foreach (KeyValuePair<string, string> kv in
+                     OfficerFaction)
+                if (kv.Value == factionId &&
+                    kv.Key != f.RulerOfficerId &&
+                    !DeadOfficers.Contains(kv.Key) &&
+                    MeritTierOf(kv.Key) >= tier)
+                    count++;
+            return count;
+        }
+
+        /// <summary>경쟁 후보 중 심사 순위(1위부터). 경쟁이
+        /// 없으면 0.</summary>
+        public int PromotionRankOf(string officerId)
+        {
+            if (!HasPromotionCompetition(officerId)) return 0;
+            string factionId = OfficerFaction[officerId];
+            return PromotionRivalsAhead(officerId, factionId,
+                       MeritTierOf(officerId)) + 1;
+        }
+
+        /// <summary>후보가 정원보다 많아 한 명 이상 탈락하는
+        /// 경쟁구도인지 여부.</summary>
+        public bool HasPromotionCompetition(string officerId)
+        {
+            string factionId;
+            if (string.IsNullOrEmpty(officerId) ||
+                !OfficerFaction.TryGetValue(officerId,
+                    out factionId))
+                return false;
+            int tier = MeritTierOf(officerId);
+            return tier >= 1 &&
+                   PromotionCandidatesOf(officerId) >
+                   RankSlotsOf(factionId, tier);
+        }
+
+        /// <summary>공적으로 정해진 직급 이름(경쟁 대상 직급).</summary>
+        public string MeritRankNameOf(string officerId)
+        {
+            return L.Get(RankKeys[MeritTierOf(officerId)]);
+        }
+
+        public string RankNameOf(string officerId)
+        {
+            string name = L.Get(RankKeys[RankTierOf(officerId)]);
+            string factionId;
+            FactionState f;
+            if (!string.IsNullOrEmpty(officerId) &&
+                OfficerFaction.TryGetValue(officerId,
+                    out factionId) &&
+                Factions.TryGetValue(factionId, out f) &&
+                f.TitleRank >= 1)
+            {
+                int grade = GradeOf(officerId);
+                name += " · " + (grade > 0
+                    ? L.F("officer_grade", grade)
+                    : L.Get("officer_grade_none"));
+            }
+            return name;
+        }
+
+        /// <summary>다음 진급까지 남은 공적 (최고 계급이면 -1).
+        /// 칭왕 이상에서는 공적을 채워도 정원·신뢰도 심사에서
+        /// 밀리면 진급이 보류될 수 있습니다.</summary>
         public int MeritToNextRank(string officerId)
         {
-            int tier = RankTierOf(officerId);
+            int tier = MeritTierOf(officerId);
             if (tier >= RankMeritThresholds.Length - 1) return -1;
             return RankMeritThresholds[tier + 1] - MeritOf(officerId);
         }
@@ -4362,9 +4579,33 @@ namespace ThreeDragons.Core
         {
             if (string.IsNullOrEmpty(officerId) || amount <= 0) return;
             int beforeTier = RankTierOf(officerId);
+            int beforeMeritTier = MeritTierOf(officerId);
             OfficerMerit[officerId] = MeritOf(officerId) + amount;
             int afterTier = RankTierOf(officerId);
-            if (afterTier <= beforeTier) return;
+            if (afterTier <= beforeTier)
+            {
+                // 공적 자격은 넘었지만 구품 정원·신뢰도 심사에서
+                // 밀려 진급이 보류된 경우 플레이어에게 알립니다.
+                if (MeritTierOf(officerId) > beforeMeritTier &&
+                    MeritTierOf(officerId) > afterTier)
+                {
+                    Officer held;
+                    string fid;
+                    if (Data != null &&
+                        Data.OfficerById.TryGetValue(officerId,
+                            out held) &&
+                        OfficerFaction.TryGetValue(officerId,
+                            out fid) && fid == PlayerFactionId)
+                    {
+                        string heldMsg = L.F(
+                            "log_promotion_held", L.Name(held),
+                            TrustOf(officerId));
+                        AddLog(heldMsg);
+                        Alerts.Add(heldMsg);
+                    }
+                }
+                return;
+            }
             AddLoyalty(officerId, 3);
             Officer o;
             if (Data != null &&
