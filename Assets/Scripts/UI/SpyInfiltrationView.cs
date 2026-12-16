@@ -320,8 +320,9 @@ namespace ThreeDragons.UI
                     // 계략·첩보 타국 미션: 도시 명령 UI 금지.
                     // 조사 구역·순찰·탈출 표현만 사용합니다.
                     Mode = QuarterMode.SpyMission,
-                    Night = true,
+                    Night = false, // 첩보도 낮밤 구분 없이 계속 낮으로 표시
                     ShowLabels = false,
+                    Month = _state.Month,
                     ShowPatrolRoutes = _intel >= 70,
                 });
             BuildBuildings(layout);

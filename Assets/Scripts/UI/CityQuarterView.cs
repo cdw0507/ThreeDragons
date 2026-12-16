@@ -48,6 +48,13 @@ namespace ThreeDragons.UI
         Background, CityLife, SpyMission,
     }
 
+    /// <summary>도시 전경 계절. 게임 월로 결정됩니다
+    /// (3~5월 봄, 6~8월 여름, 9~11월 가을, 12~2월 겨울).</summary>
+    public enum QuarterSeason
+    {
+        Spring, Summer, Autumn, Winter,
+    }
+
     /// <summary>장소에 닿았을 때 활성화되는 명령 하나.</summary>
     public class QuarterPlaceCommand
     {
@@ -671,7 +678,9 @@ namespace ThreeDragons.UI
             // SpyMission에서는 참조조차 하지 않습니다.
             public Func<QuarterBuilding,
                 List<QuarterPlaceCommand>> PlaceCommands;
-            public bool Night;             // 잠입용 밤 분위기
+            public bool Night;             // 배경용 밤 분위기(첩보는 낮 고정)
+            public int Month;              // 1~12, 0이면 State.Month/여름
+            public QuarterSeason? Season;  // 지정하면 Month보다 우선
             public bool ShowLabels = true;
             public bool ShowPatrolRoutes;
             // 클릭 가능한 건물만 버튼화 (null이면 전부 비활성 배경)
@@ -697,13 +706,15 @@ namespace ThreeDragons.UI
             CityQuarterLayout layout, RenderOptions options)
         {
             if (options == null) options = new RenderOptions();
+            QuarterSeason season = ResolveSeason(options);
             RectTransform root = UiFactory.CreatePanel(parent,
-                "CityQuarter", GroundColor(layout, options.Night));
+                "CityQuarter",
+                GroundColor(layout, options.Night, season));
             Place(root, 0, 0, ArenaW, ArenaH);
             Image rootImg = root.GetComponent<Image>();
             if (rootImg != null) rootImg.raycastTarget = false;
 
-            DrawTerrain(root, layout, options.Night);
+            DrawTerrain(root, layout, options.Night, season);
             DrawRoads(root, options.Night);
             // 건물과 사람은 한 레이어에서 y 깊이순으로 정렬합니다.
             // 위쪽(먼 곳) 사람·건물이 뒤, 아래쪽(가까운 곳)이
@@ -721,7 +732,7 @@ namespace ThreeDragons.UI
                 layout.Buildings);
             sorted.Sort((a, b) => b.Pos.y.CompareTo(a.Pos.y));
             foreach (QuarterBuildingLayout b in sorted)
-                DrawBuilding(entities, b, options);
+                DrawBuilding(entities, b, options, season);
             if (options.Commoners != null &&
                 options.Commoners.Count > 0)
                 DrawCommoners(entities, layout, options);
@@ -741,8 +752,27 @@ namespace ThreeDragons.UI
             return root;
         }
 
+        public static QuarterSeason SeasonForMonth(int month)
+        {
+            if (month >= 3 && month <= 5) return QuarterSeason.Spring;
+            if (month >= 6 && month <= 8) return QuarterSeason.Summer;
+            if (month >= 9 && month <= 11) return QuarterSeason.Autumn;
+            return QuarterSeason.Winter;
+        }
+
+        private static QuarterSeason ResolveSeason(
+            RenderOptions options)
+        {
+            if (options.Season.HasValue) return options.Season.Value;
+            int month = options.Month;
+            if (month <= 0 && options.State != null)
+                month = options.State.Month;
+            return month > 0 ? SeasonForMonth(month)
+                             : QuarterSeason.Summer;
+        }
+
         private static Color GroundColor(CityQuarterLayout layout,
-            bool night)
+            bool night, QuarterSeason season)
         {
             Color c;
             switch (layout.Template)
@@ -759,11 +789,22 @@ namespace ThreeDragons.UI
                 default:
                     c = new Color(0.28f, 0.40f, 0.24f); break;
             }
+            switch (season)
+            {
+                case QuarterSeason.Spring:
+                    c = Color.Lerp(c, new Color(0.42f, 0.62f, 0.34f), 0.45f); break;
+                case QuarterSeason.Autumn:
+                    c = Color.Lerp(c, new Color(0.58f, 0.42f, 0.22f), 0.50f); break;
+                case QuarterSeason.Winter:
+                    c = Color.Lerp(c, new Color(0.78f, 0.82f, 0.86f),
+                        layout.Template == CityTemplate.DesertOasis ? 0.25f : 0.62f); break;
+            }
             return night ? c * 0.55f : c;
         }
 
         private static void DrawTerrain(RectTransform root,
-            CityQuarterLayout layout, bool night)
+            CityQuarterLayout layout, bool night,
+            QuarterSeason season)
         {
             List<string> t = layout.Terrain;
             bool water = t.Contains("river") || t.Contains("coast") ||
@@ -811,12 +852,41 @@ namespace ThreeDragons.UI
                 ? 4 : 16;
             for (int i = 0; i < trees; i++)
             {
-                RectTransform tree = Panel(root, "Tree",
-                    new Color(0.16f, 0.42f, 0.20f, 0.9f));
+                Color treeColor =
+                    season == QuarterSeason.Spring
+                        ? new Color(0.92f, 0.62f, 0.72f, 0.92f)
+                    : season == QuarterSeason.Autumn
+                        ? new Color(0.82f, 0.42f, 0.16f, 0.92f)
+                    : season == QuarterSeason.Winter
+                        ? new Color(0.45f, 0.38f, 0.34f, 0.92f)
+                        : new Color(0.16f, 0.42f, 0.20f, 0.9f);
+                RectTransform tree = Panel(root, "Tree", treeColor);
                 Image ti = tree.GetComponent<Image>();
                 if (ti != null) ti.sprite = MinigameFx.LeafSprite();
                 Place(tree, rng.Next(1120) - 560,
                     rng.Next(540) - 270, 30, 30);
+            }
+            // 계절 입자: 봄 꽃잎, 가을 낙엽, 겨울 눈
+            if (season != QuarterSeason.Summer)
+            {
+                Color particle =
+                    season == QuarterSeason.Spring
+                        ? new Color(1f, 0.78f, 0.86f, 0.85f)
+                    : season == QuarterSeason.Autumn
+                        ? new Color(0.95f, 0.55f, 0.18f, 0.85f)
+                        : new Color(1f, 1f, 1f, 0.92f);
+                for (int i = 0; i < 42; i++)
+                {
+                    RectTransform dot = Panel(root, "SeasonDot",
+                        particle);
+                    Image di = dot.GetComponent<Image>();
+                    if (di != null) di.sprite = UiFactory.CircleSprite();
+                    float sz = season == QuarterSeason.Winter ? 7f : 9f;
+                    Place(dot, rng.Next(1140) - 570,
+                        rng.Next(560) - 280, sz, sz * 0.7f);
+                    dot.localRotation = Quaternion.Euler(0, 0,
+                        rng.Next(180));
+                }
             }
         }
 
@@ -1381,7 +1451,8 @@ namespace ThreeDragons.UI
         }
 
         private static void DrawBuilding(RectTransform root,
-            QuarterBuildingLayout b, RenderOptions options)
+            QuarterBuildingLayout b, RenderOptions options,
+            QuarterSeason season)
         {
             // 그림자 (쿼터뷰 깊이감)
             RectTransform shadow = Panel(root, "Shadow_" + b.Kind,
@@ -1405,10 +1476,24 @@ namespace ThreeDragons.UI
                 for (int i = 0; i < plots; i++)
                 {
                     int col = i % cols, row = i / cols;
+                    Color plotA, plotB;
+                    switch (season)
+                    {
+                        case QuarterSeason.Spring:
+                            plotA = new Color(0.55f, 0.78f, 0.38f);
+                            plotB = new Color(0.78f, 0.86f, 0.45f); break;
+                        case QuarterSeason.Autumn:
+                            plotA = new Color(0.82f, 0.62f, 0.20f);
+                            plotB = new Color(0.92f, 0.74f, 0.28f); break;
+                        case QuarterSeason.Winter:
+                            plotA = new Color(0.82f, 0.86f, 0.88f);
+                            plotB = new Color(0.68f, 0.74f, 0.76f); break;
+                        default:
+                            plotA = new Color(0.36f, 0.62f, 0.26f);
+                            plotB = new Color(0.62f, 0.70f, 0.30f); break;
+                    }
                     RectTransform plot = Panel(body, "Plot",
-                        (col + row) % 2 == 0
-                            ? new Color(0.36f, 0.62f, 0.26f)
-                            : new Color(0.62f, 0.70f, 0.30f));
+                        (col + row) % 2 == 0 ? plotA : plotB);
                     Place(plot,
                         -b.Size.x / 2f + pw / 2f + 3 +
                             col * (pw + 6),
@@ -1426,6 +1511,13 @@ namespace ThreeDragons.UI
                 roof.localRotation = Quaternion.Euler(0, 0, 0);
                 Place(roof, -8, b.Size.y / 2f - 12,
                     b.Size.x * 0.94f, 30);
+                if (season == QuarterSeason.Winter)
+                {
+                    RectTransform snow = Panel(body, "RoofSnow",
+                        new Color(0.96f, 0.98f, 1f, 0.95f));
+                    Place(snow, -8, b.Size.y / 2f - 4,
+                        b.Size.x * 0.96f, 12);
+                }
                 // 상업/인구 비례 세부 건물: 점포·민가 유닛을
                 // 격자로 촘촘히 (많을수록 작고 빽빽하게)
                 bool dense = b.Kind == QuarterBuilding.Shops ||

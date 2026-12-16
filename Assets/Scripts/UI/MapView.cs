@@ -1202,6 +1202,7 @@ namespace ThreeDragons.UI
                         root, capturedParent, capturedGo, captured,
                         kind, quarterCommoners, officePos),
                     ShowLabels = true,
+                    Month = _state.Month,
                     State = _state,
                     CityId = captured.id,
                     Commoners = quarterCommoners,

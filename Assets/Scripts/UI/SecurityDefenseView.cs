@@ -179,6 +179,7 @@ namespace ThreeDragons.UI
                     new CityQuarterView.RenderOptions
                     {
                         Night = true, ShowLabels = false,
+                        Month = _state != null ? _state.Month : 0,
                     });
                 quarterRoot.anchoredPosition = new Vector2(0, -30);
                 quarterRoot.localScale = new Vector3(0.96f, 0.96f, 1f);
