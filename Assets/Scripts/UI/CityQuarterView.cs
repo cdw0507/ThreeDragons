@@ -366,9 +366,11 @@ namespace ThreeDragons.UI
         public static List<Vector4> HouseUnitRects(int detail,
             out List<int> tiers)
         {
-            int units = Math.Max(3, Math.Min(12, detail));
-            int[] pattern = { 2, 0, 1, 0, 1, 2, 0, 2, 1, 0, 1, 2 };
-            int rows = units <= 4 ? 1 : 2;
+            // 유닛이 많으면 전부 작아 보여 소·중·대가 안
+            // 갈리므로 최대 7채로 줄이고 크기 차를 키웁니다.
+            int units = Math.Max(3, Math.Min(5, detail));
+            int[] pattern = { 2, 0, 1, 2, 0 };
+            int rows = 1;
             var rects = new List<Vector4>();
             tiers = new List<int>();
             int idx = 0;
@@ -382,8 +384,8 @@ namespace ThreeDragons.UI
                 for (int i = 0; i < inRow; i++)
                 {
                     int t = pattern[(idx + i) % pattern.Length];
-                    weightSum += t == 0 ? 0.78f
-                        : t == 1 ? 1.0f : 1.32f;
+                    weightSum += t == 0 ? 0.60f
+                        : t == 1 ? 1.0f : 1.70f;
                 }
                 float rowH = 0.80f / rows;
                 float rowBottom = 0.08f + (rows - 1 - r) * rowH;
@@ -392,11 +394,11 @@ namespace ThreeDragons.UI
                 for (int i = 0; i < inRow; i++)
                 {
                     int t = pattern[idx % pattern.Length];
-                    float wgt = t == 0 ? 0.78f
-                        : t == 1 ? 1.0f : 1.32f;
+                    float wgt = t == 0 ? 0.60f
+                        : t == 1 ? 1.0f : 1.70f;
                     float w = avail * wgt / weightSum;
-                    float h = rowH * (t == 0 ? 0.68f
-                        : t == 1 ? 0.84f : 1.0f);
+                    float h = rowH * (t == 0 ? 0.52f
+                        : t == 1 ? 0.78f : 1.08f);
                     rects.Add(new Vector4(x, rowBottom, w, h));
                     tiers.Add(t);
                     x += w + 0.012f;

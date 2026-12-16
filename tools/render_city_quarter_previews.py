@@ -145,9 +145,9 @@ def buildings(c):
 def house_unit_rects(detail):
     """CityQuarterView.HouseUnitRects와 동일: 소/중/대 혼합.
     (x, y, w, h, tier) 건물 내부 비율, y는 아래 기준."""
-    units = max(3, min(12, detail))
-    pattern = [2, 0, 1, 0, 1, 2, 0, 2, 1, 0, 1, 2]
-    rows = 1 if units <= 4 else 2
+    units = max(3, min(5, detail))
+    pattern = [2, 0, 1, 2, 0]
+    rows = 1
     rects = []
     idx = 0
     for r in range(rows):
@@ -155,17 +155,17 @@ def house_unit_rects(detail):
             units - (units + rows - 1)//rows
         if in_row <= 0:
             continue
-        weights = [0.78 if pattern[(idx+i) % 12] == 0 else
-                   1.0 if pattern[(idx+i) % 12] == 1 else 1.32
+        weights = [0.60 if pattern[(idx+i) % 5] == 0 else
+                   1.0 if pattern[(idx+i) % 5] == 1 else 1.70
                    for i in range(in_row)]
         row_h = 0.80/rows
         row_bottom = 0.08 + (rows-1-r)*row_h
         x = 0.04
         avail = 0.92 - 0.012*(in_row-1)
         for i in range(in_row):
-            t = pattern[idx % 12]
+            t = pattern[idx % 5]
             w = avail*weights[i]/sum(weights)
-            h = row_h*(0.68 if t == 0 else 0.84 if t == 1 else 1.0)
+            h = row_h*(0.52 if t == 0 else 0.78 if t == 1 else 1.08)
             rects.append((x, row_bottom, w, h, t))
             x += w + 0.012
             idx += 1
@@ -188,30 +188,32 @@ def hall(d, x, y, w, h, season="summer", night=False, plaque=True,
     if night:
         wall=tuple(int(v*.68) for v in wall); pillar=tuple(int(v*.68) for v in pillar)
         roof_col=tuple(int(v*.68) for v in roof_col)
+    inset=min(8*S, Wd*0.16)
     roof_dark=tuple(int(v*.62) for v in roof_col)
     roof_lite=tuple(min(255,int(v*1.18)) for v in roof_col)
     side=tuple(int(v*.78) for v in wall)
     # side wall (right, in shade)
-    d.polygon([(cx+Wd/2-8*S,wall_top),(cx+Wd/2-8*S+dx,wall_top-dy),
-               (cx+Wd/2-8*S+dx,bot-dy),(cx+Wd/2-8*S,bot)], fill=side)
+    d.polygon([(cx+Wd/2-inset,wall_top),(cx+Wd/2-inset+dx,wall_top-dy),
+               (cx+Wd/2-inset+dx,bot-dy),(cx+Wd/2-inset,bot)], fill=side)
     for i in range(1,4):
         t=i/4
-        d.line([cx+Wd/2-8*S+dx*t,wall_top-dy*t,cx+Wd/2-8*S+dx*t,bot-dy*t],
+        d.line([cx+Wd/2-inset+dx*t,wall_top-dy*t,cx+Wd/2-inset+dx*t,bot-dy*t],
                fill=pillar,width=max(1,int(2*S)))
     # front wall with subtle plaster shading bands
-    d.rectangle([cx-Wd/2+8*S, wall_top, cx+Wd/2-8*S, bot], fill=wall)
-    d.rectangle([cx-Wd/2+8*S, bot-Hd*0.10, cx+Wd/2-8*S, bot],
+    inset=min(inset, Wd*0.16)
+    d.rectangle([cx-Wd/2+inset, wall_top, cx+Wd/2-inset, bot], fill=wall)
+    d.rectangle([cx-Wd/2+inset, bot-Hd*0.10, cx+Wd/2-inset, bot],
                 fill=tuple(int(v*.88) for v in wall))
     pillars=max(1,int(w/58))
     for i in range(pillars+1):
-        pxp=cx-Wd/2+10*S+i*(Wd-20*S)/pillars
+        pxp=cx-Wd/2+inset*1.25+i*(Wd-20*S)/pillars
         d.rectangle([pxp-3.5*S, wall_top, pxp+3.5*S, bot], fill=pillar)
     # beam under eaves
-    d.rectangle([cx-Wd/2+6*S, wall_top, cx+Wd/2-6*S, wall_top+6*S], fill=pillar)
+    d.rectangle([cx-Wd/2+inset*0.75, wall_top, cx+Wd/2-inset*0.75, wall_top+inset*0.75], fill=pillar)
     for i in range(pillars):
-        bx=cx-Wd/2+14*S+i*(Wd-28*S)/pillars; bw=max(4*S,(Wd-28*S)/pillars-8*S)
+        bx=cx-Wd/2+14*S+i*(Wd-28*S)/pillars; bw=max(4*S,(Wd-28*S)/pillars-inset)
         door=(i==pillars//2)
-        wy0=wall_top+min(10*S,Hd*0.18); wy1=max(wy0+4*S,bot-4*S)
+        wy0=wall_top+min(inset*1.25,Hd*0.18); wy1=max(wy0+4*S,bot-4*S)
         if door:
             d.rectangle([bx,wy0,bx+bw,wy1],fill=tuple(int(v*.72) for v in pillar))
             d.line([bx+bw/2,wy0,bx+bw/2,wy1],fill=pillar,width=max(1,int(2*S)))
@@ -229,13 +231,13 @@ def hall(d, x, y, w, h, season="summer", night=False, plaque=True,
             d.rectangle([bx,wy0+wh,bx+bw,wy1],fill=tuple(int(v*.93) for v in wall))
     # roof: back plane (lighter) + front plane (grey tiles) + side plane
     ridge_y=top; ridge_l=cx-Wd*0.30; ridge_r=cx+Wd*0.30
-    eave_l=cx-Wd/2-10*S; eave_r=cx+Wd/2-2*S
+    eave_l=cx-Wd/2-inset*1.25; eave_r=cx+Wd/2-2*S
     # side roof plane
     d.polygon([(eave_r,wall_top),(eave_r+dx,wall_top-dy),
                (ridge_r+dx,ridge_y-dy),(ridge_r,ridge_y)], fill=roof_dark)
     # front roof plane with upturned eave corners
-    d.polygon([(eave_l,wall_top-6*S),(eave_l+14*S,wall_top+2*S),
-               (eave_r-8*S,wall_top+2*S),(eave_r+4*S,wall_top-8*S),
+    d.polygon([(eave_l,wall_top-inset*0.75),(eave_l+14*S,wall_top+2*S),
+               (eave_r-inset,wall_top+2*S),(eave_r+4*S,wall_top-inset),
                (ridge_r,ridge_y),(ridge_l,ridge_y)], fill=roof_col)
     # tile rows (horizontal) + tile ribs (vertical, converging)
     for r in range(1,5):
@@ -251,17 +253,17 @@ def hall(d, x, y, w, h, season="summer", night=False, plaque=True,
         if i%2==0:
             d.line([tx+3*S,wall_top,txx+3*S,ridge_y],fill=roof_lite,width=max(1,int(1.2*S)))
     # ridge beam + end ornaments
-    d.line([ridge_l-6*S,ridge_y,ridge_r+6*S,ridge_y],fill=roof_dark,width=max(2,int(6*S)))
+    d.line([ridge_l-inset*0.75,ridge_y,ridge_r+inset*0.75,ridge_y],fill=roof_dark,width=max(2,int(inset*0.75)))
     d.line([ridge_r,ridge_y,ridge_r+dx,ridge_y-dy],fill=roof_dark,width=max(2,int(5*S)))
-    for ex in (ridge_l-6*S,ridge_r+6*S):
-        d.polygon([(ex,ridge_y+2*S),(ex,ridge_y-9*S),(ex+ (8*S if ex< cx else -8*S),ridge_y+2*S)],fill=roof_dark)
+    for ex in (ridge_l-inset*0.75,ridge_r+inset*0.75):
+        d.polygon([(ex,ridge_y+2*S),(ex,ridge_y-9*S),(ex+ (inset if ex< cx else -inset),ridge_y+2*S)],fill=roof_dark)
     # eave shadow
-    d.rectangle([cx-Wd/2+6*S,wall_top+2*S,cx+Wd/2-6*S,wall_top+9*S],fill=(0,0,0,55))
+    d.rectangle([cx-Wd/2+inset*0.75,wall_top+2*S,cx+Wd/2-inset*0.75,wall_top+9*S],fill=(0,0,0,55))
     if season=="winter":
         d.polygon([(ridge_l-14*S,ridge_y+12*S),(ridge_r+14*S,ridge_y+12*S),
                    (ridge_r,ridge_y-3*S),(ridge_l,ridge_y-3*S)],fill=(245,250,255,235))
     if plaque and w>90:
-        d.rectangle([cx-24*S,wall_top+8*S,cx+24*S,wall_top+24*S],fill=(51,41,31))
+        d.rectangle([cx-24*S,wall_top+inset,cx+24*S,wall_top+24*S],fill=(51,41,31))
         d.rectangle([cx-20*S,wall_top+11*S,cx+20*S,wall_top+21*S],fill=(235,194,107))
 
 
