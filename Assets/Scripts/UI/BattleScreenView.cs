@@ -24,6 +24,13 @@ namespace ThreeDragons.UI
         public Color AttackerColor = Color.blue;
         public Color DefenderColor = Color.red;
         public bool IsNaval;
+        // 도시 백성 약탈 등: 부대 지휘 없이 일기토 화면으로
+        // 바로 시작하고 일기토 승부로 곧장 정산합니다.
+        public bool DuelOnly;
+        // 일기토 병졸 풀 정확 규모(0이면 병력 비례 자동).
+        // 사병 1/100 참여·순찰병 수 그대로 투입할 때 씁니다.
+        public int DuelAttackerSoldiers;
+        public int DuelDefenderSoldiers;
         public Action<BattleResult> OnComplete;
     }
 
@@ -299,7 +306,9 @@ namespace ThreeDragons.UI
             go.transform.SetParent(parent, false);
             BattleScreenView view = go.AddComponent<BattleScreenView>();
             view.Build(setup);
-            if (setup != null)
+            if (setup != null && setup.DuelOnly)
+                view.StartDuel();
+            else if (setup != null)
                 DialogueScroll.Show(parent,
                     new System.Collections.Generic.List<DialogueLine>
                     {
@@ -916,8 +925,14 @@ namespace ThreeDragons.UI
             ClearPickups();
             _touchCharging = false;
             _bothHoldTimer = -1f;
-            _soldierPoolAtkTotal = SoldierPoolSize(_setup.AttackerTroops);
-            _soldierPoolDefTotal = SoldierPoolSize(_setup.DefenderTroops);
+            _soldierPoolAtkTotal = _setup.DuelAttackerSoldiers > 0
+                ? Math.Max(1, Math.Min(100,
+                    _setup.DuelAttackerSoldiers))
+                : SoldierPoolSize(_setup.AttackerTroops);
+            _soldierPoolDefTotal = _setup.DuelDefenderSoldiers > 0
+                ? Math.Max(1, Math.Min(100,
+                    _setup.DuelDefenderSoldiers))
+                : SoldierPoolSize(_setup.DefenderTroops);
             if (retreat)
             {
                 // 후퇴전: 추격측 병졸이 대거 쫓아오고 후퇴측은 소수 호위
@@ -3176,6 +3191,11 @@ namespace ThreeDragons.UI
 
         private void EndDuel()
         {
+            if (_setup != null && _setup.DuelOnly)
+            {
+                Finish(_duelPlayerWon, false);
+                return;
+            }
             if (_playerFighter != null)
                 Destroy(_playerFighter.Root.gameObject);
             if (_enemyFighter != null)

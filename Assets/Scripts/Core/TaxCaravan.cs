@@ -62,7 +62,9 @@ namespace ThreeDragons.Core
         public string FamilyNameEn = "";
         public int FaceSeed;
         public int Gold;
-        public int GuardTroops;
+        public int GuardTroops; // 관청 거리 비례 순찰병 수
+        public float OfficeDistance; // 관청 중심까지 거리(아레나 단위)
+        public bool AtOffice;        // 관청 건물 앞 약탈인지
         public int Charm;
         public int Intelligence;
         public int Politics;
@@ -213,7 +215,8 @@ namespace ThreeDragons.Core
         public static TaxRaidResult RaidForActor(GameState state,
             TaxCaravan caravan, Officer actor, string actorFactionId,
             Random rng, bool killAll = false,
-            bool commoner = false)
+            bool commoner = false, BattleResult? presetBattle = null,
+            int participatingPrivate = 0)
         {
             if (rng == null) rng = new Random();
             if (state == null || caravan == null || actor == null ||
@@ -244,7 +247,12 @@ namespace ThreeDragons.Core
             state.Factions.TryGetValue(actorFactionId, out pf);
             float[] atkComp = pf != null ? pf.EffectiveUnitRatios : null;
             float[] defComp = { 0.65f, 0.25f, 0.1f, 0f, 0f, 0f, 0f };
-            BattleResult battle = BattleResolver.ResolveSiege(state,
+            // 수동 일기토(도시 백성 약탈) 결과가 있으면 그 판정을
+            // 그대로 쓰고, 없으면 자동 전투로 판정합니다. 수동
+            // 화면에는 사병의 1/100만 참여하므로 손실을 원래
+            // 사병 규모로 환산합니다.
+            BattleResult battle = presetBattle ??
+                BattleResolver.ResolveSiege(state,
                 actor, privates, atkComp, 60f,
                 merchant, caravan.EscortTroops, defComp, 50f,
                 0f, 1, 30, rng,
@@ -258,8 +266,13 @@ namespace ThreeDragons.Core
                 Battle = battle,
                 Won = battle.AttackerWon,
                 PrivateBefore = privates,
-                PrivateAfter = Math.Max(0, Math.Min(privates,
-                    battle.AttackerRemaining)),
+                PrivateAfter = presetBattle != null &&
+                        participatingPrivate > 0
+                    ? Math.Max(0, privates - Math.Max(0,
+                        participatingPrivate -
+                        battle.AttackerRemaining) * 100)
+                    : Math.Max(0, Math.Min(privates,
+                        battle.AttackerRemaining)),
             };
             state.OfficerPrivateTroops[actor.id] = result.PrivateAfter;
 
@@ -411,6 +424,76 @@ namespace ThreeDragons.Core
 
 
 
+
+        /// <summary>관청에서 가까울수록 순찰병이 많습니다.
+        /// 관청 건물 앞이면 치안·중요도에 따라 최대 100명까지
+        /// 몰려오고, 먼 민가 쪽은 한 자릿수~십수 명입니다.
+        /// distance는 쿼터뷰 아레나(1180x600) 단위 거리입니다.</summary>
+        public static int PatrolTroopsAt(GameState state,
+            string cityId, float distance, bool atOffice)
+        {
+            CityState cs = null;
+            if (state != null && cityId != null)
+                state.Cities.TryGetValue(cityId, out cs);
+            int security = cs != null ? cs.Security : 50;
+            int importance = cs != null && cs.Def != null
+                ? cs.Def.importance : 3;
+            if (atOffice || distance <= 140f)
+                return Math.Max(60, Math.Min(100,
+                    70 + security / 5 + importance * 3));
+            float proximity = Math.Max(0f, Math.Min(1f,
+                1f - distance / 680f));
+            float scale = 0.55f + security / 200f +
+                importance / 20f;
+            return Math.Max(6, Math.Min(100, (int)Math.Round(
+                8 + proximity * proximity * 92f * scale)));
+        }
+
+        /// <summary>순찰병을 이끄는 순찰 무장(가상 장수).
+        /// 일기토 화면에서 유저 무장과 맞붙습니다.</summary>
+        public static Officer PatrolOfficer(GameState state,
+            CityCommoner commoner)
+        {
+            CityState cs = null;
+            if (state != null && commoner != null)
+                state.Cities.TryGetValue(commoner.CityId, out cs);
+            int security = cs != null ? cs.Security : 50;
+            int importance = cs != null && cs.Def != null
+                ? cs.Def.importance : 3;
+            int h = Hash(commoner != null ? commoner.Id : "patrol");
+            string surname = SurnameKo[h % SurnameKo.Length];
+            return new Officer
+            {
+                id = "patrol_officer_" + h,
+                name_ko = "순찰대장 " + surname + "모",
+                name_en = "Patrol Captain " +
+                    SurnameEn[h % SurnameEn.Length],
+                portrait_id = "male_" +
+                    (h % 120 + 1).ToString("00"),
+                stats = new OfficerStats
+                {
+                    leadership = Math.Min(85,
+                        45 + security / 3 + importance * 2),
+                    might = Math.Min(88,
+                        50 + security / 4 + importance * 3),
+                    intelligence = 45 + security / 5,
+                    politics = 50,
+                    charm = 45,
+                },
+            };
+        }
+
+        private static float CommonerOfficeDistance(int index, int h)
+        {
+            // 민가(402,-160) -> 상가(402,160) 경로 위 위상 위치
+            float phase = (h % 100) / 100f;
+            float cycle = phase % 2f;
+            float u = cycle < 1f ? cycle : 2f - cycle;
+            float x = 402f, y = -160f + u * 320f;
+            float dx = x, dy = y - 160f;
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
         /// <summary>이번 달 도시 쿼터뷰 일반 백성 8명(남녀 섞임,
         /// 결정적 생성). 이미 약탈한 백성은 제외합니다.</summary>
         public static List<CityCommoner> CityCommoners(
@@ -449,9 +532,12 @@ namespace ThreeDragons.Core
                     FaceSeed = h % 100000 + 1,
                     Gold = 10 + h % 50 + cs.Commerce / 3 +
                         cs.Def.importance * 5,
-                    // 치안이 높을수록 순찰·호위가 붙습니다.
-                    GuardTroops = 30 + cs.Security / 2 +
-                        cs.Def.importance * 10,
+                    // 관청(0,160)에서 가까울수록 순찰병이 많음.
+                    // 이동 위상 기준 현재 위치로 근사하고, 클릭
+                    // 시점에는 실제 토큰 위치로 다시 계산합니다.
+                    OfficeDistance = CommonerOfficeDistance(i, h),
+                    GuardTroops = PatrolTroopsAt(state, cityId,
+                        CommonerOfficeDistance(i, h), false),
                     Charm = profile.Charm,
                     Intelligence = profile.Intelligence,
                     Politics = profile.Politics,
@@ -499,6 +585,22 @@ namespace ThreeDragons.Core
             return RaidForActor(state, CommonerCaravan(commoner),
                 RaidActor(state), state.PlayerFactionId, rng,
                 false, true);
+        }
+
+        /// <summary>수동 일기토 결과로 도시 백성 약탈을 정산합니다.
+        /// participatingPrivate는 일기토에 참여한 사병 1/100
+        /// 규모이며 손실은 원래 사병 수로 환산됩니다.</summary>
+        public static TaxRaidResult RaidCommonerManual(
+            GameState state, CityCommoner commoner,
+            int patrolTroops, BattleResult battle,
+            int participatingPrivate, Random rng)
+        {
+            if (state == null || commoner == null ||
+                battle == null) return null;
+            commoner.GuardTroops = patrolTroops;
+            return RaidForActor(state, CommonerCaravan(commoner),
+                RaidActor(state), state.PlayerFactionId, rng,
+                false, true, battle, participatingPrivate);
         }
 
         public static TaxRaidResult RaidCommonerForActor(

@@ -1168,21 +1168,39 @@ namespace ThreeDragons.UI
             if (arenaImg != null) arenaImg.raycastTarget = false;
 
             City captured = c;
+            var quarterCommoners =
+                TaxCaravanSystem.CityCommoners(_state, captured.id);
+            QuarterBuildingLayout officeLayout =
+                layout.Find(QuarterBuilding.Office);
+            Vector2 officePos = officeLayout != null
+                ? officeLayout.Pos : new Vector2(0f, 160f);
             CityQuarterView.Render(arena, layout,
                 new CityQuarterView.RenderOptions
                 {
                     ShowLabels = true,
-                    Commoners = TaxCaravanSystem.CityCommoners(
-                        _state, captured.id),
-                    OnCommonerClick = commoner =>
-                        ShowCommonerPanel(root, captured, commoner),
+                    Commoners = quarterCommoners,
+                    OnCommonerClick = (commoner, pos) =>
+                        ShowCommonerPanel(root, captured, commoner,
+                            pos, false),
                     Clickable = kind =>
                         kind == QuarterBuilding.Market ||
                         kind == QuarterBuilding.Tavern ||
                         kind == QuarterBuilding.Academy ||
-                        kind == QuarterBuilding.Residence,
+                        kind == QuarterBuilding.Residence ||
+                        kind == QuarterBuilding.Office ||
+                        kind == QuarterBuilding.Palace,
                     OnBuildingClick = kind =>
                     {
+                        // 관청/궁전 건물 앞 약탈: 순찰병 최대 100명
+                        if (kind == QuarterBuilding.Office ||
+                            kind == QuarterBuilding.Palace)
+                        {
+                            if (quarterCommoners.Count > 0)
+                                ShowCommonerPanel(root, captured,
+                                    quarterCommoners[0], officePos,
+                                    true);
+                            return;
+                        }
                         Destroy(go);
                         if (kind == QuarterBuilding.Residence)
                             ResidenceView.Show(parent, _state,
@@ -1223,7 +1241,8 @@ namespace ThreeDragons.UI
         /// <summary>도시 백성 클릭: 초상화·능력치와 약탈 버튼.
         /// 여자면 승리 후 정실/측실/하인/놓아주기 처우 선택.</summary>
         private void ShowCommonerPanel(RectTransform quarterRoot,
-            City city, CityCommoner commoner)
+            City city, CityCommoner commoner, Vector2 pos,
+            bool atOffice)
         {
             GameObject go = new GameObject("CommonerModal",
                 typeof(RectTransform));
@@ -1244,6 +1263,24 @@ namespace ThreeDragons.UI
             Officer actor = TaxCaravanSystem.RaidActor(_state);
             int privates = actor != null
                 ? OfficerLife.PrivateTroopsOf(_state, actor.id) : 0;
+            // 관청에서 가까울수록 순찰병이 많고 관청 앞은 최대 100명
+            QuarterBuildingLayout officeB =
+                CityQuarterView.Generate(city,
+                    _state.Cities.ContainsKey(city.id)
+                        ? _state.Cities[city.id] : null, false)
+                    .Find(QuarterBuilding.Office);
+            Vector2 officePos = officeB != null
+                ? officeB.Pos : new Vector2(0f, 160f);
+            float officeDistance = Vector2.Distance(pos, officePos);
+            int patrol = TaxCaravanSystem.PatrolTroopsAt(
+                _state, city.id, officeDistance, atOffice);
+            commoner.GuardTroops = patrol;
+            commoner.OfficeDistance = officeDistance;
+            commoner.AtOffice = atOffice;
+            Officer patrolOfficer =
+                TaxCaravanSystem.PatrolOfficer(_state, commoner);
+            int participating = Math.Max(1,
+                (privates + 99) / 100); // 사병 1/100 참여
             bool own = commoner.FactionId == _state.PlayerFactionId;
             bool enemy = !own && commoner.FactionId != "Neutral" &&
                 DiplomacyAdvisor.AtWar(_state,
@@ -1251,7 +1288,9 @@ namespace ThreeDragons.UI
 
             Text title = UiFactory.CreateText(card, "Title",
                 (commoner.Female ? "👩 " : "👨 ") +
-                L.Get("commoner_title"), 27, UiFactory.Accent,
+                L.Get(atOffice ? "commoner_office_title"
+                               : "commoner_title"),
+                27, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
             title.fontStyle = FontStyle.Bold;
             UiFactory.SetRect(title.rectTransform,
@@ -1304,9 +1343,13 @@ namespace ThreeDragons.UI
                                 : commoner.NameKo,
                     L.Get(commoner.Female ? "commoner_female"
                                           : "commoner_male"),
-                    commoner.Gold, commoner.GuardTroops,
+                    commoner.Gold, patrol,
                     commoner.Charm, commoner.Intelligence,
                     commoner.Politics, commoner.Housekeeping) +
+                "\n" + L.F("commoner_patrol_line",
+                    L.Name(patrolOfficer),
+                    patrolOfficer.stats.might, patrol,
+                    privates, participating) +
                 "\n\n" + L.Get(own ? "commoner_own_warn"
                     : enemy ? "commoner_enemy_note"
                     : "commoner_peaceful_warn"),
@@ -1319,19 +1362,82 @@ namespace ThreeDragons.UI
             float y = -292f;
             Button raid = UiFactory.CreateButton(card, "Raid",
                 privates > 0
-                    ? L.F("commoner_raid_button", privates)
+                    ? L.F("commoner_raid_button", participating)
                     : L.Get("tax_raid_no_troops"),
                 19, UiFactory.Panel, () =>
                 {
-                    TaxRaidResult result =
-                        TaxCaravanSystem.RaidCommoner(_state,
-                            commoner, new System.Random());
-                    if (_onStateChanged != null) _onStateChanged();
-                    RefreshColors();
                     Destroy(go);
-                    if (result != null)
-                        ShowCommonerResult(quarterRoot, city,
-                            commoner, result);
+                    // 민간인 "도와주세요" -> 순찰 무장 등장 ->
+                    // 유저 무장 vs 순찰 무장 일기토 화면 진행.
+                    // 사병은 1/100만 참여하고 순찰병은 전원 투입.
+                    var lines = new System.Collections.Generic
+                        .List<DialogueLine>();
+                    if (commoner.Female)
+                        lines.Add(new DialogueLine(
+                            L.IsEnglish ? commoner.NameEn
+                                        : commoner.NameKo,
+                            L.Get("commoner_help_line"),
+                            new CommonWomanProfile
+                            {
+                                FaceSeed = commoner.FaceSeed,
+                                Charm = commoner.Charm,
+                                Intelligence =
+                                    commoner.Intelligence,
+                                Politics = commoner.Politics,
+                                Housekeeping =
+                                    commoner.Housekeeping,
+                            }));
+                    else
+                        lines.Add(new DialogueLine(
+                            L.IsEnglish ? commoner.NameEn
+                                        : commoner.NameKo,
+                            L.Get("commoner_help_line"),
+                            "male_" + (commoner.FaceSeed % 120 + 1)
+                                .ToString("00")));
+                    lines.Add(new DialogueLine(patrolOfficer,
+                        L.Get("commoner_patrol_arrive")));
+                    DialogueScroll.Show(quarterRoot, lines, () =>
+                    {
+                        BattleScreenView.Show(quarterRoot,
+                            new ManualBattleSetup
+                            {
+                                State = _state,
+                                CityName = L.Name(city),
+                                Attacker = actor,
+                                Defender = patrolOfficer,
+                                AttackerTroops = participating,
+                                DefenderTroops = patrol,
+                                AttackerPrivateTroops =
+                                    participating,
+                                DefenderPrivateTroops = 0,
+                                DuelOnly = true,
+                                DuelAttackerSoldiers =
+                                    participating,
+                                DuelDefenderSoldiers = patrol,
+                                AttackerColor =
+                                    _state.FactionColor(
+                                        _state.PlayerFactionId),
+                                DefenderColor = new Color(
+                                    0.35f, 0.45f, 0.75f),
+                                OnComplete = battle =>
+                                {
+                                    TaxRaidResult result =
+                                        TaxCaravanSystem
+                                            .RaidCommonerManual(
+                                                _state, commoner,
+                                                patrol, battle,
+                                                participating,
+                                                new System.Random());
+                                    if (_onStateChanged != null)
+                                        _onStateChanged();
+                                    RefreshColors();
+                                    if (result != null)
+                                        ShowCommonerResult(
+                                            quarterRoot, city,
+                                            commoner, result);
+                                },
+                            });
+                    });
                 });
             raid.interactable = privates > 0;
             UiFactory.SetRect(raid.GetComponent<RectTransform>(),

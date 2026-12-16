@@ -642,7 +642,7 @@ namespace ThreeDragons.UI
             public Func<QuarterBuilding, bool> Clickable;
             // 민가↔상가를 오가는 일반 백성 (클릭 약탈)
             public List<CityCommoner> Commoners;
-            public Action<CityCommoner> OnCommonerClick;
+            public Action<CityCommoner, Vector2> OnCommonerClick;
         }
 
         /// <summary>
@@ -928,8 +928,10 @@ namespace ThreeDragons.UI
                         .AddComponent<Button>();
                     btn.targetGraphic = tokenImg;
                     CityCommoner captured = commoner;
+                    RectTransform capturedToken = token;
                     btn.onClick.AddListener(
-                        () => options.OnCommonerClick(captured));
+                        () => options.OnCommonerClick(captured,
+                            capturedToken.anchoredPosition));
                 }
                 idx++;
             }
