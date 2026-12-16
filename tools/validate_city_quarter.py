@@ -32,7 +32,7 @@ SLOT_ROUTE = [
     (0, -218, 256, -95), (-256, -218, 256, -218),
 ]
 SOLID = {"Barracks", "Warehouse", "Market", "Tavern", "Residence",
-         "Houses", "Landmark", "Gate"}
+         "Houses", "Academy", "Landmark", "Gate"}
 LANDMARKS = {
     "luoyang", "changan", "xuchang", "ye", "chengdu", "jianye",
     "wuchang", "xiangyang", "hanzhong", "tongguan", "hulao",
@@ -104,7 +104,7 @@ def generate(city, stats, is_capital):
     add(6, "Tavern", 120 + morale * 0.45 + com * 0.15, 75 + morale * 0.3)
     add(7, "Residence", 170 + imp * 14, 70 + imp * 4)
     add(8, "Houses", 170 + dev * 0.8, 68 + dev * 0.22)
-    add(9, "Houses", 130 + dev * 0.5, 62 + dev * 0.22)
+    add(9, "Academy", 130 + dev * 0.5, 62 + dev * 0.22)
     if city["id"] in LANDMARKS:
         add(10, "Landmark", 150 + imp * 6, 80)
     else:
@@ -147,7 +147,7 @@ def detail_total(city, stats, is_capital):
     return (imp + (3 + cult // 10) + (3 + com // 9) +
             (2 + train // 30) + (2 + dev // 34) +
             (3 + com // 12) + (2 + morale // 34) + imp +
-            houses + max(2, houses - 2) +
+            houses + (3 + dev // 14 + com // 20) +
             (1 if city["id"] in LANDMARKS
              else max(2, houses - 3)) + 1)
 
@@ -268,6 +268,171 @@ def safe_window(plan, sec):
     return result
 
 
+
+def _seg_rect(a, b, rect):
+    minx, miny, maxx, maxy = rect
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t0, t1 = 0.0, 1.0
+    for pp, q in ((-dx, a[0] - minx), (dx, maxx - a[0]),
+                  (-dy, a[1] - miny), (dy, maxy - a[1])):
+        if abs(pp) < 1e-9:
+            if q < 0:
+                return False
+        else:
+            t = q / pp
+            if pp < 0:
+                if t > t1:
+                    return False
+                t0 = max(t0, t)
+            else:
+                if t < t0:
+                    return False
+                t1 = min(t1, t)
+    return t0 < t1
+
+
+def _road_graph():
+    xs = [-545, -256, 0, 256, 545]
+    ys = [262, 55, -95, -218]
+    nodes, index = [], {}
+    for yi, y in enumerate(ys):
+        for xi, x in enumerate(xs):
+            if x == 0 and y > 55:
+                continue
+            index[(xi, yi)] = len(nodes)
+            nodes.append((float(x), float(y)))
+    edges = []
+    for yi, y in enumerate(ys):
+        for xi, x in enumerate(xs):
+            if (xi, yi) not in index:
+                continue
+            a = index[(xi, yi)]
+            if (xi + 1, yi) in index:
+                edges.append((a, index[(xi + 1, yi)]))
+            elif x == -256 and y > 55 and (3, yi) in index:
+                edges.append((a, index[(3, yi)]))
+            if (xi, yi + 1) in index:
+                edges.append((a, index[(xi, yi + 1)]))
+    return nodes, edges
+
+
+_ROAD_NODES, _ROAD_EDGES = _road_graph()
+_path_cache = {}
+
+
+def find_road_path(buildings, start, goal):
+    """CityQuarterView.FindRoadPath(blockAllBuildings=True) 재현."""
+    key = (tuple((k, round(x), round(y), round(w), round(h))
+                 for k, x, y, w, h, slot in buildings),
+           tuple(round(v) for v in start),
+           tuple(round(v) for v in goal))
+    if key in _path_cache:
+        return _path_cache[key]
+    rects = [(x - w / 2 - 4, y - h / 2 - 4,
+              x + w / 2 + 4, y + h / 2 + 4)
+             for k, x, y, w, h, slot in buildings]
+
+    def blocked(a, b):
+        return any(_seg_rect(a, b, r) for r in rects)
+
+    if not blocked(start, goal):
+        result = [goal]
+        _path_cache[key] = result
+        return result
+    points = list(_ROAD_NODES) + [start, goal]
+    n = len(_ROAD_NODES)
+    adj = [[] for _ in range(n + 2)]
+    for a, b in _ROAD_EDGES:
+        adj[a].append(b)
+        adj[b].append(a)
+    for i in range(n):
+        if not blocked(start, points[i]):
+            adj[n].append(i)
+            adj[i].append(n)
+        if not blocked(goal, points[i]):
+            adj[n + 1].append(i)
+            adj[i].append(n + 1)
+    dist = [float("inf")] * (n + 2)
+    came = [-1] * (n + 2)
+    closed = [False] * (n + 2)
+    dist[n] = 0.0
+    while True:
+        cur, best = -1, float("inf")
+        for i in range(n + 2):
+            if closed[i] or dist[i] == float("inf"):
+                continue
+            f = dist[i] + math.dist(points[i], goal)
+            if f < best:
+                best, cur = f, i
+        if cur < 0 or cur == n + 1:
+            break
+        closed[cur] = True
+        for nb in adj[cur]:
+            g = dist[cur] + math.dist(points[cur], points[nb])
+            if g < dist[nb]:
+                dist[nb], came[nb] = g, cur
+    if came[n + 1] < 0:
+        nearest = min(range(n),
+                      key=lambda i: math.dist(points[i], goal))
+        result = [points[nearest]]
+    else:
+        chain, c = [], n + 1
+        while c != n and c >= 0:
+            chain.append(c)
+            c = came[c]
+        result = [points[c] for c in reversed(chain)]
+    _path_cache[key] = result
+    return result
+
+
+def movement_errors(city_id, buildings):
+    """장수 업무 순환·시민 민가↔상가 동선이 건물 내부를
+    지나는지 검사. 중심점이 건물 사각형에 들어가면 실패."""
+    errors = []
+    rects = [(k, (x - w / 2, y - h / 2, x + w / 2, y + h / 2))
+             for k, x, y, w, h, slot in buildings]
+    by_kind = {}
+    for b in buildings:
+        by_kind.setdefault(b[0], b)
+
+    def check_path(label, points):
+        for a, b in zip(points, points[1:]):
+            for kind, rect in rects:
+                if _seg_rect(a, b, rect):
+                    errors.append(
+                        f"{city_id} {label} crosses {kind} "
+                        f"{a}->{b}")
+                    return
+
+    # 장수: 차선 7종 x 농장→상가→관청/궁전→민가 순환
+    office = by_kind.get("Office") or by_kind.get("Palace")
+    workplaces = [by_kind["Farm"], by_kind["Shops"], office,
+                  by_kind["Houses"]]
+    for lane in (-51, -34, -17, 0, 17, 34, 51):
+        fronts = [(x + lane, y - h / 2 - 20)
+                  for k, x, y, w, h, slot in workplaces]
+        points = [fronts[0]]
+        for i in range(4):
+            points += find_road_path(
+                buildings, fronts[i], fronts[(i + 1) % 4])
+        check_path(f"officer lane{lane}", points)
+    # 시민: 차선 4종 x 민가→상가 (중간점 차선 오프셋 포함)
+    houses, shops = by_kind["Houses"], by_kind["Shops"]
+    for lane in (-24, -8, 8, 24):
+        start = (houses[1] + lane, houses[2] + houses[4] / 2 + 20)
+        goal = (shops[1] + lane, shops[2] - shops[4] / 2 - 20)
+        points = [start]
+        for wp in find_road_path(buildings, start, goal):
+            x, y = wp
+            if abs(x) < 540:
+                x += lane * 0.35
+            if abs(y) < 250:
+                y += lane * 0.2
+            points.append((x, y))
+        check_path(f"commoner lane{lane}", points)
+    return errors
+
+
 def main():
     path = os.path.join(os.path.dirname(__file__), "..",
                         "Assets", "Data", "cities.json")
@@ -369,6 +534,7 @@ def main():
                 rects = [(k, (x - w / 2, y - h / 2,
                               x + w / 2, y + h / 2))
                          for k, x, y, w, h, slot in buildings]
+                errors += movement_errors(city["id"], buildings)
                 for k, x, y, w, h, slot in buildings:
                     r = SLOT_ROUTE[slot]
                     loop = [(r[0], r[1]), (r[2], r[1])]
@@ -397,7 +563,8 @@ def main():
             print(" ", e)
         return 1
     print("OK: no overlaps, patrol caps, centers reachable, "
-          "safe survey windows >= 2.2s")
+          "safe survey windows >= 2.2s, officer/commoner "
+          "paths never cross building interiors")
     return 0
 
 

@@ -433,11 +433,16 @@ namespace ThreeDragons.UI
 
         /// <summary>선분이 단단한 건물을 가로지르는지 검사.</summary>
         public static bool SegmentBlocked(CityQuarterLayout layout,
-            Vector2 a, Vector2 b, float radius)
+            Vector2 a, Vector2 b, float radius,
+            bool blockAllBuildings = false)
         {
             foreach (QuarterBuildingLayout bd in layout.Buildings)
             {
-                if (!IsSolid(bd.Kind)) continue;
+                // 잠입 조사 구역은 마당 진입이 가능하지만, 도시
+                // 화면에서 활보하는 장수·시민은 농지·상가·관청을
+                // 포함해 어떤 건물 위도 지나가지 않습니다.
+                if (!blockAllBuildings && !IsSolid(bd.Kind))
+                    continue;
                 float minX = bd.Pos.x - bd.Size.x / 2f - radius;
                 float maxX = bd.Pos.x + bd.Size.x / 2f + radius;
                 float minY = bd.Pos.y - bd.Size.y / 2f - radius;
@@ -487,10 +492,12 @@ namespace ThreeDragons.UI
         /// (마지막이 목표). 순찰 추격이 건물을 가로지르지 않게 합니다.
         /// </summary>
         public static List<Vector2> FindRoadPath(
-            CityQuarterLayout layout, Vector2 from, Vector2 to)
+            CityQuarterLayout layout, Vector2 from, Vector2 to,
+            bool blockAllBuildings = false, float radius = 12f)
         {
             var result = new List<Vector2>();
-            if (!SegmentBlocked(layout, from, to, 12f))
+            if (!SegmentBlocked(layout, from, to, radius,
+                    blockAllBuildings))
             {
                 result.Add(to);
                 return result;
@@ -509,12 +516,14 @@ namespace ThreeDragons.UI
             }
             for (int i = 0; i < n; i++)
             {
-                if (!SegmentBlocked(layout, from, points[i], 12f))
+                if (!SegmentBlocked(layout, from, points[i], radius,
+                        blockAllBuildings))
                 {
                     adj[n].Add(i);
                     adj[i].Add(n);
                 }
-                if (!SegmentBlocked(layout, to, points[i], 12f))
+                if (!SegmentBlocked(layout, to, points[i], radius,
+                        blockAllBuildings))
                 {
                     adj[n + 1].Add(i);
                     adj[i].Add(n + 1);
@@ -668,22 +677,33 @@ namespace ThreeDragons.UI
 
             DrawTerrain(root, layout, options.Night);
             DrawRoads(root, options.Night);
-            // 위쪽 건물부터 그려 아래 건물이 앞에 오게 (쿼터뷰 깊이)
+            // 건물과 사람은 한 레이어에서 y 깊이순으로 정렬합니다.
+            // 위쪽(먼 곳) 사람·건물이 뒤, 아래쪽(가까운 곳)이
+            // 앞이라 건물 뒤를 지나는 사람이 지붕 위로 겹쳐
+            // 보이지 않고, 사람끼리도 앞사람이 뒷사람을 가립니다.
+            RectTransform entities = Panel(root,
+                "QuarterEntities", new Color(0, 0, 0, 0));
+            Place(entities, 0, 0, ArenaW, ArenaH);
+            Image entitiesImg = entities.GetComponent<Image>();
+            if (entitiesImg != null)
+                entitiesImg.raycastTarget = false;
+            entities.gameObject.AddComponent<
+                QuarterDepthSorter>();
             var sorted = new List<QuarterBuildingLayout>(
                 layout.Buildings);
             sorted.Sort((a, b) => b.Pos.y.CompareTo(a.Pos.y));
             foreach (QuarterBuildingLayout b in sorted)
-                DrawBuilding(root, b, options);
-            DrawWalls(root, layout, options.Night);
+                DrawBuilding(entities, b, options);
             if (options.Commoners != null &&
                 options.Commoners.Count > 0)
-                DrawCommoners(root, layout, options);
+                DrawCommoners(entities, layout, options);
             if (options.State != null &&
                 !string.IsNullOrEmpty(options.CityId))
             {
-                DrawResidenceWomen(root, layout, options);
-                DrawOfficers(root, layout, options);
+                DrawResidenceWomen(entities, layout, options);
+                DrawOfficers(entities, layout, options);
             }
+            DrawWalls(root, layout, options.Night);
             if (options.ShowPatrolRoutes)
                 foreach (QuarterBuildingLayout b in layout.Buildings)
                     DrawRoute(root, b.PatrolRoute);
@@ -846,17 +866,28 @@ namespace ThreeDragons.UI
             foreach (CityCommoner commoner in options.Commoners)
             {
                 float lane = (idx % 4 - 1.5f) * 16f;
-                Vector2 from = houses.Pos + new Vector2(lane, 58f);
-                Vector2 to = shops.Pos + new Vector2(lane, -96f);
-                // 도로 회랑을 따라 이동(건물 가로지르기 방지)
-                var points = new[]
+                // 건물 크기와 무관하게 건물 앞 도로 지점에서
+                // 출발·도착합니다(고정 오프셋은 큰 건물에서
+                // 출발점이 건물 확장 영역 안에 들어가 경로가
+                // 실패하고 대각선으로 건물을 가로질렀습니다).
+                Vector2 from = new Vector2(houses.Pos.x + lane,
+                    houses.Pos.y + houses.Size.y / 2f + 20f);
+                Vector2 to = new Vector2(shops.Pos.x + lane,
+                    shops.Pos.y - shops.Size.y / 2f - 20f);
+                // 도로 그래프를 따라 이동합니다. 예전 직선 동선은
+                // 민가→상가 사이 창고/병영 건물을 가로질렀습니다.
+                var pointList = new List<Vector2> { from };
+                foreach (Vector2 wp in FindRoadPath(layout,
+                             from, to, true, 4f))
                 {
-                    from,
-                    new Vector2(from.x, -95f + lane * 0.3f),
-                    new Vector2(to.x, -95f + lane * 0.3f),
-                    new Vector2(to.x, 55f + lane * 0.3f),
-                    to,
-                };
+                    // 시민끼리 완전히 겹치지 않게 차선만큼만
+                    // 비키되 아레나·건물 쪽으로 밀지 않습니다.
+                    Vector2 p = wp;
+                    if (Math.Abs(p.x) < 540f) p.x += lane * 0.35f;
+                    if (Math.Abs(p.y) < 250f) p.y += lane * 0.2f;
+                    pointList.Add(p);
+                }
+                var points = pointList.ToArray();
                 RectTransform token = Panel(root,
                     "Commoner_" + idx,
                     commoner.Female
@@ -988,8 +1019,13 @@ namespace ThreeDragons.UI
         private static void DrawOfficers(RectTransform root,
             CityQuarterLayout layout, RenderOptions options)
         {
+            // 전 장수가 아니라 이 도시에 배치된 장수만 활보합니다.
+            // 사망·수감 장수는 거리에 나오지 않습니다.
             List<Officer> officers =
-                options.State.OfficersIn(options.CityId);
+                options.State.OfficersIn(options.CityId)
+                    .FindAll(o => o != null &&
+                        !options.State.DeadOfficers.Contains(o.id) &&
+                        !options.State.PrisonerOf.ContainsKey(o.id));
             var kinds = new[]
             {
                 QuarterBuilding.Farm, QuarterBuilding.Shops,
@@ -1036,7 +1072,7 @@ namespace ThreeDragons.UI
                     else
                     {
                         foreach (Vector2 wp in
-                                 FindRoadPath(layout, prev, target))
+                                 FindRoadPath(layout, prev, target, true, 4f))
                         {
                             points.Add(wp); dwell.Add(false);
                             dwellLines.Add("");
@@ -1050,33 +1086,43 @@ namespace ThreeDragons.UI
                 if (points.Count < 2) { idx++; continue; }
                 // 순환 복귀 경로
                 foreach (Vector2 wp in
-                         FindRoadPath(layout, prev, points[0]))
+                         FindRoadPath(layout, prev, points[0], true, 4f))
                 {
                     points.Add(wp); dwell.Add(false);
                     dwellLines.Add("");
                 }
 
+                // 장수가 많은 수도에서도 토큰이 서로를 덮지
+                // 않도록 인원수에 따라 크기를 줄입니다.
+                float tokenSize = officers.Count > 36 ? 38f
+                    : officers.Count > 20 ? 46f : 56f;
                 RectTransform token = Panel(root,
                     "Officer_" + officer.id, UiFactory.Accent);
-                Place(token, points[0].x, points[0].y, 62f, 62f);
+                Place(token, points[0].x, points[0].y,
+                    tokenSize, tokenSize);
                 // 세력색 깃발 (민간인과의 구별)
                 RectTransform flag = Panel(token, "Flag",
                     factionColor);
-                Place(flag, 24f, 30f, 26f, 16f);
+                Place(flag, tokenSize * 0.39f,
+                    tokenSize * 0.48f, 24f, 15f);
                 OfficerPortraitView portrait =
-                    OfficerPortraits.Create(token, officer, 52f);
+                    OfficerPortraits.Create(token, officer,
+                        tokenSize - 9f);
                 Place(portrait.GetComponent<RectTransform>(),
-                    0, 2f, 52f, 52f);
+                    0, 2f, tokenSize - 9f, tokenSize - 9f);
                 Text name = UiFactory.CreateText(token, "Name",
-                    "⚔ " + L.Name(officer), 14,
+                    "⚔ " + L.Name(officer),
+                    officers.Count > 36 ? 11 : 13,
                     new Color(1f, 0.88f, 0.45f),
                     TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
-                Place(name.rectTransform, 0, -42f, 130f, 22f);
+                Place(name.rectTransform, 0,
+                    -tokenSize / 2f - 11f, 120f, 22f);
                 name.raycastTarget = false;
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0.08f, 0.05f, 0f, 0.72f));
-                Place(nameBg, 0, -42f, 118f, 22f);
+                Place(nameBg, 0, -tokenSize / 2f - 11f,
+                    108f, 22f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
                 name.rectTransform.SetAsLastSibling();
@@ -1268,7 +1314,7 @@ namespace ThreeDragons.UI
             QuarterBuildingLayout b, RenderOptions options)
         {
             // 그림자 (쿼터뷰 깊이감)
-            RectTransform shadow = Panel(root, "Shadow",
+            RectTransform shadow = Panel(root, "Shadow_" + b.Kind,
                 new Color(0f, 0f, 0f, 0.28f));
             Place(shadow, b.Pos.x + 10, b.Pos.y - 10,
                 b.Size.x, b.Size.y * 0.82f);
@@ -1512,6 +1558,54 @@ namespace ThreeDragons.UI
         }
     }
 
+    /// <summary>
+    /// 쿼터뷰 깊이 정렬: 건물·장수·시민을 y좌표 순으로
+    /// 재배열합니다. 화면 위쪽(먼 곳)이 뒤, 아래쪽(가까운
+    /// 곳)이 앞이라 건물 뒤를 지나는 사람이 지붕 위에
+    /// 떠 보이지 않고, 겹친 사람도 앞사람이 자연스럽게
+    /// 뒷사람을 가립니다.
+    /// </summary>
+    public class QuarterDepthSorter : MonoBehaviour
+    {
+        private float _timer;
+
+        private void Start() { Sort(); }
+
+        private void Update()
+        {
+            _timer -= Time.unscaledDeltaTime;
+            if (_timer > 0f) return;
+            _timer = 0.12f;
+            Sort();
+        }
+
+        private void Sort()
+        {
+            var children = new List<RectTransform>();
+            foreach (Transform child in transform)
+            {
+                RectTransform rt = child as RectTransform;
+                if (rt != null) children.Add(rt);
+            }
+            children.Sort((a, b) =>
+                SortKey(b).CompareTo(SortKey(a)));
+            for (int i = 0; i < children.Count; i++)
+                children[i].SetSiblingIndex(i);
+        }
+
+        private static float SortKey(RectTransform rt)
+        {
+            float y = rt.anchoredPosition.y;
+            string n = rt.name;
+            if (n.StartsWith("Shadow_")) return y + 18f;
+            if (n.StartsWith("Officer_") ||
+                n.StartsWith("Commoner_") ||
+                n.StartsWith("ResidenceWoman_"))
+                return y - 2f; // 같은 y면 사람이 건물 앞
+            return y;
+        }
+    }
+
     public class BubbleLifetime : MonoBehaviour
     {
         public float Seconds = 2f;
@@ -1684,12 +1778,9 @@ namespace ThreeDragons.UI
                         new Color(0.88f, 0.94f, 1f, 0.97f), 2.6f);
                     commoner.ShowBubble(
                         L.Get("quarter_commoner_safe"));
-                    // 행동: 백성 반대쪽으로 비켜 지나감
-                    Vector2 away = _rt.anchoredPosition -
-                        crt.anchoredPosition;
-                    if (away.sqrMagnitude > 1f)
-                        _rt.anchoredPosition +=
-                            away.normalized * 26f;
+                    // 행동: 순간이동으로 건물·사람 위를 넘지
+                    // 않고 잠깐 멈춰 백성이 지나가게 합니다.
+                    _dwellLeft = Math.Max(_dwellLeft, 0.8f);
                     _restraintCooldown = 11f;
                     _raidCooldown = 11f;
                     return;
