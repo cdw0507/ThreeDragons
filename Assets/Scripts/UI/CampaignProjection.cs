@@ -13,6 +13,8 @@ namespace ThreeDragons.UI
         Camera eye;
         Mesh sphere;
         Material surface;
+        Texture territory;
+        bool territoryVisible;
         RenderTexture output;
         GameObject planet;
         Vector2 size;
@@ -89,8 +91,6 @@ namespace ThreeDragons.UI
                 locator=new RenderTexture(512,512,24){useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear};
                 if(main)mapLocator=locator;else cityLocator=locator;
             }
-            var oldBorders=surface.GetTexture("_Borders");
-            float visible=surface.GetFloat("_Visible");
             var position=eye.transform.position;
             var rotation=eye.transform.rotation;
             float aspect=eye.aspect,fov=eye.fieldOfView;
@@ -110,16 +110,23 @@ namespace ThreeDragons.UI
                 eye.aspect=aspect;
                 eye.fieldOfView=fov;
                 eye.transform.SetPositionAndRotation(position,rotation);
-                surface.SetTexture("_Borders",oldBorders);
-                surface.SetFloat("_Visible",visible);
+                // Restore the campaign state even when shader uniforms cannot be read back.
+                ApplyTerritory();
             }
         }
 
         public void Territory(Texture texture,bool visible)
         {
-            surface.SetTexture("_Borders",texture);
-            surface.SetFloat("_Visible",visible?1:0);
+            territory=texture;
+            territoryVisible=visible;
+            ApplyTerritory();
             eye.Render();
+        }
+
+        void ApplyTerritory()
+        {
+            surface.SetTexture("_Borders",territory);
+            surface.SetFloat("_Visible",territoryVisible?1:0);
         }
 
         public Vector2 Position(float lon,float lat)

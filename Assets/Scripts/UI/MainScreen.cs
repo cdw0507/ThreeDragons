@@ -221,7 +221,7 @@ namespace ThreeDragons.UI
             _mapView.OnWarMenuRequested = cityId => ShowWarMenu(cityId);
 
             ShowTab(false);
-            ShowTitle(bg);
+            ShowTitleNow(bg);
         }
 
         private static RectTransform CreateContentRoot(RectTransform parent, string name)

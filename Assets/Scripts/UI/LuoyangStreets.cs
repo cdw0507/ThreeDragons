@@ -398,6 +398,24 @@ namespace ThreeDragons.UI
             pawn.localRotation=Quaternion.LookRotation(dir);
         }
 
+        int entered=-1;
+        void CheckEntrance()
+        {
+            if(spy || spectator || !started)return;
+            V pos=pawn.localPosition;
+            if(entered>=0){
+                if((pos-Roads[Stops[entered]]).sqrMagnitude<1f)return;
+                entered=-1;
+            }
+            if(route.Count>0)return;
+            int place=Nearby();
+            // A street can be within manual interaction range of several doors.
+            if(place<0 || Stops[place]==Gate)return;
+            if((pos-Roads[Stops[place]]).sqrMagnitude>.36f)return;
+            entered=place;
+            Act();
+        }
+
         int surveying=-1;
         void Tick(float dt)
         {
@@ -421,7 +439,8 @@ namespace ThreeDragons.UI
                 offset.z=0;
                 center+=rot*offset*(1-Mathf.Exp(-9*dt));
             }
-            if(!spy || !started) return;
+            if(!spy){CheckEntrance();return;}
+            if(!started)return;
             if(fleeing){if(route.Count==0) Finish(false);return;}
             bool seen=false;
             foreach(var guard in cones){

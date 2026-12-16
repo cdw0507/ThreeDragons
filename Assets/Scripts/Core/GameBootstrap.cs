@@ -10,12 +10,25 @@ namespace ThreeDragons.Core
     /// </summary>
     public class GameBootstrap : MonoBehaviour
     {
-        private void Start()
+        private System.Collections.IEnumerator Start()
         {
             GameSettings.Load();
             GameSettings.ApplyDisplay();
             Debug.Log("[ThreeDragons] Game started. 데이터 로드 중...");
-            StartCoroutine(GameDataLoader.LoadAll(
+            var splash = new GameObject("Studio", typeof(Canvas));
+            var canvas = splash.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 32000;
+            var background = UiFactory.CreateFullPanel((RectTransform)splash.transform,
+                "Black", Color.black);
+            var logo = new GameObject("DSL", typeof(UnityEngine.UI.RawImage))
+                .GetComponent<UnityEngine.UI.RawImage>();
+            logo.transform.SetParent(background, false);
+            logo.texture = Resources.Load<Texture2D>("DSL");
+            logo.rectTransform.sizeDelta = Vector2.one * Mathf.Min(Screen.width, Screen.height) * .68f;
+            // Present a frame before synchronous data parsing and map construction.
+            yield return null;
+            yield return GameDataLoader.LoadAll(
                 data =>
                 {
                     GameObject go = new GameObject("MainScreen");
@@ -25,7 +38,8 @@ namespace ThreeDragons.Core
                 {
                     Debug.LogError("[ThreeDragons] " + error);
                     MainScreen.ShowMessage(L.F("data_load_failed", error));
-                }));
+                });
+            Destroy(splash);
         }
     }
 }
