@@ -52,7 +52,7 @@ namespace ThreeDragons.Core
         public string Message = "";
     }
 
-    /// <summary>도시 쿼터뷰에서 민가와 상가를 오가는 일반 백성.</summary>
+    /// <summary>도시에서 민가와 상가를 오가는 일반 백성.</summary>
     public class CityCommoner
     {
         public string Id = "";
@@ -487,7 +487,7 @@ namespace ThreeDragons.Core
         /// <summary>관청에서 가까울수록 순찰병이 많습니다.
         /// 관청 건물 앞이면 치안·중요도에 따라 최대 100명까지
         /// 몰려오고, 먼 민가 쪽은 한 자릿수~십수 명입니다.
-        /// distance는 쿼터뷰 아레나(1180x600) 단위 거리입니다.</summary>
+        /// distance는 도시 시뮬레이션(1180x600) 단위 거리입니다.</summary>
         public static int PatrolTroopsAt(GameState state,
             string cityId, float distance, bool atOffice)
         {
@@ -553,7 +553,7 @@ namespace ThreeDragons.Core
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 
-        /// <summary>이번 달 도시 쿼터뷰 민간인 8명(상인 남녀 각
+        /// <summary>이번 달 도시 민간인 8명(상인 남녀 각
         /// 1명 + 시민 남자 3명·여자 3명, 결정적 생성). 이미
         /// 약탈한 민간인은 제외합니다.</summary>
         public static List<CityCommoner> CityCommoners(

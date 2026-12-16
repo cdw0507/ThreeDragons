@@ -12,8 +12,7 @@ public static class LuoyangCapture
         try {
             var panel=host.GetComponent<RectTransform>();
             panel.sizeDelta=new Vector2(1280,720);
-            LuoyangView.Offer(panel);
-            panel.Find("LuoyangPreview").GetComponent<Button>().onClick.Invoke();
+            LuoyangView.Open(panel,null,null,null,null);
             var modal=panel.Find("Luoyang");
             var image=modal.Find("View").GetComponent<RawImage>();
             if(!image.texture || image.texture.width<1) throw new System.Exception("Missing 3D viewport");

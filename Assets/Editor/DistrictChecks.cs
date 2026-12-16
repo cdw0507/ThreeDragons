@@ -68,6 +68,77 @@ public static class DistrictChecks
         Debug.Log("Coalition checks OK");
     }
 
+    public static void CheckEntrances()
+    {
+        var s=Fixture();
+        var host=new GameObject("Entry test",typeof(RectTransform));
+        var panel=(RectTransform)host.transform;
+        panel.sizeDelta=new Vector2(1280,720);
+        const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+        try {
+            int count=0;
+            CityFacility last=default;
+            var city=s.CitiesOf(s.PlayerFactionId).First();
+            var view=LuoyangView.Open(panel,s,city,null,k=>{count++;last=k;});
+            var type=typeof(LuoyangView);
+            var pawn=(Transform)type.GetField("pawn",flags).GetValue(view);
+            void Call(string name,params object[] args)=>type.GetMethod(name,flags).Invoke(view,args);
+            void Walk(float x,float z,Vector2 direction)
+            {
+                pawn.localPosition=new Vector3(x,.13f,z);
+                for(int i=0;i<12;i++){
+                    Call("Walk",direction,.05f);
+                    Call("Tick",.05f);
+                }
+            }
+            type.GetField("yaw",flags).SetValue(view,0f);
+            Walk(-12,-10,Vector2.right);
+            Check(count==0,"pass inn on street");
+            pawn.localPosition=new Vector3(-10,.13f,-10);
+            var stick=view.transform.parent.GetComponentInChildren<CityStick>();
+            if(!stick){
+                stick=CityStick.Create((RectTransform)view.transform.parent);
+                type.GetField("stick",flags).SetValue(view,stick);
+            }
+            var touch=new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current){
+                position=RectTransformUtility.WorldToScreenPoint(null,stick.transform.position)+Vector2.up*56
+            };
+            stick.OnPointerDown(touch);
+            for(int i=0;i<12;i++)Call("Tick",.05f);
+            stick.OnPointerUp(touch);
+            Check(count==1 && last==CityFacility.Tavern,"offset inn approach and hold");
+            Walk(-10,-7.6f,Vector2.down);
+            Walk(-11,-10,Vector2.up);
+            Check(count==2,"inn re-entry");
+            Walk(11,0,Vector2.down);
+            Check(count==3 && last==CityFacility.Market,"market");
+            Walk(-12,-20,Vector2.up);
+            Check(count==4 && last==CityFacility.Residence,"home");
+            Walk(-21,-16,Vector2.up);
+            Check(count==4,"pass academy on street");
+            Walk(-20,-14,Vector2.left);
+            Check(count==5 && last==CityFacility.Academy,"academy");
+            Call("Go",12);
+            for(int i=0;i<150;i++)Call("Tick",.05f);
+            Check(count==6 && last==CityFacility.Tavern,"route to inn");
+            view.CloseView();
+            var screen=host.AddComponent<MainScreen>();
+            var title=UiFactory.CreateFullPanel(panel,"TitleScreen",Color.black);
+            foreach(string field in new[]{"_titleRoot","_selectRoot"})
+                typeof(MainScreen).GetField(field,flags).SetValue(screen,title);
+            void Back()=>typeof(MainScreen).GetMethod("HandleBack",flags).Invoke(screen,null);
+            var overlay=typeof(MainScreen).GetField("_overlayRoot",flags);
+            Back();
+            var prompt=(RectTransform)overlay.GetValue(screen);
+            Check(prompt && prompt.Find("Dialog/Yes"),"exit confirmation");
+            prompt.Find("Dialog/No").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Check(overlay.GetValue(screen)==null,"cancel exit");
+            Back();Back();
+            Check(overlay.GetValue(screen)==null,"back cancels exit");
+            Debug.Log("Entrance and exit checks OK");
+        } finally { Object.DestroyImmediate(host); }
+    }
+
     public static void Play()
     {
         var s=Fixture();

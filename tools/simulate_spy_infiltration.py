@@ -2,7 +2,7 @@
 """첩자 잠입 자동(패스) 시뮬레이션 — 전 장수 1,094명.
 
 현재 게임 규칙 (GameState.AutoInfiltrationDanger01 /
-RollAutoInfiltrationBuildings, SpyInfiltrationView.PassAuto):
+RollAutoInfiltrationBuildings):
 - 자동 상한 없음. 농지→상가→관청/궁전 순차 시도.
 - 전체 위험율 기본값 = (100-지력)% (지력 90→10%, 0→100%,
   100→0%). 무력은 발각을 줄이지 않고 발각 후 포로/도망을

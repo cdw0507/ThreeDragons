@@ -252,7 +252,7 @@ namespace ThreeDragons.UI
         // ---------- 시나리오 / 세력 선택 ----------
 
         /// <summary>타이틀 화면. 새 게임/불러오기/장수 도감/지도 보기 메뉴.</summary>
-                private void ShowTitle(RectTransform bg)
+        private void ShowTitle(RectTransform bg)
         {
             UiTransitions.Wipe(_bg, () => ShowTitleNow(bg));
         }
@@ -264,7 +264,7 @@ namespace ThreeDragons.UI
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
             SoundManager.Ensure().PlayBgm("title");
-            _selectRoot = UiFactory.CreateFullPanel(bg, "TitleScreen",
+            _titleRoot = _selectRoot = UiFactory.CreateFullPanel(bg, "TitleScreen",
                 new Color(0.06f, 0.07f, 0.10f, 0.98f));
 
             // 타이틀 배경 그림 (있으면 표시, 없으면 기존 단색 배경)
@@ -3335,6 +3335,34 @@ namespace ThreeDragons.UI
             }
         }
 
+        private RectTransform _titleRoot;
+
+        private void ConfirmExit()
+        {
+            var shade = UiFactory.CreateFullPanel(_titleRoot, "ExitPrompt", new Color(0,0,0,.72f));
+            _overlayRoot = shade;
+            var box = UiFactory.CreatePanel(shade, "Dialog", UiFactory.Panel);
+            box.sizeDelta = new Vector2(480, 208);
+            var question = UiFactory.CreateText(box, "Question",
+                L.IsEnglish ? "Quit the game?" : "게임을 종료하시겠습니까?",
+                25, UiFactory.Accent, TextAnchor.MiddleCenter);
+            question.rectTransform.sizeDelta = new Vector2(460, 76);
+            question.rectTransform.anchoredPosition = new Vector2(0, 43);
+            void Choice(string name, string text, float x, Color color, UnityEngine.Events.UnityAction select)
+            {
+                var button = UiFactory.CreateButton(box, name, text, 21, color, select);
+                var rect = (RectTransform)button.transform;
+                rect.sizeDelta = new Vector2(188, 62);
+                rect.anchoredPosition = new Vector2(x, -44);
+            }
+            Choice("Yes", L.IsEnglish ? "Yes" : "예", -104, new Color(.55f,.21f,.15f), () => Application.Quit());
+            Choice("No", L.IsEnglish ? "No" : "아니요", 104, new Color(.16f,.32f,.36f), () =>
+            {
+                Destroy(shade.gameObject);
+                _overlayRoot = null;
+            });
+        }
+
         private LuoyangView cell;
         private RectTransform battleHeaderShield;
         private void Update()
@@ -3362,6 +3390,11 @@ namespace ThreeDragons.UI
             if(cell && cell.isActiveAndEnabled)cell.CloseView();
             // ESC(PC)와 안드로이드 뒤로가기는 같은 키로 들어옵니다.
             if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            HandleBack();
+        }
+
+        private void HandleBack()
+        {
             // 미니게임/모달 뒤로 버튼이 ESC를 처리합니다 (타이틀로 튀지 않게)
             if (UiFactory.HasModalBack || BattleMapOverlay.Showing) return;
             if (_overlayRoot != null)
@@ -3371,7 +3404,8 @@ namespace ThreeDragons.UI
                 return;
             }
             if (_panelRoot != null) { ClosePanel(); return; }
-            if (_selectRoot == null && _state != null) ShowTitle(_bg);
+            if (_titleRoot && _selectRoot == _titleRoot) ConfirmExit();
+            else if (!_selectRoot) ShowTitle(_bg);
         }
 
         public static void ShowMessage(string message)

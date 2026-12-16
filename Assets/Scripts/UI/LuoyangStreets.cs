@@ -9,6 +9,8 @@ using V = UnityEngine.Vector3;
 
 namespace ThreeDragons.UI
 {
+    public enum CityFacility { Farm, Market, Office, Barracks, Tavern, Residence, Houses, Academy }
+
     // Both modes share these intersections and the same walkable street segments.
     public sealed partial class LuoyangView : IPointerClickHandler
     {
@@ -45,7 +47,7 @@ namespace ThreeDragons.UI
         Text status;
         Button action;
         Action<string> complete;
-        Action<QuarterBuilding> visit;
+        Action<CityFacility> visit;
         bool spectator,freeWalk;
         bool spy,finished,started,follow;
         float exposure,progress,clock;
@@ -328,8 +330,8 @@ namespace ThreeDragons.UI
             if(i<0) return;
             if(i==8){Finish(false);return;}
             if(spy) return;
-            QuarterBuilding kind=new[]{QuarterBuilding.Farm,QuarterBuilding.Market,QuarterBuilding.Office,
-                QuarterBuilding.Barracks,QuarterBuilding.Tavern,QuarterBuilding.Residence,QuarterBuilding.Houses,QuarterBuilding.Academy}[i];
+            CityFacility kind=new[]{CityFacility.Farm,CityFacility.Market,CityFacility.Office,
+                CityFacility.Barracks,CityFacility.Tavern,CityFacility.Residence,CityFacility.Houses,CityFacility.Academy}[i];
             if(i==0 || i==2 || i==3){
                 DistrictPanel.Show(panel,city,DistrictIntel.Capture(state,city,state.PlayerFactionId,Bits[i],0));
             } else if(i==6){
@@ -363,6 +365,8 @@ namespace ThreeDragons.UI
         int Nearby()
         {
             V p=pawn.localPosition;
+            int door=Entrance(p);
+            if(door>=0)return door;
             for(int j=0;j<Stops.Length;j++){
                 if((p-Roads[Stops[j]]).sqrMagnitude<4)return j;
                 if(j<4 && Mathf.Abs(p.x-Signs[j].x)<(j==2?3:4)){
@@ -398,20 +402,36 @@ namespace ThreeDragons.UI
             pawn.localRotation=Quaternion.LookRotation(dir);
         }
 
+        // Doorways extend from the route endpoint to the facade. The academy
+        // faces east and the market faces north. Streets remain outside.
+        int Entrance(V p, float margin=0f)
+        {
+            bool Door(float x,float zMin,float zMax) =>
+                Mathf.Abs(p.x-x)<=1.45f+margin && p.z>=zMin-margin && p.z<=zMax+margin;
+            if(Door(-16,1.6f,3.3f))return 0;
+            if(Door(0,1.6f,3.7f))return 2;
+            if(Door(16,1.6f,3.3f))return 3;
+            if(Door(11,-19.35f,-17.3f))return 6;
+            if(Door(-11,-8.95f,-7.4f))return 4;
+            if(Door(-11,-19.1f,-17.1f))return 5;
+            if(Door(10,-3.3f,-2))return 1;
+            // The school route ends on a through street. Walk farther west by hand.
+            if(p.x<=(freeWalk?-21.35f:-21f)+margin && Mathf.Abs(p.z+15)<=1.25f+margin)return 7;
+            return -1;
+        }
+
         int entered=-1;
         void CheckEntrance()
         {
             if(spy || spectator || !started)return;
-            V pos=pawn.localPosition;
+            int place=Entrance(pawn.localPosition);
             if(entered>=0){
-                if((pos-Roads[Stops[entered]]).sqrMagnitude<1f)return;
+                if(place==entered)return;
+                // Re-arm on the street even when the manual button is still in range.
+                if(place<0 && Entrance(pawn.localPosition,.35f)==entered)return;
                 entered=-1;
             }
-            if(route.Count>0)return;
-            int place=Nearby();
-            // A street can be within manual interaction range of several doors.
-            if(place<0 || Stops[place]==Gate)return;
-            if((pos-Roads[Stops[place]]).sqrMagnitude>.36f)return;
+            if(route.Count!=0 || place<0)return;
             entered=place;
             Act();
         }

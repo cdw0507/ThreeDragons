@@ -26,18 +26,7 @@ namespace ThreeDragons.UI
         bool dirty;
         float nextFrame;
 
-        public static void Offer(RectTransform parent,GameState state=null,CityState city=null,Officer officer=null,System.Action<QuarterBuilding> visit=null)
-        {
-            var button=UiFactory.CreateButton(parent,"LuoyangPreview",
-                L.IsEnglish?"3D preview":"3D 전경",19,new Color(.09f,.31f,.33f),
-                ()=>Open(parent,state,city,officer,visit));
-            var rt=(RectTransform)button.transform;
-            rt.anchorMin=rt.anchorMax=rt.pivot=Vector2.one;
-            rt.anchoredPosition=new Vector2(-15,-12);
-            rt.sizeDelta=new Vector2(148,42);
-        }
-
-        public static LuoyangView Open(RectTransform parent,GameState state,CityState city,Officer officer,System.Action<QuarterBuilding> visit,System.Action<string> mission=null,bool spectator=false)
+        public static LuoyangView Open(RectTransform parent,GameState state,CityState city,Officer officer,System.Action<CityFacility> visit,System.Action<string> mission=null,bool spectator=false)
         {
             var panel=UiFactory.CreatePanel(parent,"Luoyang",Color.black);
             UiFactory.Stretch(panel);
@@ -96,7 +85,7 @@ namespace ThreeDragons.UI
             stage.transform.position=Origin;
             var paint=Own(new Material(Resources.Load<Shader>("Luoyang")));
             Place("City",Own(new LuoyangGeometry().City(Capital,city?.Cultivation??70,city?.Commerce??75,(int)(city?.Training??60),city?.Development??70)),paint);
-            eye=new GameObject("Quarter camera",typeof(Camera)).GetComponent<Camera>();
+            eye=new GameObject("City camera",typeof(Camera)).GetComponent<Camera>();
             eye.transform.SetParent(stage.transform,false);
             eye.enabled=false;
             eye.orthographic=true;
