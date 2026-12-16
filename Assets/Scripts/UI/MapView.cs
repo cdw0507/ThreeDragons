@@ -1178,6 +1178,8 @@ namespace ThreeDragons.UI
                 new CityQuarterView.RenderOptions
                 {
                     ShowLabels = true,
+                    State = _state,
+                    CityId = captured.id,
                     Commoners = quarterCommoners,
                     OnCommonerClick = (commoner, pos) =>
                         ShowCommonerPanel(root, captured, commoner,

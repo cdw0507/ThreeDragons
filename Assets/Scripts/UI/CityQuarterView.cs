@@ -643,6 +643,9 @@ namespace ThreeDragons.UI
             // 민가↔상가를 오가는 일반 백성 (클릭 약탈)
             public List<CityCommoner> Commoners;
             public Action<CityCommoner, Vector2> OnCommonerClick;
+            // 소속 장수 전원 이동 + 자택 여자(자택 안만) 표시용
+            public GameState State;
+            public string CityId;
         }
 
         /// <summary>
@@ -671,6 +674,12 @@ namespace ThreeDragons.UI
             if (options.Commoners != null &&
                 options.Commoners.Count > 0)
                 DrawCommoners(root, layout, options);
+            if (options.State != null &&
+                !string.IsNullOrEmpty(options.CityId))
+            {
+                DrawResidenceWomen(root, layout, options);
+                DrawOfficers(root, layout, options);
+            }
             if (options.ShowPatrolRoutes)
                 foreach (QuarterBuildingLayout b in layout.Buildings)
                     DrawRoute(root, b.PatrolRoute);
@@ -937,6 +946,224 @@ namespace ThreeDragons.UI
             }
         }
 
+
+        /// <summary>업무장소 앞 도로 지점(건물 안으로 들어가지 않음).</summary>
+        private static Vector2 FrontPoint(
+            QuarterBuildingLayout b, float lane)
+        {
+            return new Vector2(b.Pos.x + lane,
+                b.Pos.y - b.Size.y / 2f - 20f);
+        }
+
+        private static QuarterBuilding PrimaryWorkplace(Officer o)
+        {
+            if (o == null || o.stats == null)
+                return QuarterBuilding.Office;
+            OfficerStats st = o.stats;
+            int best = Math.Max(st.might, Math.Max(st.intelligence,
+                Math.Max(st.politics, Math.Max(st.charm,
+                    st.leadership))));
+            if (best == st.might) return QuarterBuilding.Farm;
+            if (best == st.charm) return QuarterBuilding.Shops;
+            if (best == st.politics || best == st.leadership)
+                return QuarterBuilding.Office;
+            return QuarterBuilding.Office; // 지력: 관청/서원 업무
+        }
+
+        /// <summary>
+        /// 도시 소속 장수 전원이 업무장소(농장·상업·관청·민가)를
+        /// 도로를 따라 오갑니다. 민간인(둥근 분홍/파란 토큰)과
+        /// 구별되게 금테 사각 토큰 + 세력색 깃발 + ⚔ 이름표로
+        /// 표시하고, 업무장소 도착·약탈 기회 때 말풍선이 뜹니다.
+        /// 약탈 기회는 숨은 확률이 아니라 장면으로 보입니다:
+        /// 신뢰도가 낮고 무력이 지력보다 높고 처가 없는 장수가
+        /// 백성과 마주치면 말풍선으로 드러나고 백성이 도움을
+        /// 청합니다(실제 약탈 판정은 기존 AI/수동 규칙 그대로).
+        /// </summary>
+        private static void DrawOfficers(RectTransform root,
+            CityQuarterLayout layout, RenderOptions options)
+        {
+            List<Officer> officers =
+                options.State.OfficersIn(options.CityId);
+            var kinds = new[]
+            {
+                QuarterBuilding.Farm, QuarterBuilding.Shops,
+                QuarterBuilding.Office, QuarterBuilding.Houses,
+            };
+            string[] workLines =
+            {
+                L.Get("quarter_work_farm"),
+                L.Get("quarter_work_shops"),
+                L.Get("quarter_work_office"),
+                L.Get("quarter_work_houses"),
+            };
+            int idx = 0;
+            foreach (Officer officer in officers)
+            {
+                if (officer == null) continue;
+                string factionId;
+                options.State.OfficerFaction.TryGetValue(
+                    officer.id, out factionId);
+                Color factionColor = options.State.FactionColor(
+                    factionId ?? "");
+                float lane = ((idx % 7) - 3) * 17f;
+                // 주 업무장소부터 시작해 네 곳을 순환
+                int start = Array.IndexOf(kinds,
+                    PrimaryWorkplace(officer));
+                if (start < 0) start = 2;
+                var points = new List<Vector2>();
+                var dwell = new List<bool>();
+                var dwellLines = new List<string>();
+                Vector2 prev = Vector2.zero;
+                bool first = true;
+                for (int k = 0; k < kinds.Length; k++)
+                {
+                    int ki = (start + k) % kinds.Length;
+                    QuarterBuildingLayout b = layout.Find(kinds[ki]);
+                    if (b == null) continue;
+                    Vector2 target = FrontPoint(b, lane);
+                    if (first)
+                    {
+                        points.Add(target); dwell.Add(true);
+                        dwellLines.Add(workLines[ki]);
+                        first = false;
+                    }
+                    else
+                    {
+                        foreach (Vector2 wp in
+                                 FindRoadPath(layout, prev, target))
+                        {
+                            points.Add(wp); dwell.Add(false);
+                            dwellLines.Add("");
+                        }
+                        dwell[dwell.Count - 1] = true;
+                        dwellLines[dwellLines.Count - 1] =
+                            workLines[ki];
+                    }
+                    prev = target;
+                }
+                if (points.Count < 2) { idx++; continue; }
+                // 순환 복귀 경로
+                foreach (Vector2 wp in
+                         FindRoadPath(layout, prev, points[0]))
+                {
+                    points.Add(wp); dwell.Add(false);
+                    dwellLines.Add("");
+                }
+
+                RectTransform token = Panel(root,
+                    "Officer_" + officer.id, UiFactory.Accent);
+                Place(token, points[0].x, points[0].y, 62f, 62f);
+                // 세력색 깃발 (민간인과의 구별)
+                RectTransform flag = Panel(token, "Flag",
+                    factionColor);
+                Place(flag, 24f, 30f, 26f, 16f);
+                OfficerPortraitView portrait =
+                    OfficerPortraits.Create(token, officer, 52f);
+                Place(portrait.GetComponent<RectTransform>(),
+                    0, 2f, 52f, 52f);
+                Text name = UiFactory.CreateText(token, "Name",
+                    "⚔ " + L.Name(officer), 14,
+                    new Color(1f, 0.88f, 0.45f),
+                    TextAnchor.MiddleCenter);
+                name.fontStyle = FontStyle.Bold;
+                Place(name.rectTransform, 0, -42f, 130f, 22f);
+                name.raycastTarget = false;
+                RectTransform nameBg = Panel(token, "NameBg",
+                    new Color(0.08f, 0.05f, 0f, 0.72f));
+                Place(nameBg, 0, -42f, 118f, 22f);
+                nameBg.SetSiblingIndex(
+                    name.rectTransform.GetSiblingIndex());
+                name.rectTransform.SetAsLastSibling();
+
+                int trust = options.State.TrustOf(officer.id);
+                int spouses = MarriageSystem.SpousesOf(
+                    options.State, officer.id).Count;
+                int warrior = officer.stats == null ? 0 :
+                    officer.stats.might -
+                    officer.stats.intelligence;
+                // 약탈 성향(장면 표현용): 기존 행위 동기와 같은
+                // 방향 — 신뢰도 낮음·무관급·처 없음·소국 압박.
+                int propensity = Math.Max(0, 60 - trust) / 4 +
+                    Math.Max(0, warrior) / 6 +
+                    (spouses == 0 ? 6 : spouses >= 2 ? -4 : 0) +
+                    options.State.RaidActionChance(officer,
+                        factionId) / 2;
+                var mover = token.gameObject
+                    .AddComponent<OfficerTokenMover>();
+                mover.Points = points.ToArray();
+                mover.Dwell = dwell.ToArray();
+                mover.DwellLines = dwellLines.ToArray();
+                mover.Phase = (HashSeed(officer.id) % 100) / 100f;
+                mover.Speed = 52f + (HashSeed(officer.id) % 29);
+                mover.RaidPropensity = propensity;
+                mover.RaidLine = spouses == 0
+                    ? L.Get("quarter_raid_think_wife")
+                    : L.Get("quarter_raid_think_gold");
+                idx++;
+            }
+        }
+
+        /// <summary>
+        /// 본인 자택 여자들은 자택 건물 안에서만 움직입니다.
+        /// 도시 거리 백성 토큰이 아니므로 다른 장수의 약탈
+        /// 대상이 되지 않습니다(클릭 불가·이름표만).
+        /// </summary>
+        private static void DrawResidenceWomen(RectTransform root,
+            CityQuarterLayout layout, RenderOptions options)
+        {
+            QuarterBuildingLayout home =
+                layout.Find(QuarterBuilding.Residence);
+            Officer owner = options.State.PlayerOfficer;
+            if (home == null || owner == null) return;
+            var spouses = MarriageSystem.SpousesOf(
+                options.State, owner.id);
+            int idx = 0;
+            foreach (SpouseRecord spouse in spouses)
+            {
+                if (idx >= 6) break; // 자택 안 표시 상한
+                RectTransform token = Panel(root,
+                    "ResidenceWoman_" + idx,
+                    new Color(0.92f, 0.72f, 0.80f, 0.95f));
+                float x = home.Pos.x - home.Size.x / 2f + 34f +
+                    idx * 38f;
+                Place(token, x, home.Pos.y - 6f, 34f, 34f);
+                Image img = token.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.sprite = UiFactory.CircleSprite();
+                    img.raycastTarget = false;
+                }
+                var profile = new CommonWomanProfile
+                {
+                    FaceSeed = spouse.FaceSeed,
+                    Charm = spouse.Charm,
+                    Intelligence = spouse.Intelligence,
+                    Politics = spouse.Politics,
+                    Housekeeping = spouse.Housekeeping,
+                };
+                CommonWomanPortraitView portrait =
+                    CommonWomanPortraitView.Create(token, 30f,
+                        profile);
+                Place(portrait.GetComponent<RectTransform>(),
+                    0, 0, 30f, 30f);
+                Text name = UiFactory.CreateText(token, "Name",
+                    MarriageSystem.SpouseDisplayName(
+                        options.State, spouse),
+                    11, Color.white, TextAnchor.MiddleCenter);
+                Place(name.rectTransform, 0, -26f, 80f, 18f);
+                name.raycastTarget = false;
+                var mover = token.gameObject
+                    .AddComponent<ResidenceWomanMover>();
+                // 자택 건물 경계 안에서만 왕복
+                mover.MinX = home.Pos.x - home.Size.x / 2f + 24f;
+                mover.MaxX = home.Pos.x + home.Size.x / 2f - 24f;
+                mover.Y = home.Pos.y - 6f;
+                mover.Phase = idx * 0.37f;
+                idx++;
+            }
+        }
+
         private static Color BodyColor(QuarterBuilding kind, bool night)
         {
             Color c;
@@ -1123,12 +1350,193 @@ namespace ThreeDragons.UI
         }
     }
 
+    /// <summary>말풍선 공용 표시(토큰 위 작은 풍선+꼬리).</summary>
+    public static class TokenBubble
+    {
+        public static void Show(RectTransform token, string text,
+            Color bg, float seconds)
+        {
+            if (token == null || string.IsNullOrEmpty(text)) return;
+            Transform old = token.Find("Bubble");
+            if (old != null)
+                UnityEngine.Object.Destroy(old.gameObject);
+            RectTransform bubble = UiFactory.CreatePanel(token,
+                "Bubble", bg);
+            bubble.anchorMin = new Vector2(0.5f, 0.5f);
+            bubble.anchorMax = new Vector2(0.5f, 0.5f);
+            bubble.pivot = new Vector2(0.5f, 0.5f);
+            bubble.anchoredPosition = new Vector2(0, 58f);
+            bubble.sizeDelta = new Vector2(
+                Math.Max(96f, text.Length * 15f + 22f), 34f);
+            Image img = bubble.GetComponent<Image>();
+            if (img != null) img.raycastTarget = false;
+            Text label = UiFactory.CreateText(bubble, "Text", text,
+                15, new Color(0.12f, 0.08f, 0.04f),
+                TextAnchor.MiddleCenter);
+            label.fontStyle = FontStyle.Bold;
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = new Vector2(6, 2);
+            label.rectTransform.offsetMax = new Vector2(-6, -2);
+            label.raycastTarget = false;
+            RectTransform tail = UiFactory.CreatePanel(bubble,
+                "Tail", bg);
+            tail.anchorMin = new Vector2(0.5f, 0.5f);
+            tail.anchorMax = new Vector2(0.5f, 0.5f);
+            tail.pivot = new Vector2(0.5f, 0.5f);
+            tail.anchoredPosition = new Vector2(0, -20f);
+            tail.sizeDelta = new Vector2(12f, 12f);
+            tail.localRotation = Quaternion.Euler(0, 0, 45f);
+            Image tailImg = tail.GetComponent<Image>();
+            if (tailImg != null) tailImg.raycastTarget = false;
+            bubble.SetAsLastSibling();
+            var life = bubble.gameObject
+                .AddComponent<BubbleLifetime>();
+            life.Seconds = seconds;
+        }
+    }
+
+    public class BubbleLifetime : MonoBehaviour
+    {
+        public float Seconds = 2f;
+        private float _elapsed;
+        private void Update()
+        {
+            _elapsed += Time.unscaledDeltaTime;
+            if (_elapsed >= Seconds)
+                UnityEngine.Object.Destroy(gameObject);
+        }
+    }
+
+    /// <summary>장수 토큰 이동: 업무장소를 순환하고 도착하면
+    /// 머물며 업무 말풍선, 백성과 마주쳐 약탈 기회가 생기면
+    /// 약탈 생각 말풍선 + 백성의 도움 요청이 함께 뜹니다.</summary>
+    public class OfficerTokenMover : MonoBehaviour
+    {
+        public Vector2[] Points;
+        public bool[] Dwell;
+        public string[] DwellLines;
+        public float Phase;
+        public float Speed = 60f; // px/초
+        public int RaidPropensity;
+        public string RaidLine = "";
+        private int _next = 1;
+        private float _dwellLeft;
+        private float _raidCooldown;
+        private bool _started;
+        private RectTransform _rt;
+        private CommonerTokenMover[] _commoners;
+
+        private void Start()
+        {
+            _rt = GetComponent<RectTransform>();
+            if (Points == null || Points.Length < 2) return;
+            // 위상만큼 경로를 앞당겨 장수끼리 겹치지 않게
+            int skip = (int)(Phase * Points.Length);
+            _next = 1 + skip % (Points.Length - 1);
+            _rt.anchoredPosition = Points[_next - 1];
+            _started = true;
+        }
+
+        private void Update()
+        {
+            if (!_started || Points == null ||
+                Points.Length < 2) return;
+            float dt = Time.unscaledDeltaTime;
+            _raidCooldown -= dt;
+            if (_dwellLeft > 0f)
+            {
+                _dwellLeft -= dt;
+                CheckRaidOpportunity();
+                return;
+            }
+            Vector2 target = Points[_next % Points.Length];
+            Vector2 pos = _rt.anchoredPosition;
+            Vector2 to = target - pos;
+            float dist = to.magnitude;
+            float step = Speed * dt;
+            if (dist <= step)
+            {
+                _rt.anchoredPosition = target;
+                int arrived = _next % Points.Length;
+                _next++;
+                if (Dwell != null && arrived < Dwell.Length &&
+                    Dwell[arrived])
+                {
+                    _dwellLeft = 1.6f + Phase * 1.4f;
+                    if (DwellLines != null &&
+                        arrived < DwellLines.Length)
+                        TokenBubble.Show(_rt,
+                            DwellLines[arrived],
+                            new Color(1f, 0.97f, 0.88f, 0.96f),
+                            _dwellLeft);
+                }
+            }
+            else
+            {
+                pos += to / dist * step;
+                pos.y += Mathf.Abs(Mathf.Sin(
+                    Time.unscaledTime * 7f + Phase * 20f)) * 0.6f;
+                _rt.anchoredPosition = pos;
+            }
+            CheckRaidOpportunity();
+        }
+
+        private void CheckRaidOpportunity()
+        {
+            if (_raidCooldown > 0f || RaidPropensity < 8 ||
+                transform.parent == null) return;
+            if (_commoners == null)
+                _commoners = transform.parent
+                    .GetComponentsInChildren<CommonerTokenMover>();
+            foreach (CommonerTokenMover commoner in _commoners)
+            {
+                if (commoner == null) continue;
+                RectTransform crt = commoner
+                    .GetComponent<RectTransform>();
+                if (Vector2.Distance(_rt.anchoredPosition,
+                        crt.anchoredPosition) > 95f) continue;
+                // 마주칠 때마다 성향만큼 기회로 드러남
+                if (UnityEngine.Random.Range(0, 100) >=
+                    RaidPropensity) { _raidCooldown = 2.5f; return; }
+                TokenBubble.Show(_rt, RaidLine,
+                    new Color(1f, 0.82f, 0.72f, 0.97f), 2.4f);
+                commoner.ShowHelpBubble();
+                _raidCooldown = 9f;
+                return;
+            }
+        }
+    }
+
+    /// <summary>자택 여자 이동: 자택 경계 안에서만 왕복.</summary>
+    public class ResidenceWomanMover : MonoBehaviour
+    {
+        public float MinX, MaxX, Y, Phase;
+        private void Update()
+        {
+            float span = Math.Max(1f, MaxX - MinX);
+            float u = Mathf.PingPong(
+                Time.unscaledTime * 14f + Phase * span, span);
+            GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(MinX + u, Y +
+                    Mathf.Abs(Mathf.Sin(
+                        Time.unscaledTime * 5f + Phase * 9f)) * 2f);
+        }
+    }
+
     /// <summary>백성 토큰 이동: 경로를 왕복하며 살짝 통통 튑니다.</summary>
     public class CommonerTokenMover : MonoBehaviour
     {
         public Vector2[] Points;
         public float Phase;
         public float Speed = 0.03f;
+
+        public void ShowHelpBubble()
+        {
+            TokenBubble.Show(GetComponent<RectTransform>(),
+                L.Get("quarter_help_bubble"),
+                new Color(1f, 1f, 1f, 0.97f), 2.4f);
+        }
         private float _t;
         private bool _started;
 
