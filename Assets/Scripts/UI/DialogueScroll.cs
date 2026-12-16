@@ -240,6 +240,7 @@ namespace ThreeDragons.UI
         private static readonly Queue<Entry> _queue = new Queue<Entry>();
 
         private RectTransform _root;
+        private RectTransform _scroll;
         private RectTransform _portraitHolder;
         private Text _nameText;
         private Text _bodyText;
@@ -307,48 +308,22 @@ namespace ThreeDragons.UI
             Image catcher = gameObject.AddComponent<Image>();
             catcher.color = new Color(0f, 0f, 0f, 0.12f);
 
-            // 두루마리 본체: 하단 양피지 배너
-            RectTransform scroll = UiFactory.CreatePanel(_root, "Scroll",
-                new Color(0.93f, 0.86f, 0.70f, 0.98f));
-            scroll.anchorMin = new Vector2(0.5f, 0f);
-            scroll.anchorMax = new Vector2(0.5f, 0f);
-            scroll.pivot = new Vector2(0.5f, 0f);
-            scroll.anchoredPosition = new Vector2(0f, 26f);
-            scroll.sizeDelta = new Vector2(1120f, 176f);
-            // 위/아래 금테
-            foreach (float y in new[] { 0f, 168f })
-            {
-                RectTransform bar = UiFactory.CreatePanel(scroll, "GoldBar",
-                    UiFactory.Accent);
-                bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 0f);
-                bar.pivot = new Vector2(0.5f, 0f);
-                bar.anchoredPosition = new Vector2(0f, y);
-                bar.sizeDelta = new Vector2(1120f, 8f);
-                bar.GetComponent<Image>().raycastTarget = false;
-            }
-            // 양쪽 두루마리 축
-            foreach (float x in new[] { -566f, 566f })
-            {
-                RectTransform roller = UiFactory.CreatePanel(scroll, "Roller",
-                    new Color(0.42f, 0.26f, 0.14f, 1f));
-                roller.anchorMin = roller.anchorMax = new Vector2(0.5f, 0f);
-                roller.pivot = new Vector2(0.5f, 0f);
-                roller.anchoredPosition = new Vector2(x, -10f);
-                roller.sizeDelta = new Vector2(26f, 196f);
-                roller.GetComponent<Image>().raycastTarget = false;
-                foreach (float y in new[] { -14f, 182f })
-                {
-                    RectTransform knob = UiFactory.CreatePanel(scroll, "Knob",
-                        UiFactory.Accent);
-                    knob.anchorMin = knob.anchorMax = new Vector2(0.5f, 0f);
-                    knob.pivot = new Vector2(0.5f, 0.5f);
-                    knob.anchoredPosition = new Vector2(x, y + 8f);
-                    knob.sizeDelta = new Vector2(36f, 36f);
-                    Image knobImg = knob.GetComponent<Image>();
-                    knobImg.sprite = UiFactory.CircleSprite();
-                    knobImg.raycastTarget = false;
-                }
-            }
+            RectTransform scroll = UiFactory.CreatePanel(_root, "Scroll", Color.clear);
+            scroll.anchorMin = scroll.anchorMax = scroll.pivot = new Vector2(.5f, 0f);
+            scroll.sizeDelta = new Vector2(1024f, 184f);
+            // Keep the transparent finials outside the text area.
+            var paper = Resources.Load<Texture2D>("DialogueParchment");
+            var art = new GameObject("Handscroll", typeof(RectTransform), typeof(RawImage));
+            art.transform.SetParent(scroll, false);
+            var sheet = art.GetComponent<RawImage>();
+            sheet.texture = paper;
+            sheet.raycastTarget = false;
+            sheet.rectTransform.sizeDelta = new Vector2(1210, 320);
+            var shadow = art.AddComponent<Shadow>();
+            shadow.effectDistance = new Vector2(0,-5);
+            shadow.effectColor = new Color(0,0,0,.48f);
+            _scroll = scroll;
+            FitScroll();
 
             // 초상화 자리 (왼쪽, 금테)
             _portraitHolder = UiFactory.CreatePanel(scroll, "PortraitHolder",
@@ -356,7 +331,7 @@ namespace ThreeDragons.UI
             _portraitHolder.anchorMin = _portraitHolder.anchorMax =
                 new Vector2(0f, 0.5f);
             _portraitHolder.pivot = new Vector2(0f, 0.5f);
-            _portraitHolder.anchoredPosition = new Vector2(22f, 0f);
+            _portraitHolder.anchoredPosition = new Vector2(32f, 0f);
             _portraitHolder.sizeDelta = new Vector2(144f, 144f);
             _portraitHolder.GetComponent<Image>().raycastTarget = false;
 
@@ -369,20 +344,23 @@ namespace ThreeDragons.UI
                 _nameText.rectTransform.anchorMax = new Vector2(0f, 1f);
             _nameText.rectTransform.pivot = new Vector2(0f, 1f);
             _nameText.rectTransform.anchoredPosition =
-                new Vector2(188f, -18f);
+                new Vector2(198f, -12f);
             _nameText.rectTransform.sizeDelta = new Vector2(760f, 34f);
 
             // 대사 본문
             _bodyText = UiFactory.CreateText(scroll, "Body", "", 25,
                 new Color(0.16f, 0.12f, 0.08f), TextAnchor.UpperLeft);
             _bodyText.raycastTarget = false;
-            _bodyText.lineSpacing = 1.15f;
+            _bodyText.lineSpacing = 1.05f;
+            _bodyText.resizeTextForBestFit = true;
+            _bodyText.resizeTextMinSize = 16;
+            _bodyText.resizeTextMaxSize = 25;
             _bodyText.rectTransform.anchorMin =
                 _bodyText.rectTransform.anchorMax = new Vector2(0f, 1f);
             _bodyText.rectTransform.pivot = new Vector2(0f, 1f);
             _bodyText.rectTransform.anchoredPosition =
-                new Vector2(188f, -58f);
-            _bodyText.rectTransform.sizeDelta = new Vector2(880f, 84f);
+                new Vector2(198f, -51f);
+            _bodyText.rectTransform.sizeDelta = new Vector2(745f, 102f);
 
             // 다음 표시 ▼ (깜빡임)
             _nextMark = UiFactory.CreateText(scroll, "NextMark", "▼", 22,
@@ -392,7 +370,7 @@ namespace ThreeDragons.UI
                 _nextMark.rectTransform.anchorMax = new Vector2(1f, 0f);
             _nextMark.rectTransform.pivot = new Vector2(1f, 0f);
             _nextMark.rectTransform.anchoredPosition =
-                new Vector2(-24f, 30f);
+                new Vector2(-31f, 30f);
             _nextMark.rectTransform.sizeDelta = new Vector2(36f, 30f);
 
             // 조작 힌트
@@ -404,7 +382,7 @@ namespace ThreeDragons.UI
             hint.rectTransform.anchorMin = hint.rectTransform.anchorMax =
                 new Vector2(1f, 0f);
             hint.rectTransform.pivot = new Vector2(1f, 0f);
-            hint.rectTransform.anchoredPosition = new Vector2(-64f, 8f);
+            hint.rectTransform.anchoredPosition = new Vector2(-72f, 7f);
             hint.rectTransform.sizeDelta = new Vector2(560f, 24f);
 
             // 건너뛰기 버튼
@@ -413,13 +391,24 @@ namespace ThreeDragons.UI
             RectTransform skipRt = skip.GetComponent<RectTransform>();
             skipRt.anchorMin = skipRt.anchorMax = new Vector2(1f, 1f);
             skipRt.pivot = new Vector2(1f, 1f);
-            skipRt.anchoredPosition = new Vector2(-18f, -14f);
+            skipRt.anchoredPosition = new Vector2(-34f, -9f);
             skipRt.sizeDelta = new Vector2(128f, 38f);
 
             // 등장: 아래에서 두루마리처럼 올라옴
-            scroll.anchoredPosition = new Vector2(0f, -190f);
+            scroll.anchoredPosition = new Vector2(0f, -265f);
             StartCoroutine(SlideIn(scroll));
             _openTime = Time.unscaledTime;
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            FitScroll();
+        }
+
+        private void FitScroll()
+        {
+            if (!_root || !_scroll || _root.rect.width <= 0) return;
+            _scroll.localScale = Vector3.one * Mathf.Min(1f, _root.rect.width / 1240f);
         }
 
         private System.Collections.IEnumerator SlideIn(RectTransform scroll)
@@ -430,11 +419,11 @@ namespace ThreeDragons.UI
                 t += Time.unscaledDeltaTime / 0.28f;
                 float e = 1f - Mathf.Pow(1f - Mathf.Clamp01(t), 3f);
                 scroll.anchoredPosition =
-                    new Vector2(0f, Mathf.Lerp(-190f, 26f, e));
+                    new Vector2(0f, Mathf.Lerp(-265f, 77f, e));
                 yield return null;
             }
             if (scroll != null)
-                scroll.anchoredPosition = new Vector2(0f, 26f);
+                scroll.anchoredPosition = new Vector2(0f, 77f);
         }
 
         private void NextEntry()

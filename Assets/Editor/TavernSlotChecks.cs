@@ -136,11 +136,23 @@ public static class TavernSlotChecks
             Check(!Popup(),"final duel round excluded");
             state.OfficerPersonalGold[officer.id]=300;
             Finish(true);
-            Check(Popup() && Popup().transform.Find("Invitation/Arrow").GetComponent<RectTransform>().anchoredPosition.x<0,"Yes selected");
+            Check(Popup() && Popup().transform.Find("Invitation/Arrow").GetComponent<RectTransform>().anchoredPosition.x>0,"No selected by default");
             var select=typeof(TavernInterlude).GetMethod("Select",Private);
-            select.Invoke(Popup(),new object[]{false});
-            Check(Popup().transform.Find("Invitation/Arrow").GetComponent<RectTransform>().anchoredPosition.x>0,"No selected");
+            void CheckFocus(bool yes){
+                var card=Popup().transform.Find("Invitation");
+                Check((bool)typeof(TavernInterlude).GetField("accept",Private).GetValue(Popup())==yes,"confirm target");
+                foreach(string choice in new[]{"Yes","No"}){
+                    var button=card.Find(choice);
+                    var label=button.GetComponentInChildren<Text>();
+                    Check(label.color.grayscale>.7f && button.GetComponent<Image>().color.grayscale<.25f,"contrast");
+                    Check(label.GetComponent<Outline>().enabled==(yes==(choice=="Yes")),"choice highlight");
+                }
+            }
+            CheckFocus(false);
             select.Invoke(Popup(),new object[]{true});
+            CheckFocus(true);
+            select.Invoke(Popup(),new object[]{false});
+            CheckFocus(false);
             Debug.Log("Invitation preview");
             int gold=state.PersonalGoldOf(officer.id);
             long pile=machine.TrayGold;

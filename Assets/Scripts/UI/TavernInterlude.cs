@@ -14,7 +14,7 @@ namespace ThreeDragons.UI
         Button yes,no;
         Text details;
         Func<bool> pay;
-        bool accept=true,finished;
+        bool accept,finished;
         TavernPerformance performance;
         float elapsed;
         int opened;
@@ -87,17 +87,28 @@ namespace ThreeDragons.UI
             arrow=Panel(card,"Arrow",Color.clear,0,0,18,22);
             for(int i=-1;i<=1;i+=2)
                 Panel(arrow,"Chevron",Gold,0,i*5,16,5).localRotation=Quaternion.Euler(0,0,-i*42);
-            Select(true);
+            Select(false);
             SoundManager.Ensure().PlaySfx("chime");
         }
 
         Button Choice(string label,float x,bool positive)
         {
-            var b=UiFactory.CreateButton(card,label,label,22,Lacquer,()=>Choose(positive));
+            var rt=Place(UiFactory.CreatePanel(card,label,Lacquer),x,-67,149,52);
+            var b=rt.gameObject.AddComponent<Button>();
+            b.targetGraphic=rt.GetComponent<Image>();
             b.transition=Selectable.Transition.None;
-            b.image.sprite=null;
             b.navigation=new Navigation{mode=Navigation.Mode.None};
-            Place(b.transform,x,-67,149,52);
+            b.onClick.AddListener(()=>Choose(positive));
+            var glow=Panel(rt,"Glow",new Color(1,.49f,.04f,.48f),0,0,145,50);
+            glow.GetComponent<Image>().sprite=UiTheme.GlowSprite();
+            var border=Panel(rt,"Border",Gold,0,0,149,52).GetComponent<Image>();
+            border.sprite=UiTheme.FrameSprite();
+            border.type=Image.Type.Sliced;
+            var text=Caption(rt,label,25,Paper,0,1,138);
+            text.fontStyle=FontStyle.Bold;
+            var halo=text.gameObject.AddComponent<Outline>();
+            halo.effectDistance=new Vector2(2,-2);
+            halo.effectColor=new Color(1,.44f,.015f,.34f);
             return b;
         }
 
@@ -105,12 +116,18 @@ namespace ThreeDragons.UI
         {
             accept=positive;
             arrow.anchoredPosition=new Vector2(positive?-73:135,-67);
-            foreach(var b in new[]{yes,no}){
-                bool focus=(b==yes)==positive;
-                b.image.color=focus?Gold:new Color(.26f,.12f,.10f);
-                b.image.canvasRenderer.SetColor(Color.white);
-                b.GetComponentInChildren<Text>().color=focus?Lacquer:Paper;
-            }
+            Highlight(yes,positive);
+            Highlight(no,!positive);
+        }
+
+        static void Highlight(Button b,bool focus)
+        {
+            b.image.color=focus?new Color(.24f,.09f,.025f):new Color(.14f,.065f,.065f);
+            b.transform.Find("Glow").gameObject.SetActive(focus);
+            b.transform.Find("Border").GetComponent<Image>().color=focus?Gold:new Color(.49f,.32f,.21f);
+            var text=b.GetComponentInChildren<Text>();
+            text.color=focus?new Color(1,.89f,.39f):Paper;
+            text.GetComponent<Outline>().enabled=focus;
         }
 
         void Choose(bool positive)
