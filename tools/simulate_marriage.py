@@ -51,10 +51,17 @@
   (3) 대국은 성인 딸 주선이 아버지 수에 비례해 장수당
   같은 속도로 미혼자를 결혼시키고, (4) 시뮬레이터에만 있던
   무작위 혼인·군주 포로 경로가 전 세력 혼인률을 끌어올려
-  비율을 압축했습니다. 조정은 행위 기반입니다: 미혼 장수가
-  처를 얻으려 약탈에 먼저 자원하고(상한 슬롯 우선), 기혼
-  장수는 여자 백성보다 소지금 약탈을 노리며, 시뮬레이터
-  전용 경로는 기본 끕니다(SIM_ONLY_PATHS=1로 재현).
+  비율을 압축했습니다. 미혼자를 정렬로 앞세우는 방식은
+  부자연스러워 제거했습니다. 대신 필요·유인으로 갈립니다:
+  처 없는 장수는 가문·후계 필요로 약탈 동기가 높고(장수
+  부족한 소국에서는 정상 혼인 경로가 없어 동기가 그대로
+  약탈로 이어짐), 가족 동행 상단·여자 백성을 골라 노리며
+  정실·측실로 들이는 경우도 많습니다. 기혼자는 돈·사병이
+  부족할 때만 다른 목표로 움직이고 충분하면 자제합니다.
+  무관급(무력>지력) 중 신뢰도 하락을 신경 쓰지 않는 소국
+  무장은 타국/중립 약탈 기회를 더 찾아다니고, 문관급은
+  무력이 낮아 약탈 전투 실패가 잦습니다. 시뮬레이터 전용
+  경로는 기본 끕니다(SIM_ONLY_PATHS=1로 재현).
 - 같은 세력 안 성인 딸 혼인: 36세 이상 장수 중 55%가 성인
   딸 보유(HasAdultDaughter 근사), 아버지마다 월 1.5% 주선,
   성립 확률 약 50%(MarriageProposalChance 근사), 미혼 장수
@@ -72,7 +79,11 @@
 import argparse, math, os, random, statistics
 CAP_MODE=os.environ.get('CAP_MODE','faction')  # faction|none
 UNMARRIED_BONUS=int(os.environ.get('UNMARRIED_BONUS','2'))
-UNMARRIED_FIRST=os.environ.get('UNMARRIED_FIRST','1')=='1'
+UNMARRIED_FIRST=os.environ.get('UNMARRIED_FIRST','0')=='1'  # 구방식 재현용
+NEED_UNMARRIED=int(os.environ.get('NEED_UNMARRIED','4'))
+FAMILY_TARGET_UNMARRIED=float(os.environ.get('FAMILY_TARGET_UNMARRIED','0.60'))
+FAMILY_TARGET_MARRIED=float(os.environ.get('FAMILY_TARGET_MARRIED','0.25'))
+SEIZE_NEED=int(os.environ.get('SEIZE_NEED','15'))
 MARRIED_FEMALE=float(os.environ.get('MARRIED_FEMALE','0.20'))
 DAUGHTER_UNMARRIED_FIRST=os.environ.get('DAUGHTER_UNMARRIED_FIRST','1')=='1'
 SIM_ONLY_PATHS=os.environ.get('SIM_ONLY_PATHS','0')=='1'  # 게임에 없는 군주포로/무작위 혼인
@@ -145,10 +156,40 @@ def salary_of(f, o):
 
 def raid_action_chance(o, f, officers):
     # GameState.RaidActionChance와 동일식(매력 직접 항 없음)
-    c = (1 + scarcity_pressure(officers) // 3 +
-         max(0, 60 - o.trust) // 8 +
-         (UNMARRIED_BONUS if o.spouses == 0 else 0) +
-         (2 if o.personal < 80 else 0))
+    # 필요 기반 동기: 처가 없으면 가문·후계 필요로 약탈
+    # 동기가 높고(나이 들수록 더), 처가 여럿이면 포화.
+    # 기혼자는 돈·사병이 부족할 때만 다른 목표로 움직이고,
+    # 둘 다 충분하면 위험을 감수할 이유가 없어 자제합니다.
+    # 정렬로 미혼자를 앞세우지 않고 각자 확률로 자원합니다.
+    if o.spouses == 0:
+        need = NEED_UNMARRIED + (2 if o.age >= 32 else 0)
+    elif o.spouses == 1 and children_of(o) < 2:
+        need = 1
+    elif o.spouses >= 2:
+        need = -2
+    else:
+        need = 0
+    satiated = (o.spouses > 0 and o.personal >= 150 and
+                o.private >= 1000)
+    # 가문 필요만으로 약탈하지는 않습니다. 대국 미혼자는
+    # 딸 주선 등 정상 혼인 경로를 기다릴 수 있어 필요 동기가
+    # 약하게 작용하고, 장수가 부족한 소국에서는 정상 경로가
+    # 없어 필요 동기가 그대로 약탈로 이어집니다.
+    pressure = scarcity_pressure(officers)
+    if need > 0:
+        need = need if pressure >= 12 else \
+            max(1, need // 2) if pressure >= 6 else 1
+    # 무관급(무력>지력)은 전투 자신감으로, 문관급은
+    # 무력이 낮아 약탈을 꺼립니다. 신뢰도 하락을 신경
+    # 쓰지 않는(신뢰도 낮은) 소국 무장이 가장 자주 나섭니다.
+    warrior = max(-3, min(3, int(o.might - o.intel) // 10))
+    if warrior > 0 and pressure >= 12 and o.trust < 50:
+        warrior += 2  # 타국/중립 약탈 기회를 더 찾아다님
+    c = (1 + pressure // 3 +
+         max(0, 60 - o.trust) // 8 + need + warrior +
+         (2 if o.personal < 80 else 0) +
+         (1 if o.private < 600 else 0) +
+         (-3 if satiated else 0))
     if (f.title_rank >= 1 and f.officers and
             o is not f.officers[0] and o.competition):
         # 경쟁구도 장수는 신뢰도 저하가 곧 탈락이라 약탈을
@@ -182,7 +223,7 @@ class Officer:
                  "dues",
                  "has_daughter", "daughter_married",
                  "age", "trust", "charm", "private", "personal",
-                 "prison_until", "prison_months", "merit",
+                 "prison_until", "prison_months", "merit", "might", "intel",
                  "grade", "rank_tier", "ahead", "competition")
     def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
@@ -199,6 +240,10 @@ class Officer:
         self.prison_until = -1
         self.prison_months = 0
         self.merit = int(rng.expovariate(1 / 180)) if age is None else 0
+        # 무관급=지력보다 무력이 상대적으로 높은 장수,
+        # 문관급=그 반대. 약탈 자신감·전투 유불리에 씁니다.
+        self.might = max(5, min(100, rng.gauss(58, 16)))
+        self.intel = max(5, min(100, rng.gauss(55, 16)))
         self.grade = 0
         self.rank_tier = merit_tier(self.merit)
         self.ahead = 0
@@ -531,8 +576,11 @@ def run(rng, years, commoners=True, old_ai=False):
                     escort = rng.uniform(350, 850)
                     female = False
                     enemy_target = rng.random() < 0.35
+                # 무력이 낮으면(문관급) 같은 사병이라도
+                # 전투가 불리해 약탈 실패가 잦습니다.
                 win_p = 1 / (1 + math.exp(
-                    -(o.private * 1.6 - escort) / 350))
+                    -(o.private * 1.6 - escort +
+                      (o.might - 55) * 6) / 350))
                 if rng.random() < win_p:
                     f.raid_wins += 1
                     loot = (rng.randint(30, 90) if is_commoner
@@ -555,10 +603,19 @@ def run(rng, years, commoners=True, old_ai=False):
                                 f.spouses_from_raids += 1
                                 f.spouses_from_commoners += 1
                     # 정해진 35% 가족 동행, 처우는 신뢰도 기반
-                    elif rng.random() < 0.35:
+                    elif rng.random() < (
+                            FAMILY_TARGET_UNMARRIED
+                            if o.spouses == 0
+                            else FAMILY_TARGET_MARRIED):
+                        # 처 없는 장수는 가족 동행 상단을 골라
+                        # 노리고, 기혼자는 금·쌀 많은 행렬을
+                        # 노려 가족 동행 비율이 낮습니다.
                         f.family_present += 1
                         if rng.random() * 100 < \
-                                family_seize_chance(o.trust, o.charm):
+                                family_seize_chance(o.trust, o.charm) + \
+                                (SEIZE_NEED if o.spouses == 0
+                                 else -10 if o.spouses >= 2
+                                 else 0):
                             f.seize_wins += 1
                             if o.spouses == 0 or rng.random() < 0.8:
                                 if o.spouses == 0:
@@ -816,6 +873,28 @@ def main():
               f"{per('daughter_marriages'):.0f}"
               f"({per('daughter_to_unmarried'):.0f}) "
               f"{per('other_spouses'):.0f}")
+    # 문관급(지력>무력) vs 무관급(무력>지력) 혼인·출산
+    print("\n문관급 vs 무관급 (생존 세력 장수, "
+          f"{args.years}년 시점)")
+    print("구분 장수수 혼인률 처/장수 자녀/장수")
+    for label, pred in (
+            ("무관급 전체", lambda o, f: o.might > o.intel),
+            ("문관급 전체", lambda o, f: o.might <= o.intel),
+            ("무관급 소국", lambda o, f: o.might > o.intel
+             and f.initial_officers <= 16),
+            ("문관급 소국", lambda o, f: o.might <= o.intel
+             and f.initial_officers <= 16),
+            ("무관급 대국", lambda o, f: o.might > o.intel
+             and f.initial_officers > 16),
+            ("문관급 대국", lambda o, f: o.might <= o.intel
+             and f.initial_officers > 16)):
+        group = [o for _, fs in runs for f in fs if f.alive
+                 for o in f.officers if pred(o, f)]
+        if group:
+            print(f"{label} {len(group)} "
+                  f"{sum(o.spouses>0 for o in group)/len(group)*100:.1f}% "
+                  f"{statistics.mean(o.spouses for o in group):.2f} "
+                  f"{statistics.mean(children_of(o) for o in group):.2f}")
     # 소국 생존 조건 분석
     weak_all = [f for _, fs in runs for f in fs if f.weak]
     survived = [f for f in weak_all if f.alive]

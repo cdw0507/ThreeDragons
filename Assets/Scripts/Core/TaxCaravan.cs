@@ -714,7 +714,9 @@ namespace ThreeDragons.Core
                 }
             // 적국 행렬은 당연히 약탈 대상입니다(신뢰도 하락
             // 없음). 인접 적국 행렬이 있으면 최우선으로 고릅니다.
-            TaxCaravan enemy = null, peaceful = null, own = null;
+            var enemies = new List<TaxCaravan>();
+            var peacefuls = new List<TaxCaravan>();
+            TaxCaravan own = null;
             foreach (TaxCaravan c in ActiveCaravans(state))
             {
                 if (adjacentCityIds.Count > 0 &&
@@ -723,16 +725,54 @@ namespace ThreeDragons.Core
                     continue;
                 if (c.FactionId == factionId) own = own ?? c;
                 else if (DiplomacyAdvisor.AtWar(state, factionId,
-                             c.FactionId)) enemy = enemy ?? c;
-                else peaceful = peaceful ?? c;
+                             c.FactionId)) enemies.Add(c);
+                else peacefuls.Add(c);
             }
+            // 표적 선택도 필요를 따릅니다. 처 없는 장수는
+            // 가족이 동행한 상단을 골라 노리고, 기혼자는
+            // 금·쌀이 많은 행렬을 노립니다.
+            bool needWife = MarriageSystem.SpousesOf(
+                state, actor.id).Count == 0;
+            Func<List<TaxCaravan>, TaxCaravan> pick = list =>
+            {
+                if (list.Count == 0) return null;
+                if (needWife)
+                {
+                    var withFamily = list.FindAll(c =>
+                        !string.IsNullOrEmpty(c.FamilyKind));
+                    if (withFamily.Count > 0)
+                        return withFamily[
+                            rng.Next(withFamily.Count)];
+                }
+                list.Sort((a, b) => (b.Gold + b.Rice / 10)
+                    .CompareTo(a.Gold + a.Rice / 10));
+                return list[0];
+            };
+            TaxCaravan enemy = pick(enemies);
             if (enemy != null) return enemy;
             // 중립지역 탐색: 인접 중립 도시 상인단은 높은
             // 확률(85%)로 약탈 대상으로 고릅니다.
             if (neutralCities.Count > 0 && rng.Next(100) < 85)
-                return NeutralMerchant(state,
-                    neutralCities[rng.Next(neutralCities.Count)],
-                    actor);
+            {
+                // 처 없는 장수는 인접 중립 상단 중 가족이
+                // 동행한 쪽을 골라 노립니다.
+                TaxCaravan chosen = null;
+                foreach (CityState nc in neutralCities)
+                {
+                    TaxCaravan m = NeutralMerchant(state, nc, actor);
+                    if (m == null) continue;
+                    if (chosen == null) chosen = m;
+                    if (needWife &&
+                        !string.IsNullOrEmpty(m.FamilyKind))
+                    { chosen = m; break; }
+                    if (!needWife &&
+                        m.Gold + m.Rice / 10 >
+                        chosen.Gold + chosen.Rice / 10)
+                        chosen = m;
+                }
+                if (chosen != null) return chosen;
+            }
+            TaxCaravan peaceful = pick(peacefuls);
             if (peaceful != null) return peaceful;
             if (neutralCities.Count > 0)
                 return NeutralMerchant(state,
@@ -792,15 +832,11 @@ namespace ThreeDragons.Core
                     candidates[i] = candidates[j];
                     candidates[j] = tmp;
                 }
-                // 미혼 장수가 처를 얻으려 먼저 자원합니다. 세력당
-                // 월 상한 슬롯이 이미 기혼인 장수의 반복 약탈로
-                // 소모되면 처/장수만 오르고 혼인률은 포화되므로,
-                // 같은 확률 판정이라도 미혼자를 앞에 둡니다.
-                // 결과 확률 보너스가 아니라 행위 순서입니다.
-                candidates.Sort((a, b) =>
-                    (MarriageSystem.SpousesOf(state, a.id).Count > 0)
-                    .CompareTo(MarriageSystem.SpousesOf(
-                        state, b.id).Count > 0));
+                // 미혼자를 정렬로 앞세우지 않습니다. 처 없는
+                // 장수는 필요 동기(RaidActionChance)가 높아
+                // 스스로 더 자주 자원하고, 기혼자는 돈·사병
+                // 목표가 있을 때만 움직입니다. 상한 슬롯은
+                // 먼저 자원한 장수가 씁니다.
                 foreach (Officer actor in candidates)
                 {
                     if (done >= cap) break;
@@ -817,7 +853,7 @@ namespace ThreeDragons.Core
                     bool unmarried = MarriageSystem.SpousesOf(
                         state, actor.id).Count == 0;
                     if (rng.Next(100) >= state.RaidActionChance(
-                            actor, faction.Id, unmarried))
+                            actor, faction.Id))
                         continue;
                     // 도시 일반 백성 약탈도 같은 행위 빈도로
                     // 선택합니다(매력·신뢰도 낮을수록 자주).
@@ -887,7 +923,7 @@ namespace ThreeDragons.Core
                         if (commoners.Count > 0)
                         {
                             var pool = commoners;
-                            if (unmarried && rng.Next(100) < 70)
+                            if (unmarried && rng.Next(100) < 85)
                             {
                                 var women = commoners.FindAll(
                                     c => c.Female);
@@ -936,12 +972,19 @@ namespace ThreeDragons.Core
                             actor.id, target.FamilyKind);
                         string choice = "release";
                         if (rng.Next(100) < seize)
+                        {
+                            // 처 없는 장수는 정실로, 정실이
+                            // 있어도 측실로 들이는 경우가 많고
+                            // 하인으로 두는 경우는 드뭅니다.
+                            int sub = rng.Next(100);
                             choice = MarriageSystem.HasPrimary(
                                     state, actor.id)
-                                ? (rng.Next(100) < 60
+                                ? (sub < 75
                                     ? "secondary" : "servant")
-                                : (rng.Next(100) < 55
-                                    ? "primary" : "secondary");
+                                : (sub < 70 ? "primary"
+                                    : sub < 95 ? "secondary"
+                                    : "servant");
+                        }
                         ResolveFamily(state, result, choice);
                     }
                 }

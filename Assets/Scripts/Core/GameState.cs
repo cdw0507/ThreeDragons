@@ -4005,15 +4005,53 @@ namespace ThreeDragons.Core
         /// 확률(가족 동행·전투·처우)은 정해진 값을 씁니다.
         /// </summary>
         public int RaidActionChance(Officer officer,
-            string factionId, bool unmarried)
+            string factionId)
         {
             if (officer == null) return 0;
             int trust = TrustOf(officer.id);
-            int chance = 1 +
-                OfficerScarcityPressure(factionId) / 3 +
-                Math.Max(0, 60 - trust) / 8 +
-                (unmarried ? 2 : 0) +
-                (PersonalGoldOf(officer.id) < 80 ? 2 : 0);
+            int pressure = OfficerScarcityPressure(factionId);
+            // 필요 기반 동기: 미혼자를 정렬로 앞세우지 않고
+            // 각자 확률로 자원합니다. 처가 없으면 가문·후계
+            // 필요로 동기가 높고 나이 들수록 더합니다. 다만
+            // 대국 미혼자는 딸 주선 등 정상 혼인 경로를 기다릴
+            // 수 있어 동기가 약하게 작용하고, 장수 부족한
+            // 소국에서는 정상 경로가 없어 그대로 약탈로
+            // 이어집니다. 처가 여럿이면 포화입니다.
+            int spouses = MarriageSystem.SpousesOf(
+                this, officer.id).Count;
+            int need;
+            if (spouses == 0)
+                need = 4 + (AgeOf(officer) >= 32 ? 2 : 0);
+            else if (spouses == 1 &&
+                     MarriageSystem.ChildrenOf(this, officer.id) < 2)
+                need = 1;
+            else if (spouses >= 2) need = -2;
+            else need = 0;
+            if (need > 0)
+                need = pressure >= 12 ? need
+                    : pressure >= 6 ? Math.Max(1, need / 2) : 1;
+            // 무관급(지력보다 무력이 상대적으로 높은 장수)은
+            // 전투 자신감으로, 문관급은 무력이 낮아 꺼립니다.
+            // 신뢰도 하락을 신경 쓰지 않는 소국 무장은
+            // 타국/중립 약탈 기회를 더 찾아다닙니다.
+            int warrior = officer.stats == null ? 0 :
+                Math.Max(-3, Math.Min(3,
+                    (officer.stats.might -
+                     officer.stats.intelligence) / 10));
+            if (warrior > 0 && pressure >= 12 && trust < 50)
+                warrior += 2;
+            // 기혼자는 돈·사병이 부족할 때만 다른 목표로
+            // 움직이고, 둘 다 충분하면 위험을 감수할 이유가
+            // 없어 자제합니다.
+            bool satiated = spouses > 0 &&
+                PersonalGoldOf(officer.id) >= 150 &&
+                OfficerLife.PrivateTroopsOf(this, officer.id) >= 1000;
+            int chance = 1 + pressure / 3 +
+                Math.Max(0, 60 - trust) / 8 + need + warrior +
+                (PersonalGoldOf(officer.id) < 80 ? 2 : 0) +
+                (OfficerLife.PrivateTroopsOf(this, officer.id) < 600
+                    ? 1 : 0) +
+                (satiated ? -3 : 0);
             FactionState fs;
             if (!string.IsNullOrEmpty(factionId) &&
                 Factions.TryGetValue(factionId, out fs) &&
@@ -4047,6 +4085,12 @@ namespace ThreeDragons.Core
             // 크기 보너스는 없습니다.
             int chance = 88 - TrustOf(holderOfficerId) -
                 CharmVirtueBiasOf(holderOfficerId);
+            // 처 없는 장수는 가문 필요로 정실·측실로 들이는
+            // 경우가 많고, 처가 여럿이면 포화라 놓아줍니다.
+            int holderSpouses = MarriageSystem.SpousesOf(
+                this, holderOfficerId).Count;
+            if (holderSpouses == 0) chance += 15;
+            else if (holderSpouses >= 2) chance -= 10;
             if (kind == "wife") chance -= 8;
             else if (kind == "daughter") chance += 4;
             else if (kind == "daughter_wife") chance += 8;

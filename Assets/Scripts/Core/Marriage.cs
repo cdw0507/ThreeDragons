@@ -1822,10 +1822,12 @@ namespace ThreeDragons.Core
             if (roll < seizeChance)
             {
                 int sub = rng.Next(100);
+                // 처 없는 장수는 정실로, 정실이 있어도 측실로
+                // 들이는 경우가 많습니다.
                 if (HasPrimary(state, ev.HolderOfficerId))
-                    return sub < 55 ? "marry_secondary" : "servant";
-                if (sub < 45) return "marry_primary";
-                return sub < 80 ? "marry_secondary" : "servant";
+                    return sub < 70 ? "marry_secondary" : "servant";
+                if (sub < 60) return "marry_primary";
+                return sub < 92 ? "marry_secondary" : "servant";
             }
             int rest = roll - seizeChance;
             int restTotal = Math.Max(1, 100 - seizeChance);
