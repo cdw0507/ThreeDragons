@@ -200,6 +200,18 @@ namespace ThreeDragons.Core
             new Dictionary<string, string>();
         // 플레이어가 처우를 정해야 하는 포로 목록
         public List<string> PendingPrisoners = new List<string>();
+        // 감옥: 수감 도시 / 수감 시작 턴 / 형기 만료 턴(-1=무기한
+        // 구속, 등용·해방·몸값·처형으로만 해제) / 마지막 등용
+        // 요청 턴(같은 포로는 월 1회). 구속을 고르면 이 공간에
+        // 남아 있고, 플레이어/도시 무장이 찾아가 등용을 청합니다.
+        public Dictionary<string, string> PrisonerCity =
+            new Dictionary<string, string>();
+        public Dictionary<string, int> PrisonerSinceTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> PrisonerReleaseTurn =
+            new Dictionary<string, int>();
+        public Dictionary<string, int> PrisonerLastRecruitTurn =
+            new Dictionary<string, int>();
         // 사망/후계/이반 등 플레이어에게 알릴 사건 (UI가 소비)
         public List<string> Alerts = new List<string>();
         /// <summary>직전 공성전 상세(사다리/성벽 사격 희생) — 결과 패널 표시용.</summary>
@@ -1213,6 +1225,7 @@ namespace ThreeDragons.Core
             cs.Troops = Math.Max(100, regularized +
                 MilitiaCap(cs) / 4);
             cs.Morale = Math.Max(35, cs.Morale - 10);
+            ClearPrisoner(officerId);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = 100;
@@ -1656,6 +1669,26 @@ namespace ThreeDragons.Core
                         AddTrust(atkRuler.id, 1);
                     }
                 }
+                // 감옥이 있는 도시가 함락되면 수감자는 점령 세력
+                // 감옥으로 넘어가고, 원래 소속이면 해방됩니다.
+                foreach (string pid in PrisonersInCity(toCityId))
+                {
+                    string porigin;
+                    PrisonerOrigin.TryGetValue(pid, out porigin);
+                    if (porigin == factionId)
+                    {
+                        ClearPrisoner(pid);
+                        JoinFaction(pid, factionId, 70);
+                    }
+                    else
+                    {
+                        PrisonerOf[pid] = factionId;
+                        PendingPrisoners.Remove(pid);
+                        if (factionId == PlayerFactionId &&
+                            !PendingPrisoners.Contains(pid))
+                            PendingPrisoners.Add(pid);
+                    }
+                }
                 // 패한 쪽 장수 일부는 포로, 나머지는 인접 아군 도시로 후퇴
                 // 수동 전투에서 적 병사를 빨리 처리하면 수비 장수 포로 확정
                 HandleCapturedOfficers(toCityId, defenderFaction, factionId, rng,
@@ -1737,6 +1770,9 @@ namespace ThreeDragons.Core
                 {
                     PrisonerOf[id] = captorFaction;
                     PrisonerOrigin[id] = defenderFaction;
+                    PrisonerCity[id] = cityId;
+                    PrisonerSinceTurn[id] = TurnCount;
+                    PrisonerReleaseTurn[id] = -1;
                     string msg = L.F("log_prisoner", L.Name(o),
                         FactionName(captorFaction));
                     AddLog(msg);
@@ -1794,6 +1830,10 @@ namespace ThreeDragons.Core
             OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
             PrisonerOf[officerId] = captorFaction;
             PrisonerOrigin[officerId] = originFaction ?? "";
+            PrisonerCity[officerId] =
+                PrisonCityFor(captorFaction);
+            PrisonerSinceTurn[officerId] = TurnCount;
+            PrisonerReleaseTurn[officerId] = -1;
             string msg = L.F("log_prisoner", L.Name(o),
                 FactionName(captorFaction));
             AddLog(msg);
@@ -1818,65 +1858,333 @@ namespace ThreeDragons.Core
             return msg;
         }
 
-        /// <summary>AI가 잡은 포로 처우: 등용을 시도하고 실패하면 석방(재야).</summary>
-        private void DecidePrisonerAi(string officerId, System.Random rng)
+
+        /// <summary>포로 기록 일괄 제거(해방·등용·처형·사망·멸망).</summary>
+        public void ClearPrisoner(string officerId)
+        {
+            PrisonerOf.Remove(officerId);
+            PrisonerOrigin.Remove(officerId);
+            PendingPrisoners.Remove(officerId);
+            PrisonerCity.Remove(officerId);
+            PrisonerSinceTurn.Remove(officerId);
+            PrisonerReleaseTurn.Remove(officerId);
+            PrisonerLastRecruitTurn.Remove(officerId);
+        }
+
+        /// <summary>수감 개월 수.</summary>
+        public int PrisonMonthsOf(string officerId)
+        {
+            int since;
+            return PrisonerSinceTurn.TryGetValue(officerId, out since)
+                ? Math.Max(0, TurnCount - since) : 0;
+        }
+
+        /// <summary>도시 감옥 수감자 목록.</summary>
+        public List<string> PrisonersInCity(string cityId)
+        {
+            var list = new List<string>();
+            foreach (KeyValuePair<string, string> kv in PrisonerCity)
+                if (kv.Value == cityId &&
+                    PrisonerOf.ContainsKey(kv.Key)) list.Add(kv.Key);
+            list.Sort();
+            return list;
+        }
+
+        /// <summary>잡은 세력 수도(없으면 최대 도시) id.</summary>
+        public string PrisonCityFor(string captorFaction,
+            string preferredCityId = null)
+        {
+            CityState cs;
+            if (!string.IsNullOrEmpty(preferredCityId) &&
+                Cities.TryGetValue(preferredCityId, out cs) &&
+                cs.OwnerFactionId == captorFaction)
+                return preferredCityId;
+            FactionState f;
+            if (Factions.TryGetValue(captorFaction, out f) &&
+                f.Def != null &&
+                Cities.TryGetValue(f.Def.capital_city_id, out cs) &&
+                cs.OwnerFactionId == captorFaction)
+                return f.Def.capital_city_id;
+            List<CityState> mine = CitiesOf(captorFaction);
+            return mine.Count > 0 ? mine[0].Id : preferredCityId ?? "";
+        }
+
+        /// <summary>감옥 구속: 소속을 떼고 수감 도시·시작 턴·형기를
+        /// 기록합니다. releaseTurn -1이면 무기한 구속이라 등용·해방·
+        /// 몸값·처형·도시 함락으로만 풀립니다. 수감이 길어질수록
+        /// 원한이 자연히 내려가 등용이 쉬워집니다(월간 처리).</summary>
+        public string ImprisonOfficer(string officerId,
+            string captorFaction, string originFaction,
+            string cityId, int releaseTurn)
+        {
+            Officer o;
+            if (string.IsNullOrEmpty(officerId) || Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o) ||
+                string.IsNullOrEmpty(captorFaction)) return null;
+            if (string.IsNullOrEmpty(originFaction))
+                OfficerFaction.TryGetValue(officerId, out originFaction);
+            OfficerFaction.Remove(officerId);
+            OfficerCity.Remove(officerId);
+            OfficerLoyalty.Remove(officerId);
+            OfficerFreeAgentSinceTurn.Remove(officerId);
+            OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
+            PrisonerOf[officerId] = captorFaction;
+            PrisonerOrigin[officerId] = originFaction ?? "";
+            PrisonerCity[officerId] =
+                PrisonCityFor(captorFaction, cityId);
+            PrisonerSinceTurn[officerId] = TurnCount;
+            PrisonerReleaseTurn[officerId] = releaseTurn;
+            PrisonerLastRecruitTurn.Remove(officerId);
+            // 잡힌 원한: 수감 기간에 걸쳐 자연히 옅어집니다.
+            if (!string.IsNullOrEmpty(originFaction) &&
+                originFaction != captorFaction)
+            {
+                OfficerGrudgeFaction[officerId] = captorFaction;
+                OfficerGrudge[officerId] = Math.Max(
+                    GrudgeOf(officerId), 30);
+            }
+            CityState prisonCity;
+            string cityName = Cities.TryGetValue(
+                PrisonerCity[officerId], out prisonCity) &&
+                prisonCity.Def != null
+                ? L.Name(prisonCity.Def) : PrisonerCity[officerId];
+            string msg = releaseTurn > TurnCount
+                ? L.F("log_imprisoned_sentence", L.Name(o), cityName,
+                    releaseTurn - TurnCount)
+                : L.F("log_imprisoned", L.Name(o), cityName);
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>해방: 감옥에서 풀어 재야로 돌려보냅니다.
+        /// 원래 세력과 우호도가 오르고 잡은 군주 신뢰도가 오릅니다.</summary>
+        public string ReleasePrisoner(string officerId)
+        {
+            string captor;
+            Officer o;
+            if (!PrisonerOf.TryGetValue(officerId, out captor) ||
+                Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return null;
+            string origin;
+            PrisonerOrigin.TryGetValue(officerId, out origin);
+            ClearPrisoner(officerId);
+            if (!string.IsNullOrEmpty(origin) && origin != captor)
+                AddRelation(captor, origin, 5);
+            Officer ruler = RulerOf(captor);
+            if (ruler != null) AddTrust(ruler.id, 3);
+            string msg = L.F("log_prisoner_released", L.Name(o));
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>감옥 등용 요청: 플레이어/도시 무장(visitor)이
+        /// 찾아가 청합니다. 방문자 매력과 수감 개월이 성공률을
+        /// 올리고, 실패해도 해방되지 않고 감옥에 남습니다(월 1회).</summary>
+        public string RecruitPrisonerInPrison(string officerId,
+            Officer visitor, System.Random rng)
         {
             if (rng == null) rng = new System.Random();
             string captor;
-            if (string.IsNullOrEmpty(officerId) ||
-                !PrisonerOf.TryGetValue(officerId, out captor)) return;
             Officer o;
-            if (!Data.OfficerById.TryGetValue(officerId, out o)) return;
+            if (!PrisonerOf.TryGetValue(officerId, out captor) ||
+                Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return null;
+            int last;
+            if (PrisonerLastRecruitTurn.TryGetValue(officerId,
+                    out last) && last >= TurnCount)
+                return L.Get("prison_recruit_cooldown");
+            PrisonerLastRecruitTurn[officerId] = TurnCount;
+            int chance = PrisonerRecruitChance(captor, o, visitor);
             string origin;
             PrisonerOrigin.TryGetValue(officerId, out origin);
-            PrisonerOf.Remove(officerId);
-            PrisonerOrigin.Remove(officerId);
-            // 군주 목표: 장수가 적으면 포로를 놓아주기보다
-            // 회유해 장수를 늘리는 쪽을 우선합니다. 매력 높은
-            // 군주는 석방해 신뢰를 쌓을 때가 많지만, 장수 확보가
-            // 목표면 석방 선택을 크게 줄입니다.
-            RulerGoal goal = RulerGoalOf(captor);
-            int releaseChance = PrisonerReleaseChance(captor);
-            if (goal == RulerGoal.RecruitOfficers)
-                releaseChance /= 4;
-            if (rng.Next(100) < releaseChance)
+            if (rng.Next(100) < chance)
             {
-                Officer captorRuler = RulerOf(captor);
-                if (captorRuler != null) AddTrust(captorRuler.id, 3);
-                if (!string.IsNullOrEmpty(origin) && origin != captor)
-                    AddRelation(captor, origin, 5);
-                AddLog(L.F("log_prisoner_released_free", L.Name(o)));
-            }
-            else if (rng.Next(100) < PrisonerRecruitChance(captor, o) +
-                     PrisonerPersuasionBonus(captor))
-            {
-                // 가족이 잡은 세력에 의탁 중이면 의탁 관계로 충성이
-                // 더 붙습니다(가문 관계 수치). 회유 포상을 쓴
-                // 소국은 합류 충성도 조금 높게 시작합니다.
+                ClearPrisoner(officerId);
                 string familyHolder;
-                int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
-                    out familyHolder) && familyHolder == captor ? 65
-                    : goal == RulerGoal.RecruitOfficers ? 52 : 45;
+                int loyalty = OfficerFamilyHeldBy.TryGetValue(
+                    officerId, out familyHolder) &&
+                    familyHolder == captor ? 65 : 45;
+                ClearPrisoner(officerId);
                 JoinFaction(officerId, captor, loyalty);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
                     RecordBetrayal(officerId, 8,
                         "trust_reason_surrender");
-                AddLog(L.F("log_prisoner_join", L.Name(o),
-                    FactionName(captor)));
+                string msg = L.F("log_prisoner_join_player",
+                    L.Name(o), FactionName(captor));
+                AddLog(msg);
+                return msg;
             }
-            else
+            string refused = L.F("log_prison_recruit_refused",
+                L.Name(o), PrisonMonthsOf(officerId));
+            AddLog(refused);
+            return refused;
+        }
+
+        /// <summary>보석금: 형기 남은 개월 비례. 소속 세력 자금으로
+        /// 내면 즉시 해방되어 원래 세력으로 복귀합니다.</summary>
+        public int PrisonBailAmount(string officerId)
+        {
+            int release;
+            if (!PrisonerReleaseTurn.TryGetValue(officerId,
+                    out release) || release < 0) return -1;
+            return 50 + Math.Max(0, release - TurnCount) * 50;
+        }
+
+        public string PayPrisonBail(string officerId)
+        {
+            string captor;
+            Officer o;
+            int bail = PrisonBailAmount(officerId);
+            if (bail < 0 ||
+                !PrisonerOf.TryGetValue(officerId, out captor) ||
+                Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return null;
+            string origin;
+            PrisonerOrigin.TryGetValue(officerId, out origin);
+            FactionState payer, captorState;
+            string payerId = !string.IsNullOrEmpty(origin)
+                ? origin : captor;
+            if (!Factions.TryGetValue(payerId, out payer) ||
+                payer.Gold < bail) return null;
+            payer.Gold -= bail;
+            if (payerId != captor &&
+                Factions.TryGetValue(captor, out captorState))
+                captorState.Gold += bail;
+            ClearPrisoner(officerId);
+            if (!string.IsNullOrEmpty(origin) &&
+                Factions.TryGetValue(origin, out payer) &&
+                payer.Alive)
+                JoinFaction(officerId, origin, 70);
+            string msg = L.F("log_prison_bail", L.Name(o), bail);
+            AddLog(msg);
+            return msg;
+        }
+
+        /// <summary>월간 감옥 처리: 수감 원한 자연 하락, 형기 만료
+        /// 해방, 탈옥(무력·치안), AI 감옥 등용/장기 수감 해방·몸값.
+        /// 플레이어 감옥 포로는 플레이어가 직접 처우를 정합니다.</summary>
+        public void ProcessMonthlyPrisoners(System.Random rng)
+        {
+            if (rng == null) rng = new System.Random();
+            foreach (string officerId in
+                     new List<string>(PrisonerOf.Keys))
             {
-                string familyHolder;
-                if (OfficerFamilyHeldBy.TryGetValue(officerId,
-                        out familyHolder) && familyHolder == captor)
+                string captor;
+                Officer o;
+                if (!PrisonerOf.TryGetValue(officerId, out captor) ||
+                    Data == null ||
+                    !Data.OfficerById.TryGetValue(officerId, out o))
+                    continue;
+                int months = PrisonMonthsOf(officerId);
+                // 수감 오래될수록 원한 자연 하락 → 등용 쉬워짐
+                if (months > 0 && GrudgeFactionOf(officerId) == captor)
                 {
-                    OfficerGrudgeFaction[officerId] = captor;
-                    OfficerGrudge[officerId] = Math.Max(
-                        GrudgeOf(officerId), 30);
+                    int left = GrudgeOf(officerId) - 2;
+                    if (left <= 0)
+                    {
+                        OfficerGrudge.Remove(officerId);
+                        OfficerGrudgeFaction.Remove(officerId);
+                    }
+                    else OfficerGrudge[officerId] = left;
                 }
-                AddLog(L.F("log_prisoner_released_free", L.Name(o)));
+                Officer captorRuler = RulerOf(captor);
+                if (captorRuler != null && months > 0)
+                    AddPairGrudge(officerId, captorRuler.id, -2);
+                int release;
+                PrisonerReleaseTurn.TryGetValue(officerId,
+                    out release);
+                if (release >= 0 && TurnCount + 1 >= release)
+                {
+                    string origin;
+                    PrisonerOrigin.TryGetValue(officerId, out origin);
+                    ClearPrisoner(officerId);
+                    FactionState originState;
+                    if (!string.IsNullOrEmpty(origin) &&
+                        Factions.TryGetValue(origin, out originState) &&
+                        originState.Alive)
+                        JoinFaction(officerId, origin, 70);
+                    string msg = L.F("log_prison_sentence_done",
+                        L.Name(o));
+                    AddLog(msg);
+                    if (origin == PlayerFactionId ||
+                        captor == PlayerFactionId) Alerts.Add(msg);
+                    continue;
+                }
+                // 탈옥: 무력 높고 감옥 도시 치안 낮을수록
+                string prisonCityId;
+                PrisonerCity.TryGetValue(officerId, out prisonCityId);
+                CityState prisonCity;
+                int security = Cities.TryGetValue(prisonCityId ?? "",
+                    out prisonCity) ? prisonCity.Security : 50;
+                int escape = Math.Max(0, Math.Min(12,
+                    (o.stats != null ? o.stats.might : 50) / 10 -
+                    security / 12));
+                if (months >= 1 && rng.Next(100) < escape)
+                {
+                    ClearPrisoner(officerId);
+                    string msg = L.F("log_prison_escape", L.Name(o));
+                    AddLog(msg);
+                    if (captor == PlayerFactionId) Alerts.Add(msg);
+                    continue;
+                }
+                if (captor == PlayerFactionId ||
+                    captor == "Neutral") continue;
+                // AI 감옥: 매달 등용 시도, 오래되면 해방/몸값 정리
+                if (months >= 1 &&
+                    rng.Next(100) < PrisonerRecruitChance(captor, o))
+                {
+                    string origin;
+                    PrisonerOrigin.TryGetValue(officerId, out origin);
+                    ClearPrisoner(officerId);
+                    JoinFaction(officerId, captor, 45);
+                    OfficerPrisonerRecruitTurn[officerId] = TurnCount;
+                    if (!string.IsNullOrEmpty(origin) &&
+                        origin != captor)
+                        RecordBetrayal(officerId, 8,
+                            "trust_reason_surrender");
+                    AddLog(L.F("log_prisoner_join", L.Name(o),
+                        FactionName(captor)));
+                }
+                else if (months >= 6)
+                {
+                    // 장기 수감 AI 포로: 몸값 또는 해방으로 정리
+                    DecidePrisonerChoice(officerId,
+                        rng.Next(100) < 50 ? "ransom" : "release",
+                        rng);
+                }
+            }
+        }
+
+        /// <summary>AI가 잡은 포로 처우: 등용을 시도하고 실패하면 석방(재야).</summary>
+        private void DecidePrisonerAi(string officerId, System.Random rng)
+        {
+            // AI도 즉시 풀지 않고 감옥에 구속합니다. 매달 등용을
+            // 시도하고 6개월 넘으면 몸값/해방으로 정리합니다
+            // (ProcessMonthlyPrisoners). 플레이어 장수가 잡혀도
+            // 같은 규칙이라 몸값·탈옥·장기 수감 해방이 해제 조건.
+            string captor;
+            if (string.IsNullOrEmpty(officerId) ||
+                !PrisonerOf.TryGetValue(officerId, out captor)) return;
+            if (!PrisonerCity.ContainsKey(officerId))
+                PrisonerCity[officerId] = PrisonCityFor(captor);
+            if (!PrisonerSinceTurn.ContainsKey(officerId))
+                PrisonerSinceTurn[officerId] = TurnCount;
+            if (!PrisonerReleaseTurn.ContainsKey(officerId))
+                PrisonerReleaseTurn[officerId] = -1;
+            Officer o;
+            if (Data != null &&
+                Data.OfficerById.TryGetValue(officerId, out o))
+            {
+                CityState pc;
+                string cityName = Cities.TryGetValue(
+                    PrisonerCity[officerId], out pc) && pc.Def != null
+                    ? L.Name(pc.Def) : PrisonerCity[officerId];
+                AddLog(L.F("log_imprisoned", L.Name(o), cityName));
             }
         }
 
@@ -1907,7 +2215,8 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>포로 등용 성공 확률(%).</summary>
-        public int PrisonerRecruitChance(string captorFaction, Officer o)
+        public int PrisonerRecruitChance(string captorFaction, Officer o,
+            Officer visitor = null)
         {
             if (o == null || string.IsNullOrEmpty(o.id)) return 5;
             int rulerCharm = 50;
@@ -1934,7 +2243,12 @@ namespace ThreeDragons.Core
             if (targetEff != null) chance -= targetEff.recruit_resist;
             chance += (NationalTrustOf(captorFaction) - 60) / 4;
             chance += (60 - TrustOf(o.id)) / 5;
-            return Math.Max(5, Math.Min(85, chance));
+            // 수감 오래될수록 원한이 옅어져 등용이 쉬워집니다.
+            chance += Math.Min(30, PrisonMonthsOf(o.id) * 2);
+            // 감옥에 찾아간 무장의 매력이 설득에 보탬이 됩니다.
+            if (visitor != null && visitor.stats != null)
+                chance += (visitor.stats.charm - 50) / 5;
+            return Math.Max(5, Math.Min(90, chance));
         }
 
         /// <summary>
@@ -1953,9 +2267,6 @@ namespace ThreeDragons.Core
             string origin;
             PrisonerOrigin.TryGetValue(officerId, out origin);
             int chance = PrisonerRecruitChance(captor, o);
-            PrisonerOf.Remove(officerId);
-            PrisonerOrigin.Remove(officerId);
-            PendingPrisoners.Remove(officerId);
             string msg;
             if (recruit && ConsumeOutcome(
                     PrisonerOutcomeKey(TurnCount, officerId), chance, rng))
@@ -1974,18 +2285,22 @@ namespace ThreeDragons.Core
             }
             else if (recruit)
             {
-                string familyHolder;
-                if (OfficerFamilyHeldBy.TryGetValue(officerId,
-                        out familyHolder) && familyHolder == captor)
-                {
-                    OfficerGrudgeFaction[officerId] = captor;
-                    OfficerGrudge[officerId] = Math.Max(
-                        GrudgeOf(officerId), 30);
-                }
-                msg = L.F("log_prisoner_refused", L.Name(o));
+                // 거부해도 해방되지 않고 감옥에 구속된 채 남습니다.
+                // 수감이 길어지면 원한이 내려가 다시 청할 수 있습니다.
+                PendingPrisoners.Remove(officerId);
+                if (!PrisonerCity.ContainsKey(officerId))
+                    PrisonerCity[officerId] = PrisonCityFor(captor);
+                if (!PrisonerSinceTurn.ContainsKey(officerId))
+                    PrisonerSinceTurn[officerId] = TurnCount;
+                if (!PrisonerReleaseTurn.ContainsKey(officerId))
+                    PrisonerReleaseTurn[officerId] = -1;
+                PrisonerLastRecruitTurn[officerId] = TurnCount;
+                msg = L.F("log_prison_recruit_refused", L.Name(o),
+                    PrisonMonthsOf(officerId));
             }
             else
             {
+                ClearPrisoner(officerId);
                 if (!string.IsNullOrEmpty(origin))
                     AddRelation(captor, origin, 5);
                 Officer captorRuler = RulerOf(captor);
@@ -2013,6 +2328,21 @@ namespace ThreeDragons.Core
         {
             if (choice == "recruit" || choice == "release")
                 return DecidePrisoner(officerId, choice == "recruit", rng);
+            if (choice == "imprison")
+            {
+                // 구속: 감옥 공간에 남겨 두고 나중에 찾아가 등용
+                // 요청하거나 해방·몸값·처형을 정합니다.
+                string captor0;
+                if (!PrisonerOf.TryGetValue(officerId, out captor0))
+                    return null;
+                string origin0;
+                PrisonerOrigin.TryGetValue(officerId, out origin0);
+                string city0;
+                PrisonerCity.TryGetValue(officerId, out city0);
+                PendingPrisoners.Remove(officerId);
+                return ImprisonOfficer(officerId, captor0, origin0,
+                    city0, -1);
+            }
             if (rng == null) rng = new System.Random();
             string captor;
             if (string.IsNullOrEmpty(officerId) ||
@@ -2022,9 +2352,7 @@ namespace ThreeDragons.Core
                 !Data.OfficerById.TryGetValue(officerId, out o)) return null;
             string origin;
             PrisonerOrigin.TryGetValue(officerId, out origin);
-            PrisonerOf.Remove(officerId);
-            PrisonerOrigin.Remove(officerId);
-            PendingPrisoners.Remove(officerId);
+            ClearPrisoner(officerId);
             string msg;
             if (choice == "ransom")
             {
@@ -4230,9 +4558,7 @@ namespace ThreeDragons.Core
                 bool wasPrisoner = PrisonerOf.ContainsKey(o.id);
                 if (wasPrisoner)
                 {
-                    PrisonerOf.Remove(o.id);
-                    PrisonerOrigin.Remove(o.id);
-                    PendingPrisoners.Remove(o.id);
+                    ClearPrisoner(o.id);
                 }
                 if (!assigned && !wasPrisoner)
                 {
@@ -5667,6 +5993,10 @@ namespace ThreeDragons.Core
                     OfficerCity.Remove(executor.id);
                     PrisonerOf[executor.id] = targetFactionId;
                     PrisonerOrigin[executor.id] = factionId;
+                    PrisonerCity[executor.id] =
+                        PrisonCityFor(targetFactionId);
+                    PrisonerSinceTurn[executor.id] = TurnCount;
+                    PrisonerReleaseTurn[executor.id] = -1;
                     if (targetFactionId == PlayerFactionId)
                         PendingPrisoners.Add(executor.id);
                     MarriageSystem.TryQueueCaptureEvent(this,
@@ -5780,6 +6110,10 @@ namespace ThreeDragons.Core
                     OfficerCity.Remove(executor.id);
                     PrisonerOf[executor.id] = targetFactionId;
                     PrisonerOrigin[executor.id] = factionId;
+                    PrisonerCity[executor.id] =
+                        PrisonCityFor(targetFactionId);
+                    PrisonerSinceTurn[executor.id] = TurnCount;
+                    PrisonerReleaseTurn[executor.id] = -1;
                     if (targetFactionId == PlayerFactionId)
                         PendingPrisoners.Add(executor.id);
                     MarriageSystem.TryQueueCaptureEvent(this,
@@ -5902,9 +6236,7 @@ namespace ThreeDragons.Core
                         if (kv.Value == f.Id) held.Add(kv.Key);
                     foreach (string id in held)
                     {
-                        PrisonerOf.Remove(id);
-                        PrisonerOrigin.Remove(id);
-                        PendingPrisoners.Remove(id);
+                        ClearPrisoner(id);
                     }
                 }
             }

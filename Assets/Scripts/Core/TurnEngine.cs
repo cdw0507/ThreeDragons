@@ -35,6 +35,8 @@ namespace ThreeDragons.Core
             state.ProcessAiTitles(rng);
             // 혼인관계 자식 이벤트 (화면 밖 처리, 후계 후보)
             MarriageSystem.ProcessMonthly(state, rng);
+            // 감옥: 원한 하락·형기 만료·탈옥·AI 등용/해방
+            state.ProcessMonthlyPrisoners(rng);
 
             state.Month++;
             if (state.Month > 12)

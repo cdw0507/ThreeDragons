@@ -43,6 +43,9 @@ namespace ThreeDragons.Core
         public int AbsorbedPrivate; // 포로 호위 중 사병 흡수 수
         public bool Captured;
         public bool ArrestedOwn;
+        public int ConfiscatedGold; // 순찰에게 져서 몰수당한 소지금
+        public bool Imprisoned;     // 소지금이 없어 감옥 구속
+        public int SentenceMonths;
         public int TrustDelta;
         public bool KillAll; // 목격자를 모두 죽이는 선택
         public bool Peaceful; // 평화상태 타국 행렬
@@ -378,10 +381,41 @@ namespace ThreeDragons.Core
                     : L.F("log_tax_raid_lose",
                     L.Name(actor), state.FactionName(caravan.FactionId),
                     result.PrivateBefore - result.PrivateAfter);
+                if (commoner)
+                {
+                    // 순찰에게 지면 약탈 실패 + 소지금 전액 몰수.
+                    // 소지금이 벌금(50)에 못 미치면 부족분 대신
+                    // 그 도시 감옥에 구속됩니다(형기 3개월, 보석금·
+                    // 형기 만료·탈옥이 해제 조건). 적국 도시면
+                    // 적 감옥 무기한 구속이라 몸값/등용/해방으로만
+                    // 풀립니다.
+                    int personal = state.PersonalGoldOf(actor.id);
+                    result.ConfiscatedGold = personal;
+                    state.AddPersonalGold(actor.id, -personal);
+                    result.Message += " " + L.F(
+                        "log_commoner_raid_confiscated", personal);
+                    if (personal < 50)
+                    {
+                        result.Imprisoned = true;
+                        result.Captured = !own;
+                        result.ArrestedOwn = own;
+                        result.SentenceMonths = enemy ? 0 : 3;
+                        state.ImprisonOfficer(actor.id,
+                            caravan.FactionId, actorFactionId,
+                            caravan.OriginCityId,
+                            enemy ? -1 : state.TurnCount + 3);
+                        if (actorFactionId ==
+                                state.PlayerFactionId ||
+                            caravan.FactionId ==
+                                state.PlayerFactionId)
+                            state.Alerts.Add(result.Message);
+                    }
+                }
                 // 병력이 모두 소진되고 체력이 떨어지면 포로 가능
                 bool exhausted = result.PrivateAfter <=
                     Math.Max(10, result.PrivateBefore / 10);
-                if (exhausted && battle.AttackerHpRatio < 0.4f &&
+                if (!commoner && exhausted &&
+                    battle.AttackerHpRatio < 0.4f &&
                     rng.Next(100) < 65)
                 {
                     if (own)
@@ -709,6 +743,20 @@ namespace ThreeDragons.Core
         /// 배우자까지 얻는 구조입니다. 큰 세력 장수는 드물게만
         /// 선택합니다. 플레이어 세력은 직접 고르므로 제외합니다.
         /// </summary>
+        /// <summary>AI 백성 약탈 도시 선호도: 적국 3, 중립 2,
+        /// 평화 타국 1, 자국 0.</summary>
+        private static int CommonerCityRank(GameState state,
+            string factionId, string cityId)
+        {
+            CityState cs;
+            if (cityId == null ||
+                !state.Cities.TryGetValue(cityId, out cs)) return -1;
+            if (cs.OwnerFactionId == factionId) return 0;
+            if (cs.OwnerFactionId == "Neutral") return 2;
+            return DiplomacyAdvisor.AtWar(state, factionId,
+                cs.OwnerFactionId) ? 3 : 1;
+        }
+
         public static void ProcessMonthlyRaids(GameState state,
             Random rng)
         {
@@ -757,16 +805,67 @@ namespace ThreeDragons.Core
                     // 하락을 감수하는 악행입니다.
                     TaxRaidResult result = null;
                     TaxCaravan target = null;
-                    if (rng.Next(100) < 40)
+                    // AI 대상 조정: 신뢰도 낮을수록 자주 하지만
+                    // 자국·관청 근처는 잘 안 합니다. 백성 약탈은
+                    // 인접 적국/중립 도시를 우선하고, 자국 백성은
+                    // 신뢰도 40 미만일 때만 드물게(8%), 관청에서
+                    // 먼 백성(순찰 적음)만 고릅니다. 소국 장수가
+                    // 다 감옥 가지 않도록 수감자가 있으면 그 달
+                    // 약탈을 쉬고, 소지금이 벌금보다 적으면 자국
+                    // 백성 약탈은 하지 않습니다(구속 위험 회피).
+                    int imprisoned = 0;
+                    foreach (var kv in state.PrisonerOrigin)
+                        if (kv.Value == faction.Id) imprisoned++;
+                    bool prisonRisk = imprisoned >=
+                        Math.Max(1, officers / 8);
+                    if (!prisonRisk && rng.Next(100) < 40)
                     {
                         string actorCityId;
                         state.OfficerCity.TryGetValue(actor.id,
                             out actorCityId);
-                        var commoners = CityCommoners(state,
-                            actorCityId);
+                        var cityPool = new List<string>();
+                        CityState actorCity;
+                        if (actorCityId != null && state.Cities
+                                .TryGetValue(actorCityId,
+                                    out actorCity) &&
+                            actorCity.Def != null &&
+                            actorCity.Def.connections != null)
+                            foreach (CityConnection conn in
+                                     actorCity.Def.connections)
+                                cityPool.Add(conn.to);
+                        // 적국 > 중립 > 평화 > 자국(신뢰도 낮을 때만)
+                        cityPool.Sort((a, b) =>
+                            CommonerCityRank(state, faction.Id, b)
+                            .CompareTo(CommonerCityRank(state,
+                                faction.Id, a)));
+                        string chosenCity = null;
+                        foreach (string cid in cityPool)
+                        {
+                            CityState cst;
+                            if (!state.Cities.TryGetValue(cid,
+                                    out cst)) continue;
+                            int rank = CommonerCityRank(state,
+                                faction.Id, cid);
+                            if (rank >= 2) { chosenCity = cid; break; }
+                            if (rank == 1 && rng.Next(100) < 30)
+                            { chosenCity = cid; break; }
+                        }
+                        if (chosenCity == null &&
+                            state.TrustOf(actor.id) < 40 &&
+                            state.PersonalGoldOf(actor.id) >= 50 &&
+                            rng.Next(100) < 8)
+                            chosenCity = actorCityId;
+                        var commoners = chosenCity != null
+                            ? CityCommoners(state, chosenCity)
+                            : new List<CityCommoner>();
+                        // 관청 근처(순찰 많음)는 피합니다.
+                        commoners = commoners.FindAll(c =>
+                            c.GuardTroops <= 45 ||
+                            (state.TrustOf(actor.id) < 25 &&
+                             actor.stats != null &&
+                             actor.stats.might >= 85));
                         if (commoners.Count > 0)
                         {
-                            // 미혼이면 여자 백성을 더 자주 노립니다.
                             var pool = commoners;
                             if (unmarried && rng.Next(100) < 70)
                             {
@@ -774,8 +873,13 @@ namespace ThreeDragons.Core
                                     c => c.Female);
                                 if (women.Count > 0) pool = women;
                             }
-                            CityCommoner victim =
-                                pool[rng.Next(pool.Count)];
+                            // 순찰 적은 쪽 가중 선택
+                            pool.Sort((a, b) =>
+                                a.GuardTroops.CompareTo(
+                                    b.GuardTroops));
+                            CityCommoner victim = pool[
+                                rng.Next(Math.Max(1,
+                                    pool.Count / 2))];
                             result = RaidCommonerForActor(state,
                                 victim, actor, faction.Id, rng);
                             if (result != null)

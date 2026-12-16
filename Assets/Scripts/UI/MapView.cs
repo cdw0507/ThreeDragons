@@ -2258,8 +2258,32 @@ namespace ThreeDragons.UI
                             new Color(0.30f, 0.45f, 0.40f),
                             () => ShowCityQuarter(capturedCity));
                         UiFactory.SetRect(qb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 40f),
+                            new Vector2(0f, 1f), new Vector2(0.5f, 1f),
+                            new Vector2(16f, y), new Vector2(-4f, 40f),
+                            true);
+                        int prisonerCount = _state
+                            .PrisonersInCity(capturedCity.id).Count;
+                        Button pb = UiFactory.CreateIconButton(panel,
+                            "Cmd_Prison", MenuIcon.Security,
+                            L.Get("prison_title") + " (" +
+                            prisonerCount + ")", 16,
+                            new Color(0.32f, 0.30f, 0.38f),
+                            () =>
+                            {
+                                RectTransform parent =
+                                    transform.parent as RectTransform ??
+                                    GetComponent<RectTransform>();
+                                PrisonView.Show(parent, _state,
+                                    capturedCity, msg =>
+                                    {
+                                        if (_onStateChanged != null)
+                                            _onStateChanged();
+                                        ShowCity(capturedCity);
+                                    });
+                            });
+                        UiFactory.SetRect(pb.GetComponent<RectTransform>(),
+                            new Vector2(0.5f, 1f), new Vector2(1f, 1f),
+                            new Vector2(4f, y), new Vector2(-16f, 40f),
                             true);
                         y -= 46f;
                     }

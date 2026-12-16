@@ -102,6 +102,10 @@ namespace ThreeDragons.Core
     public class SavePrisoner
     {
         public string id; public string captor; public string origin;
+        // v43: 감옥 수감 도시/시작 턴/형기 만료(-1 무기한)/
+        // 마지막 등용 요청 턴 (구버전은 수도 감옥·무기한 기본)
+        public string city; public int since_turn;
+        public int release_turn; public int last_recruit_turn;
     }
 
     [Serializable]
@@ -242,7 +246,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 42;
+        public int version = 43;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -517,11 +521,21 @@ namespace ThreeDragons.Core
             d.dead_officers.AddRange(state.DeadOfficers);
             foreach (KeyValuePair<string, string> kv in state.PrisonerOf)
             {
-                string origin;
+                string origin, prisonCity;
+                int since, release, lastRecruit;
                 state.PrisonerOrigin.TryGetValue(kv.Key, out origin);
+                state.PrisonerCity.TryGetValue(kv.Key, out prisonCity);
+                state.PrisonerSinceTurn.TryGetValue(kv.Key, out since);
+                if (!state.PrisonerReleaseTurn.TryGetValue(kv.Key,
+                        out release)) release = -1;
+                if (!state.PrisonerLastRecruitTurn.TryGetValue(kv.Key,
+                        out lastRecruit)) lastRecruit = -1;
                 d.prisoners.Add(new SavePrisoner
                 {
                     id = kv.Key, captor = kv.Value, origin = origin ?? "",
+                    city = prisonCity ?? "", since_turn = since,
+                    release_turn = release,
+                    last_recruit_turn = lastRecruit,
                 });
             }
             d.pending_prisoners.AddRange(state.PendingPrisoners);
@@ -1337,6 +1351,10 @@ namespace ThreeDragons.Core
                 foreach (string id in d.dead_officers) state.DeadOfficers.Add(id);
             state.PrisonerOf.Clear();
             state.PrisonerOrigin.Clear();
+            state.PrisonerCity.Clear();
+            state.PrisonerSinceTurn.Clear();
+            state.PrisonerReleaseTurn.Clear();
+            state.PrisonerLastRecruitTurn.Clear();
             if (d.prisoners != null)
                 foreach (SavePrisoner sp in d.prisoners)
                 {
@@ -1344,6 +1362,18 @@ namespace ThreeDragons.Core
                         !data.OfficerById.ContainsKey(sp.id)) continue;
                     state.PrisonerOf[sp.id] = sp.captor;
                     state.PrisonerOrigin[sp.id] = sp.origin;
+                    state.PrisonerCity[sp.id] =
+                        d.version >= 43 && !string.IsNullOrEmpty(sp.city)
+                        ? sp.city
+                        : state.PrisonCityFor(sp.captor);
+                    state.PrisonerSinceTurn[sp.id] =
+                        d.version >= 43 ? sp.since_turn
+                        : state.TurnCount;
+                    state.PrisonerReleaseTurn[sp.id] =
+                        d.version >= 43 ? sp.release_turn : -1;
+                    if (d.version >= 43 && sp.last_recruit_turn >= 0)
+                        state.PrisonerLastRecruitTurn[sp.id] =
+                            sp.last_recruit_turn;
                 }
             state.PendingPrisoners.Clear();
             if (d.pending_prisoners != null)

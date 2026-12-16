@@ -1736,11 +1736,12 @@ namespace ThreeDragons.UI
                 AdvisorCounsel.Speak(_bg, prisonerAdvice, _state,
                     "prisoner_" + capturedId);
                 string[] prisonerChoices =
-                    { "recruit", "release", "ransom", "execute" };
+                    { "recruit", "imprison", "release", "ransom", "execute" };
                 string[] prisonerLabels =
                 {
                     "  " + L.Get("prisoner_recruit") + " " +
                         L.F("success_chance", chance),
+                    "  " + L.Get("prisoner_imprison"),
                     "  " + L.Get("prisoner_release"),
                     "  " + L.F("prisoner_ransom",
                         _state.PrisonerRansomAmount(o)),

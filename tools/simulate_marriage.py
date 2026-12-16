@@ -19,15 +19,16 @@
 - 약탈 대상은 적국 최우선(신뢰도 무하락), 다음 중립지역
   상인단(85%), 그다음 평화 타국입니다. 시뮬레이션에서는
   적국 35%/중립·평화 65%로 근사합니다.
-- 도시 백성 약탈(신규): AI 약탈 행위의 40%는 자기 도시
-  백성을 대상으로 바꿉니다(TaxCaravan.ProcessMonthlyRaids).
-  백성 8명은 남녀 반반이고 미혼 장수는 70% 확률로 여자
-  풀에서 골라 여자 대상 확률이 미혼 85%/기혼 50%입니다.
-  호위는 30+치안/2+중요도*10이라 약 55~120명으로 근사해
-  상인단(350~850)보다 훨씬 약하고, 여자면 가족 동행 35%
-  관문 없이 본인이 처우 대상입니다. 대신 소지금이 작고
-  사병 흡수도 호위 절반 수준이며 자기 도시라 신뢰도 -8을
-  항상 감수합니다. --no-commoners와 같은 시드로 비교합니다.
+- 도시 백성 약탈: AI 약탈 행위의 40%가 백성 대상이지만
+  대상 도시는 인접 적국>중립>평화 순으로 고르고 자국 백성은
+  신뢰도 40 미만·소지금 50 이상일 때 8%만, 관청에서 먼
+  백성(순찰 45명 이하)만 노립니다(TaxCaravan 조정).
+  순찰에게 지면 소지금 전액 몰수, 소지금 50 미만이면 감옥
+  구속(자국·중립·평화 3개월, 적국 무기한이라 약 6개월 뒤
+  몸값/해방 근사). 수감자가 장수/8(최소 1) 이상이면 그 달
+  약탈을 쉬어 소국 장수가 다 감옥 가지 않게 합니다.
+  --old-ai로 구방식(자국 40%·관청 근처 포함·구속 없음)과
+  같은 시드 비교합니다.
 - 약탈 승리 시 금·사병 흡수, 가족 동행 시 처우로 배우자 획득.
   중립/평화 대상이면 행위자 신뢰도 -8, 군주 -5.
 - 매력 낮을수록 약탈을 자주 선택하고, 소국 장수는 매력
@@ -89,7 +90,8 @@ class Officer:
     __slots__ = ("spouses", "spouse_children", "spouse_age_at",
                  "dues",
                  "has_daughter", "daughter_married",
-                 "age", "trust", "charm", "private")
+                 "age", "trust", "charm", "private", "personal",
+                 "prison_until", "prison_months")
     def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
         self.spouse_children = []
@@ -101,6 +103,9 @@ class Officer:
         self.trust = max(15, min(95, rng.gauss(58, 12)))
         self.charm = max(5, min(100, rng.gauss(charm_mean, 15)))
         self.private = rng.randint(250, 700)
+        self.personal = rng.randint(50, 300)
+        self.prison_until = -1
+        self.prison_months = 0
 
 def children_of(o):
     return sum(o.spouse_children)
@@ -109,7 +114,8 @@ class Faction:
     __slots__ = ("officers", "cities", "treasury", "alive",
                  "initial_officers", "initial_cities", "raids",
                  "raid_wins", "spouses_from_raids", "commoner_raids",
-                 "spouses_from_commoners", "born",
+                 "spouses_from_commoners", "born", "imprisonments",
+                 "own_commoner_raids", "max_prisoners", "title_rank",
                  "daughter_marriages",
                  "matured", "neighbor_power", "terrain",
                  "fallen_month")
@@ -129,6 +135,10 @@ class Faction:
         self.spouses_from_commoners = 0
         self.daughter_marriages = 0
         self.born = self.matured = 0
+        self.imprisonments = 0
+        self.own_commoner_raids = 0
+        self.max_prisoners = 0
+        self.title_rank = 0  # 0 제후, 1 왕, 2 황제(근사)
         # 이웃 전력: 중앙값 장수 25명 규모 세력 근사
         nb_officers = max(6, rng.lognormvariate(math.log(25), 0.55))
         self.neighbor_power = (nb_officers / 3 * 2500 +
@@ -147,7 +157,7 @@ class Faction:
         return (self.cities * 2500 + len(self.officers) * 180 +
                 priv * 0.35 + max(0, self.treasury) * 0.3)
 
-def run(rng, years, commoners=True):
+def run(rng, years, commoners=True, old_ai=False):
     factions = [Faction(n, rng) for n in FACTION_SIZES]
     pending = []  # (mature_month, faction_index)
     snapshots = {}
@@ -185,6 +195,44 @@ def run(rng, years, commoners=True):
                     max(1, sum(f.initial_officers
                                for f in factions if not f.weak)) /
                     max(1, month / 12)),
+                **{
+                    f"{name}_{key}": value
+                    for name, pred in (
+                        ("king", lambda f: f.title_rank >= 1),
+                        ("nonking", lambda f: f.title_rank < 1),
+                    )
+                    for group in [[f for f in alive if pred(f)]]
+                    for key, value in (
+                        ("factions", len(group)),
+                        ("officers", statistics.mean(
+                            len(f.officers) for f in group)
+                            if group else 0),
+                        ("initial", statistics.mean(
+                            f.initial_officers for f in group)
+                            if group else 0),
+                        ("growth", statistics.mean(
+                            len(f.officers) /
+                            max(1, f.initial_officers)
+                            for f in group) if group else 0),
+                        ("cities", statistics.mean(
+                            f.cities for f in group)
+                            if group else 0),
+                        ("spouses", statistics.mean(
+                            o.spouses for f in group
+                            for o in f.officers) if group else 0),
+                        ("born", statistics.mean(
+                            f.born for f in group) if group else 0),
+                        ("matured", statistics.mean(
+                            f.matured for f in group)
+                            if group else 0),
+                        ("trust", statistics.mean(
+                            o.trust for f in group
+                            for o in f.officers) if group else 0),
+                        ("imprisonments", statistics.mean(
+                            f.imprisonments for f in group)
+                            if group else 0),
+                    )
+                },
                 weak_matured=statistics.mean(
                     f.matured for f in weak_f),
                 weak_born=statistics.mean(f.born for f in weak_f),
@@ -237,6 +285,18 @@ def run(rng, years, commoners=True):
                         ("commoner_spouses", statistics.mean(
                             f.spouses_from_commoners
                             for f in group)),
+                        ("imprisonments", statistics.mean(
+                            f.imprisonments for f in group)),
+                        ("own_commoner_raids", statistics.mean(
+                            f.own_commoner_raids for f in group)),
+                        ("max_prisoners", statistics.mean(
+                            f.max_prisoners for f in group)),
+                        ("prisoner_share", statistics.mean(
+                            sum(o.prison_until > month
+                                for o in f.officers) /
+                            max(1, len(f.officers))
+                            for f in alive_group)
+                            if alive_group else 0),
                         ("trust", statistics.mean(
                             o.trust for f in alive_group
                             for o in f.officers)
@@ -260,29 +320,68 @@ def run(rng, years, commoners=True):
             if not f.alive:
                 continue
             n = len(f.officers)
+            # 칭왕: 도시 4개 이상(주 2개 근사), AI 월 판정
+            # 포화(장수>=도시*2)면 25%, 아니면 10%.
+            # 칭제는 옥새 근사로 왕 중 월 2%만.
+            if f.title_rank < 1 and f.cities >= 4 and \
+                    rng.random() < (0.25 if n >= f.cities * 2
+                                    else 0.10):
+                f.title_rank = 1
+            elif f.title_rank == 1 and rng.random() < 0.02:
+                f.title_rank = 2
             # --- 약탈 행위 (행위 빈도만 세력 규모에 따라 다름) ---
             cap = min(4, 1 + n // 25)
             done = 0
+            prisoners_now = sum(o.prison_until > month
+                                for o in f.officers)
+            f.max_prisoners = max(f.max_prisoners, prisoners_now)
+            for o in f.officers:
+                if o.prison_until > month:
+                    o.prison_months += 1
+                o.personal = min(400, o.personal + 12)  # 녹봉 근사
+            if not old_ai and prisoners_now >= max(1, n // 8):
+                cap = 0  # 수감자 많으면 그 달 약탈 쉼
             order = list(f.officers)
             rng.shuffle(order)
             for o in order:
                 if done >= cap:
                     break
-                if o.private < 250 or not (18 <= o.age + month // 12 <= 60):
+                if o.private < 250 or o.prison_until > month or \
+                        not (18 <= o.age + month // 12 <= 60):
                     continue
                 if rng.random() * 100 >= raid_action_chance(
                         o.trust, o.charm, n, o.spouses == 0):
                     continue
                 done += 1
                 f.raids += 1
-                # 도시 백성 약탈: 행위의 40%를 자기 도시 백성으로
+                # 도시 백성 약탈: 행위의 40%가 백성 대상.
+                # 구방식은 전부 자국, 신방식은 적국/중립 우선,
+                # 자국은 신뢰도<40·소지금>=50일 때 8%만.
                 is_commoner = commoners and rng.random() < 0.40
+                own_commoner = False
                 if is_commoner:
                     f.commoner_raids += 1
-                    escort = rng.uniform(55, 120)
+                    if old_ai:
+                        own_commoner = True
+                        escort = rng.uniform(55, 120)
+                        enemy_target = False
+                    else:
+                        r = rng.random()
+                        if r < 0.35:
+                            enemy_target = True
+                        elif r < 0.92:
+                            enemy_target = False  # 중립/평화
+                        elif o.trust < 40 and o.personal >= 50:
+                            own_commoner = True
+                            enemy_target = False
+                        else:
+                            enemy_target = False
+                        # 관청에서 먼 백성만: 순찰 6~45명
+                        escort = rng.uniform(6, 45)
+                    if own_commoner:
+                        f.own_commoner_raids += 1
                     female = rng.random() < (0.85 if o.spouses == 0
                                              else 0.50)
-                    enemy_target = False
                 else:
                     escort = rng.uniform(350, 850)
                     female = False
@@ -313,6 +412,13 @@ def run(rng, years, commoners=True):
                 else:
                     o.private = max(0, o.private -
                                     int(o.private * rng.uniform(0.2, 0.5)))
+                    if is_commoner and not old_ai:
+                        # 소지금 몰수, 50 미만이면 감옥 구속
+                        if o.personal < 50:
+                            o.prison_until = month + \
+                                (6 if enemy_target else 3)
+                            f.imprisonments += 1
+                        o.personal = 0
                 if not enemy_target:
                     o.trust = max(0, o.trust - 8)
                     if f.officers:
@@ -410,14 +516,38 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=150)
     ap.add_argument("--years", type=int, default=30)
+    ap.add_argument("--quick", action="store_true",
+                    help="비교 실행 없이 본 실행만")
+    ap.add_argument("--old-ai", action="store_true",
+                    help="구방식 AI 약탈(자국 백성 40%)로 실행")
     ap.add_argument("--no-commoners", action="store_true",
                     help="도시 백성 약탈 없이 기존 규칙만 실행")
     args = ap.parse_args()
     runs = [run(random.Random(s), args.years,
-                commoners=not args.no_commoners)
+                commoners=not args.no_commoners,
+                old_ai=args.old_ai)
             for s in range(args.seeds)]
+    if not args.quick and not args.old_ai and not args.no_commoners:
+        old_runs = [run(random.Random(s), args.years,
+                        commoners=True, old_ai=True)
+                    for s in range(args.seeds)]
+        print("\nAI 약탈 조정 비교 (같은 시드, 구방식 -> 신방식, "
+              "30년 소국 세력당)")
+        for k, label, fmt in (
+                ("small_imprisonments", "구속 횟수", "{:.1f}"),
+                ("small_own_commoner_raids", "자국 백성 약탈", "{:.1f}"),
+                ("small_max_prisoners", "동시 수감 최대", "{:.2f}"),
+                ("small_prisoner_share", "수감 장수 비율", "{:.3f}"),
+                ("small_survival", "생존율", "{:.3f}"),
+                ("small_officers", "장수수", "{:.1f}"),
+                ("small_marriage_rate", "혼인률", "{:.3f}"),
+                ("small_trust", "신뢰도", "{:.1f}")):
+            y = min(30, args.years)
+            ov = statistics.mean(r[0][y][k] for r in old_runs)
+            nv = statistics.mean(r[0][y][k] for r in runs)
+            print(f"  {label}: {fmt.format(ov)} -> {fmt.format(nv)}")
     base_runs = None
-    if not args.no_commoners:
+    if not args.quick and not args.no_commoners:
         base_runs = [run(random.Random(s), args.years,
                          commoners=False)
                      for s in range(args.seeds)]
@@ -426,7 +556,7 @@ def main():
     print("경과 전체혼인률 소국생존 소국장수(생존) 소국혼인률 "
           "소국신뢰도(<35비율) 대국신뢰도 약탈/장수·년(소국/대국) "
           "소국출생/장성(세력당)")
-    for y in [0, 5, 10, 20, 30]:
+    for y in [0, 5, 10, 20, 30, 40]:
         if y > args.years:
             continue
         m = lambda k: statistics.mean(r[0][y][k] for r in runs)
@@ -444,7 +574,7 @@ def main():
     print("경과 소국 생존/장수/출생/장성/딸혼인 | "
           "평범한 대국 생존/장수/출생/장성/딸혼인 | "
           "알려진 대국 생존/장수/출생/장성/딸혼인")
-    for y in [0, 5, 10, 20, 30]:
+    for y in [0, 5, 10, 20, 30, 40]:
         if y > args.years:
             continue
         m = lambda k: statistics.mean(r[0][y][k] for r in runs)
@@ -457,6 +587,26 @@ def main():
                 f"{m(name + '_matured'):.1f}/"
                 f"{m(name + '_daughter_marriages'):.1f}")
         print(f"{y:>3}년 " + " | ".join(cells))
+    print("\n칭왕 이상 vs 그 이하 (생존 세력, 장수 숫자)")
+    print("경과 칭왕이상 세력수 장수(초기->현재, 배율) 도시 "
+          "처/장수 출생/장성 신뢰도 구속 | "
+          "그이하 세력수 장수(초기->현재, 배율) 도시 "
+          "처/장수 출생/장성 신뢰도 구속")
+    for y in [0, 10, 20, 30, 40]:
+        if y > args.years:
+            continue
+        m = lambda k: statistics.mean(r[0][y][k] for r in runs)
+        def cell(name):
+            return (f"{m(name+'_factions'):.1f} "
+                    f"{m(name+'_initial'):.1f}->"
+                    f"{m(name+'_officers'):.1f}명"
+                    f"({m(name+'_growth'):.2f}배) "
+                    f"도시{m(name+'_cities'):.1f} "
+                    f"처{m(name+'_spouses'):.2f} "
+                    f"{m(name+'_born'):.1f}/{m(name+'_matured'):.1f} "
+                    f"신뢰{m(name+'_trust'):.1f} "
+                    f"구속{m(name+'_imprisonments'):.1f}")
+        print(f"{y:>3}년 {cell('king')} | {cell('nonking')}")
     if base_runs is not None:
         print("\n도시 백성 약탈 효과 (같은 시드, 백성 약탈 없음 -> 있음)")
         print("경과 구간 생존 장수 처/장수 처2+ 처3+ 혼인률 "
