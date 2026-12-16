@@ -640,6 +640,9 @@ namespace ThreeDragons.UI
             // 클릭 가능한 건물만 버튼화 (null이면 전부 비활성 배경)
             public Action<QuarterBuilding> OnBuildingClick;
             public Func<QuarterBuilding, bool> Clickable;
+            // 민가↔상가를 오가는 일반 백성 (클릭 약탈)
+            public List<CityCommoner> Commoners;
+            public Action<CityCommoner> OnCommonerClick;
         }
 
         /// <summary>
@@ -665,6 +668,9 @@ namespace ThreeDragons.UI
             foreach (QuarterBuildingLayout b in sorted)
                 DrawBuilding(root, b, options);
             DrawWalls(root, layout, options.Night);
+            if (options.Commoners != null &&
+                options.Commoners.Count > 0)
+                DrawCommoners(root, layout, options);
             if (options.ShowPatrolRoutes)
                 foreach (QuarterBuildingLayout b in layout.Buildings)
                     DrawRoute(root, b.PatrolRoute);
@@ -809,6 +815,123 @@ namespace ThreeDragons.UI
                 Place(line, mid.x, mid.y, Vector2.Distance(a, b), 5);
                 line.localRotation = Quaternion.Euler(0, 0,
                     Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
+            }
+        }
+
+
+        /// <summary>민가와 상가 사이를 오가는 백성 토큰.
+        /// 초상화 칩 + 이름표, 클릭하면 약탈 패널이 열립니다.</summary>
+        private static void DrawCommoners(RectTransform root,
+            CityQuarterLayout layout, RenderOptions options)
+        {
+            QuarterBuildingLayout houses =
+                layout.Find(QuarterBuilding.Houses);
+            QuarterBuildingLayout shops =
+                layout.Find(QuarterBuilding.Shops);
+            if (houses == null || shops == null) return;
+            int idx = 0;
+            foreach (CityCommoner commoner in options.Commoners)
+            {
+                float lane = (idx % 4 - 1.5f) * 16f;
+                Vector2 from = houses.Pos + new Vector2(lane, 58f);
+                Vector2 to = shops.Pos + new Vector2(lane, -96f);
+                // 도로 회랑을 따라 이동(건물 가로지르기 방지)
+                var points = new[]
+                {
+                    from,
+                    new Vector2(from.x, -95f + lane * 0.3f),
+                    new Vector2(to.x, -95f + lane * 0.3f),
+                    new Vector2(to.x, 55f + lane * 0.3f),
+                    to,
+                };
+                RectTransform token = Panel(root,
+                    "Commoner_" + idx,
+                    commoner.Female
+                        ? new Color(0.85f, 0.45f, 0.55f, 0.95f)
+                        : new Color(0.35f, 0.55f, 0.80f, 0.95f));
+                Place(token, from.x, from.y, 58f, 58f);
+                Image tokenImg = token.GetComponent<Image>();
+                if (tokenImg != null)
+                {
+                    tokenImg.sprite = UiFactory.CircleSprite();
+                    tokenImg.raycastTarget =
+                        options.OnCommonerClick != null;
+                }
+                if (commoner.Female)
+                {
+                    var profile = new CommonWomanProfile
+                    {
+                        FaceSeed = commoner.FaceSeed,
+                        Charm = commoner.Charm,
+                        Intelligence = commoner.Intelligence,
+                        Politics = commoner.Politics,
+                        Housekeeping = commoner.Housekeeping,
+                    };
+                    CommonWomanPortraitView portrait =
+                        CommonWomanPortraitView.Create(
+                            token, 50f, profile);
+                    Place(portrait.GetComponent<RectTransform>(),
+                        0, 0, 50f, 50f);
+                }
+                else
+                {
+                    string pid = "male_" +
+                        (commoner.FaceSeed % 120 + 1)
+                            .ToString("00");
+                    Sprite sprite = ArtLoader.LoadSprite(
+                        "Commercial/VirtualPortraits/" + pid);
+                    if (sprite != null)
+                    {
+                        RectTransform face = Panel(token, "Face",
+                            Color.white);
+                        Place(face, 0, 0, 50f, 50f);
+                        Image faceImg = face.GetComponent<Image>();
+                        if (faceImg != null)
+                        {
+                            faceImg.sprite = sprite;
+                            faceImg.preserveAspect = true;
+                            faceImg.raycastTarget = false;
+                        }
+                    }
+                    else
+                    {
+                        Text glyph = UiFactory.CreateText(token,
+                            "Glyph", "👤", 30, Color.white,
+                            TextAnchor.MiddleCenter);
+                        Place(glyph.rectTransform, 0, 0, 54f, 54f);
+                        glyph.raycastTarget = false;
+                    }
+                }
+                Text name = UiFactory.CreateText(token, "Name",
+                    L.IsEnglish ? commoner.NameEn
+                                : commoner.NameKo,
+                    14, Color.white, TextAnchor.MiddleCenter);
+                name.fontStyle = FontStyle.Bold;
+                Place(name.rectTransform, 0, -40f, 110f, 22f);
+                name.raycastTarget = false;
+                // 이름표 배경
+                RectTransform nameBg = Panel(token, "NameBg",
+                    new Color(0f, 0f, 0f, 0.45f));
+                Place(nameBg, 0, -40f, 92f, 22f);
+                nameBg.SetSiblingIndex(
+                    name.rectTransform.GetSiblingIndex());
+                name.rectTransform.SetAsLastSibling();
+
+                var mover = token.gameObject
+                    .AddComponent<CommonerTokenMover>();
+                mover.Points = points;
+                mover.Phase = commoner.Phase;
+                mover.Speed = commoner.Speed;
+                if (options.OnCommonerClick != null)
+                {
+                    Button btn = token.gameObject
+                        .AddComponent<Button>();
+                    btn.targetGraphic = tokenImg;
+                    CityCommoner captured = commoner;
+                    btn.onClick.AddListener(
+                        () => options.OnCommonerClick(captured));
+                }
+                idx++;
             }
         }
 
@@ -995,6 +1118,45 @@ namespace ThreeDragons.UI
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(x, y);
             rt.sizeDelta = new Vector2(w, h);
+        }
+    }
+
+    /// <summary>백성 토큰 이동: 경로를 왕복하며 살짝 통통 튑니다.</summary>
+    public class CommonerTokenMover : MonoBehaviour
+    {
+        public Vector2[] Points;
+        public float Phase;
+        public float Speed = 0.03f;
+        private float _t;
+        private bool _started;
+
+        private void Update()
+        {
+            if (Points == null || Points.Length < 2) return;
+            if (!_started) { _t = Phase; _started = true; }
+            _t += Time.unscaledDeltaTime * Speed;
+            float cycle = _t % 2f;
+            float u = cycle < 1f ? cycle : 2f - cycle;
+            float total = 0f;
+            for (int i = 1; i < Points.Length; i++)
+                total += Vector2.Distance(Points[i - 1], Points[i]);
+            float remain = u * total;
+            Vector2 pos = Points[Points.Length - 1];
+            for (int i = 1; i < Points.Length; i++)
+            {
+                float seg = Vector2.Distance(
+                    Points[i - 1], Points[i]);
+                if (remain <= seg)
+                {
+                    pos = Vector2.Lerp(Points[i - 1], Points[i],
+                        seg > 0f ? remain / seg : 0f);
+                    break;
+                }
+                remain -= seg;
+            }
+            pos.y += Mathf.Abs(Mathf.Sin(
+                Time.unscaledTime * 6f + Phase * 20f)) * 3f;
+            GetComponent<RectTransform>().anchoredPosition = pos;
         }
     }
 }

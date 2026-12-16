@@ -49,6 +49,28 @@ namespace ThreeDragons.Core
         public string Message = "";
     }
 
+    /// <summary>도시 쿼터뷰에서 민가와 상가를 오가는 일반 백성.</summary>
+    public class CityCommoner
+    {
+        public string Id = "";
+        public string CityId = "";
+        public string FactionId = "";
+        public bool Female;
+        public string NameKo = "";
+        public string NameEn = "";
+        public string FamilyNameKo = "";
+        public string FamilyNameEn = "";
+        public int FaceSeed;
+        public int Gold;
+        public int GuardTroops;
+        public int Charm;
+        public int Intelligence;
+        public int Politics;
+        public int Housekeeping;
+        public float Phase; // 이동 위상 0~1
+        public float Speed;
+    }
+
     /// <summary>
     /// 조세 행렬 약탈. 각 도시는 매달 수도를 향해 금·쌀을 실은
     /// 상인 행렬을 보내고, 호위 병력은 운반량에 비례합니다.
@@ -74,6 +96,18 @@ namespace ThreeDragons.Core
         private static readonly string[] WomanEn =
             { "Yulan", "Xiuyan", "Mingzhu", "Caiyun",
               "Yinhe", "Zhilan", "Xiaoying", "Lianhua" };
+        private static readonly string[] SurnameKo =
+            { "왕", "이", "장", "조", "손", "주", "오", "정",
+              "한", "양", "서", "유" };
+        private static readonly string[] SurnameEn =
+            { "Wang", "Li", "Zhang", "Zhao", "Sun", "Zhou",
+              "Wu", "Zheng", "Han", "Yang", "Xu", "Liu" };
+        private static readonly string[] ManKo =
+            { "복", "흥", "순", "평", "익", "창", "겸", "량",
+              "덕", "재", "문", "무" };
+        private static readonly string[] ManEn =
+            { "Fu", "Xing", "Shun", "Ping", "Yi", "Chang",
+              "Qian", "Liang", "De", "Cai", "Wen", "Wu" };
 
         private static int Hash(string s)
         {
@@ -178,7 +212,8 @@ namespace ThreeDragons.Core
         /// 전투·보상·신뢰도 규칙을 그대로 씁니다.</summary>
         public static TaxRaidResult RaidForActor(GameState state,
             TaxCaravan caravan, Officer actor, string actorFactionId,
-            Random rng, bool killAll = false)
+            Random rng, bool killAll = false,
+            bool commoner = false)
         {
             if (rng == null) rng = new Random();
             if (state == null || caravan == null || actor == null ||
@@ -244,7 +279,7 @@ namespace ThreeDragons.Core
                 // (사병 상한까지). 금·쌀은 전량 몰수합니다.
                 int cap = OfficerLife.PrivateTroopCap(state, actor);
                 // 모두 죽이면 흡수할 포로 호위가 없습니다.
-                result.AbsorbedPrivate = killAll ? 0
+                result.AbsorbedPrivate = killAll || commoner ? 0
                     : Math.Max(0, Math.Min(
                         caravan.EscortTroops / 2,
                         cap - result.PrivateAfter));
@@ -280,6 +315,8 @@ namespace ThreeDragons.Core
                     }
                     if (own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 8);
+                    if (commoner && !own && origin != null)
+                        origin.Morale = Math.Max(0, origin.Morale - 6);
                     if (peaceful &&
                         caravan.FactionId != "Neutral")
                         state.AddRelation(actorFactionId,
@@ -290,6 +327,8 @@ namespace ThreeDragons.Core
                     // 적국(전쟁 중) 행렬: 신뢰도 하락 없음, 관계만 악화
                     state.AddRelation(actorFactionId,
                         caravan.FactionId, -10);
+                    if (commoner && origin != null)
+                        origin.Morale = Math.Max(0, origin.Morale - 6);
                 }
                 if (killAll)
                 {
@@ -300,7 +339,14 @@ namespace ThreeDragons.Core
                     state.MerchantGoodwill[caravan.FactionId] =
                         Math.Max(0, gw - 15);
                 }
-                result.Message = L.F("log_tax_raid_win",
+                result.Message = commoner
+                    ? L.F("log_commoner_raid_win",
+                        L.Name(actor),
+                        L.IsEnglish ? caravan.FamilyNameEn
+                                    : caravan.FamilyNameKo,
+                        caravan.Gold,
+                        result.PrivateBefore - result.PrivateAfter)
+                    : L.F("log_tax_raid_win",
                     L.Name(actor), state.FactionName(caravan.FactionId),
                     caravan.Gold, caravan.Rice,
                     result.PrivateBefore -
@@ -312,7 +358,11 @@ namespace ThreeDragons.Core
             }
             else
             {
-                result.Message = L.F("log_tax_raid_lose",
+                result.Message = commoner
+                    ? L.F("log_commoner_raid_lose",
+                        L.Name(actor),
+                        result.PrivateBefore - result.PrivateAfter)
+                    : L.F("log_tax_raid_lose",
                     L.Name(actor), state.FactionName(caravan.FactionId),
                     result.PrivateBefore - result.PrivateAfter);
                 // 병력이 모두 소진되고 체력이 떨어지면 포로 가능
@@ -359,6 +409,106 @@ namespace ThreeDragons.Core
             return result;
         }
 
+
+
+        /// <summary>이번 달 도시 쿼터뷰 일반 백성 8명(남녀 섞임,
+        /// 결정적 생성). 이미 약탈한 백성은 제외합니다.</summary>
+        public static List<CityCommoner> CityCommoners(
+            GameState state, string cityId)
+        {
+            var list = new List<CityCommoner>();
+            if (state == null || string.IsNullOrEmpty(cityId))
+                return list;
+            CityState cs;
+            if (!state.Cities.TryGetValue(cityId, out cs) ||
+                cs == null || cs.Def == null) return list;
+            for (int i = 0; i < 8; i++)
+            {
+                string id = "commoner|" + cityId + "|" +
+                    state.TurnCount + "|" + i;
+                if (state.RaidedTaxCaravans.Contains(id)) continue;
+                int h = Hash(id);
+                bool female = ((h >> 3) + i) % 2 == 0;
+                int si = h % SurnameKo.Length;
+                int gi = (h / 11) % WomanKo.Length;
+                var profile = CommonWomanProfile.Roll(
+                    new Random(h % 100000 + 1));
+                list.Add(new CityCommoner
+                {
+                    Id = id,
+                    CityId = cityId,
+                    FactionId = cs.OwnerFactionId,
+                    Female = female,
+                    NameKo = SurnameKo[si] + (female
+                        ? WomanKo[gi] : ManKo[(h / 11) % ManKo.Length]),
+                    NameEn = (female ? WomanEn[gi]
+                        : ManEn[(h / 11) % ManEn.Length]) +
+                        " " + SurnameEn[si],
+                    FamilyNameKo = SurnameKo[si] + "가",
+                    FamilyNameEn = SurnameEn[si] + " family",
+                    FaceSeed = h % 100000 + 1,
+                    Gold = 10 + h % 50 + cs.Commerce / 3 +
+                        cs.Def.importance * 5,
+                    // 치안이 높을수록 순찰·호위가 붙습니다.
+                    GuardTroops = 30 + cs.Security / 2 +
+                        cs.Def.importance * 10,
+                    Charm = profile.Charm,
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
+                    Housekeeping = profile.Housekeeping,
+                    Phase = (h % 100) / 100f,
+                    Speed = 0.025f + (h % 20) / 1000f,
+                });
+            }
+            return list;
+        }
+
+        private static TaxCaravan CommonerCaravan(
+            CityCommoner commoner)
+        {
+            return new TaxCaravan
+            {
+                Id = commoner.Id,
+                OriginCityId = commoner.CityId,
+                CapitalCityId = commoner.CityId,
+                FactionId = commoner.FactionId,
+                Gold = commoner.Gold,
+                Rice = 0,
+                EscortTroops = commoner.GuardTroops,
+                MerchantNameKo = commoner.FamilyNameKo,
+                MerchantNameEn = commoner.FamilyNameEn,
+                // 여자 백성 본인이 처우 대상(성인 딸로 기록).
+                FamilyKind = commoner.Female ? "daughter" : "",
+                FamilyNameKo = commoner.NameKo,
+                FamilyNameEn = commoner.NameEn,
+                FaceSeed = commoner.FaceSeed,
+                FamilyCharm = commoner.Charm,
+                FamilyIntelligence = commoner.Intelligence,
+                FamilyPolitics = commoner.Politics,
+                FamilyHousekeeping = commoner.Housekeeping,
+            };
+        }
+
+        /// <summary>일반 백성 약탈: 상인단 약탈과 같은 사병 전투·
+        /// 신뢰도·민심·원한 규칙. 자국·평화·중립은 신뢰도 하락,
+        /// 적국(전쟁 중)은 하락 없음. 여자면 승리 후 처우 선택.</summary>
+        public static TaxRaidResult RaidCommoner(GameState state,
+            CityCommoner commoner, Random rng)
+        {
+            if (state == null || commoner == null) return null;
+            return RaidForActor(state, CommonerCaravan(commoner),
+                RaidActor(state), state.PlayerFactionId, rng,
+                false, true);
+        }
+
+        public static TaxRaidResult RaidCommonerForActor(
+            GameState state, CityCommoner commoner, Officer actor,
+            string actorFactionId, Random rng)
+        {
+            if (state == null || commoner == null) return null;
+            return RaidForActor(state, CommonerCaravan(commoner),
+                actor, actorFactionId, rng, false, true);
+        }
 
         /// <summary>중립지역 탐색 중 만나는 상인단. 조세 행렬과
         /// 같은 운반량·호위·가족 동행(35%) 규칙을 씁니다.</summary>
@@ -499,11 +649,45 @@ namespace ThreeDragons.Core
                     if (rng.Next(100) >= state.RaidActionChance(
                             actor, faction.Id, unmarried))
                         continue;
-                    TaxCaravan target = FindRaidTarget(state, actor,
-                        faction.Id, rng);
-                    if (target == null) continue;
-                    TaxRaidResult result = RaidForActor(state, target,
-                        actor, faction.Id, rng, false);
+                    // 도시 일반 백성 약탈도 같은 행위 빈도로
+                    // 선택합니다(매력·신뢰도 낮을수록 자주).
+                    // 자기 도시 백성이 대부분이라 신뢰도·민심
+                    // 하락을 감수하는 악행입니다.
+                    TaxRaidResult result = null;
+                    TaxCaravan target = null;
+                    if (rng.Next(100) < 40)
+                    {
+                        string actorCityId;
+                        state.OfficerCity.TryGetValue(actor.id,
+                            out actorCityId);
+                        var commoners = CityCommoners(state,
+                            actorCityId);
+                        if (commoners.Count > 0)
+                        {
+                            // 미혼이면 여자 백성을 더 자주 노립니다.
+                            var pool = commoners;
+                            if (unmarried && rng.Next(100) < 70)
+                            {
+                                var women = commoners.FindAll(
+                                    c => c.Female);
+                                if (women.Count > 0) pool = women;
+                            }
+                            CityCommoner victim =
+                                pool[rng.Next(pool.Count)];
+                            result = RaidCommonerForActor(state,
+                                victim, actor, faction.Id, rng);
+                            if (result != null)
+                                target = result.Caravan;
+                        }
+                    }
+                    if (result == null)
+                    {
+                        target = FindRaidTarget(state, actor,
+                            faction.Id, rng);
+                        if (target == null) continue;
+                        result = RaidForActor(state, target,
+                            actor, faction.Id, rng, false);
+                    }
                     if (result == null) continue;
                     done++;
                     if (target.FactionId == state.PlayerFactionId)

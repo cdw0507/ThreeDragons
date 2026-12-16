@@ -1172,6 +1172,10 @@ namespace ThreeDragons.UI
                 new CityQuarterView.RenderOptions
                 {
                     ShowLabels = true,
+                    Commoners = TaxCaravanSystem.CityCommoners(
+                        _state, captured.id),
+                    OnCommonerClick = commoner =>
+                        ShowCommonerPanel(root, captured, commoner),
                     Clickable = kind =>
                         kind == QuarterBuilding.Market ||
                         kind == QuarterBuilding.Tavern ||
@@ -1213,6 +1217,239 @@ namespace ThreeDragons.UI
                 new Vector2(0, -338);
             hint.rectTransform.sizeDelta = new Vector2(1150, 30);
             UiFactory.CreateBackButton(root, () => Destroy(go));
+        }
+
+
+        /// <summary>도시 백성 클릭: 초상화·능력치와 약탈 버튼.
+        /// 여자면 승리 후 정실/측실/하인/놓아주기 처우 선택.</summary>
+        private void ShowCommonerPanel(RectTransform quarterRoot,
+            City city, CityCommoner commoner)
+        {
+            GameObject go = new GameObject("CommonerModal",
+                typeof(RectTransform));
+            go.transform.SetParent(quarterRoot, false);
+            RectTransform root = go.GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = go.AddComponent<Image>();
+            bg.color = new Color(0f, 0f, 0f, 0.72f);
+
+            RectTransform card = UiFactory.CreatePanel(root,
+                "Card", UiFactory.PanelLight);
+            card.anchorMin = new Vector2(0.5f, 0.5f);
+            card.anchorMax = new Vector2(0.5f, 0.5f);
+            card.pivot = new Vector2(0.5f, 0.5f);
+            card.anchoredPosition = Vector2.zero;
+            card.sizeDelta = new Vector2(620f, 560f);
+
+            Officer actor = TaxCaravanSystem.RaidActor(_state);
+            int privates = actor != null
+                ? OfficerLife.PrivateTroopsOf(_state, actor.id) : 0;
+            bool own = commoner.FactionId == _state.PlayerFactionId;
+            bool enemy = !own && commoner.FactionId != "Neutral" &&
+                DiplomacyAdvisor.AtWar(_state,
+                    _state.PlayerFactionId, commoner.FactionId);
+
+            Text title = UiFactory.CreateText(card, "Title",
+                (commoner.Female ? "👩 " : "👨 ") +
+                L.Get("commoner_title"), 27, UiFactory.Accent,
+                TextAnchor.MiddleCenter);
+            title.fontStyle = FontStyle.Bold;
+            UiFactory.SetRect(title.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(16f, -14f), new Vector2(-16f, 38f),
+                true);
+
+            // 초상화 (여자 120종 / 남자 120종 가상 풀)
+            if (commoner.Female)
+            {
+                var profile = new CommonWomanProfile
+                {
+                    FaceSeed = commoner.FaceSeed,
+                    Charm = commoner.Charm,
+                    Intelligence = commoner.Intelligence,
+                    Politics = commoner.Politics,
+                    Housekeeping = commoner.Housekeeping,
+                };
+                CommonWomanPortraitView portrait =
+                    CommonWomanPortraitView.Create(card, 170f,
+                        profile);
+                UiFactory.SetRect(
+                    portrait.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(28f, -64f),
+                    new Vector2(170f, 170f));
+            }
+            else
+            {
+                string pid = "male_" +
+                    (commoner.FaceSeed % 120 + 1).ToString("00");
+                Sprite sprite = ArtLoader.LoadSprite(
+                    "Commercial/VirtualPortraits/" + pid);
+                RectTransform face = UiFactory.CreatePanel(card,
+                    "Face", Color.white);
+                UiFactory.SetRect(face, new Vector2(0f, 1f),
+                    new Vector2(0f, 1f), new Vector2(28f, -64f),
+                    new Vector2(170f, 170f));
+                Image faceImg = face.GetComponent<Image>();
+                if (faceImg != null && sprite != null)
+                {
+                    faceImg.sprite = sprite;
+                    faceImg.preserveAspect = true;
+                }
+            }
+
+            Text body = UiFactory.CreateText(card, "Body",
+                L.F("commoner_body",
+                    L.IsEnglish ? commoner.NameEn
+                                : commoner.NameKo,
+                    L.Get(commoner.Female ? "commoner_female"
+                                          : "commoner_male"),
+                    commoner.Gold, commoner.GuardTroops,
+                    commoner.Charm, commoner.Intelligence,
+                    commoner.Politics, commoner.Housekeeping) +
+                "\n\n" + L.Get(own ? "commoner_own_warn"
+                    : enemy ? "commoner_enemy_note"
+                    : "commoner_peaceful_warn"),
+                19, UiFactory.TextMain, TextAnchor.UpperLeft);
+            UiFactory.SetRect(body.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(218f, -70f), new Vector2(-20f, 210f),
+                true);
+
+            float y = -292f;
+            Button raid = UiFactory.CreateButton(card, "Raid",
+                privates > 0
+                    ? L.F("commoner_raid_button", privates)
+                    : L.Get("tax_raid_no_troops"),
+                19, UiFactory.Panel, () =>
+                {
+                    TaxRaidResult result =
+                        TaxCaravanSystem.RaidCommoner(_state,
+                            commoner, new System.Random());
+                    if (_onStateChanged != null) _onStateChanged();
+                    RefreshColors();
+                    Destroy(go);
+                    if (result != null)
+                        ShowCommonerResult(quarterRoot, city,
+                            commoner, result);
+                });
+            raid.interactable = privates > 0;
+            UiFactory.SetRect(raid.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(28f, y), new Vector2(-28f, 54f), true);
+            y -= 68f;
+            Button close = UiFactory.CreateButton(card, "Close",
+                L.Get("back"), 18, UiFactory.Panel,
+                () => Destroy(go));
+            UiFactory.SetRect(close.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(28f, y), new Vector2(-28f, 48f), true);
+        }
+
+        private void ShowCommonerResult(RectTransform quarterRoot,
+            City city, CityCommoner commoner,
+            TaxRaidResult result)
+        {
+            GameObject go = new GameObject("CommonerResultModal",
+                typeof(RectTransform));
+            go.transform.SetParent(quarterRoot, false);
+            RectTransform root = go.GetComponent<RectTransform>();
+            UiFactory.Stretch(root);
+            Image bg = go.AddComponent<Image>();
+            bg.color = new Color(0f, 0f, 0f, 0.72f);
+            RectTransform card = UiFactory.CreatePanel(root,
+                "Card", UiFactory.PanelLight);
+            card.anchorMin = new Vector2(0.5f, 0.5f);
+            card.anchorMax = new Vector2(0.5f, 0.5f);
+            card.pivot = new Vector2(0.5f, 0.5f);
+            card.anchoredPosition = Vector2.zero;
+            card.sizeDelta = new Vector2(620f, 600f);
+
+            Text body = UiFactory.CreateText(card, "Body",
+                L.F("tax_raid_result", result.Message,
+                    result.PrivateBefore, result.PrivateAfter,
+                    Mathf.RoundToInt(
+                        result.Battle.AttackerHpRatio * 100f)),
+                20, UiFactory.TextMain, TextAnchor.UpperLeft);
+            UiFactory.SetRect(body.rectTransform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(28f, -24f), new Vector2(-28f, 150f),
+                true);
+            float y = -190f;
+            System.Action finish = () =>
+            {
+                Destroy(go);
+                Destroy(quarterRoot.gameObject);
+                ShowCityQuarter(city);
+            };
+            if (result.Won && commoner.Female)
+            {
+                var profile = new CommonWomanProfile
+                {
+                    FaceSeed = commoner.FaceSeed,
+                    Charm = commoner.Charm,
+                    Intelligence = commoner.Intelligence,
+                    Politics = commoner.Politics,
+                    Housekeeping = commoner.Housekeeping,
+                };
+                CommonWomanPortraitView portrait =
+                    CommonWomanPortraitView.Create(card, 130f,
+                        profile);
+                UiFactory.SetRect(
+                    portrait.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(28f, y), new Vector2(130f, 130f));
+                Text choice = UiFactory.CreateText(card, "Choice",
+                    L.F("commoner_female_choice",
+                        L.IsEnglish ? commoner.NameEn
+                                    : commoner.NameKo) +
+                    "\n" + L.F("common_woman_profile",
+                        L.IsEnglish ? commoner.NameEn
+                                    : commoner.NameKo,
+                        L.Get("commoner_female"),
+                        profile.Charm, profile.Intelligence,
+                        profile.Politics, profile.Housekeeping),
+                    18, UiFactory.Accent, TextAnchor.UpperLeft);
+                UiFactory.SetRect(choice.rectTransform,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(174f, y), new Vector2(-20f, 130f),
+                    true);
+                y -= 146f;
+                string[] choices =
+                    { "primary", "secondary", "servant", "release" };
+                foreach (string c in choices)
+                {
+                    string capturedChoice = c;
+                    Button b = UiFactory.CreateButton(card,
+                        "CommonerFamily_" + c,
+                        L.Get(c == "release" ? "family_release"
+                            : "family_" + c),
+                        18, UiFactory.Panel, () =>
+                        {
+                            TaxCaravanSystem.ResolveFamily(
+                                _state, result, capturedChoice);
+                            if (_onStateChanged != null)
+                                _onStateChanged();
+                            finish();
+                        });
+                    UiFactory.SetRect(
+                        b.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(28f, y),
+                        new Vector2(-28f, 46f), true);
+                    y -= 56f;
+                }
+            }
+            else
+            {
+                Button back = UiFactory.CreateButton(card, "Back",
+                    L.Get("back"), 18, UiFactory.Panel,
+                    () => finish());
+                UiFactory.SetRect(back.GetComponent<RectTransform>(),
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(28f, y), new Vector2(-28f, 48f),
+                    true);
+            }
         }
 
         private void ShowCity(City c)
