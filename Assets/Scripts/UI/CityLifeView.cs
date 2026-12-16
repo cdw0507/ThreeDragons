@@ -443,11 +443,56 @@ namespace ThreeDragons.UI
             return list;
         }
 
+        // 주점 주모/무희 초상화 칩 (상태줄 양쪽 끝)
+        private void AddTavernStaffChips(
+            TavernStaffMember[] staff)
+        {
+            for (int i = 0; i < staff.Length; i++)
+            {
+                TavernStaffMember member = staff[i];
+                RectTransform chip = UiFactory.CreatePanel(
+                    _listRoot, "TavernStaff_" + member.Role,
+                    new Color(0.16f, 0.12f, 0.10f, 0.95f));
+                Place(chip, i == 0 ? -495f : 495f, 248f,
+                    150f, 64f);
+                chip.GetComponent<Image>().raycastTarget = false;
+                RectTransform faceRt = UiFactory.CreatePanel(
+                    chip, "Face", Color.white);
+                Place(faceRt, -44f, 0f, 52f, 52f);
+                Image face = faceRt.GetComponent<Image>();
+                Sprite sprite = ArtLoader.LoadSprite(
+                    "Commercial/VirtualPortraits/" +
+                    member.PortraitId);
+                if (sprite != null)
+                {
+                    face.sprite = sprite;
+                    face.preserveAspect = true;
+                }
+                else
+                {
+                    face.sprite = UiFactory.CircleSprite();
+                    face.color = new Color(0.55f, 0.42f, 0.36f);
+                }
+                face.raycastTarget = false;
+                Text label = UiFactory.CreateText(chip, "Label",
+                    member.RoleName + "\n" + member.Name, 15,
+                    UiFactory.TextMain, TextAnchor.MiddleLeft);
+                Place(label.rectTransform, 28f, 0f, 88f, 56f);
+                label.raycastTarget = false;
+                _rows.Add(chip.gameObject);
+            }
+        }
+
         private void RefreshTavern()
         {
             var own = OwnOfficersHere();
             string talkerId = own.Count > 0 ? own[0].id : null;
-            _status.text = L.Get("life_tavern_hint");
+            // 도시마다 다른 주모/무희 (여자 풀 120종, 도시별 배정)
+            var staff = OfficerLife.TavernStaffFor(
+                _state, _city != null ? _city.id : null);
+            _status.text = L.F("life_tavern_staff_line",
+                staff[0].Name, staff[1].Name);
+            AddTavernStaffChips(staff);
             float y = 190f;
             var people = PeopleHere();
             // 주점 도박: 개인돈을 벌 만한 할일 (슬롯/룰렛 반복 플레이)

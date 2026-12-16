@@ -494,6 +494,10 @@ namespace ThreeDragons.Core
             { "life_bought", new[] { "{0}을(를) 구입했습니다.", "Bought {0}." } },
             { "life_cannot_buy", new[] { "개인돈이 부족하거나 이미 팔린 명품입니다.", "Not enough personal gold, or already sold." } },
             { "life_tavern_hint", new[] { "무장은 술집에 자주 나타납니다. 실제로 이 도시에 있는 장수만 보입니다. 대화·술 대접·단체 술 사기·연회로 친밀도와 충성도를 올리세요. 딸이 있는 무장과 친밀도 100 이상이면 성인 딸에게 혼인을 제안할 수 있습니다.", "Only officers actually in this city appear. Talk, buy drinks, treat everyone, or hold a banquet to raise affinity and loyalty. At affinity 100+ with an officer who has an adult daughter, you may propose marriage to her." } },
+            { "life_tavern_hostess", new[] { "주모", "Hostess" } },
+            { "life_tavern_dancer", new[] { "무희", "Dancer" } },
+            { "life_tavern_staff_line", new[] { "주모 {0} · 무희 {1}이(가) 맞이합니다.", "Hostess {0} and dancer {1} welcome you." } },
+            { "life_tavern_hostess_line", new[] { "어서 오세요. {0} 주점의 주모 {1}입니다. 술 한잔 하시겠어요?", "Welcome. I am {1}, hostess of the {0} tavern. Care for a drink?" } },
             { "life_tavern_empty", new[] { "주점에 아는 얼굴이 없습니다.", "No familiar faces in the tavern." } },
             { "life_here_own", new[] { "아군 · 이 도시 배치", "Yours · stationed here" } },
             { "life_here_visitor", new[] { "{0} · {1}차 방문 중", "{0} · visiting for {1}" } },
@@ -1307,6 +1311,7 @@ namespace ThreeDragons.Core
             { "child_naming_later", new[] { "나중에 정하기 (기본 이름 유지)", "Decide later (keep suggested name)" } },
             { "child_historical_born", new[] { "역사적 자식입니다.", "A historical child." } },
             { "child_named", new[] { "자식의 이름이 {0}(으)로 정해졌습니다.", "The child was named {0}." } },
+            { "twin_born", new[] { " 쌍둥이가 태어났습니다!", " Twins were born!" } },
             { "marriage_child_born", new[] { "{0}의 가문에 자식이 태어났습니다. ({1}, 자녀 {2}명 — 후계 후보, 잠재력 {3})", "A child was born into {0}'s household. ({1}, {2} children — heir candidates, potential {3})" } },
             { "log_spy_encounter", new[] { "{0} 내정 중 {1}이(가) {3}의 첩자 장수 {2}을(를) 발견했습니다.", "During domestic work in {0}, {1} spotted {2}, a spy officer of {3}." } },
             // ----- 상업 룰렛 (지력 계열 도박) -----

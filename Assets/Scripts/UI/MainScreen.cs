@@ -1858,7 +1858,7 @@ namespace ThreeDragons.UI
             AddInfoRow(content, gender == "female"
                 ? T("여성 얼굴", "Female faces")
                 : T("남성 얼굴", "Male faces"));
-            for (int row = 0; row < 9; row++)
+            for (int row = 0; row < 18; row++)
             {
                 GameObject rowGo = new GameObject("FaceRow",
                     typeof(RectTransform));
@@ -1873,7 +1873,7 @@ namespace ThreeDragons.UI
                 for (int col = 0; col < 7; col++)
                 {
                     int idx = row * 7 + col + 1;
-                    if (idx > 60) break;
+                    if (idx > 120) break;
                     string pid = gender + "_" + idx.ToString("00");
                     string captured = pid;
                     string capturedGender = gender;
@@ -1992,10 +1992,10 @@ namespace ThreeDragons.UI
                     ShowCustomOfficerForm();
                 }, 44f);
 
-            // 얼굴 선택이 성별을 결정합니다 (남 60 / 여 60 가상 초상화)
+            // 얼굴 선택이 성별을 결정합니다 (남 120 / 여 120 가상 초상화)
             AddInfoRow(content, T(
-                "얼굴 선택 — 고른 얼굴이 성별을 정합니다 (남성 60 · 여성 60)",
-                "Pick a face — it sets the gender (60 male · 60 female)"));
+                "얼굴 선택 — 고른 얼굴이 성별을 정합니다 (남성 120 · 여성 120)",
+                "Pick a face — it sets the gender (120 male · 120 female)"));
             AddCustomFaceGrid(content, "male");
             AddCustomFaceGrid(content, "female");
 

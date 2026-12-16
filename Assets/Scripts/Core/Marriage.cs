@@ -297,6 +297,13 @@ namespace ThreeDragons.Core
         public const int HeirDueMonths = 9;
         public const int MaxChildrenPerSpouse = 2;
         public const int MaxChildrenPerOfficer = 3;
+        // 여성 가임 기간은 40세까지로 봅니다. 41세부터는
+        // 임신 판정을 하지 않습니다.
+        public const int FemaleFertilityMaxAge = 40;
+        // 쌍둥이 확률(‰): 실제 출산 쌍둥이 비율 약 1~2%를
+        // 반영해 1.5%로 둡니다. 쌍둥이면 자녀 상한(배우자당
+        // 2명·장수당 3명)을 한 명 초과할 수 있습니다.
+        public const int TwinChancePermille = 15;
 
         // 여성 장수 id 목록. 본인이 포로/담보 대상이 되어 혼인관계가
         // 되는 경우에도 연출이 뜨도록 일반화합니다.
@@ -989,10 +996,10 @@ namespace ThreeDragons.Core
         /// 여성 모두 가능하며, 여성 신무장은 여성 장수 목록에도
         /// 등록되어 혼인관계 등 기존 규칙을 그대로 따릅니다.
         /// </summary>
-        // 신무장 가상 초상화 풀(남/여 각 60종). 자녀가 장성해
+        // 신무장 가상 초상화 풀(남/여 각 120종). 자녀가 장성해
         // 신무장이 되면 가장 적게 쓰인 얼굴부터 배정해 같은
         // 얼굴이 몰리지 않게 재사용합니다.
-        public const int VirtualPortraitPoolSize = 60;
+        public const int VirtualPortraitPoolSize = 120;
 
         public static string ChildVirtualPortraitId(
             GameState state, ChildRecord child)
@@ -3959,10 +3966,57 @@ namespace ThreeDragons.Core
             return age > 55;
         }
 
+        // 배우자 나이. 여성 장수 본인이면 장수 데이터의 실제
+        // 나이를 쓰고, 일반 여성은 나이 기록이 없어 맞이한
+        // 시점(SinceTurn)의 추정 나이에서 경과 연수를 더합니다.
+        // 추정 나이: 부인 24~35세, 성인 딸 16~24세(신원 해시로
+        // 결정적이라 저장 형식을 바꾸지 않아도 같은 값이 나옵니다).
+        public static int SpouseAge(GameState state,
+            SpouseRecord spouse)
+        {
+            if (state == null || spouse == null) return -1;
+            Officer officer;
+            if (!string.IsNullOrEmpty(spouse.SpouseOfficerId) &&
+                state.Data != null &&
+                state.Data.OfficerById.TryGetValue(
+                    spouse.SpouseOfficerId, out officer))
+            {
+                int age = state.AgeOf(officer);
+                if (age >= 0) return age;
+            }
+            return EstimatedWomanAge(state, spouse.Kind,
+                spouse.SpouseNameKo + "|" + spouse.OriginNameKo +
+                "|" + spouse.OriginOfficerId + "|" +
+                spouse.FaceSeed, spouse.SinceTurn);
+        }
+
+        public static int ServantAge(GameState state,
+            HouseholdServantRecord servant)
+        {
+            if (state == null || servant == null) return -1;
+            return EstimatedWomanAge(state, servant.Kind,
+                servant.NameKo + "|" + servant.OriginNameKo +
+                "|" + servant.FaceSeed, servant.SinceTurn);
+        }
+
+        private static int EstimatedWomanAge(GameState state,
+            string kind, string identityKey, int sinceTurn)
+        {
+            int h = Math.Abs(StableHash(identityKey ?? ""));
+            int baseAge = kind == "daughter"
+                ? 16 + h % 9          // 성인 딸 16~24세
+                : 24 + h % 12;        // 부인 24~35세
+            int elapsedYears = Math.Max(0,
+                state.TurnCount - sinceTurn) / 12;
+            return baseAge + elapsedYears;
+        }
+
         public static bool CanStartHeirAttempt(GameState state,
             SpouseRecord spouse)
         {
-            return spouse != null && !HeirBlocked(state,
+            return spouse != null &&
+                SpouseAge(state, spouse) <= FemaleFertilityMaxAge &&
+                !HeirBlocked(state,
                 spouse.HolderOfficerId, spouse.LastHeirAttemptTurn,
                 spouse.HeirDueTurn,
                 spouse.Children >= MaxChildrenPerSpouse);
@@ -3971,7 +4025,9 @@ namespace ThreeDragons.Core
         public static bool CanStartHeirAttempt(GameState state,
             HouseholdServantRecord servant)
         {
-            return servant != null && !HeirBlocked(state,
+            return servant != null &&
+                ServantAge(state, servant) <= FemaleFertilityMaxAge &&
+                !HeirBlocked(state,
                 servant.HolderOfficerId, servant.LastHeirAttemptTurn,
                 servant.HeirDueTurn, false);
         }
@@ -4366,7 +4422,8 @@ namespace ThreeDragons.Core
                     NotifyHeirFailure(state, r.HolderOfficerId);
                     continue;
                 }
-                r.Children++;
+                bool twins = rng.Next(1000) < TwinChancePermille;
+                r.Children += twins ? 2 : 1;
                 Officer holder;
                 string holderName = state.Data != null &&
                     state.Data.OfficerById.TryGetValue(
@@ -4374,12 +4431,21 @@ namespace ThreeDragons.Core
                     ? L.Name(holder) : "";
                 r.HeirGender = heirGender;
                 ChildRecord child = RegisterChild(state, r, rng);
+                ChildRecord twin = null;
+                if (twins)
+                {
+                    // 둘째 성별은 따로 정해집니다.
+                    r.HeirGender = "";
+                    twin = RegisterChild(state, r, rng);
+                }
                 r.HeirGender = "";
                 int potential = child != null ? child.Potential
                     : ChildPotential(state, r);
                 string msg = L.F("marriage_child_born", holderName,
                     RankName(r.Rank), r.Children, potential) +
-                    ChildBirthSuffix(child);
+                    ChildBirthSuffix(child) +
+                    (twins ? L.Get("twin_born") +
+                        ChildBirthSuffix(twin) : "");
                 state.AddLog(msg);
                 if (!state.DeadOfficers.Contains(r.HolderOfficerId) &&
                     !state.PrisonerOf.ContainsKey(r.HolderOfficerId))
@@ -4436,7 +4502,8 @@ namespace ThreeDragons.Core
                     OriginFactionId = "",
                     Kind = sv.Kind,
                     Rank = "secondary",
-                    SinceTurn = state.TurnCount,
+                    // 나이 추정이 이어지도록 원래 맞이한 시점 유지
+                    SinceTurn = sv.SinceTurn,
                     Children = 1,
                     FaceSeed = sv.FaceSeed,
                     Charm = sv.Charm,
@@ -4452,13 +4519,25 @@ namespace ThreeDragons.Core
                     state.Data.OfficerById.TryGetValue(
                         sv.HolderOfficerId ?? "", out holder)
                     ? L.Name(holder) : "";
+                bool twins = rng.Next(1000) < TwinChancePermille;
+                if (twins)
+                    state.OfficerSpouses[
+                        state.OfficerSpouses.Count - 1].Children = 2;
                 sv.HeirGender = heirGender;
                 ChildRecord child = RegisterChild(state, sv, rng);
+                ChildRecord twin = null;
+                if (twins)
+                {
+                    sv.HeirGender = "";
+                    twin = RegisterChild(state, sv, rng);
+                }
                 string msg = L.F("servant_child_promoted",
                     holderName, ServantDisplayName(sv),
                     child != null ? child.Potential
                         : ChildPotential(state, sv)) +
-                    ChildBirthSuffix(child);
+                    ChildBirthSuffix(child) +
+                    (twins ? L.Get("twin_born") +
+                        ChildBirthSuffix(twin) : "");
                 state.AddLog(msg);
                 state.AddLoyalty(sv.HolderOfficerId, 2);
                 if (IsPlayerHolder(state, sv.HolderOfficerId))

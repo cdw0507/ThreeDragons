@@ -34,8 +34,98 @@ namespace ThreeDragons.Core
         public int ExpireTurn;
     }
 
+    /// <summary>도시 주점의 주모/무희. 게임 시작 시 도시마다
+    /// 다른 사람이 배정되며(도시 순서 기준 결정적 배정, 저장 불필요),
+    /// 여자 가상 초상화 120종 풀을 도시 120곳이 나눠 씁니다.
+    /// 주모와 무희는 같은 도시에서 서로 다른 사람입니다.</summary>
+    public class TavernStaffMember
+    {
+        public string PortraitId; // female_01 ~ female_120
+        public string NameKo;
+        public string NameEn;
+        public string Role; // hostess / dancer
+        public string Name
+        {
+            get { return L.IsEnglish ? NameEn : NameKo; }
+        }
+        public string RoleName
+        {
+            get
+            {
+                return L.Get(Role == "dancer"
+                    ? "life_tavern_dancer" : "life_tavern_hostess");
+            }
+        }
+    }
+
     public static class OfficerLife
     {
+        private static readonly string[] StaffSurnamesKo =
+        {
+            "왕", "이", "장", "유", "진", "양",
+            "황", "주", "오", "서", "손", "호",
+        };
+        private static readonly string[] StaffSurnamesEn =
+        {
+            "Wang", "Li", "Zhang", "Liu", "Chen", "Yang",
+            "Huang", "Zhou", "Wu", "Xu", "Sun", "Hu",
+        };
+        private static readonly string[] StaffGivenKo =
+        {
+            "란", "연", "옥", "향", "월",
+            "화", "설", "매", "금", "은",
+        };
+        private static readonly string[] StaffGivenEn =
+        {
+            "Lan", "Yan", "Yu", "Xiang", "Yue",
+            "Hua", "Xue", "Mei", "Jin", "Yin",
+        };
+
+        private static TavernStaffMember MakeStaffMember(
+            int portraitNumber, string role)
+        {
+            int idx = ((portraitNumber - 1) % 120 + 120) % 120;
+            int surname = idx % StaffSurnamesKo.Length;
+            int given = idx / StaffSurnamesKo.Length;
+            return new TavernStaffMember
+            {
+                PortraitId = "female_" +
+                    (idx + 1).ToString("00"),
+                NameKo = StaffSurnamesKo[surname] +
+                    StaffGivenKo[given],
+                NameEn = StaffSurnamesEn[surname] + " " +
+                    StaffGivenEn[given],
+                Role = role,
+            };
+        }
+
+        /// <summary>도시 주점의 주모와 무희를 돌려줍니다.
+        /// 도시 목록 순서(0~119)가 주모 초상화 번호가 되고,
+        /// 무희는 60칸 뒤 번호를 써서 120도시 모두 주모·무희가
+        /// 서로 다르고 도시끼리도 겹치지 않습니다.</summary>
+        public static TavernStaffMember[] TavernStaffFor(
+            GameState state, string cityId)
+        {
+            int idx = -1;
+            if (state != null && state.Data != null &&
+                state.Data.Cities != null)
+                idx = state.Data.Cities.FindIndex(
+                    c => c.id == cityId);
+            if (idx < 0)
+            {
+                idx = 0;
+                if (!string.IsNullOrEmpty(cityId))
+                    foreach (char ch in cityId)
+                        idx = (idx * 31 + ch) % 120;
+            }
+            idx = ((idx % 120) + 120) % 120;
+            return new[]
+            {
+                MakeStaffMember(idx + 1, "hostess"),
+                MakeStaffMember((idx + 60) % 120 + 1, "dancer"),
+            };
+        }
+
         public static readonly ItemDef[] Catalog =
         {
             new ItemDef { Id="qinglong", NameKo="청룡언월도", NameEn="Green Dragon Crescent Blade", Kind="weapon", Price=900, Stat="might", Bonus=6 },

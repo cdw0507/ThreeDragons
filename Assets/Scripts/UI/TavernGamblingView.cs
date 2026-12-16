@@ -136,7 +136,19 @@ namespace ThreeDragons.UI
             TavernGamblingView view =
                 go.AddComponent<TavernGamblingView>();
             view.Build(state, city, gambler, onClose);
-            DialogueScroll.ShowContext(parent, "tavern", gambler);
+            // 이 도시 주점의 주모가 맞이합니다 (도시별 배정)
+            var staff = OfficerLife.TavernStaffFor(
+                state, city != null ? city.id : null);
+            DialogueScroll.Show(parent,
+                new System.Collections.Generic.List<DialogueLine>
+                {
+                    new DialogueLine(
+                        staff[0].RoleName + " " + staff[0].Name,
+                        L.F("life_tavern_hostess_line",
+                            city != null ? L.Name(city) : "",
+                            staff[0].Name),
+                        staff[0].PortraitId),
+                });
             return view;
         }
 
@@ -1500,7 +1512,7 @@ namespace ThreeDragons.UI
 
         private string GuestPortraitId()
         {
-            int idx = ((_guestFaceSeed % 60) + 60) % 60 + 1;
+            int idx = ((_guestFaceSeed % 120) + 120) % 120 + 1;
             return "male_" + idx.ToString("00");
         }
 
