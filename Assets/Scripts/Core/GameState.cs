@@ -1832,6 +1832,16 @@ namespace ThreeDragons.Core
                 return null;
             if (string.IsNullOrEmpty(originFaction))
                 OfficerFaction.TryGetValue(officerId, out originFaction);
+            // 감옥 정원: 빈 감옥이 없으면 수감할 수 없습니다.
+            // 호출 쪽은 처형/석방(순찰 체포는 석방)으로 처리합니다.
+            string prisonCityId = PrisonCityWithSpaceFor(
+                captorFaction, cityId, officerId);
+            if (prisonCityId == null)
+            {
+                string full = L.F("log_prison_full", L.Name(o));
+                AddLog(full);
+                return full;
+            }
             OfficerFaction.Remove(officerId);
             OfficerCity.Remove(officerId);
             OfficerLoyalty.Remove(officerId);
@@ -1899,10 +1909,97 @@ namespace ThreeDragons.Core
             return list;
         }
 
-        /// <summary>잡은 세력 수도(없으면 최대 도시) id.</summary>
+        /// <summary>도시 감옥 정원: 도시발전도에 따라 2~12명.
+        /// 발전도 0이면 2명, 50이면 7명, 100이면 12명입니다.</summary>
+        public int PrisonCapacityOf(string cityId)
+        {
+            CityState cs;
+            if (string.IsNullOrEmpty(cityId) ||
+                !Cities.TryGetValue(cityId, out cs)) return 0;
+            int dev = Math.Max(0, Math.Min(100, cs.Development));
+            return 2 + dev / 10;
+        }
+
+        /// <summary>도시 감옥 현재 수감자 수. 처우 대기 중인
+        /// 포로(PendingPrisoners)는 아직 수감이 확정되지 않아
+        /// 정원 계산에서 제외합니다.</summary>
+        public int PrisonOccupancyOf(string cityId,
+            string excludeOfficerId = null)
+        {
+            int count = 0;
+            foreach (KeyValuePair<string, string> kv in PrisonerCity)
+                if (kv.Value == cityId &&
+                    kv.Key != excludeOfficerId &&
+                    PrisonerOf.ContainsKey(kv.Key) &&
+                    !PendingPrisoners.Contains(kv.Key)) count++;
+            return count;
+        }
+
+        public bool PrisonHasSpace(string cityId,
+            string excludeOfficerId = null)
+        {
+            return PrisonCapacityOf(cityId) > 0 &&
+                PrisonOccupancyOf(cityId, excludeOfficerId) <
+                    PrisonCapacityOf(cityId);
+        }
+
+        /// <summary>수감 가능한 도시: 선호 도시 → 수도 → 발전도
+        /// 높은 아군 도시 순으로 빈 감옥이 있는 곳. 전부
+        /// 꽉 차면 null이라 수감할 수 없습니다.</summary>
+        public string PrisonCityWithSpaceFor(string captorFaction,
+            string preferredCityId = null,
+            string excludeOfficerId = null)
+        {
+            CityState cs;
+            if (!string.IsNullOrEmpty(preferredCityId) &&
+                Cities.TryGetValue(preferredCityId, out cs) &&
+                cs.OwnerFactionId == captorFaction &&
+                PrisonHasSpace(preferredCityId, excludeOfficerId))
+                return preferredCityId;
+            FactionState f;
+            if (Factions.TryGetValue(captorFaction, out f) &&
+                f.Def != null &&
+                Cities.TryGetValue(f.Def.capital_city_id, out cs) &&
+                cs.OwnerFactionId == captorFaction &&
+                PrisonHasSpace(f.Def.capital_city_id,
+                    excludeOfficerId))
+                return f.Def.capital_city_id;
+            if (captorFaction == "Neutral") return null;
+            string best = null;
+            int bestDev = -1;
+            foreach (CityState mine in CitiesOf(captorFaction))
+                if (mine.Development > bestDev &&
+                    PrisonHasSpace(mine.Id, excludeOfficerId))
+                {
+                    best = mine.Id;
+                    bestDev = mine.Development;
+                }
+            return best;
+        }
+
+        /// <summary>이 포로를 수감할 빈 감옥이 있는지.</summary>
+        public bool CanImprisonPrisoner(string officerId)
+        {
+            string captor;
+            if (string.IsNullOrEmpty(officerId) ||
+                !PrisonerOf.TryGetValue(officerId, out captor))
+                return false;
+            string cityId;
+            PrisonerCity.TryGetValue(officerId, out cityId);
+            return PrisonCityWithSpaceFor(captor, cityId,
+                officerId) != null;
+        }
+
+        /// <summary>잡은 세력의 수감 도시 id. 빈 감옥이 있는
+        /// 도시를 우선하고, 전부 꽉 차면 처우 대기 표시용으로
+        /// 선호 도시/수도/최대 도시를 돌려줍니다(수감 자체는
+        /// ImprisonOfficer가 정원 검사로 막습니다).</summary>
         public string PrisonCityFor(string captorFaction,
             string preferredCityId = null)
         {
+            string withSpace = PrisonCityWithSpaceFor(
+                captorFaction, preferredCityId);
+            if (withSpace != null) return withSpace;
             CityState cs;
             if (!string.IsNullOrEmpty(preferredCityId) &&
                 Cities.TryGetValue(preferredCityId, out cs) &&
@@ -1939,8 +2036,7 @@ namespace ThreeDragons.Core
             OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
             PrisonerOf[officerId] = captorFaction;
             PrisonerOrigin[officerId] = originFaction ?? "";
-            PrisonerCity[officerId] =
-                PrisonCityFor(captorFaction, cityId);
+            PrisonerCity[officerId] = prisonCityId;
             PrisonerSinceTurn[officerId] = TurnCount;
             PrisonerReleaseTurn[officerId] = releaseTurn;
             PrisonerLastRecruitTurn.Remove(officerId);
@@ -2010,13 +2106,14 @@ namespace ThreeDragons.Core
             PrisonerOrigin.TryGetValue(officerId, out origin);
             if (rng.Next(100) < chance)
             {
-                ClearPrisoner(officerId);
                 string familyHolder;
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(
                     officerId, out familyHolder) &&
                     familyHolder == captor ? 65 : 45;
-                ClearPrisoner(officerId);
+                // 수감 중 등용이라 공적 절반 인정: 포로 기록을
+                // 지우기 전에 합류시켜야 절반 규칙이 적용됩니다.
                 JoinFaction(officerId, captor, loyalty, true);
+                ClearPrisoner(officerId);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
@@ -2143,14 +2240,36 @@ namespace ThreeDragons.Core
                 }
                 if (captor == PlayerFactionId ||
                     captor == "Neutral") continue;
+                // 정원 초과 수감자(도시 함락 이관 등)는 AI가
+                // 처형/석방으로 정리합니다.
+                string overflowCity;
+                PrisonerCity.TryGetValue(officerId,
+                    out overflowCity);
+                if (!string.IsNullOrEmpty(overflowCity) &&
+                    PrisonOccupancyOf(overflowCity) >
+                        PrisonCapacityOf(overflowCity) &&
+                    PrisonersInCity(overflowCity).IndexOf(
+                        officerId) >=
+                        PrisonCapacityOf(overflowCity))
+                {
+                    Officer overflowRuler = RulerOf(captor);
+                    int overflowTrust = overflowRuler != null
+                        ? TrustOf(overflowRuler.id) : 60;
+                    DecidePrisonerChoice(officerId,
+                        rng.Next(100) <
+                            (overflowTrust < 35 ? 35
+                             : overflowTrust < 50 ? 15 : 5)
+                            ? "execute" : "release", rng);
+                    continue;
+                }
                 // AI 감옥: 매달 등용 시도, 오래되면 해방/몸값 정리
                 if (months >= 1 &&
                     rng.Next(100) < PrisonerRecruitChance(captor, o))
                 {
                     string origin;
                     PrisonerOrigin.TryGetValue(officerId, out origin);
-                    ClearPrisoner(officerId);
                     JoinFaction(officerId, captor, 45, true);
+                    ClearPrisoner(officerId);
                     OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                     if (!string.IsNullOrEmpty(origin) &&
                         origin != captor)
@@ -2179,6 +2298,20 @@ namespace ThreeDragons.Core
             string captor;
             if (string.IsNullOrEmpty(officerId) ||
                 !PrisonerOf.TryGetValue(officerId, out captor)) return;
+            // 감옥이 꽉 차면 AI도 수감할 수 없어 처형/석방만
+            // 고릅니다. 신뢰도 낮은 군주일수록 처형 확률이 높습니다.
+            if (!CanImprisonPrisoner(officerId))
+            {
+                Officer captorRuler = RulerOf(captor);
+                int trust = captorRuler != null
+                    ? TrustOf(captorRuler.id) : 60;
+                int executeChance = trust < 35 ? 35
+                    : trust < 50 ? 15 : 5;
+                DecidePrisonerChoice(officerId,
+                    rng.Next(100) < executeChance
+                        ? "execute" : "release", rng);
+                return;
+            }
             if (!PrisonerCity.ContainsKey(officerId))
                 PrisonerCity[officerId] = PrisonCityFor(captor);
             if (!PrisonerSinceTurn.ContainsKey(officerId))
@@ -2275,6 +2408,16 @@ namespace ThreeDragons.Core
                 !Data.OfficerById.TryGetValue(officerId, out o)) return null;
             string origin;
             PrisonerOrigin.TryGetValue(officerId, out origin);
+            // 감옥이 꽉 찬 처우 대기 포로는 수감할 수 없어
+            // 처형/석방만 가능합니다(등용 실패 시 구속 불가).
+            if (recruit && PendingPrisoners.Contains(officerId) &&
+                !CanImprisonPrisoner(officerId))
+            {
+                string full = L.F("log_prison_full_decide",
+                    L.Name(o));
+                AddLog(full);
+                return full;
+            }
             int chance = PrisonerRecruitChance(captor, o);
             string msg;
             if (recruit && ConsumeOutcome(
@@ -2284,6 +2427,7 @@ namespace ThreeDragons.Core
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45;
                 JoinFaction(officerId, captor, loyalty, true);
+                ClearPrisoner(officerId);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
@@ -2340,10 +2484,21 @@ namespace ThreeDragons.Core
             if (choice == "imprison")
             {
                 // 구속: 감옥 공간에 남겨 두고 나중에 찾아가 등용
-                // 요청하거나 해방·몸값·처형을 정합니다.
+                // 요청하거나 해방·몸값·처형을 정합니다. 정원이
+                // 꽉 차면 수감할 수 없어 처형/석방만 남습니다.
                 string captor0;
                 if (!PrisonerOf.TryGetValue(officerId, out captor0))
                     return null;
+                if (!CanImprisonPrisoner(officerId))
+                {
+                    Officer po;
+                    string full = Data != null &&
+                        Data.OfficerById.TryGetValue(officerId, out po)
+                        ? L.F("log_prison_full_decide", L.Name(po))
+                        : L.Get("log_prison_full_decide");
+                    AddLog(full);
+                    return full;
+                }
                 string origin0;
                 PrisonerOrigin.TryGetValue(officerId, out origin0);
                 string city0;
@@ -2351,6 +2506,21 @@ namespace ThreeDragons.Core
                 PendingPrisoners.Remove(officerId);
                 return ImprisonOfficer(officerId, captor0, origin0,
                     city0, -1);
+            }
+            // 처우 대기 포로인데 감옥이 꽉 차면 처형/석방만
+            // 가능합니다(몸값도 불가). 이미 수감 중인 포로의
+            // 몸값·해방·처형은 그대로입니다.
+            if (choice == "ransom" &&
+                PendingPrisoners.Contains(officerId) &&
+                !CanImprisonPrisoner(officerId))
+            {
+                Officer po;
+                string full = Data != null &&
+                    Data.OfficerById.TryGetValue(officerId, out po)
+                    ? L.F("log_prison_full_decide", L.Name(po))
+                    : L.Get("log_prison_full_decide");
+                AddLog(full);
+                return full;
             }
             if (rng == null) rng = new System.Random();
             string captor;
@@ -3326,7 +3496,8 @@ namespace ThreeDragons.Core
                 string.IsNullOrEmpty(officerId) || Data == null ||
                 !Factions.TryGetValue(factionId, out f) || !f.Alive) return null;
             if (!Data.OfficerById.TryGetValue(officerId, out o)) return null;
-            if (OfficerFaction.ContainsKey(officerId)) return null;
+            if (OfficerFaction.ContainsKey(officerId) ||
+                PrisonerOf.ContainsKey(officerId)) return null;
             if (CitiesOf(factionId).Count == 0) return null;
             int cost = RecruitCostFor(factionId, o);
             if (f.Gold < cost) return null;
@@ -4070,10 +4241,12 @@ namespace ThreeDragons.Core
         /// 공적이므로 다른 세력에서 쌓은 공적은 새 세력에서
         /// 원칙적으로 인정되지 않아 0으로 초기화됩니다(직급·
         /// 경쟁구도도 공적 0 기준으로 다시 계산됨). 다만
-        /// 타국 인물을 등용으로 데려오는 경우(recruited:
-        /// 등용 명령·주점 등용·탐색 등용·여행 만남 등용·
-        /// 포로 수감 중 등용/회유)에는 이전 세력 공적의
-        /// 절반(버림)을 인정해 가져옵니다. 같은 세력으로
+        /// 타국에 소속된 인물을 등용으로 데려오거나 포로
+        /// 수감 중 등용/회유하는 경우(recruited)에는 이전
+        /// 세력 공적의 절반(버림)을 인정해 가져옵니다. 반면
+        /// 석방돼 재야가 된 뒤 등용으로 얻는 경우를 포함해
+        /// 재야 상태에서 등용하면 소속이 없어 절반 인정이
+        /// 아니라 공적이 0으로 초기화됩니다. 같은 세력으로
         /// 복귀하는 경우(포로 석방 후 원소속 복귀, 함락 도시
         /// 수감자 해방 등)에는 그대로 유지됩니다. 중간에 타국에
         /// 임관했다면 그때 이미 처리됐으므로 옛 공적은
@@ -4087,9 +4260,24 @@ namespace ThreeDragons.Core
                 string.IsNullOrEmpty(factionId)) return;
             string meritFaction = MeritFactionOf(officerId);
             int merit = MeritOf(officerId);
-            if (meritFaction == factionId) return;
+            string currentFaction;
+            bool hasFaction = OfficerFaction.TryGetValue(
+                    officerId, out currentFaction) &&
+                !string.IsNullOrEmpty(currentFaction);
+            // 석방 후 재야 상태에서 등용하면 원래 세력이 다시
+            // 데려가도 공적은 초기화됩니다. 석방·몸값·형기
+            // 만료로 원소속에 바로 복귀하는 경우(recruited가
+            // 아님)만 공적이 유지됩니다.
+            bool freeAgentRecruit = recruited && !hasFaction &&
+                !PrisonerOf.ContainsKey(officerId);
+            if (meritFaction == factionId && !freeAgentRecruit)
+                return;
+            bool directPoach = hasFaction &&
+                currentFaction != factionId;
             bool half = recruited &&
-                !string.IsNullOrEmpty(meritFaction);
+                !string.IsNullOrEmpty(meritFaction) &&
+                (directPoach ||
+                 PrisonerOf.ContainsKey(officerId));
             int kept = half ? merit / 2 : 0;
             OfficerMerit[officerId] = kept;
             OfficerMeritFaction[officerId] = factionId;
@@ -6319,6 +6507,7 @@ namespace ThreeDragons.Core
                     MarriageSystem.TryQueueCaptureEvent(this,
                         targetFactionId, executor.id, factionId,
                         "prisoner", rng);
+                    else DecidePrisonerAi(executor.id, rng);
                     msg = L.F("log_spy_caught_prisoner", who,
                         FactionName(targetFactionId), points);
                 }
@@ -6436,6 +6625,7 @@ namespace ThreeDragons.Core
                     MarriageSystem.TryQueueCaptureEvent(this,
                         targetFactionId, executor.id, factionId,
                         "prisoner", rng);
+                    else DecidePrisonerAi(executor.id, rng);
                     msg = L.F("log_spy_inf_caught_prisoner", who,
                         FactionName(targetFactionId), doneCount);
                 }

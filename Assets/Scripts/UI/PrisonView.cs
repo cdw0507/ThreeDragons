@@ -30,7 +30,10 @@ namespace ThreeDragons.UI
             bg.color = new Color(0.04f, 0.04f, 0.07f, 0.98f);
 
             Text title = UiFactory.CreateText(root, "Title",
-                L.Name(city) + " — " + L.Get("prison_title"),
+                L.Name(city) + " — " + L.Get("prison_title") +
+                " · " + L.F("prison_capacity",
+                    state.PrisonOccupancyOf(city.id),
+                    state.PrisonCapacityOf(city.id)),
                 28, UiFactory.Accent, TextAnchor.MiddleCenter);
             title.rectTransform.anchorMin = new Vector2(0.5f, 1f);
             title.rectTransform.anchorMax = new Vector2(0.5f, 1f);

@@ -394,7 +394,10 @@ namespace ThreeDragons.Core
                     state.AddPersonalGold(actor.id, -personal);
                     result.Message += " " + L.F(
                         "log_commoner_raid_confiscated", personal);
-                    if (personal < 50)
+                    if (personal < 50 &&
+                        state.PrisonCityWithSpaceFor(
+                            caravan.FactionId,
+                            caravan.OriginCityId, actor.id) != null)
                     {
                         result.Imprisoned = true;
                         result.Captured = !own;
@@ -409,6 +412,14 @@ namespace ThreeDragons.Core
                             caravan.FactionId ==
                                 state.PlayerFactionId)
                             state.Alerts.Add(result.Message);
+                    }
+                    else if (personal < 50)
+                    {
+                        // 감옥 정원이 꽉 차 수감할 수 없으면
+                        // 소지금 몰수만 하고 석방됩니다.
+                        result.Message += " " + L.F(
+                            "log_prison_full_released",
+                            L.Name(actor));
                     }
                 }
                 // 병력이 모두 소진되고 체력이 떨어지면 포로 가능

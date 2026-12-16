@@ -1735,18 +1735,32 @@ namespace ThreeDragons.UI
                     prisonerAbsent);
                 AdvisorCounsel.Speak(_bg, prisonerAdvice, _state,
                     "prisoner_" + capturedId);
-                string[] prisonerChoices =
-                    { "recruit", "imprison", "release", "ransom", "execute" };
-                string[] prisonerLabels =
-                {
-                    "  " + L.Get("prisoner_recruit") + " " +
-                        L.F("success_chance", chance),
-                    "  " + L.Get("prisoner_imprison"),
-                    "  " + L.Get("prisoner_release"),
-                    "  " + L.F("prisoner_ransom",
-                        _state.PrisonerRansomAmount(o)),
-                    "  " + L.Get("prisoner_execute"),
-                };
+                // 감옥 정원이 꽉 차면 수감할 수 없어 처형/석방만
+                bool prisonFull =
+                    !_state.CanImprisonPrisoner(capturedId);
+                if (prisonFull)
+                    AddInfoRow(content,
+                        L.Get("prison_full_notice"));
+                string[] prisonerChoices = prisonFull
+                    ? new[] { "release", "execute" }
+                    : new[] { "recruit", "imprison", "release",
+                              "ransom", "execute" };
+                string[] prisonerLabels = prisonFull
+                    ? new[]
+                    {
+                        "  " + L.Get("prisoner_release"),
+                        "  " + L.Get("prisoner_execute"),
+                    }
+                    : new[]
+                    {
+                        "  " + L.Get("prisoner_recruit") + " " +
+                            L.F("success_chance", chance),
+                        "  " + L.Get("prisoner_imprison"),
+                        "  " + L.Get("prisoner_release"),
+                        "  " + L.F("prisoner_ransom",
+                            _state.PrisonerRansomAmount(o)),
+                        "  " + L.Get("prisoner_execute"),
+                    };
                 for (int ci = 0; ci < prisonerChoices.Length; ci++)
                 {
                     string capturedChoice = prisonerChoices[ci];

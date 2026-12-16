@@ -2262,11 +2262,13 @@ namespace ThreeDragons.UI
                             new Vector2(16f, y), new Vector2(-4f, 40f),
                             true);
                         int prisonerCount = _state
-                            .PrisonersInCity(capturedCity.id).Count;
+                            .PrisonOccupancyOf(capturedCity.id);
                         Button pb = UiFactory.CreateIconButton(panel,
                             "Cmd_Prison", MenuIcon.Security,
                             L.Get("prison_title") + " (" +
-                            prisonerCount + ")", 16,
+                            prisonerCount + "/" +
+                            _state.PrisonCapacityOf(
+                                capturedCity.id) + ")", 16,
                             new Color(0.32f, 0.30f, 0.38f),
                             () =>
                             {
