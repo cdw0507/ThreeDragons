@@ -691,7 +691,7 @@ namespace ThreeDragons.Core
             { "log_prison_sentence_done", new[] { "{0}이(가) 형기를 마치고 해방됐습니다.", "{0} served the sentence and was freed." } },
             { "log_prison_escape", new[] { "{0}이(가) 감옥에서 탈옥했습니다!", "{0} escaped from prison!" } },
             { "log_commoner_raid_confiscated", new[] { "순찰에게 소지금 {0}을(를) 전부 몰수당했습니다.", "The patrol confiscated all {0} personal gold." } },
-            { "prisoner_execute", new[] { "처형 (군주 신뢰·외교·등용·민심 하락, 악명 누적)", "Execute (trust/diplomacy/recruit/morale fall, infamy)" } },
+            { "prisoner_execute", new[] { "처형 (신뢰·외교 하락, 악명 누적·관용으로 회복)", "Execute (trust/diplomacy fall, infamy; mercy restores)" } },
             { "alert_title", new[] { "알림", "News" } },
             { "dead", new[] { "사망", "Deceased" } },
             { "prisoner", new[] { "포로", "Prisoner" } },

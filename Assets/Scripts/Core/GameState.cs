@@ -41,8 +41,13 @@ namespace ThreeDragons.Core
         public bool AbdicationGranted;
         // 외교 신뢰도: 동맹 배신 등으로 하락(음수), 외교 성공률에 반영
         public int DiplomaticTrust;
-        // 처형 악명 0~100: 포로 처형으로 쌓이고 천천히 옅어집니다.
-        // 국가 신뢰도·등용·포로 회유·항복(포획) 확률을 깎습니다.
+        // 처형 악명 0~100: 포로 처형으로 쌓입니다. 증가폭은
+        // 체감하고(이미 악명이 높으면 추가 충격이 작음) 불이익은
+        // 소프트 캡(EffectiveExecutionInfamyOf)이 있어 상한이
+        // 있으며, 비례 감쇠와 석방·몸값·포로 등용·외교 같은
+        // 관용·화해 행위로 옅어져 균형점을 찾습니다. 무조건
+        // 석방만 하게 만들 만큼 크지도, 칭왕 이상 확장 세력의
+        // 신뢰도를 디플레이션으로만 끌고 가지도 않습니다.
         public int ExecutionInfamy;
         // 외교 쌀 조건 등으로 늘고 주는 비축 쌀 증감 (추정치에 가산)
         public int RiceDelta;
@@ -1777,7 +1782,7 @@ namespace ThreeDragons.Core
                 SkillEffects capEff = SkillEffectsOf(o);
                 // 처형 악명이 높은 세력에는 항복하느니 도망·항전을 택합니다.
                 int captureChance = 40 - (capEff != null ? capEff.capture_avoid : 0)
-                    - ExecutionInfamyOf(captorFaction) / 3;
+                    - EffectiveExecutionInfamyOf(captorFaction) / 3;
                 if (id == guaranteedCaptureId) captureChance = 100;
                 if (rng.Next(100) < Math.Max(0, captureChance))
                 {
@@ -2081,8 +2086,10 @@ namespace ThreeDragons.Core
             ClearPrisoner(officerId);
             if (!string.IsNullOrEmpty(origin) && origin != captor)
                 AddRelation(captor, origin, 5);
-            Officer ruler = RulerOf(captor);
-            if (ruler != null) AddTrust(ruler.id, 3);
+            // 관용 행위: 악명이 옅어지고 군주 신뢰도가 회복됩니다
+            // (70까지만, 석방 farming 인플레이션 방지).
+            ReduceExecutionInfamy(captor, 4);
+            AddMercyTrust(captor, 2);
             string msg = L.F("log_prisoner_released", L.Name(o));
             AddLog(msg);
             return msg;
@@ -2257,14 +2264,9 @@ namespace ThreeDragons.Core
                         officerId) >=
                         PrisonCapacityOf(overflowCity))
                 {
-                    Officer overflowRuler = RulerOf(captor);
-                    int overflowTrust = overflowRuler != null
-                        ? TrustOf(overflowRuler.id) : 60;
                     DecidePrisonerChoice(officerId,
                         rng.Next(100) <
-                            Math.Max(0, (overflowTrust < 35 ? 35
-                             : overflowTrust < 50 ? 15 : 5)
-                             - ExecutionInfamyOf(captor) / 4)
+                            AiPrisonerExecuteChance(captor, o)
                             ? "execute" : "release", rng);
                     continue;
                 }
@@ -2284,12 +2286,25 @@ namespace ThreeDragons.Core
                     AddLog(L.F("log_prisoner_join", L.Name(o),
                         FactionName(captor)));
                 }
-                else if (months >= 6)
+                else if (months >= AiPrisonerPatienceMonths(captor))
                 {
-                    // 장기 수감 AI 포로: 몸값 또는 해방으로 정리
-                    DecidePrisonerChoice(officerId,
-                        rng.Next(100) < 50 ? "ransom" : "release",
-                        rng);
+                    // 장기 수감 AI 포로: 등용을 오래 시도한 뒤에야
+                    // 정리합니다. 매력 높은 군주는 오래 참다 석방을
+                    // 선호하고, 매력·신뢰도 낮은 군주는 처형하기도
+                    // 합니다(처형 확률은 정원 초과 때의 절반).
+                    if (rng.Next(100) <
+                        AiPrisonerExecuteChance(captor, o) / 2)
+                        DecidePrisonerChoice(officerId,
+                            "execute", rng);
+                    else
+                    {
+                        Officer aiRuler = RulerOf(captor);
+                        int releaseChance = Math.Max(5, Math.Min(70,
+                            30 + CharmVirtueBias(aiRuler)));
+                        DecidePrisonerChoice(officerId,
+                            rng.Next(100) < releaseChance
+                                ? "release" : "ransom", rng);
+                    }
                 }
             }
         }
@@ -2305,18 +2320,28 @@ namespace ThreeDragons.Core
             if (string.IsNullOrEmpty(officerId) ||
                 !PrisonerOf.TryGetValue(officerId, out captor)) return;
             // 감옥이 꽉 차면 AI도 수감할 수 없어 처형/석방만
-            // 고릅니다. 신뢰도 낮은 군주일수록 처형 확률이 높습니다.
+            // 고릅니다. 군주 매력이 클수록 처형 대신 석방을,
+            // 신뢰도·매력이 낮을수록 처형을 고릅니다.
+            Officer prisonerOfficer = null;
+            if (Data != null)
+                Data.OfficerById.TryGetValue(officerId,
+                    out prisonerOfficer);
             if (!CanImprisonPrisoner(officerId))
             {
-                Officer captorRuler = RulerOf(captor);
-                int trust = captorRuler != null
-                    ? TrustOf(captorRuler.id) : 60;
-                int executeChance = Math.Max(0,
-                    (trust < 35 ? 35 : trust < 50 ? 15 : 5)
-                    - ExecutionInfamyOf(captor) / 4);
                 DecidePrisonerChoice(officerId,
-                    rng.Next(100) < executeChance
+                    rng.Next(100) < AiPrisonerExecuteChance(
+                        captor, prisonerOfficer)
                         ? "execute" : "release", rng);
+                return;
+            }
+            // 매력 높은 군주는 위협 낮은 포로를 바로 석방해
+            // 인심을 얻기도 합니다(PrisonerReleaseChance).
+            // 위협 큰 유명 장수는 감옥에 두고 등용을 시도합니다.
+            if (prisonerOfficer != null &&
+                MaxStat(prisonerOfficer) < 75 &&
+                rng.Next(100) < PrisonerReleaseChance(captor))
+            {
+                DecidePrisonerChoice(officerId, "release", rng);
                 return;
             }
             if (!PrisonerCity.ContainsKey(officerId))
@@ -2391,7 +2416,7 @@ namespace ThreeDragons.Core
             SkillEffects targetEff = SkillEffectsOf(o);
             if (targetEff != null) chance -= targetEff.recruit_resist;
             chance += (NationalTrustOf(captorFaction) - 60) / 4;
-            chance -= ExecutionInfamyOf(captorFaction) / 3; // 처형 악명: 회유 어려움
+            chance -= EffectiveExecutionInfamyOf(captorFaction) / 3; // 처형 악명: 회유 어려움(소프트 캡)
             chance += (60 - TrustOf(o.id)) / 5;
             // 수감 오래될수록 원한이 옅어져 등용이 쉬워집니다.
             chance += Math.Min(30, PrisonMonthsOf(o.id) * 2);
@@ -2434,7 +2459,7 @@ namespace ThreeDragons.Core
                 string familyHolder;
                 int loyalty = (OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45)
-                    - ExecutionInfamyOf(captor) / 10;
+                    - EffectiveExecutionInfamyOf(captor) / 10;
                 JoinFaction(officerId, captor, loyalty, true);
                 ClearPrisoner(officerId);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
@@ -2465,9 +2490,8 @@ namespace ThreeDragons.Core
                 ClearPrisoner(officerId);
                 if (!string.IsNullOrEmpty(origin))
                     AddRelation(captor, origin, 5);
-                Officer captorRuler = RulerOf(captor);
-                if (captorRuler != null)
-                    AddTrust(captorRuler.id, 3); // 석방 약속 이행
+                ReduceExecutionInfamy(captor, 4);
+                AddMercyTrust(captor, 2); // 석방 약속 이행(70까지)
                 msg = L.F("log_prisoner_released", L.Name(o));
             }
             AddLog(msg);
@@ -2554,14 +2578,19 @@ namespace ThreeDragons.Core
                     originState.Gold -= amount;
                     captorState.Gold += amount;
                     AddRelation(captor, origin, -3);
+                    ReduceExecutionInfamy(captor, 2);
+                    AddMercyTrust(captor, 1);
                     // 몸값으로 돌아온 장수는 원래 세력 수도에 복귀
                     JoinFaction(officerId, origin, 70);
                     msg = L.F("log_prisoner_ransom", L.Name(o), amount);
                 }
                 else
                 {
+                    // 몸값을 못 받아 풀어주는 것도 관용으로 봅니다.
                     if (!string.IsNullOrEmpty(origin))
                         AddRelation(captor, origin, 5);
+                    ReduceExecutionInfamy(captor, 2);
+                    AddMercyTrust(captor, 1);
                     msg = L.F("log_prisoner_ransom_refused", L.Name(o));
                 }
             }
@@ -2571,55 +2600,66 @@ namespace ThreeDragons.Core
                 OfficerFaction.Remove(officerId);
                 OfficerCity.Remove(officerId);
                 OfficerLoyalty.Remove(officerId);
-                // 유명 장수 처형일수록, 이미 악명이 쌓였을수록
-                // 파장이 큽니다(행위 누적, 가상 보너스 없음).
+                // 유명 장수 처형일수록 파장이 크지만, 이미 악명이
+                // 높으면 추가 충격은 체감합니다(악명 증가폭 감소).
+                // 전시 적장 처형은 동맹 배신과 달라 배신 기록으로
+                // 누적되지 않고 신뢰도 회복도 막히지 않습니다.
+                // 그래서 칭왕 이상 확장 세력이 가끔 처형해도
+                // 신뢰도가 디플레이션으로만 가지 않고, 석방·외교
+                // 같은 관용 행위와 회복으로 균형을 찾습니다.
+                // 전원 처형하면 여전히 신뢰도가 무너집니다.
                 int fame = MaxStat(o) >= 85 ? 6
                     : MaxStat(o) >= 70 ? 3 : 0;
                 int priorInfamy = ExecutionInfamyOf(captor);
-                int infamyGain = 10 + fame + priorInfamy / 10;
+                int infamyGain = Math.Max(2,
+                    (7 + fame) * (100 - priorInfamy) / 100);
                 FactionState captorState;
                 if (Factions.TryGetValue(captor, out captorState))
                 {
                     captorState.ExecutionInfamy = Math.Min(100,
                         captorState.ExecutionInfamy + infamyGain);
                     captorState.DiplomaticTrust = Math.Max(-100,
-                        captorState.DiplomaticTrust - 8 - fame);
+                        captorState.DiplomaticTrust - 3 - fame / 2);
                 }
                 Officer execRuler = RulerOf(captor);
                 if (execRuler != null)
-                    RecordBetrayal(execRuler.id,
-                        6 + fame / 2 + priorInfamy / 25,
-                        "trust_reason_execute");
+                    AddTrust(execRuler.id, -(2 + fame / 3));
                 if (!string.IsNullOrEmpty(origin))
                 {
-                    AddRelation(captor, origin, -25 - fame);
+                    AddRelation(captor, origin, -15 - fame);
                     FactionState originState;
                     if (Factions.TryGetValue(origin, out originState) &&
                         originState.RulerOfficerId == officerId)
                         ChooseSuccessor(origin,
                             L.F("reason_death", L.Name(o)));
                 }
-                // 천하가 술렁임: 다른 세력과도 관계 소폭 하락
-                foreach (FactionState other in Factions.Values)
-                    if (other.Alive && other.Id != captor &&
-                        other.Id != origin && other.Id != "Neutral")
-                        AddRelation(captor, other.Id,
-                            AreAllied(captor, other.Id) ? -1 : -3);
+                // 천하가 술렁임: 유명 장수 처형만 다른 세력에도
+                // 소문이 퍼져 관계가 소폭 하락합니다.
+                int rumor = fame >= 6 ? 2 : fame >= 3 ? 1 : 0;
+                if (rumor > 0)
+                    foreach (FactionState other in Factions.Values)
+                        if (other.Alive && other.Id != captor &&
+                            other.Id != origin &&
+                            other.Id != "Neutral")
+                            AddRelation(captor, other.Id,
+                                AreAllied(captor, other.Id)
+                                    ? -rumor / 2 : -rumor);
                 // 아군 충성: 신뢰도 높은 장수일수록 더 반발합니다.
-                int loyaltyHit = 2 + priorInfamy / 25;
+                int loyaltyHit = 1 +
+                    EffectiveExecutionInfamyOf(captor) / 30;
                 foreach (KeyValuePair<string, string> kv in
                          new List<KeyValuePair<string, string>>(
                              OfficerFaction))
                     if (kv.Value == captor &&
                         !IsPlayerOfficer(kv.Key))
                         AddLoyalty(kv.Key, -(loyaltyHit +
-                            (TrustOf(kv.Key) >= 80 ? 2 : 0)));
+                            (TrustOf(kv.Key) >= 80 ? 1 : 0)));
                 // 자국 민심 동요(수도는 소문이 빨라 더 큼)
                 foreach (CityState cs in CitiesOf(captor))
                     cs.Morale = Math.Max(5, cs.Morale -
                         (captorState != null && captorState.Def != null &&
                          cs.Id == captorState.Def.capital_city_id
-                            ? 3 : 2));
+                            ? 2 : 1));
                 msg = L.F("log_prisoner_executed", L.Name(o),
                     ExecutionInfamyOf(captor));
             }
@@ -2645,6 +2685,12 @@ namespace ThreeDragons.Core
                 if (mine.Count == 0) return;
                 cityId = mine[0].Id;
             }
+            // 포로 회유 합류는 관용·통합 행위로 악명이 옅어집니다.
+            string prisonerCaptor;
+            if (PrisonerOf.TryGetValue(officerId,
+                    out prisonerCaptor) &&
+                prisonerCaptor == factionId)
+                ReduceExecutionInfamy(factionId, 2);
             ResetMeritForFaction(officerId, factionId);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
@@ -2892,6 +2938,9 @@ namespace ThreeDragons.Core
                     int bonus = marriage ? 9 : 6;
                     if (rulerA != null) AddTrust(rulerA.id, bonus);
                     if (rulerB != null) AddTrust(rulerB.id, bonus);
+                    // 동맹을 끝까지 지킨 약속 이행은 악명을 옅게 합니다.
+                    ReduceExecutionInfamy(parts[0], 3);
+                    ReduceExecutionInfamy(parts[1], 3);
                     AddRelation(parts[0], parts[1], 5);
                     string msg = L.F("log_alliance_expired",
                         FactionName(parts[0]), FactionName(parts[1]),
@@ -2930,6 +2979,7 @@ namespace ThreeDragons.Core
             DiplomaticGoodwill[key] = Math.Min(24, goodwill + 6);
             Officer giftRuler = RulerOf(fromId);
             if (giftRuler != null) AddTrust(giftRuler.id, 1);
+            ReduceExecutionInfamy(fromId, 1);
             string msg = L.F("log_gift", FactionName(fromId),
                 FactionName(toId), GetRelation(fromId, toId));
             AddLog(msg);
@@ -2989,6 +3039,10 @@ namespace ThreeDragons.Core
                 Officer toRuler = RulerOf(toId);
                 if (fromRuler != null) AddTrust(fromRuler.id, 2);
                 if (toRuler != null) AddTrust(toRuler.id, 2);
+                // 외교 성공·강화는 화해 행위로 악명이 옅어집니다.
+                int mercy = kind == DiplomacyKind.Peace ? 3 : 1;
+                ReduceExecutionInfamy(fromId, mercy);
+                ReduceExecutionInfamy(toId, mercy);
                 string msg = L.F("log_diplomacy_success", FactionName(fromId),
                     FactionName(toId), kindName, f.Chance);
                 AddLog(msg);
@@ -3517,7 +3571,7 @@ namespace ThreeDragons.Core
             // 신뢰도: 믿을 만한 군주/국가에는 장수가 오려 하고,
             // 신뢰도 낮은 장수는 쉽게 넘어오지만 충성은 낮습니다.
             chance += (NationalTrustOf(factionId) - 60) / 4;
-            chance -= ExecutionInfamyOf(factionId) / 4; // 처형 악명: 등용 꺼림
+            chance -= EffectiveExecutionInfamyOf(factionId) / 4; // 처형 악명: 등용 꺼림(소프트 캡)
             if (o != null) chance += (60 - TrustOf(o.id)) / 5;
             return Math.Max(5, Math.Min(90, chance));
         }
@@ -3762,6 +3816,89 @@ namespace ThreeDragons.Core
                 ? Math.Max(0, Math.Min(100, f.ExecutionInfamy)) : 0;
         }
 
+        /// <summary>불이익 계산용 유효 악명: 30까지는 그대로,
+        /// 초과분은 1/3만 반영되는 소프트 캡(최대 약 53)이라
+        /// 국가 신뢰도·등용·회유·포획 불이익에 상한이 있습니다.
+        /// 악명이 극단까지 쌓여도 무조건 석방만 하게 되지 않고,
+        /// 칭왕 이상 확장 세력의 신뢰도가 끝없이 떨어지지
+        /// 않습니다.</summary>
+        public int EffectiveExecutionInfamyOf(string factionId)
+        {
+            int raw = ExecutionInfamyOf(factionId);
+            return raw <= 30 ? raw : 30 + (raw - 30) / 3;
+        }
+
+        /// <summary>관용·화해 행위로 처형 악명을 줄입니다.</summary>
+        public void ReduceExecutionInfamy(string factionId, int amount)
+        {
+            FactionState f;
+            if (amount <= 0 || string.IsNullOrEmpty(factionId) ||
+                !Factions.TryGetValue(factionId, out f)) return;
+            f.ExecutionInfamy = Math.Max(0,
+                f.ExecutionInfamy - amount);
+        }
+
+        /// <summary>석방·몸값 같은 관용 행위의 군주 신뢰도 회복.
+        /// 70까지만 올라 석방 farming으로 신뢰도 100을 만들 수
+        /// 없습니다(고신뢰 군주의 프리미엄은 처형하면 깎입니다).</summary>
+        public void AddMercyTrust(string factionId, int amount)
+        {
+            Officer ruler = RulerOf(factionId);
+            if (ruler == null || amount <= 0) return;
+            int trust = TrustOf(ruler.id);
+            if (trust < 70)
+                AddTrust(ruler.id, Math.Min(amount, 70 - trust));
+        }
+
+        /// <summary>AI가 포로를 처형할 확률(%). 군주 매력이 클수록
+        /// 처형 대신 감옥 수감·석방을 고르고(매력 80+ 상한),
+        /// 신뢰도·매력이 낮을수록, 포로가 유명·위협적일수록
+        /// (최고능력 70+/85+, 원래 군주), 칭왕 이상 확장 중
+        /// 유명 적장일수록 처형 쪽으로 기웁니다. 악명이 쌓이면
+        /// 꺼리지만 유효악명 소프트 캡이라 0으로 사라지지는
+        /// 않습니다.</summary>
+        public int AiPrisonerExecuteChance(string captorFaction,
+            Officer prisoner)
+        {
+            Officer ruler = RulerOf(captorFaction);
+            int trust = ruler != null ? TrustOf(ruler.id) : 60;
+            int charm = ruler != null && ruler.stats != null
+                ? ruler.stats.charm : 50;
+            int maxStat = prisoner != null ? MaxStat(prisoner) : 50;
+            int threat = maxStat >= 85 ? 8 : maxStat >= 70 ? 4 : 0;
+            string origin;
+            bool originRuler = false;
+            if (prisoner != null &&
+                PrisonerOrigin.TryGetValue(prisoner.id, out origin))
+            {
+                FactionState originState;
+                originRuler = !string.IsNullOrEmpty(origin) &&
+                    Factions.TryGetValue(origin, out originState) &&
+                    originState.RulerOfficerId == prisoner.id;
+            }
+            FactionState captorState;
+            bool kingPlus = Factions.TryGetValue(captorFaction,
+                out captorState) && captorState.TitleRank >= 1;
+            int chance = (trust < 35 ? 28 : trust < 50 ? 14 : 6)
+                - CharmVirtueBias(ruler)
+                - EffectiveExecutionInfamyOf(captorFaction) / 4
+                + threat + (originRuler ? 6 : 0)
+                + (kingPlus && threat > 0 ? 3 : 0);
+            chance = Math.Max(1, Math.Min(55, chance));
+            if (charm >= 90) chance = Math.Min(chance, 8);
+            else if (charm >= 80) chance = Math.Min(chance, 15);
+            return chance;
+        }
+
+        /// <summary>AI가 장기 수감 포로를 정리하기까지 참는 개월.
+        /// 매력 높은 군주는 오래 등용을 시도하고(최대 12개월),
+        /// 매력 낮은 군주는 빨리 정리합니다(최소 4개월).</summary>
+        public int AiPrisonerPatienceMonths(string captorFaction)
+        {
+            int bias = CharmVirtueBias(RulerOf(captorFaction));
+            return 6 + Math.Max(0, bias) / 4 - (bias < 0 ? 2 : 0);
+        }
+
         public int NationalTrustOf(string factionId)
         {
             FactionState f;
@@ -3773,7 +3910,7 @@ namespace ThreeDragons.Core
                 ? TrustOf(ruler.id) : 60;
             int value = 60 + (rulerTrust - 60) * 2 / 3 +
                         f.DiplomaticTrust / 3 -
-                        ExecutionInfamyOf(factionId) / 4;
+                        EffectiveExecutionInfamyOf(factionId) / 4;
             return Math.Max(0, Math.Min(100, value));
         }
 
@@ -4118,14 +4255,18 @@ namespace ThreeDragons.Core
                 if (TrustOf(id) < cap) AddTrust(id, 1);
             }
             // 외교 신뢰도(음수 누적)도 시간이 지나면 옅어집니다.
-            if (TurnCount % 6 == 0)
+            if (TurnCount % 3 == 0)
                 foreach (FactionState f in Factions.Values)
                     if (f.DiplomaticTrust < 0)
                         f.DiplomaticTrust++;
-            // 처형 악명은 3개월에 1씩 옅어집니다(잊히기 어려움).
-            if (TurnCount % 3 == 0)
-                foreach (FactionState f in Factions.Values)
-                    if (f.ExecutionInfamy > 0) f.ExecutionInfamy--;
+            // 처형 악명은 비례 감쇠로 옅어집니다(월 악명/20 +
+            // 격월 1). 높을수록 빨리 잊혀 균형점을 찾고, 낮으면
+            // 천천히 사라집니다. 관용 행위로도 줄어듭니다.
+            foreach (FactionState f in Factions.Values)
+                if (f.ExecutionInfamy > 0)
+                    f.ExecutionInfamy = Math.Max(0,
+                        f.ExecutionInfamy - f.ExecutionInfamy / 20
+                        - (TurnCount % 2 == 0 ? 1 : 0));
         }
 
         /// <summary>이번 달 직무 불가(전투 출정 등)로 표시합니다.</summary>
