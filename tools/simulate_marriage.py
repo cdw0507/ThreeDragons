@@ -5,6 +5,10 @@
 씁니다: 상인 가족 동행 35%, 포로 가문 이벤트 30%(멸망 70%),
 가족 강탈은 신뢰도·매력만으로 결정, 출산은 매달 시도해
 월간 임신 확률 정실 1.2%/측실 0.9%(배우자당 2명·장수당 3명 상한).
+쌍둥이는 출산 시 1.5% 확률로 태어나며 자녀 상한을 한 명
+초과할 수 있습니다. 여성 가임 기간은 40세까지이며, 배우자 나이는 맞이한 시점에
+부인 24~35세·성인 딸 16~24세로 추정해 경과 연수를 더합니다
+(MarriageSystem.SpouseAge 근사).
 
 소국이 배우자를 더 얻는 경로는 행위 빈도입니다:
 - 장수 부족 압박(6명 이하 30, 10명 24, 16명 18, 25명 12,
@@ -58,17 +62,29 @@ def family_seize_chance(trust, charm):
     # GameState.FamilySeizeChance 평균 kind 근사
     return max(5, min(88, 88 - trust - charm_bias(charm)))
 
-def add_spouse(o):
+def add_spouse(o, rng=None, month=0, kind=None):
     o.spouses += 1
     o.spouse_children.append(0)
+    # 배우자 나이 추정: 부인 24~35세, 성인 딸 16~24세.
+    # kind 미정이면 부인/딸 반반으로 봅니다.
+    if rng is None:
+        age = 28
+    else:
+        if kind is None:
+            kind = "daughter" if rng.random() < 0.5 else "wife"
+        age = (rng.randint(16, 24) if kind == "daughter"
+               else rng.randint(24, 35))
+    o.spouse_age_at.append(age - month // 12)
 
 class Officer:
-    __slots__ = ("spouses", "spouse_children", "dues",
+    __slots__ = ("spouses", "spouse_children", "spouse_age_at",
+                 "dues",
                  "has_daughter", "daughter_married",
                  "age", "trust", "charm", "private")
     def __init__(self, rng, age=None, charm_mean=55):
         self.spouses = 0
         self.spouse_children = []
+        self.spouse_age_at = []  # 배우자 나이 - 경과년(기준 나이)
         self.dues = []  # (출산 월, 배우자 index)
         self.has_daughter = rng.random() < 0.55
         self.daughter_married = False
@@ -236,7 +252,7 @@ def run(rng, years):
                     if rng.random() < 0.35 and rng.random() * 100 < \
                             family_seize_chance(o.trust, o.charm):
                         if o.spouses == 0 or rng.random() < 0.8:
-                            add_spouse(o)
+                            add_spouse(o, rng, month)
                             f.spouses_from_raids += 1
                 else:
                     o.private = max(0, o.private -
@@ -251,10 +267,10 @@ def run(rng, years):
                 ruler = f.officers[0]
                 if rng.random() < 0.30 and rng.random() * 100 < \
                         family_seize_chance(ruler.trust, ruler.charm):
-                    add_spouse(ruler)
+                    add_spouse(ruler, rng, month)
             for o in f.officers:
                 if o.spouses == 0 and rng.random() < 0.0015:
-                    add_spouse(o)
+                    add_spouse(o, rng, month)
             # --- 같은 세력 안 성인 딸 혼인 주선 ---
             used_suitors = set()
             for father in list(f.officers):
@@ -272,7 +288,7 @@ def run(rng, years):
                 suitors.sort(key=lambda o: o.spouses)
                 suitor = suitors[0]
                 if rng.random() < 0.50:
-                    add_spouse(suitor)
+                    add_spouse(suitor, rng, month, "daughter")
                     father.daughter_married = True
                     f.daughter_marriages += 1
                     used_suitors.add(id(suitor))
@@ -283,9 +299,12 @@ def run(rng, years):
                     if due_month == month:
                         if children_of(o) < 3 and idx < len(
                                 o.spouse_children):
-                            o.spouse_children[idx] += 1
-                            f.born += 1
-                            pending.append((month + 16 * 12, fi))
+                            # 쌍둥이 1.5%: 상한 한 명 초과 허용
+                            twins = 2 if rng.random() < 0.015 else 1
+                            o.spouse_children[idx] += twins
+                            f.born += twins
+                            for _ in range(twins):
+                                pending.append((month + 16 * 12, fi))
                     else:
                         still_due.append((due_month, idx))
                 o.dues = still_due
@@ -295,8 +314,9 @@ def run(rng, years):
                 for idx in range(min(o.spouses, 2)):
                     if (children_of(o) + len(o.dues) >= 3 or
                             o.spouse_children[idx] >= 2 or
-                            idx in pregnant):
-                        continue
+                            idx in pregnant or
+                            o.spouse_age_at[idx] + month // 12 > 40):
+                        continue  # 여성 가임 기간 40세까지
                     chance = 0.012 if idx == 0 else 0.009
                     if rng.random() < chance:
                         o.dues.append((month + 9, idx))
