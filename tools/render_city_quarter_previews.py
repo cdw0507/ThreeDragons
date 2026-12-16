@@ -550,12 +550,63 @@ def render(c, filename):
         tree_col = {"spring": (235,158,184,220), "summer": (41,107,51,170),
                     "autumn": (209,107,41,220), "winter": (115,97,87,220)}[season]
         d.ellipse([cx-15*S, cy-15*S, cx+15*S, cy+15*S], fill=tree_col)
-    road = (133,112,79,120 if night else 175)
+    # Roads follow development: <35 dirt track (wheel ruts, gravel,
+    # grass edges), 35-69 dirt with a stone band, >=70 paved stone
+    # slabs with seams and curbs. Winter dusts any surface with snow.
+    dev = c["development"]; stone = dev >= 70; mixed = not stone and dev >= 35
+    alpha = 150 if night else 225
+    road = (133,130,122,int(alpha*0.82)) if stone else (138,112,77,alpha) if mixed else (140,110,72,alpha)
+    rw = 34 if stone else 30 if mixed else 25
     for y in (262, 55, -95, -218):
-        rect(d, 0, y, 1140, 30, road)
+        rect(d, 0, y, 1140, rw, road)
     for x in (-545, -256, 256, 545):
-        rect(d, x, 22, 30, 510, road)
-    rect(d, 0, -80, 64, 300, road)
+        rect(d, x, 22, rw, 510, road)
+    rect(d, 0, -80, 68 if stone else 58, 300, road)
+    if not stone:
+        rut = (92,69,41,140 if not night else 90)
+        for y in (262, 55, -95, -218):
+            for o in (-7, 7):
+                rect(d, 0, y+o, 1120, 3, rut)
+        for x in (-545, -256, 256, 545):
+            for o in (-7, 7):
+                rect(d, x+o, 22, 3, 490, rut)
+        rr = random.Random(c["seed"] ^ 0x72ad)
+        for _ in range(110):
+            if rr.randint(0, 1):
+                px, py = rr.randint(-560, 560), rr.choice((262,55,-95,-218)) + rr.randint(-9, 9)
+            else:
+                px, py = rr.choice((-545,-256,256,545)) + rr.randint(-9, 9), rr.randint(-228, 272)
+            cxp, cyp = xy(px, py); grass = rr.randint(0, 3) == 0
+            sz = (9 if grass else rr.randint(5, 9)) * S
+            d.ellipse([cxp-sz/2, cyp-sz*0.35, cxp+sz/2, cyp+sz*0.35],
+                      fill=(77,122,56,200) if grass else (107,87,56,180))
+    if mixed or stone:
+        band = rw if stone else 13
+        if mixed:
+            for y in (262, 55, -95, -218):
+                rect(d, 0, y, 1140, band, (133,130,122,int(alpha*0.9)))
+            for x in (-545, -256, 256, 545):
+                rect(d, x, 22, band, 510, (133,130,122,int(alpha*0.9)))
+        seam = (92,90,84,95); curb = (163,158,148,140)
+        for y in (262, 55, -95, -218):
+            for i in range(25):
+                cxp, cyp = xy(-560+i*46, y)
+                d.line([cxp, cyp-band/2*S, cxp, cyp+band/2*S], fill=seam, width=max(1, int(1.6*S)))
+            if stone:
+                for o in (-rw/2, rw/2):
+                    rect(d, 0, y+o, 1140, 3, curb)
+        for x in (-545, -256, 256, 545):
+            for i in range(12):
+                cxp, cyp = xy(x, -228+i*46)
+                d.line([cxp-band/2*S, cyp, cxp+band/2*S, cyp], fill=seam, width=max(1, int(1.6*S)))
+            if stone:
+                for o in (-rw/2, rw/2):
+                    rect(d, x+o, 22, 3, 510, curb)
+    if season == "winter":
+        for y in (262, 55, -95, -218):
+            rect(d, 0, y, 1140, rw*0.8, (255,255,255,70))
+        for x in (-545, -256, 256, 545):
+            rect(d, x, 22, rw*0.8, 510, (255,255,255,70))
 
     # Dense background rooftops (ROTK8 city: grey tile roofs packed
     # between the named facilities), deterministic per city seed.
@@ -568,11 +619,6 @@ def render(c, filename):
         bw = bg_rng.randint(52, 92); bh = bg_rng.randint(38, 60)
         hall(d, bx, by, bw, bh, season, night, False,
              roof_col=(92,96,104), wall=(226,214,190))
-    # street paving lines
-    for yy in (262,55,-95,-218):
-        for i in range(28):
-            cxp,cyp = xy(-560+i*41, yy)
-            d.line([cxp,cyp-14*S,cxp,cyp+14*S],fill=(0,0,0,36),width=max(1,int(1.4*S)))
     entities = []
     for b in buildings(c):
         entities.append((b["pos"][1], "building", b))

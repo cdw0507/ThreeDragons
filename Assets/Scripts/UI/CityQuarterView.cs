@@ -86,6 +86,7 @@ namespace ThreeDragons.UI
         public int PatrolShops;      // 상가 순찰 (1~2)
         public int PatrolOffice;     // 관청/궁전 순찰 (1~2)
         public int DetailTotal;      // 건물 세부 개수 합계
+        public int Development;      // 도시 발전도 0~100 (도로 재질)
         public Vector2 GatePos;
         public List<QuarterBuildingLayout> Buildings =
             new List<QuarterBuildingLayout>();
@@ -244,6 +245,7 @@ namespace ThreeDragons.UI
                 Seed = HashSeed(city != null ? city.id : ""),
                 IsCapital = isCapital,
                 WallThickness = 8f + security * 0.14f,
+                Development = development,
                 GatePos = SlotPos[11],
             };
             if (city != null && city.terrain != null)
@@ -719,7 +721,7 @@ namespace ThreeDragons.UI
             if (rootImg != null) rootImg.raycastTarget = false;
 
             DrawTerrain(root, layout, options.Night, season);
-            DrawRoads(root, options.Night);
+            DrawRoads(root, layout, options.Night, season);
             // 건물과 사람은 한 레이어에서 y 깊이순으로 정렬합니다.
             // 위쪽(먼 곳) 사람·건물이 뒤, 아래쪽(가까운 곳)이
             // 앞이라 건물 뒤를 지나는 사람이 지붕 위로 겹쳐
@@ -898,24 +900,153 @@ namespace ThreeDragons.UI
             }
         }
 
-        private static void DrawRoads(RectTransform root, bool night)
+        /// <summary>
+        /// 도로는 발전도를 따라 자연스럽게 바뀝니다.
+        /// 발전도 35 미만: 좁은 흙길(수레바퀴 자국·자갈·풀 가장자리),
+        /// 35~69: 흙길 가운데만 돌을 깐 혼합길,
+        /// 70 이상: 연석과 판석 이음새가 있는 돌길.
+        /// 겨울에는 어느 재질이든 눈이 얇게 덮입니다.
+        /// </summary>
+        private static void DrawRoads(RectTransform root,
+            CityQuarterLayout layout, bool night,
+            QuarterSeason season)
         {
-            Color road = new Color(0.52f, 0.44f, 0.31f,
-                night ? 0.45f : 0.65f);
-            // 가로 회랑 (건물 행 사이)
-            foreach (float y in new[] { 262f, 55f, -95f, -218f })
+            int dev = layout.Development;
+            bool stone = dev >= 70;
+            bool mixed = !stone && dev >= 35;
+            float alpha = night ? 0.55f : 0.88f;
+            Color dirt = new Color(0.55f, 0.43f, 0.28f, alpha);
+            Color gravel = new Color(0.54f, 0.44f, 0.30f, alpha);
+            Color slab = new Color(0.52f, 0.51f, 0.48f, alpha * 0.82f);
+            Color road = stone ? slab : mixed ? gravel : dirt;
+            float w = stone ? 34f : mixed ? 30f : 25f;
+            float[] hY = { 262f, 55f, -95f, -218f };
+            float[] vX = { -545f, -256f, 256f, 545f };
+            foreach (float y in hY)
             {
                 RectTransform h = Panel(root, "RoadH", road);
-                Place(h, 0, y, ArenaW - 40, 30);
+                Place(h, 0, y, ArenaW - 40, w);
             }
-            // 세로 회랑 (건물 열 사이). 중앙 도로는 관청 아래부터.
-            foreach (float x in new[] { -545f, -256f, 256f, 545f })
+            foreach (float x in vX)
             {
                 RectTransform v = Panel(root, "RoadV", road);
-                Place(v, x, 22, 30, 510);
+                Place(v, x, 22, w, 510);
             }
             RectTransform center = Panel(root, "RoadCenter", road);
-            Place(center, 0, -80, 64, 300);
+            Place(center, 0, -80, stone ? 68f : 58f, 300);
+
+            if (!stone)
+            {
+                // 수레바퀴 자국 두 줄 (흙길·혼합길 공통)
+                Color rut = new Color(0.36f, 0.27f, 0.16f,
+                    night ? 0.35f : 0.55f);
+                foreach (float y in hY)
+                    foreach (float o in new[] { -7f, 7f })
+                    {
+                        RectTransform r = Panel(root, "Rut", rut);
+                        Place(r, 0, y + o, ArenaW - 60, 3f);
+                    }
+                foreach (float x in vX)
+                    foreach (float o in new[] { -7f, 7f })
+                    {
+                        RectTransform r = Panel(root, "Rut", rut);
+                        Place(r, x + o, 22, 3f, 490);
+                    }
+                // 자갈·흙덩이 점묘와 가장자리 풀 (결정적 위치)
+                var rng = new Rng(layout.Seed ^ 0x72ad);
+                for (int i = 0; i < 110; i++)
+                {
+                    bool horiz = rng.Next(2) == 0;
+                    float px = horiz ? rng.Next(1120) - 560
+                        : vX[rng.Next(vX.Length)] +
+                          rng.Next(19) - 9;
+                    float py = horiz
+                        ? hY[rng.Next(hY.Length)] +
+                          rng.Next(19) - 9
+                        : rng.Next(500) - 228;
+                    bool grass = rng.Next(4) == 0;
+                    RectTransform dot = Panel(root, "RoadDot",
+                        grass
+                            ? new Color(0.30f, 0.48f, 0.22f, 0.8f)
+                            : new Color(0.42f, 0.34f, 0.22f, 0.7f));
+                    Image di = dot.GetComponent<Image>();
+                    if (di != null)
+                        di.sprite = UiFactory.CircleSprite();
+                    float sz = grass ? 9f : 5f + rng.Next(5);
+                    Place(dot, px, py, sz, sz * 0.7f);
+                }
+            }
+            if (mixed || stone)
+            {
+                // 판석: 혼합길은 가운데 띠만, 돌길은 전폭.
+                // 이음새 선과 연석으로 포장된 느낌을 냅니다.
+                float band = stone ? w : 13f;
+                Color seam = new Color(0.28f, 0.30f, 0.34f,
+                    night ? 0.25f : 0.38f);
+                Color curb = new Color(0.64f, 0.62f, 0.58f,
+                    night ? 0.35f : 0.55f);
+                if (mixed)
+                {
+                    foreach (float y in hY)
+                    {
+                        RectTransform b = Panel(root,
+                            "RoadBand", slab);
+                        Place(b, 0, y, ArenaW - 40, band);
+                    }
+                    foreach (float x in vX)
+                    {
+                        RectTransform b = Panel(root,
+                            "RoadBand", slab);
+                        Place(b, x, 22, band, 510);
+                    }
+                }
+                foreach (float y in hY)
+                {
+                    for (float x = -560; x <= 560; x += 46f)
+                    {
+                        RectTransform seamP = Panel(root,
+                            "SlabSeam", seam);
+                        Place(seamP, x, y, 2f, band);
+                    }
+                    if (stone)
+                        foreach (float o in new[] { -w / 2f, w / 2f })
+                        {
+                            RectTransform c = Panel(root,
+                                "Curb", curb);
+                            Place(c, 0, y + o, ArenaW - 40, 3f);
+                        }
+                }
+                foreach (float x in vX)
+                {
+                    for (float y = -228; y <= 272; y += 46f)
+                    {
+                        RectTransform seamP = Panel(root,
+                            "SlabSeam", seam);
+                        Place(seamP, x, y, band, 2f);
+                    }
+                    if (stone)
+                        foreach (float o in new[] { -w / 2f, w / 2f })
+                        {
+                            RectTransform c = Panel(root,
+                                "Curb", curb);
+                            Place(c, x + o, 22, 3f, 510);
+                        }
+                }
+            }
+            if (season == QuarterSeason.Winter)
+            {
+                Color snow = new Color(1f, 1f, 1f, 0.28f);
+                foreach (float y in hY)
+                {
+                    RectTransform sn = Panel(root, "RoadSnow", snow);
+                    Place(sn, 0, y, ArenaW - 40, w * 0.8f);
+                }
+                foreach (float x in vX)
+                {
+                    RectTransform sn = Panel(root, "RoadSnow", snow);
+                    Place(sn, x, 22, w * 0.8f, 510);
+                }
+            }
         }
 
         private static void DrawWalls(RectTransform root,
