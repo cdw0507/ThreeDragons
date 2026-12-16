@@ -307,6 +307,9 @@ namespace ThreeDragons.Core
         public Dictionary<string, int> OfficerLifeBonusYears =
             new Dictionary<string, int>();
         // 주점 도박 빚 / 누적 도박 횟수(중독 단계 표시)
+        public readonly Dictionary<string, int> TroopMealRemainders = new Dictionary<string, int>();
+        public readonly Dictionary<string, TavernAccount> Taverns =
+            new Dictionary<string, TavernAccount>();
         public Dictionary<string, int> OfficerGamblingDebt =
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerGamblingPlays =
@@ -1241,7 +1244,7 @@ namespace ThreeDragons.Core
                 MilitiaCap(cs) / 4);
             cs.Morale = Math.Max(35, cs.Morale - 10);
             ClearPrisoner(officerId);
-            ResetMeritForFaction(officerId, factionId, recruited);
+            ResetMeritForFaction(officerId, factionId);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = 100;
@@ -1845,7 +1848,7 @@ namespace ThreeDragons.Core
             // 감옥 정원: 빈 감옥이 없으면 수감할 수 없습니다.
             // 호출 쪽은 처형/석방(순찰 체포는 석방)으로 처리합니다.
             string prisonCityId = PrisonCityWithSpaceFor(
-                captorFaction, cityId, officerId);
+                captorFaction, null, officerId);
             if (prisonCityId == null)
             {
                 string full = L.F("log_prison_full", L.Name(o));
@@ -1859,8 +1862,8 @@ namespace ThreeDragons.Core
             OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
             PrisonerOf[officerId] = captorFaction;
             PrisonerOrigin[officerId] = originFaction ?? "";
-            PrisonerCity[officerId] =
-                PrisonCityFor(captorFaction);
+            PrisonerCity[officerId] = prisonCityId;
+
             PrisonerSinceTurn[officerId] = TurnCount;
             PrisonerReleaseTurn[officerId] = -1;
             string msg = L.F("log_prisoner", L.Name(o),
@@ -2039,6 +2042,16 @@ namespace ThreeDragons.Core
                 string.IsNullOrEmpty(captorFaction)) return null;
             if (string.IsNullOrEmpty(originFaction))
                 OfficerFaction.TryGetValue(officerId, out originFaction);
+            // 감옥 정원: 빈 감옥이 없으면 수감할 수 없습니다.
+            // 호출 쪽은 처형/석방(순찰 체포는 석방)으로 처리합니다.
+            string prisonCityId = PrisonCityWithSpaceFor(
+                captorFaction, cityId, officerId);
+            if (prisonCityId == null)
+            {
+                string full = L.F("log_prison_full", L.Name(o));
+                AddLog(full);
+                return full;
+            }
             OfficerFaction.Remove(officerId);
             OfficerCity.Remove(officerId);
             OfficerLoyalty.Remove(officerId);
@@ -6779,11 +6792,11 @@ namespace ThreeDragons.Core
                         PrisonCityFor(targetFactionId);
                     PrisonerSinceTurn[executor.id] = TurnCount;
                     PrisonerReleaseTurn[executor.id] = -1;
-                    if (targetFactionId == PlayerFactionId)
-                        PendingPrisoners.Add(executor.id);
                     MarriageSystem.TryQueueCaptureEvent(this,
                         targetFactionId, executor.id, factionId,
                         "prisoner", rng);
+                    if (targetFactionId == PlayerFactionId)
+                        PendingPrisoners.Add(executor.id);
                     else DecidePrisonerAi(executor.id, rng);
                     msg = L.F("log_spy_caught_prisoner", who,
                         FactionName(targetFactionId), points);
@@ -6897,11 +6910,11 @@ namespace ThreeDragons.Core
                         PrisonCityFor(targetFactionId);
                     PrisonerSinceTurn[executor.id] = TurnCount;
                     PrisonerReleaseTurn[executor.id] = -1;
-                    if (targetFactionId == PlayerFactionId)
-                        PendingPrisoners.Add(executor.id);
                     MarriageSystem.TryQueueCaptureEvent(this,
                         targetFactionId, executor.id, factionId,
                         "prisoner", rng);
+                    if (targetFactionId == PlayerFactionId)
+                        PendingPrisoners.Add(executor.id);
                     else DecidePrisonerAi(executor.id, rng);
                     msg = L.F("log_spy_inf_caught_prisoner", who,
                         FactionName(targetFactionId), doneCount);

@@ -22,6 +22,7 @@ namespace ThreeDragons.UI
     /// </summary>
     public class CommerceRouletteView : MonoBehaviour
     {
+        private ArcadeMetal _metal;
         private const int PocketCount = 12;
         private const float PocketDeg = 360f / PocketCount;
         // 휠 로컬 좌표(타원 압축 전 원형 기준) 반지름들
@@ -316,6 +317,7 @@ namespace ThreeDragons.UI
             coneImg.sprite = ConeSprite();
             coneImg.raycastTarget = false;
             Place(cone, 0, 0, 580, 580);
+            _metal = ArcadeMetal.Create(_table, trim: true);
 
             // 십자 핸들 (터렛): 팔 4개 + 끝 손잡이
             for (int i = 0; i < 4; i++)
@@ -616,6 +618,7 @@ namespace ThreeDragons.UI
             if (_table == null) return;
             _table.localScale = new Vector3(_zoom,
                 EllipseY * _zoom, 1f);
+            if (_metal != null) _metal.SetAngle(_rotorAngle);
             float rad = _ballAngle * Mathf.Deg2Rad;
             float bx = Mathf.Cos(rad) * _ballRadius;
             float by = Mathf.Sin(rad) * _ballRadius;

@@ -1376,7 +1376,7 @@ namespace ThreeDragons.UI
                                     : nth == 1
                                         ? "spy_inf_who_again"
                                         : "spy_inf_who_third"),
-                                null),
+                                virtualPortraitId: null),
                             new DialogueLine(_executor,
                                 ExcuseLine(nth)),
                         });
@@ -1396,7 +1396,7 @@ namespace ThreeDragons.UI
                         new List<DialogueLine>
                         {
                             new DialogueLine(L.Get("spy_inf_patrol"),
-                                L.Get("spy_inf_who_again"), null),
+                                L.Get("spy_inf_who_again"), virtualPortraitId: null),
                             new DialogueLine(_executor,
                                 ExcuseLine(ExcuseLimit > 1
                                     ? 3 : 0)),
@@ -1563,7 +1563,7 @@ namespace ThreeDragons.UI
                     new List<DialogueLine>
                     {
                         new DialogueLine(L.Get("spy_inf_patrol"),
-                            L.Get("spy_inf_red_alert_line"), null),
+                            L.Get("spy_inf_red_alert_line"), virtualPortraitId: null),
                         new DialogueLine(_executor,
                             L.Get("spy_inf_red_alert_self")),
                     });

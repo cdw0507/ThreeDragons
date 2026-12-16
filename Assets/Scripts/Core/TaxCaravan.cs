@@ -666,8 +666,8 @@ namespace ThreeDragons.Core
             int patrolTroops, BattleResult battle,
             int participatingPrivate, Random rng)
         {
-            if (state == null || commoner == null ||
-                battle == null) return null;
+            if (state == null || commoner == null) return null;
+
             commoner.GuardTroops = patrolTroops;
             return RaidForActor(state, CommonerCaravan(commoner),
                 RaidActor(state), state.PlayerFactionId, rng,
@@ -682,8 +682,8 @@ namespace ThreeDragons.Core
             BattleResult battle, int participatingPrivate,
             Random rng)
         {
-            if (state == null || commoner == null ||
-                battle == null) return null;
+            if (state == null || commoner == null) return null;
+
             commoner.GuardTroops = patrolTroops;
             return RaidForActor(state, CommonerCaravan(commoner),
                 actor, actorFactionId, rng, false, true, battle,
@@ -1055,6 +1055,7 @@ namespace ThreeDragons.Core
                 return null;
             TaxCaravan caravan = result.Caravan;
             Officer actor = result.Actor;
+            if (choice == "servant" && !OfficerLife.HasRoom(state,actor.id)) choice = "release";
             var profile = new CommonWomanProfile
             {
                 FaceSeed = caravan.FaceSeed,
@@ -1086,10 +1087,8 @@ namespace ThreeDragons.Core
                     SinceTurn = state.TurnCount,
                     FaceSeed = caravan.FaceSeed,
                     Charm = profile.Charm,
-                    Intelligence = Math.Min(95,
-                        profile.Intelligence + (merchant ? 12 : 0)),
-                    Politics = Math.Min(95,
-                        profile.Politics + (merchant ? 8 : 0)),
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
                     Housekeeping = profile.Housekeeping,
                 });
             }
@@ -1115,10 +1114,8 @@ namespace ThreeDragons.Core
                     SinceTurn = state.TurnCount,
                     FaceSeed = caravan.FaceSeed,
                     Charm = profile.Charm,
-                    Intelligence = Math.Min(95,
-                        profile.Intelligence + (merchant ? 12 : 0)),
-                    Politics = Math.Min(95,
-                        profile.Politics + (merchant ? 8 : 0)),
+                    Intelligence = profile.Intelligence,
+                    Politics = profile.Politics,
                     Housekeeping = profile.Housekeeping,
                 });
             }

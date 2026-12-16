@@ -72,6 +72,13 @@ namespace ThreeDragons.UI
             }
             list.Sort((a, b) =>
                 GameState.TotalStats(b).CompareTo(GameState.TotalStats(a)));
+            if (_tavern && _state.PlayerOfficer != null &&
+                !_state.DeadOfficers.Contains(_state.PlayerOfficerId) &&
+                !_state.PrisonerOf.ContainsKey(_state.PlayerOfficerId))
+            {
+                list.Remove(_state.PlayerOfficer);
+                list.Insert(0,_state.PlayerOfficer);
+            }
             return list;
         }
 
@@ -230,9 +237,7 @@ namespace ThreeDragons.UI
                   " · " + L.F("life_private_troops",
                     OfficerLife.PrivateTroopsOf(_state, buyer.id),
                     OfficerLife.PrivateTroopCap(_state, buyer),
-                    OfficerLife.PrivateTroopUpkeep(
-                        OfficerLife.PrivateTroopsOf(
-                            _state, buyer.id)))
+                    OfficerLife.MonthlyPrivateCost(_state,buyer.id).ToString("0.###"))
                 : L.Get("life_no_officer");
 
             float y = 190f;
@@ -388,6 +393,8 @@ namespace ThreeDragons.UI
             // 실제로 이 도시에 배치된 아군 장수
             foreach (Officer o in OwnOfficersHere())
             {
+                if (!_state.OfficerCity.TryGetValue(o.id,out string stationed) || stationed != _city.id)
+                    continue;
                 if (!OfficerLife.AppearsAtVenue(_state, o, venue))
                     continue;
                 list.Add(new PersonRow
@@ -499,14 +506,22 @@ namespace ThreeDragons.UI
             if (own.Count > 0)
             {
                 Officer gambler = own[0];
-                AddActionButton(L.Get("life_gambling"), 190f, () =>
+                var account = TavernAccount.Get(_state,_cs);
+                var parent = transform.parent as RectTransform ?? (RectTransform)transform;
+                AddActionButton("주인과 도박 · "+new[]{"하","중","상"}[TavernAccount.Tier(_cs)]+"등급",190,() =>
                 {
-                    RectTransform parent =
-                        transform.parent as RectTransform ??
-                        GetComponent<RectTransform>();
-                    TavernGamblingView.Show(parent, _state, _city,
-                        gambler, msg => Refresh());
+                    TavernGamblingView.Show(parent,_state,_city,gambler,msg=>Refresh(),true);
                 });
+                AddActionButton("전국 주점 · 매입 · 연회 · 휴식",140,() =>
+                {
+                    var guests = new List<Officer>();
+                    foreach (var row in people)
+                        if (row.Officer.id != gambler.id && !guests.Contains(row.Officer))
+                            guests.Add(row.Officer);
+                    TavernHall.Show(parent,_state,gambler,account,guests,Refresh);
+                });
+                AddActionButton("손님과 도박",90,() =>
+                    TavernGamblingView.Show(parent,_state,_city,gambler,msg=>Refresh()));
                 // 술 사고 구경꾼 모집: 모인 구경꾼 수만큼 사병
                 {
                     int crowd = OfficerLife.TavernCrowdSize(
@@ -527,7 +542,7 @@ namespace ThreeDragons.UI
                                 _state, gambler.id),
                             OfficerLife.PrivateTroopCap(
                                 _state, gambler)),
-                        165f, () =>
+                        40f, () =>
                         {
                             string crowdMsg = OfficerLife
                                 .RecruitTavernCrowd(_state,
@@ -538,9 +553,7 @@ namespace ThreeDragons.UI
                                     crowd, gain,
                                     OfficerLife.PrivateTroopsOf(
                                         _state, gambler.id),
-                                    OfficerLife.PrivateTroopUpkeep(
-                                        OfficerLife.PrivateTroopsOf(
-                                            _state, gambler.id)))
+                                    OfficerLife.MonthlyPrivateCost(_state,gambler.id).ToString("0.###"))
                                 : L.Get(
                                     "life_crowd_recruit_cannot");
                             if (crowdMsg == null)
@@ -567,7 +580,7 @@ namespace ThreeDragons.UI
                     ? L.F("life_group_drink_cooldown", drinkCooldown)
                     : L.F("life_group_drink", drinkTargets.Count,
                         OfficerLife.GroupDrinkCost(drinkTargets.Count)),
-                    140f, () =>
+                    -10f, () =>
                     {
                         string drinkMsg = OfficerLife.BuyGroupDrinks(
                             _state, gambler.id, _city.id,
@@ -577,44 +590,13 @@ namespace ThreeDragons.UI
                         Refresh();
                         _status.text = drinkMsg;
                     });
-                // 연회: 같은 세력 장수 호감작 (규모별 비용/효과)
-                var guests = OfficerLife.BanquetGuests(_state,
-                    gambler.id, _city.id);
-                int banquetCooldown = OfficerLife
-                    .BanquetCooldownLeft(_state, gambler.id);
-                string[] tierKeys =
-                {
-                    "life_banquet_small", "life_banquet_medium",
-                    "life_banquet_large",
-                };
-                for (int tier = 0; tier < 3; tier++)
-                {
-                    int capturedTier = tier;
-                    AddActionButton(banquetCooldown > 0
-                        ? L.F("life_banquet_cooldown",
-                            banquetCooldown)
-                        : L.F("life_banquet", L.Get(tierKeys[tier]),
-                            guests.Count,
-                            OfficerLife.BanquetCost(tier,
-                                guests.Count)),
-                        90f - tier * 50f, () =>
-                        {
-                            string banquetMsg = OfficerLife
-                                .HoldBanquet(_state, gambler.id,
-                                    _city.id, capturedTier) != null
-                                ? L.Get("life_banquet_done")
-                                : L.Get("life_banquet_cannot");
-                            Refresh();
-                            _status.text = banquetMsg;
-                        });
-                }
             }
             if (people.Count == 0)
             {
                 Text empty = UiFactory.CreateText(_listRoot, "Empty",
                     L.Get("life_tavern_empty"), 18, UiFactory.TextSub,
                     TextAnchor.MiddleCenter);
-                Place(empty.rectTransform, 0, y, 900, 40);
+                Place(empty.rectTransform, -140, y, 700, 40);
                 _rows.Add(empty.gameObject);
                 return;
             }
@@ -918,7 +900,7 @@ namespace ThreeDragons.UI
                 Text empty = UiFactory.CreateText(_listRoot,
                     "AcademyEmpty", L.Get("life_academy_empty"),
                     18, UiFactory.TextSub, TextAnchor.MiddleCenter);
-                Place(empty.rectTransform, 0, y, 900, 40);
+                Place(empty.rectTransform, -140, y, 700, 40);
                 _rows.Add(empty.gameObject);
                 return;
             }

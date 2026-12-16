@@ -422,30 +422,68 @@ namespace ThreeDragons.Core
                 s.EffectiveStat(officer, "leadership") * 40);
         }
 
-        /// <summary>사병 월 유지비(개인돈): 규모가 클수록 누진.
-        /// 기본 200명당 1에 (천명 단위)^2를 더해, 1,000명 월 6,
-        /// 3,000명 월 24, 5,000명 월 50, 10,000명 월 150으로
-        /// 녹봉만으로는 대군을 오래 유지하기 어렵습니다.</summary>
-        public static int PrivateTroopUpkeep(int troops)
+        // 금화 1개보다 작은 비용은 장수별로 식비 단위로 이월한다.
+        public const int RationsPerCoin = 40;
+        // 공적 계급과 보직 중 높은 쪽을 자택에 반영한다.
+        public static int HouseTier(GameState s, string id)
         {
-            if (troops <= 0) return 0;
-            double thousands = troops / 1000.0;
-            return Math.Max(1, (int)Math.Ceiling(
-                troops / 200.0 + thousands * thousands));
+            int rank = s.RankTierOf(id);
+            int tier = rank >= 5 ? 3 : rank >= 4 ? 2 : rank >= 2 ? 1 : 0;
+            if (s.OfficerFaction.TryGetValue(id, out string faction) &&
+                s.Factions.TryGetValue(faction, out FactionState f))
+            {
+                if (id == f.RulerOfficerId || id == f.StrategistOfficerId) return 3;
+                if (f.AdvisorOfficerIds != null && f.AdvisorOfficerIds.Contains(id))
+                    tier = Math.Max(tier, 2);
+            }
+            return tier;
+        }
+
+        private static readonly int[] HouseLimits = { 10, 30, 60, 100 };
+
+        public static int ServantLimit(GameState s, string id)
+        {
+            return HouseLimits[HouseTier(s, id)];
+        }
+
+        public static int ServantCount(GameState s, string id)
+        {
+            int count = 0;
+            foreach (var servant in s.OfficerServants)
+                if (servant != null && servant.HolderOfficerId == id) count++;
+            return count;
+        }
+
+        public static bool HasRoom(GameState s, string id, int requested = 1)
+        {
+            return !string.IsNullOrEmpty(id) &&
+                ServantCount(s,id) + requested <= ServantLimit(s,id);
+        }
+
+        public static int FedTroops(GameState s,string id)
+        {
+            int helpers = Math.Min(ServantCount(s,id), ServantLimit(s,id));
+            return Math.Min(PrivateTroopsOf(s,id),helpers*10);
+        }
+
+        public static decimal MonthlyPrivateCost(GameState s,string id)
+        {
+            return (2*PrivateTroopsOf(s,id)-FedTroops(s,id))/(decimal)RationsPerCoin;
+        }
+
+        public static int PrivateTroopUpkeep(GameState s,string id,bool settle=false)
+        {
+            s.TroopMealRemainders.TryGetValue(id,out int previous);
+            int units = previous + 2*PrivateTroopsOf(s,id) - FedTroops(s,id);
+            if (settle) s.TroopMealRemainders[id] = units % RationsPerCoin;
+            return units / RationsPerCoin;
         }
 
         /// <summary>녹봉의 70% 이내 유지비로 오래 유지 가능한 규모.</summary>
         public static int SustainablePrivateTroops(int monthlySalary)
         {
             int budget = Math.Max(0, monthlySalary * 70 / 100);
-            int lo = 0, hi = PrivateTroopMaxCap;
-            while (lo < hi)
-            {
-                int mid = (lo + hi + 1) / 2;
-                if (PrivateTroopUpkeep(mid) <= budget) lo = mid;
-                else hi = mid - 1;
-            }
-            return lo;
+            return Math.Min(PrivateTroopMaxCap, budget * RationsPerCoin / 2);
         }
 
         /// <summary>
@@ -768,7 +806,7 @@ namespace ThreeDragons.Core
 
         /// <summary>술집에서 술을 사 구경꾼을 사병으로 모집합니다.
         /// 모인 구경꾼 수만큼 모집하되 사병 상한(최대 10,000)과
-        /// 누진 유지비 규칙을 그대로 따릅니다. 단체 술과 쿨다운을
+        /// 인원 비례 유지비 규칙을 그대로 따릅니다. 단체 술과 쿨다운을
         /// 공유해 한 달에 한 번만 주최할 수 있습니다.</summary>
         public static string RecruitTavernCrowd(GameState s,
             string hostId, string cityId)
@@ -825,7 +863,7 @@ namespace ThreeDragons.Core
             int bookBudget = budget - troopBudget;
             // 무관: 사병 모집 (개인돈 1당 3명). 자동 모집은
             // 녹봉으로 유지 가능한 규모까지만 채웁니다. 그 이상은
-            // 수동 모집으로만 가능하고 유지비가 누진으로 무겁습니다.
+            // 수동 모집으로만 가능하고 급여와 식비가 늘어납니다.
             if (troopBudget > 0)
             {
                 int autoTarget = Math.Min(PrivateTroopCap(s, o),
@@ -1088,7 +1126,7 @@ namespace ThreeDragons.Core
         /// 매력 경험치도 소폭 오릅니다. 주최 쿨다운 3개월.
         /// </summary>
         public static string HoldBanquet(GameState s, string hostId,
-            string cityId, int tier)
+            string cityId, int tier, List<Officer> attendees = null)
         {
             Officer host;
             CityState cs;
@@ -1096,24 +1134,30 @@ namespace ThreeDragons.Core
             if (s == null || tier < 0 || tier >= BanquetBaseCosts.Length ||
                 string.IsNullOrEmpty(hostId) || s.Data == null ||
                 !s.Data.OfficerById.TryGetValue(hostId, out host) ||
-                !s.OfficerFaction.TryGetValue(hostId, out factionId) ||
-                !s.Cities.TryGetValue(cityId ?? "", out cs) ||
-                BanquetCooldownLeft(s, hostId) > 0)
+                (!s.OfficerFaction.TryGetValue(hostId, out factionId) && attendees == null) ||
+                !s.Cities.TryGetValue(cityId ?? "", out cs))
                 return null;
-            var guests = BanquetGuests(s, hostId, cityId);
+            TavernAccount account = attendees == null ? null : TavernAccount.Get(s,cs);
+            bool free = account != null && account.FreeFeast(s,hostId);
+            if (!free && BanquetCooldownLeft(s,hostId) > 0) return null;
+            var guests = attendees ?? BanquetGuests(s, hostId, cityId);
             if (guests.Count == 0) return null;
-            int cost = BanquetCost(tier, guests.Count);
-            if (!s.SpendPersonalGold(hostId, cost)) return null;
+            int cost = free ? 0 : BanquetCost(tier, guests.Count);
+            if (cost > 0 && !s.SpendPersonalGold(hostId, cost)) return null;
+            if (free) account.FeastMonth = TavernAccount.Month(s);
+            if (attendees != null) TavernAccount.Recover(s,hostId,20);
             int affinityGain = tier == 0 ? 6 : tier == 1 ? 10 : 16;
             int loyaltyGain = tier == 0 ? 2 : tier == 1 ? 4 : 7;
             FactionState faction;
-            if (s.Factions.TryGetValue(factionId, out faction) &&
+            if (factionId != null && s.Factions.TryGetValue(factionId, out faction) &&
                 faction.RulerOfficerId == hostId)
                 loyaltyGain += 1;
             foreach (Officer guest in guests)
             {
                 AddAffinity(s, hostId, guest.id, affinityGain);
-                s.AddLoyalty(guest.id, loyaltyGain);
+                if (attendees != null) TavernAccount.Recover(s,guest.id,20);
+                if (s.OfficerFaction.TryGetValue(guest.id, out string guestFaction) &&
+                    guestFaction == factionId) s.AddLoyalty(guest.id, loyaltyGain);
             }
             cs.Morale = Math.Min(100, cs.Morale + tier + 1);
             s.AddMerit(hostId, tier == 0 ? 2 : tier == 1 ? 5 : 10);
@@ -1127,7 +1171,7 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 월말 개인돈 지출 수치 처리: 사병 유지비(규모 누진,
+        /// 월말 개인돈 지출 수치 처리: 사병 유지비(인원 비례,
         /// 못 내면 부족분 비례 이탈)와 AI 장수의 사병 모집/연회/단체 술 대접.
         /// 명품 구입은 ProcessVisits의 기존 수치 처리를 따릅니다.
         /// </summary>
@@ -1140,7 +1184,7 @@ namespace ThreeDragons.Core
             {
                 int troops = PrivateTroopsOf(s, officerId);
                 if (troops <= 0) continue;
-                int upkeep = PrivateTroopUpkeep(troops);
+                int upkeep = PrivateTroopUpkeep(s,officerId,true);
                 if (s.SpendPersonalGold(officerId, upkeep)) continue;
                 int paid = s.PersonalGoldOf(officerId);
                 if (paid > 0) s.SpendPersonalGold(officerId, paid);
@@ -1253,6 +1297,8 @@ namespace ThreeDragons.Core
         public static string HomeCityOf(GameState s, Officer officer)
         {
             if (officer == null) return null;
+            if (!string.IsNullOrEmpty(officer.free_home) && s.Cities.ContainsKey(officer.free_home))
+                return officer.free_home;
             string[] provinces;
             if (officer.faction == null ||
                 !FactionProvinces.TryGetValue(officer.faction, out provinces))
@@ -1498,8 +1544,8 @@ namespace ThreeDragons.Core
                 {
                     OfficerId = found.id,
                     CityId = cityId,
-                    Reason = PreferredVenue(s, o) == "both"
-                        ? "wander" : PreferredVenue(s, o),
+                    Reason = PreferredVenue(s, found) == "both"
+                        ? "wander" : PreferredVenue(s, found),
                     ExpireTurn = s.TurnCount + 1,
                 });
                 string msg = L.F("log_auto_search_found",

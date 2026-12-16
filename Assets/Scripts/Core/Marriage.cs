@@ -114,6 +114,8 @@ namespace ThreeDragons.Core
     /// </summary>
     public class HouseholdServantRecord
     {
+        public string OfficerId, OriginId, OriginFaction, Arranged;
+        public int Children;
         public string HolderOfficerId = "";
         public string NameKo = "";
         public string NameEn = "";
@@ -1609,7 +1611,7 @@ namespace ThreeDragons.Core
         {
             if (state == null ||
                 string.IsNullOrEmpty(holderOfficerId) ||
-                (kind != "wife" && kind != "daughter") ||
+                (kind != "wife" && kind != "daughter" && kind != "hostess") ||
                 (string.IsNullOrEmpty(spouseNameKo) &&
                  string.IsNullOrEmpty(spouseNameEn)))
                 return "";
@@ -1653,6 +1655,143 @@ namespace ThreeDragons.Core
         /// 높으면 부엌, 아니면 마당 담당이 되며 가문 수치에 소폭
         /// 반영됩니다. 성적 묘사 없이 가사 담당 상태로만 기록합니다.
         /// </summary>
+        public static OfficerStats CandidateStats(HouseholdServantRecord sv)
+        {
+            return new OfficerStats
+            {
+                leadership = Math.Max(1,(sv.Housekeeping + sv.Charm)/2),
+                might = Math.Max(1,sv.Housekeeping/2),
+                intelligence = Math.Max(1,sv.Intelligence),
+                politics = Math.Max(1,sv.Politics),
+                charm = Math.Max(1,sv.Charm)
+            };
+        }
+
+        public static int ApprovalChance(HouseholdServantRecord sv)
+        {
+            var stats = CandidateStats(sv);
+            return Math.Max(10,Math.Min(90,(stats.leadership+stats.might+
+                stats.intelligence+stats.politics+stats.charm)/5));
+        }
+
+        public static HouseholdServantRecord HouseholdProfile(GameState s, SpouseRecord sp)
+        {
+            return new HouseholdServantRecord {
+                HolderOfficerId=sp.HolderOfficerId, OfficerId=sp.SpouseOfficerId,
+                OriginId=sp.OriginOfficerId, OriginFaction=sp.OriginFactionId,
+                Arranged=sp.ArrangedByOfficerId, Children=sp.Children,
+                NameKo=string.IsNullOrEmpty(sp.SpouseNameKo) ? SpouseDisplayName(s,sp) : sp.SpouseNameKo,
+                NameEn=sp.SpouseNameEn, OriginNameKo=sp.OriginNameKo, OriginNameEn=sp.OriginNameEn,
+                Kind=sp.Kind, FaceSeed=sp.FaceSeed, SinceTurn=sp.SinceTurn,
+                Charm=EffectiveSpouseCharm(s,sp), Intelligence=EffectiveSpouseIntelligence(s,sp),
+                Politics=EffectiveSpousePolitics(s,sp), Housekeeping=EffectiveSpouseHousekeeping(s,sp),
+                LastHeirAttemptTurn=sp.LastHeirAttemptTurn, HeirDueTurn=sp.HeirDueTurn
+            };
+        }
+
+        public static string ChooseHouseholdRole(GameState s, string id,
+            HouseholdServantRecord sv, SpouseRecord sp, string role, System.Random rng)
+        {
+            if (sp != null)
+            {
+                if (sp.HolderOfficerId!=id || !s.OfficerSpouses.Contains(sp)) return "이미 변경된 인물입니다.";
+                sv=HouseholdProfile(s,sp);
+            }
+            else if (sv==null || sv.HolderOfficerId!=id || !s.OfficerServants.Contains(sv))
+                return "이미 자택을 떠난 인물입니다.";
+            if (sv.HeirDueTurn >= 0) return "자손 잇기 결과를 기다리는 중입니다.";
+            string name = ServantDisplayName(sv);
+            string message;
+            if (role == "primary" || role == "secondary")
+            {
+                if (role=="primary")
+                {
+                    foreach (var other in SpousesOf(s,id))
+                    {
+                        if (other.Rank!="primary" || other==sp) continue;
+                        if (sp!=null && OfficerLife.Affinity(s,id,sp.SpouseOfficerId)>30)
+                        {
+                            other.Rank="secondary";
+                            continue;
+                        }
+                        other.Rank="secondary";
+                        OfficerLife.AddAffinity(s,id,other.SpouseOfficerId,-40);
+                        if (OfficerLife.Affinity(s,id,other.SpouseOfficerId)>30)
+                            continue;
+                        foreach (ChildRecord child in ChildrenRecordsOf(s,id))
+                        {
+                            if (child.MotherNameKo!=other.SpouseNameKo ||
+                                child.Matured || !string.IsNullOrEmpty(child.OfficerId) &&
+                                s.OfficerFaction.ContainsKey(child.OfficerId))
+                                continue;
+                            Officer officer=EnsureChildOfficer(s,child);
+                            if (officer==null) continue;
+                            s.OfficerCity.Remove(officer.id);
+                            s.OfficerFaction.Remove(officer.id);
+                        }
+                        other.Rank="secondary";
+                        s.OfficerSpouses.Remove(other);
+                    }
+                }
+                if (sp!=null)
+                {
+                    sp.Rank=role;
+                    return name+" · "+RankName(role)+"로 변경했습니다.";
+                }
+                s.OfficerSpouses.Add(new SpouseRecord {
+                    SpouseOfficerId=sv.OfficerId, OriginOfficerId=sv.OriginId,
+                    OriginFactionId=sv.OriginFaction, ArrangedByOfficerId=sv.Arranged, Children=sv.Children,
+                    HolderOfficerId=id, SpouseNameKo=sv.NameKo, SpouseNameEn=sv.NameEn,
+                    OriginNameKo=sv.OriginNameKo, OriginNameEn=sv.OriginNameEn,
+                    Kind=sv.Kind, Rank=role, FaceSeed=sv.FaceSeed, SinceTurn=s.TurnCount,
+                    Charm=sv.Charm, Intelligence=sv.Intelligence, Politics=sv.Politics,
+                    Housekeeping=sv.Housekeeping, LastHeirAttemptTurn=sv.LastHeirAttemptTurn
+                });
+                message = name+" · "+RankName(role)+"로 맞이했습니다.";
+            }
+            else if (role=="servant" && sp!=null)
+            {
+                if (!OfficerLife.HasRoom(s,id)) return "하인 정원이 찼습니다.";
+                sv.Duty=sv.Housekeeping>=60 ? "kitchen" : "yard";
+                s.OfficerServants.Add(sv);
+                message=name+" · 하인으로 변경했습니다.";
+            }
+            else if (role == "recommend")
+            {
+                if (!string.IsNullOrEmpty(sv.OfficerId) && s.Data.OfficerById.ContainsKey(sv.OfficerId))
+                    return "이미 등록된 장수입니다.";
+                if (!s.OfficerFaction.TryGetValue(id,out string faction) ||
+                    !s.Factions.TryGetValue(faction,out FactionState court) || !court.Alive ||
+                    court.Def == null || string.IsNullOrEmpty(court.RulerOfficerId) ||
+                    s.CitiesOf(faction).Count == 0) return "추천할 군주와 소속 도시가 필요합니다.";
+                var abroad = new List<CityState>();
+                foreach (var city in s.Cities.Values)
+                    if (city.OwnerFactionId != faction && city.OwnerFactionId != "Neutral" &&
+                        !string.IsNullOrEmpty(city.OwnerFactionId) &&
+                        s.Factions.TryGetValue(city.OwnerFactionId,out FactionState other) && other.Alive)
+                        abroad.Add(city);
+                bool accepted = court.RulerOfficerId == id || rng.Next(100)<ApprovalChance(sv);
+                if (!accepted && abroad.Count == 0) return "타국 도시가 없어 추천이 보류되었습니다.";
+                Officer officer = s.RegisterCustomOfficer(name,"female",s.Year-24,
+                    CandidateStats(sv),accepted ? faction : "");
+                if (officer == null) return "장수 등록에 실패했습니다.";
+                officer.household_seed = sv.FaceSeed;
+                officer.housekeeping = sv.Housekeeping;
+                if (accepted) message = name+" · 군주가 추천을 받아들여 장수로 임명했습니다.";
+                else
+                {
+                    var city = abroad[rng.Next(abroad.Count)];
+                    officer.free_home = city.Id;
+                    message = name+" · 추천이 거절되어 "+L.Name(city.Def)+"의 재야 장수로 떠났습니다.";
+                }
+            }
+            else return "";
+            if (sp!=null) s.OfficerSpouses.Remove(sp);
+            else s.OfficerServants.Remove(sv);
+            s.AddLog(message);
+            return message;
+        }
+
         public static string TakeCommonAsServant(GameState state,
             string holderOfficerId, string kind,
             string nameKo, string nameEn,
@@ -1661,8 +1800,9 @@ namespace ThreeDragons.Core
         {
             if (state == null ||
                 string.IsNullOrEmpty(holderOfficerId) ||
-                (kind != "wife" && kind != "daughter"))
+                (kind != "wife" && kind != "daughter" && kind != "hostess"))
                 return "";
+            if (!OfficerLife.HasRoom(state,holderOfficerId)) return "자택 정원 초과";
             foreach (HouseholdServantRecord existing in
                      state.OfficerServants)
                 if (existing != null &&
@@ -1941,7 +2081,7 @@ namespace ThreeDragons.Core
                     msg += "\n" + L.F("capture_marriage_wife_grudge",
                         originName);
             }
-            else if (choice == "servant")
+            else if (choice == "servant" && OfficerLife.HasRoom(state,ev.HolderOfficerId))
             {
                 string duty = TakeCapturedAsServant(state,
                     ev.HolderOfficerId, ev.OriginOfficerId, ev.Kind,

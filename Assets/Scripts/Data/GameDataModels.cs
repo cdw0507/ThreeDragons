@@ -29,6 +29,9 @@ namespace ThreeDragons.Data
         public int birth; // 0이면 미상
         public int death; // 0이면 미상
         public OfficerStats stats;
+        public int household_seed;
+        public int housekeeping;
+        public string free_home;
         public string portrait_id; // 가상 초상화 id (male_01 등), 없으면 id로 찾음
     }
 

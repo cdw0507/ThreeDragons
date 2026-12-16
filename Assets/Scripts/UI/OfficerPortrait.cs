@@ -125,6 +125,7 @@ namespace ThreeDragons.UI
     /// </summary>
     public class OfficerPortraitView : MonoBehaviour
     {
+        private CommonWomanPortraitView _householdFace;
         private Image _bg;
         private Image _border;
         private Image _spriteImage;
@@ -340,6 +341,21 @@ namespace ThreeDragons.UI
         {
             if (_bg == null || _initial == null || _grade == null ||
                 _spriteImage == null || _border == null) return;
+            if (_householdFace != null)
+            {
+                Destroy(_householdFace.gameObject);
+                _householdFace=null;
+            }
+            if (officer != null && officer.household_seed != 0)
+            {
+                _householdFace=CommonWomanPortraitView.Create(_bg.transform,_size*.88f,
+                    new CommonWomanProfile { FaceSeed=officer.household_seed,
+                        Charm=officer.stats.charm, Intelligence=officer.stats.intelligence,
+                        Politics=officer.stats.politics, Housekeeping=officer.housekeeping });
+                _grade.text=OfficerPortraits.GradeOf(officer);
+                HasSprite=true;
+                return;
+            }
             HasSprite = false;
             _spriteImage.gameObject.SetActive(false);
             // 첫 글자 상자 대신 얼굴 실루엣을 보여줍니다.
@@ -425,7 +441,9 @@ namespace ThreeDragons.UI
                 ((seed % FamilyPortraitIds.Length)
                     + FamilyPortraitIds.Length)
                     % FamilyPortraitIds.Length];
-            Sprite familySprite = ArtLoader.LoadSprite(
+            // 주점 인물은 60장 공용 풀 대신 도시 고유 시드로 그린다.
+            Sprite familySprite = seed >= 1800000000 && seed < 1910000000
+                ? null : ArtLoader.LoadSprite(
                 "Commercial/VirtualPortraits/" + familyId)
                 ?? ArtLoader.LoadSprite(
                     "Commercial/Portraits/family_wife_1");

@@ -142,7 +142,7 @@ namespace ThreeDragons.UI
             UiFactory.FitModal(root, 0.9f, CommandKind.Management);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.09f, 0.11f, 0.18f, 0.98f);
-            MinigameFx.SparkleField(root, 24);
+            MinigameFx.SparkleField(root, new Color(1f, 0.85f, 0.4f), 24);
 
             Text title = UiFactory.CreateText(root, "Title",
                 L.F("gem_title", _city != null ? L.Name(_city) : "",

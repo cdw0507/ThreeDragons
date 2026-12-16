@@ -172,6 +172,8 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveServant
     {
+        public string officer, origin, faction, arranged;
+        public int children;
         public string holder; public string name_ko; public string name_en;
         public string origin_name_ko; public string origin_name_en;
         public string kind; public string duty; public int since_turn;
@@ -233,6 +235,10 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveCustomOfficer
     {
+        public int household_seed;
+        public int housekeeping;
+        public string free_home;
+
         public string id; public string name_ko; public string name_en;
         public string gender; public int birth;
         public int leadership; public int might; public int intelligence;
@@ -252,7 +258,9 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 45;
+        public int version = 46;
+        public List<SaveRelation> troop_meals = new List<SaveRelation>();
+        public List<TavernAccount> taverns = new List<TavernAccount>();
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -613,6 +621,10 @@ namespace ThreeDragons.Core
                      state.OfficerLifeBonusYears)
                 d.life_bonus_years.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach (var pair in state.TroopMealRemainders)
+                d.troop_meals.Add(new SaveRelation { pair = pair.Key, value = pair.Value });
+            foreach (var account in state.Taverns.Values)
+                d.taverns.Add(account.Copy());
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerGamblingDebt)
                 d.gambling_debt.Add(new SaveRelation
@@ -717,6 +729,8 @@ namespace ThreeDragons.Core
                     d.servants.Add(new SaveServant
                     {
                         holder = sv.HolderOfficerId ?? "",
+                        officer=sv.OfficerId, origin=sv.OriginId, faction=sv.OriginFaction,
+                        arranged=sv.Arranged, children=sv.Children,
                         name_ko = sv.NameKo ?? "",
                         name_en = sv.NameEn ?? "",
                         origin_name_ko = sv.OriginNameKo ?? "",
@@ -769,6 +783,8 @@ namespace ThreeDragons.Core
                                 ? o.stats.politics : 50,
                             charm = o.stats != null
                                 ? o.stats.charm : 50,
+                            household_seed=o.household_seed, housekeeping=o.housekeeping,
+                            free_home=o.free_home,
                             portrait_id = o.portrait_id ?? "",
                         });
             foreach (ChildRecord child in state.OfficerChildren)
@@ -1044,6 +1060,8 @@ namespace ThreeDragons.Core
                         faction = "",
                         birth = co.birth,
                         death = 0,
+                        household_seed=co.household_seed, housekeeping=co.housekeeping,
+                        free_home=co.free_home,
                         portrait_id = co.portrait_id ?? "",
                         stats = new OfficerStats
                         {
@@ -1620,6 +1638,15 @@ namespace ThreeDragons.Core
                             state.OfficerLifeBonusYears[sr.pair] =
                                 Math.Max(0, Math.Min(3, sr.value));
             }
+            if (d.version >= 43 && d.troop_meals != null)
+                foreach (var pair in d.troop_meals)
+                    if (pair != null && data.OfficerById.ContainsKey(pair.pair ?? "") &&
+                        pair.value >= 0 && pair.value < OfficerLife.RationsPerCoin)
+                        state.TroopMealRemainders[pair.pair] = pair.value;
+            if (d.version >= 43 && d.taverns != null)
+                foreach (var account in d.taverns)
+                    if (account != null && state.Cities.ContainsKey(account.CityId ?? ""))
+                        state.Taverns[account.CityId] = account.Copy();
             state.OfficerGamblingDebt.Clear();
             state.OfficerGamblingPlays.Clear();
             if (d.version >= 15)
@@ -1803,7 +1830,7 @@ namespace ThreeDragons.Core
                         (!commonSpouse &&
                          !data.OfficerById.ContainsKey(
                              ss.origin_officer ?? "")) ||
-                        (ss.kind != "wife" && ss.kind != "daughter"))
+                        (ss.kind != "wife" && ss.kind != "daughter" && ss.kind != "hostess"))
                         continue;
                     string rank = ss.rank == "primary" &&
                         !MarriageSystem.HasPrimary(state, ss.holder)
@@ -1863,12 +1890,14 @@ namespace ThreeDragons.Core
                 {
                     if (sv == null ||
                         !data.OfficerById.ContainsKey(sv.holder ?? "") ||
-                        (sv.kind != "wife" && sv.kind != "daughter"))
+                        (sv.kind != "wife" && sv.kind != "daughter" && sv.kind != "hostess"))
                         continue;
                     state.OfficerServants.Add(
                         new HouseholdServantRecord
                         {
                             HolderOfficerId = sv.holder,
+                            OfficerId=sv.officer, OriginId=sv.origin, OriginFaction=sv.faction,
+                            Arranged=sv.arranged, Children=sv.children,
                             NameKo = sv.name_ko ?? "",
                             NameEn = sv.name_en ?? "",
                             OriginNameKo = sv.origin_name_ko ?? "",
