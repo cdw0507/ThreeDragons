@@ -3679,6 +3679,7 @@ namespace ThreeDragons.Core
                 var cities = state.CitiesOf(toId);
                 targetCity = cities.Count > 0 ? cities[0].Id : "";
             }
+            state.ResetMeritForFaction(bride.id, toId);
             state.OfficerFaction[bride.id] = toId;
             if (!string.IsNullOrEmpty(targetCity))
                 state.OfficerCity[bride.id] = targetCity;
@@ -3719,6 +3720,7 @@ namespace ThreeDragons.Core
                 var cities = state.CitiesOf(toId);
                 targetCity = cities.Count > 0 ? cities[0].Id : "";
             }
+            state.ResetMeritForFaction(bride.id, toId);
             state.OfficerFaction[bride.id] = toId;
             if (!string.IsNullOrEmpty(targetCity))
                 state.OfficerCity[bride.id] = targetCity;
@@ -3858,6 +3860,8 @@ namespace ThreeDragons.Core
                 !string.IsNullOrEmpty(originFaction) &&
                 state.Factions.ContainsKey(originFaction))
             {
+                state.ResetMeritForFaction(
+                    spouse.SpouseOfficerId, originFaction);
                 state.OfficerFaction[spouse.SpouseOfficerId] =
                     originFaction;
                 var cities = state.CitiesOf(originFaction);

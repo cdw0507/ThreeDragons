@@ -234,6 +234,12 @@ namespace ThreeDragons.Core
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerMerit =
             new Dictionary<string, int>();
+        // 공적은 그 군주/세력에 대한 공적입니다. 어느 세력에서
+        // 쌓은 공적인지 기록해, 타국에 임관하면 초기화하고 같은
+        // 세력으로 복귀(석방·함락 도시 수감자 해방 등)하면
+        // 그대로 유지합니다.
+        public Dictionary<string, string> OfficerMeritFaction =
+            new Dictionary<string, string>();
         // 명품 보유 / 장수 간 친밀도 / 실제 방문 상태 / 능력치 경험치·성장
         public Dictionary<string, HashSet<string>> OfficerItems =
             new Dictionary<string, HashSet<string>>();
@@ -864,6 +870,7 @@ namespace ThreeDragons.Core
                 }
 
                 OfficerFaction[o.id] = factionId;
+                OfficerMeritFaction[o.id] = factionId;
                 OfficerCity[o.id] = cityId;
                 OfficerLoyalty[o.id] =
                     o.id == Factions[factionId].RulerOfficerId
@@ -1226,6 +1233,7 @@ namespace ThreeDragons.Core
                 MilitiaCap(cs) / 4);
             cs.Morale = Math.Max(35, cs.Morale - 10);
             ClearPrisoner(officerId);
+            ResetMeritForFaction(officerId, factionId);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = 100;
@@ -1796,6 +1804,7 @@ namespace ThreeDragons.Core
                 }
                 else if (retreatTo != null)
                 {
+                    // 같은 세력으로 후퇴하므로 공적은 유지됩니다.
                     OfficerFaction[id] = defenderFaction;
                     OfficerCity[id] = retreatTo;
                     OfficerLoyalty[id] = 60;
@@ -2430,6 +2439,7 @@ namespace ThreeDragons.Core
                 if (mine.Count == 0) return;
                 cityId = mine[0].Id;
             }
+            ResetMeritForFaction(officerId, factionId);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = loyalty;
@@ -4045,6 +4055,48 @@ namespace ThreeDragons.Core
                    OfficerMerit.TryGetValue(officerId, out v) ? v : 0;
         }
 
+        /// <summary>공적이 쌓인 세력 id (없으면 빈 문자열).</summary>
+        public string MeritFactionOf(string officerId)
+        {
+            string f;
+            return !string.IsNullOrEmpty(officerId) &&
+                   OfficerMeritFaction.TryGetValue(officerId, out f)
+                ? f ?? "" : "";
+        }
+
+        /// <summary>
+        /// 임관 시 공적 처리: 공적은 해당 군주/세력에 대한
+        /// 공적이므로 다른 세력에서 쌓은 공적은 새 세력에서
+        /// 인정되지 않아 0으로 초기화됩니다(직급·경쟁구도도
+        /// 공적 0 기준으로 다시 계산됨). 같은 세력으로
+        /// 복귀하는 경우(포로 석방 후 원소속 복귀, 함락 도시
+        /// 수감자 해방 등)에는 그대로 유지됩니다. 중간에 타국에
+        /// 임관했다면 그때 이미 초기화됐으므로 옛 공적은
+        /// 되살아나지 않습니다.
+        /// </summary>
+        public void ResetMeritForFaction(string officerId,
+            string factionId)
+        {
+            if (string.IsNullOrEmpty(officerId) ||
+                string.IsNullOrEmpty(factionId)) return;
+            string meritFaction = MeritFactionOf(officerId);
+            int merit = MeritOf(officerId);
+            if (meritFaction == factionId) return;
+            OfficerMerit[officerId] = 0;
+            OfficerMeritFaction[officerId] = factionId;
+            if (merit <= 0) return;
+            Officer o;
+            if (Data == null ||
+                !Data.OfficerById.TryGetValue(officerId, out o))
+                return;
+            string msg = L.F("log_merit_reset", L.Name(o),
+                FactionName(factionId), merit);
+            AddLog(msg);
+            if (factionId == PlayerFactionId ||
+                meritFaction == PlayerFactionId)
+                Alerts.Add(msg);
+        }
+
         /// <summary>공적만으로 본 계급 단계 0~5 (진급 자격).</summary>
         public int MeritTierOf(string officerId)
         {
@@ -4578,6 +4630,17 @@ namespace ThreeDragons.Core
         public void AddMerit(string officerId, int amount)
         {
             if (string.IsNullOrEmpty(officerId) || amount <= 0) return;
+            // 공적은 현재 소속 세력에 대한 공적으로 기록합니다.
+            // 소속이 없으면 세력 없는 공적으로 남아, 어느 세력에
+            // 임관하든 그 세력 공적으로 인정되지 않습니다.
+            string currentFaction;
+            if (OfficerFaction.TryGetValue(officerId,
+                    out currentFaction) &&
+                MeritFactionOf(officerId) != currentFaction)
+            {
+                OfficerMerit[officerId] = 0;
+                OfficerMeritFaction[officerId] = currentFaction;
+            }
             int beforeTier = RankTierOf(officerId);
             int beforeMeritTier = MeritTierOf(officerId);
             OfficerMerit[officerId] = MeritOf(officerId) + amount;
@@ -5417,6 +5480,7 @@ namespace ThreeDragons.Core
                     Officer found = free[rng.Next(Math.Min(50, free.Count))];
                     if (rng.Next(100) < RecruitChance(factionId, found, 0) + 10)
                     {
+                        ResetMeritForFaction(found.id, factionId);
                         OfficerFaction[found.id] = factionId;
                         OfficerCity[found.id] = cityId;
                         OfficerLoyalty[found.id] = 55;

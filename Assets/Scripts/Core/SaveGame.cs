@@ -77,6 +77,8 @@ namespace ThreeDragons.Core
         public int away_until_turn; public string away_reason;
         // v42: 세력 합류 턴 / 포로 회유 합류 턴(-1=아님)
         public int joined_turn; public int prisoner_recruit_turn;
+        // v44: 공적이 쌓인 세력 (타국 임관 시 공적 초기화 판정)
+        public string merit_faction;
     }
 
     [Serializable]
@@ -241,12 +243,14 @@ namespace ThreeDragons.Core
     {
         public string id; public int personal_gold; public int merit;
         public string items;
+        // v44: 공적이 쌓인 세력
+        public string merit_faction;
     }
 
     [Serializable]
     public class SaveData
     {
-        public int version = 43;
+        public int version = 44;
         public string saved_at;        // 표시용 저장 시각
         public string scenario_id;
         public string scenario_name;
@@ -510,6 +514,7 @@ namespace ThreeDragons.Core
                     last_command_turn = lastCommand,
                     personal_gold = state.PersonalGoldOf(kv.Key),
                     merit = state.MeritOf(kv.Key),
+                    merit_faction = state.MeritFactionOf(kv.Key),
                     items = string.Join(",", OfficerLife.ItemsOf(state,
                         kv.Key).ConvertAll(i => i.Id).ToArray()),
                     away_until_turn = awayUntil,
@@ -659,6 +664,8 @@ namespace ThreeDragons.Core
                 assetIds.Add(id);
             foreach (string id in state.OfficerMerit.Keys)
                 assetIds.Add(id);
+            foreach (string id in state.OfficerMeritFaction.Keys)
+                assetIds.Add(id);
             foreach (string id in state.OfficerItems.Keys)
                 assetIds.Add(id);
             foreach (string id in assetIds)
@@ -667,6 +674,7 @@ namespace ThreeDragons.Core
                     id = id,
                     personal_gold = state.PersonalGoldOf(id),
                     merit = state.MeritOf(id),
+                    merit_faction = state.MeritFactionOf(id),
                     items = string.Join(",",
                         OfficerLife.ItemsOf(state, id)
                             .ConvertAll(i => i.Id).ToArray()),
@@ -1267,6 +1275,7 @@ namespace ThreeDragons.Core
             state.OfficerLastCommandTurn.Clear();
             state.OfficerPersonalGold.Clear();
             state.OfficerMerit.Clear();
+            state.OfficerMeritFaction.Clear();
             state.OfficerItems.Clear();
             state.OfficerAffinity.Clear();
             state.OfficerPrivateTroops.Clear();
@@ -1319,6 +1328,11 @@ namespace ThreeDragons.Core
                     state.OfficerPersonalGold[so.id] =
                         Math.Max(0, so.personal_gold);
                     state.OfficerMerit[so.id] = Math.Max(0, so.merit);
+                    // v44 미만은 현재 소속 세력 공적으로 간주합니다.
+                    state.OfficerMeritFaction[so.id] =
+                        d.version >= 44 &&
+                        !string.IsNullOrEmpty(so.merit_faction)
+                        ? so.merit_faction : so.faction;
                 }
                 if (d.version >= 7 && !string.IsNullOrEmpty(so.items))
                 {
@@ -1759,6 +1773,9 @@ namespace ThreeDragons.Core
                             Math.Max(0, asset.personal_gold);
                         state.OfficerMerit[asset.id] =
                             Math.Max(0, asset.merit);
+                        if (d.version >= 44)
+                            state.OfficerMeritFaction[asset.id] =
+                                asset.merit_faction ?? "";
                         var items = new HashSet<string>();
                         if (!string.IsNullOrEmpty(asset.items))
                             foreach (string itemId in
