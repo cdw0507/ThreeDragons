@@ -428,6 +428,7 @@ namespace ThreeDragons.Core
             { "log_promotion_held", new[] { "{0}은(는) 공적 자격을 갖췄으나 구품관인법 정원과 신뢰도 심사(신뢰도 {1})에서 밀려 진급이 보류됐습니다.", "{0} met the merit threshold but was passed over in the nine-rank quota and trust review (trust {1}); promotion held." } },
             { "officer_promotion_competition", new[] { "진급 경쟁구도: {0} 후보 {1}명 중 {2}위 · 정원 {3} (신뢰도 심사, 약탈 자제)", "Promotion contest: rank {2} of {1} candidates for {0}, {3} seats (trust review; avoids raiding)" } },
             { "log_merit_reset", new[] { "{0}은(는) {1}에 임관해 이전 세력에서 쌓은 공적 {2}이(가) 인정되지 않아 공적이 0으로 초기화됐습니다. 직급도 처음부터 다시 쌓아야 합니다.", "{0} joined {1}; merit {2} earned under the previous faction is not recognized, so merit resets to 0 and rank must be earned again." } },
+            { "log_merit_half", new[] { "{0}은(는) {1}에 등용돼 이전 세력에서 쌓은 공적 {2}의 절반인 {3}을(를) 인정받았습니다. 직급·경쟁구도는 공적 {3} 기준으로 다시 계산됩니다.", "{0} was recruited by {1}; half of the {2} merit earned under the previous faction is recognized as {3}. Rank and promotion competition are recalculated from {3} merit." } },
             { "log_promotion", new[] { "{0}이(가) 공적 {2}로 {1}(으)로 진급했습니다!", "{0} promoted to {1} with {2} merit!" } },
             { "grade_label", new[] { "성과 등급: {0}", "Grade: {0}" } },
             { "grade_normal", new[] { "보통", "Normal" } },

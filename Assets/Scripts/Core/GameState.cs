@@ -1233,7 +1233,7 @@ namespace ThreeDragons.Core
                 MilitiaCap(cs) / 4);
             cs.Morale = Math.Max(35, cs.Morale - 10);
             ClearPrisoner(officerId);
-            ResetMeritForFaction(officerId, factionId);
+            ResetMeritForFaction(officerId, factionId, recruited);
             OfficerFaction[officerId] = factionId;
             OfficerCity[officerId] = cityId;
             OfficerLoyalty[officerId] = 100;
@@ -2016,7 +2016,7 @@ namespace ThreeDragons.Core
                     officerId, out familyHolder) &&
                     familyHolder == captor ? 65 : 45;
                 ClearPrisoner(officerId);
-                JoinFaction(officerId, captor, loyalty);
+                JoinFaction(officerId, captor, loyalty, true);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
@@ -2150,7 +2150,7 @@ namespace ThreeDragons.Core
                     string origin;
                     PrisonerOrigin.TryGetValue(officerId, out origin);
                     ClearPrisoner(officerId);
-                    JoinFaction(officerId, captor, 45);
+                    JoinFaction(officerId, captor, 45, true);
                     OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                     if (!string.IsNullOrEmpty(origin) &&
                         origin != captor)
@@ -2283,7 +2283,7 @@ namespace ThreeDragons.Core
                 string familyHolder;
                 int loyalty = OfficerFamilyHeldBy.TryGetValue(officerId,
                     out familyHolder) && familyHolder == captor ? 65 : 45;
-                JoinFaction(officerId, captor, loyalty);
+                JoinFaction(officerId, captor, loyalty, true);
                 OfficerPrisonerRecruitTurn[officerId] = TurnCount;
                 if (!string.IsNullOrEmpty(origin) &&
                     origin != captor)
@@ -2423,7 +2423,8 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>장수를 세력에 편입하고 수도(없으면 최대 도시)에 배치합니다.</summary>
-        public void JoinFaction(string officerId, string factionId, int loyalty)
+        public void JoinFaction(string officerId, string factionId, int loyalty,
+            bool recruited = false)
         {
             FactionState f;
             if (string.IsNullOrEmpty(officerId) ||
@@ -3354,7 +3355,7 @@ namespace ThreeDragons.Core
                 loyalty += (TrustOf(officerId) - 60) / 4;
                 OfficerFreeAgentSinceTurn.Remove(officerId);
                 JoinFaction(officerId, factionId,
-                    Math.Max(20, Math.Min(90, loyalty)));
+                    Math.Max(20, Math.Min(90, loyalty)), true);
                 string cityId;
                 if (!OfficerCity.TryGetValue(officerId, out cityId) ||
                     !Cities.ContainsKey(cityId))
@@ -4067,30 +4068,41 @@ namespace ThreeDragons.Core
         /// <summary>
         /// 임관 시 공적 처리: 공적은 해당 군주/세력에 대한
         /// 공적이므로 다른 세력에서 쌓은 공적은 새 세력에서
-        /// 인정되지 않아 0으로 초기화됩니다(직급·경쟁구도도
-        /// 공적 0 기준으로 다시 계산됨). 같은 세력으로
+        /// 원칙적으로 인정되지 않아 0으로 초기화됩니다(직급·
+        /// 경쟁구도도 공적 0 기준으로 다시 계산됨). 다만
+        /// 타국 인물을 등용으로 데려오는 경우(recruited:
+        /// 등용 명령·주점 등용·탐색 등용·여행 만남 등용·
+        /// 포로 수감 중 등용/회유)에는 이전 세력 공적의
+        /// 절반(버림)을 인정해 가져옵니다. 같은 세력으로
         /// 복귀하는 경우(포로 석방 후 원소속 복귀, 함락 도시
         /// 수감자 해방 등)에는 그대로 유지됩니다. 중간에 타국에
-        /// 임관했다면 그때 이미 초기화됐으므로 옛 공적은
-        /// 되살아나지 않습니다.
+        /// 임관했다면 그때 이미 처리됐으므로 옛 공적은
+        /// 되살아나지 않습니다. 소속 없이 쌓은 공적은 등용
+        /// 경로라도 타국 공적이 아니므로 인정되지 않습니다.
         /// </summary>
         public void ResetMeritForFaction(string officerId,
-            string factionId)
+            string factionId, bool recruited = false)
         {
             if (string.IsNullOrEmpty(officerId) ||
                 string.IsNullOrEmpty(factionId)) return;
             string meritFaction = MeritFactionOf(officerId);
             int merit = MeritOf(officerId);
             if (meritFaction == factionId) return;
-            OfficerMerit[officerId] = 0;
+            bool half = recruited &&
+                !string.IsNullOrEmpty(meritFaction);
+            int kept = half ? merit / 2 : 0;
+            OfficerMerit[officerId] = kept;
             OfficerMeritFaction[officerId] = factionId;
             if (merit <= 0) return;
             Officer o;
             if (Data == null ||
                 !Data.OfficerById.TryGetValue(officerId, out o))
                 return;
-            string msg = L.F("log_merit_reset", L.Name(o),
-                FactionName(factionId), merit);
+            string msg = half
+                ? L.F("log_merit_half", L.Name(o),
+                    FactionName(factionId), merit, kept)
+                : L.F("log_merit_reset", L.Name(o),
+                    FactionName(factionId), merit);
             AddLog(msg);
             if (factionId == PlayerFactionId ||
                 meritFaction == PlayerFactionId)
@@ -5480,7 +5492,7 @@ namespace ThreeDragons.Core
                     Officer found = free[rng.Next(Math.Min(50, free.Count))];
                     if (rng.Next(100) < RecruitChance(factionId, found, 0) + 10)
                     {
-                        ResetMeritForFaction(found.id, factionId);
+                        ResetMeritForFaction(found.id, factionId, true);
                         OfficerFaction[found.id] = factionId;
                         OfficerCity[found.id] = cityId;
                         OfficerLoyalty[found.id] = 55;
@@ -6042,7 +6054,7 @@ namespace ThreeDragons.Core
                     Math.Min(20, crowd / 5);
                 if (rng.Next(100) < chance)
                 {
-                    JoinFaction(found.id, factionId, 55);
+                    JoinFaction(found.id, factionId, 55, true);
                     OfficerCity[found.id] = cityId;
                     msg = L.F("log_slot_recruited", L.Name(cs.Def), who,
                         L.Name(found), crowd);

@@ -377,7 +377,7 @@ namespace ThreeDragons.Core
                     s.EffectiveStat(o, "charm") / 5;
                 if (rng.Next(100) < Math.Max(3, Math.Min(45, chance)))
                 {
-                    s.JoinFaction(target.id, e.FactionId, 58);
+                    s.JoinFaction(target.id, e.FactionId, 58, true);
                     s.OfficerCity[target.id] = e.ToCityId;
                     s.OfficerVisits.RemoveAll(v => v.OfficerId == target.id);
                     return L.F("travel_log_free_joined", L.Name(o),

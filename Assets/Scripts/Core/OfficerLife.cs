@@ -1430,7 +1430,7 @@ namespace ThreeDragons.Core
             f.Gold -= cost;
             if (rng.Next(100) < chance)
             {
-                s.JoinFaction(officerId, factionId, 55);
+                s.JoinFaction(officerId, factionId, 55, true);
                 s.OfficerCity[officerId] = cityId;
                 s.OfficerVisits.RemoveAll(v => v.OfficerId == officerId);
                 string msg = L.F("log_recruited",
