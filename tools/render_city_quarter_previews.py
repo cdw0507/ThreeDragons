@@ -125,114 +125,255 @@ def buildings(c):
     return out
 
 
-def draw_building(img, d, b, night, season="summer"):
-    x, y = b["pos"]; w, h = b["size"]; kind = b["kind"]
-    rect(d, x+10, y-10, w, h*.82, (0, 0, 0, 70))
-    col = BODY[kind]
-    if night:
-        col = tuple(int(v*.62) for v in col)
-    rect(d, x, y, w, h, col, (35, 28, 22), 1)
-    if kind == "farm":
-        plots = max(2, min(15, b["detail"]))
-        rows = 1 if plots <= 5 else 2 if plots <= 10 else 3
-        cols = math.ceil(plots/rows)
-        pw, ph = w/cols-6, (h-52)/rows-5
-        for i in range(plots):
-            cc, rr = i % cols, i//cols
-            px = x-w/2+pw/2+3+cc*(pw+6)
-            py = y+(h-52)/2-ph/2-18-rr*(ph+5)
-            farm_cols = {"spring": ((140,199,97),(199,219,115)),
-                         "summer": ((92,158,66),(158,179,77)),
-                         "autumn": ((209,158,51),(235,189,71)),
-                         "winter": ((209,219,224),(173,189,194))}[season]
-            rect(d, px, py, pw, ph,
-                 farm_cols[0] if (cc+rr) % 2 == 0 else farm_cols[1])
-    else:
-        rect(d, x-8, y+h/2-12, w*.94, 30,
-             (217,158,51) if kind == "palace" else (77,66,77))
-        if season == "winter":
-            rect(d, x-8, y+h/2-4, w*.96, 12, (245,250,255))
-        dense = kind in ("shops", "market", "houses", "academy")
-        detail = min(14 if dense else 8, b["detail"])
-        rows = 1 if not dense or detail <= 5 else 2 if detail <= 10 else 3
-        cols = math.ceil(detail/rows)
-        for i in range(detail):
-            cc, rr = i % cols, i//cols
-            cw, ch = (w-24)/cols, (h-56)/rows
-            sx = x-w/2+12+cw/2+cc*cw
-            sy = y+(h-56)/2-ch/2-16-rr*ch
-            if dense:
-                rect(d, sx, sy, cw-6, ch-8,
-                     [(168,133,92), (148,117,87), (184,148,102)][i % 3])
-                rect(d, sx, sy+(ch-8)/2-5, (cw-6)*.92, 10, (77,66,77))
-            rect(d, sx, sy-4 if dense else y-h/4,
-                 12 if dense else 22, 14 if dense else 28,
-                 (255,217,115) if night else (242,230,179))
-        if kind in ("palace", "office", "landmark"):
-            # Castle silhouette approximating UiTheme.CastleSprite.
-            cx, cy = xy(x, y-8); bw, bh = w*.42*S, h*.48*S
-            d.rectangle([cx-bw/2, cy-bh/4, cx+bw/2, cy+bh/2],
-                        fill=(245,235,205) if kind == "palace" else (225,225,235))
-            for dx in (-bw/2, -bw/6, bw/6):
-                d.rectangle([cx+dx, cy-bh/2, cx+dx+bw/6, cy+bh/2],
-                            fill=(245,235,205) if kind == "palace" else (225,225,235))
-            d.rectangle([cx-10*S, cy+bh/8, cx+10*S, cy+bh/2], fill=(80,60,45))
-    text(d, x, y+h/2-18, b["label"] or LABELS[kind], 17,
-         (255, 214, 110), True)
 
+def hall(d, x, y, w, h, season="summer", night=False, plaque=True,
+         roof_col=(77,77,92), pillar=(97,66,41), wall=(224,204,168)):
+    """Han-era hall: tiled hip roof, pillars, lattice doors."""
+    cx, cy = xy(x, y)
+    Wd, Hd = w*S, h*S
+    roof_h = min(Hd*0.45, max(14*S, Hd*0.34))
+    top = cy-Hd/2; wall_top = top+roof_h; bot = cy+Hd/2
+    if night:
+        wall=tuple(int(v*.68) for v in wall); pillar=tuple(int(v*.68) for v in pillar)
+        roof_col=tuple(int(v*.68) for v in roof_col)
+    d.rectangle([cx-Wd/2+8*S, wall_top, cx+Wd/2-8*S, bot], fill=wall)
+    pillars=max(1,int(w/64))
+    for i in range(pillars+1):
+        pxp=cx-Wd/2+10*S+i*(Wd-20*S)/pillars
+        d.rectangle([pxp-4*S, wall_top, pxp+4*S, bot], fill=pillar)
+    for i in range(pillars):
+        bx=cx-Wd/2+14*S+i*(Wd-28*S)/pillars; bw=max(4*S,(Wd-28*S)/pillars-8*S)
+        door=(i==pillars//2)
+        d.rectangle([bx, wall_top+6*S, bx+bw, bot-4*S],
+                    fill=tuple(int(v*.8) for v in pillar) if door else (245,224,173))
+        for g in range(1,4):
+            d.line([bx+bw*g/4, wall_top+6*S, bx+bw*g/4, bot-4*S], fill=pillar, width=max(1,int(2*S)))
+            d.line([bx, wall_top+6*S+(bot-wall_top-10*S)*g/4, bx+bw, wall_top+6*S+(bot-wall_top-10*S)*g/4], fill=pillar, width=max(1,int(2*S)))
+    # hip roof + tile lines + ridge
+    d.polygon([(cx-Wd/2-6*S,wall_top),(cx+Wd/2+6*S,wall_top),
+               (cx+Wd*0.32,top),(cx-Wd*0.32,top)], fill=roof_col)
+    d.polygon([(cx-Wd/2-6*S,wall_top),(cx+Wd/2+6*S,wall_top),
+               (cx+Wd*0.40,wall_top-roof_h*0.45),(cx-Wd*0.40,wall_top-roof_h*0.45)],
+              fill=tuple(int(v*.72) for v in roof_col))
+    tiles=max(6,int(w/16))
+    for i in range(tiles+1):
+        tx=cx-Wd/2+i*Wd/tiles; txx=cx-Wd*0.32+i*Wd*0.64/tiles
+        d.line([tx,wall_top,txx,top], fill=tuple(int(v*.72) for v in roof_col), width=max(1,int(2*S)))
+    d.rectangle([cx-Wd*0.34,top-5*S,cx+Wd*0.34,top+4*S], fill=tuple(int(v*.72) for v in roof_col))
+    if season=="winter":
+        d.polygon([(cx-Wd*0.36,top+10*S),(cx+Wd*0.36,top+10*S),(cx+Wd*0.30,top-2*S),(cx-Wd*0.30,top-2*S)], fill=(245,250,255))
+    if plaque:
+        d.rectangle([cx-26*S,wall_top+4*S,cx+26*S,wall_top+22*S], fill=(51,41,31))
+        d.rectangle([cx-22*S,wall_top+8*S,cx+22*S,wall_top+18*S], fill=(235,194,107))
+
+def tree(d,x,y,season):
+    cx,cy=xy(x,y)
+    d.rectangle([cx-4*S,cy-44*S,cx+4*S,cy],fill=(92,66,46))
+    col={"spring":(240,163,189),"autumn":(214,112,46),"winter":(128,112,102)}.get(season,(51,122,61))
+    for dx,dy,r in [(0,-62,30),(-18,-48,20),(18,-48,20)]:
+        d.ellipse([cx+(dx-r)*S,cy+(dy-r)*S,cx+(dx+r)*S,cy+(dy+r)*S],fill=col)
+
+def draw_building(img, d, b, night, season="summer", player_home=False):
+    x, y = b["pos"]; w, h = b["size"]; kind = b["kind"]
+    cx0,cy0=xy(x+10,y-h/2+6); d.ellipse([cx0-w*S/2,cy0-14*S,cx0+w*S/2,cy0+14*S],fill=(0,0,0,60))
+    rect(d, x, y-h/2+8, w, 16, (133,128,120))  # stone base
+    tier = 0 if b["detail"]<=3 else 1 if b["detail"]<=7 else 2
+    roof_col=(209,153,51) if kind=="palace" else (77,77,92)
+    pillar=(158,56,41) if kind in ("palace","office") or (player_home and kind=="residence") else (97,66,41)
+    if kind=="farm":
+        plots=max(2,min(15,b["detail"])); rows=1 if plots<=5 else 2 if plots<=10 else 3
+        cols=math.ceil(plots/rows); pw,ph=w/cols-6,(h-52)/rows-5
+        farm_cols={"spring":((140,199,97),(199,219,115)),"summer":((92,158,66),(158,179,77)),
+                   "autumn":((209,158,51),(235,189,71)),"winter":((209,219,224),(173,189,194))}[season]
+        for i in range(plots):
+            cc,rr=i%cols,i//cols; px=x-w/2+pw/2+3+cc*(pw+6); py=y+(h-52)/2-ph/2-18-rr*(ph+5)
+            rect(d,px,py,pw,ph,farm_cols[(cc+rr)%2])
+        rect(d,x,y-h/2+22,w-10,7,(77,133,184))  # irrigation
+        hall(d,x+w/2-42,y+h/2-28,78,58,season,night,False,(184,148,82),(97,66,41))
+        cx,cy=xy(x-w/2+42,y-10)
+        d.line([cx,cy+34*S,cx,cy-34*S],fill=(107,77,46),width=max(2,int(4*S)))
+        d.line([cx-26*S,cy-8*S,cx+26*S,cy-8*S],fill=(107,77,46),width=max(2,int(4*S)))
+        d.ellipse([cx-11*S,cy-52*S,cx+11*S,cy-30*S],fill=(224,194,122))
+    elif kind=="houses":
+        units=max(2,min(14,b["detail"])); cols=units if units<=5 else 5 if units<=10 else 7
+        rows=math.ceil(units/cols)
+        for i in range(units):
+            c,r=i%cols,i//cols; uw,uh=w/cols,(h-18)/rows
+            hall(d,x-w/2+uw/2+c*uw,y+h/2-uh/2-12-r*uh,uw-8,uh-8,season,night,False)
+    elif kind=="gate":
+        rect(d,x,y-12,w,96,(133,128,120))
+        for i in range(10): rect(d,x-w/2+18+i*(w-30)/9,y+42,18,16,(120,115,108))
+        cx,cy=xy(x,y-18)
+        d.polygon([(cx-42*S,cy+48*S),(cx+42*S,cy+48*S),(cx+42*S,cy-20*S),(cx+20*S,cy-48*S),(cx-20*S,cy-48*S),(cx-42*S,cy-20*S)],fill=(41,31,26))
+        hall(d,x,y+h/2-34,164,66,season,night,True,roof_col,(158,56,41))
+    elif kind=="landmark":
+        for f in range(2+tier):
+            wd=190-f*34
+            hall(d,x,y-h/2+34+f*46,wd,54,season,night,f==1+tier,roof_col,(158,56,41))
+    else:
+        if tier>=1:
+            hall(d,x-w/2+52,y-8,96,104,season,night,False)
+            hall(d,x+w/2-52,y-8,96,104,season,night,False)
+        if kind=="residence":
+            rect(d,x,y-h/2+24,w,30,(224,204,168))
+            rect(d,x,y-h/2+42,w+8,9,roof_col)
+            rect(d,x,y-h/2+22,48,42,(158,56,41) if player_home else (97,66,41))
+            tree(d,x-w/2+26,y-h/2+58,season); tree(d,x+w/2-26,y-h/2+58,season)
+            if player_home:
+                for dx in (-42,42):
+                    cx,cy=xy(x+dx,y-h/2+58)
+                    d.ellipse([cx-14*S,cy-17*S,cx+14*S,cy+17*S],fill=(240,82,46))
+                    d.ellipse([cx-7*S,cy-10*S,cx+7*S,cy+10*S],fill=(255,214,107))
+        main_w=min(w-16, 220 if tier==0 else 252 if tier==1 else 276)
+        main_h=min(h-8, 168 if kind in ("palace","office") else 138 if tier<2 else 158)
+        hall(d,x,y-4,main_w,main_h,season,night,True,roof_col,pillar)
+        if tier==2 and kind in ("palace","office","academy","tavern"):
+            hall(d,x,y+h/2-30,main_w*0.64,60,season,night,True,roof_col,pillar)
+        if kind in ("shops","market"):
+            for i in range(3+tier*2):
+                ax=x-w/2+34+i*(w-68)/max(1,2+tier*2)
+                cx,cy=xy(ax,y-h/2+44)
+                d.polygon([(cx-26*S,cy),(cx+26*S,cy),(cx+18*S,cy+22*S),(cx-18*S,cy+22*S)],
+                          fill=(184,77,56) if i%2==0 else (224,199,148))
+                rect(d,ax,y-h/2+24,36,24,(140,102,61))
+        elif kind=="tavern":
+            for i in range(4+tier):
+                cx,cy=xy(x-w/2+52+i*52,y+18)
+                d.line([cx,cy-30*S,cx,cy-12*S],fill=(97,66,41),width=max(1,int(3*S)))
+                d.ellipse([cx-13*S,cy-12*S,cx+13*S,cy+20*S],fill=(235,77,46))
+                d.ellipse([cx-6*S,cy-4*S,cx+6*S,cy+12*S],fill=(255,209,102))
+        elif kind=="barracks":
+            for i in range(3+tier):
+                cx,cy=xy(x-w/2+48+i*82,y-h/2+34)
+                d.polygon([(cx-32*S,cy+28*S),(cx+32*S,cy+28*S),(cx,cy-28*S)],fill=(158,148,117))
+                d.polygon([(cx,cy-50*S),(cx+26*S,cy-42*S),(cx,cy-34*S)],fill=(158,56,41))
+        elif kind=="warehouse":
+            for i in range(4+tier*2):
+                cx,cy=xy(x-w/2+40+i*42,y-h/2+28)
+                d.ellipse([cx-17*S,cy-14*S,cx+17*S,cy+14*S],fill=(189,158,107))
+        elif kind=="academy":
+            tree(d,x-w/2+24,y-h/2+46,season); tree(d,x+w/2-24,y-h/2+46,season)
+    if player_home and kind=="residence":
+        cx,cy=xy(x,y)
+        d.rounded_rectangle([cx-(w/2+6)*S,cy-(h/2+6)*S,cx+(w/2+6)*S,cy+(h/2+6)*S],
+                            radius=10,outline=(255,204,77),width=max(3,int(4*S)))
+    label = "★ 내 자택" if (player_home and kind=="residence") else (b["label"] or LABELS[kind])
+    text(d, x, y+h/2-18, label, 17, (255, 214, 110), True)
+
+
+def draw_figure(d, cx, cy, kind, color, scale=1.0, frame=1):
+    """Walking full-body figure; silhouette differs by role."""
+    u=S*scale; swing=[0,1,0,-1][frame%4]; bob=2*u if frame%2 else 0
+    female=kind in ("merchant_female","citizen_female","residence_woman")
+    skin=(245,204,158); hair=(41,31,26)
+    dark=tuple(int(v*.62) for v in color); light=tuple(min(255,int(v*1.25+30)) for v in color)
+    d.ellipse([cx-30*u,cy+52*u,cx+30*u,cy+66*u],fill=(0,0,0,76))
+    if kind=="officer":
+        d.polygon([(cx-14*u,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+20*u+swing*4*u,cy+30*u),(cx-20*u+swing*4*u,cy+30*u)],fill=(140,41,36))
+    if kind=="merchant_male":
+        d.rectangle([cx-28*u,cy-16*u-bob,cx-12*u,cy+16*u-bob],fill=(140,107,66))
+    if female:
+        d.polygon([(cx-12*u,cy-8*u-bob),(cx+12*u,cy-8*u-bob),(cx+18*u+swing*5*u,cy+52*u),(cx-18*u+swing*5*u,cy+52*u)],fill=color)
+        d.polygon([(cx-4*u,cy-8*u-bob),(cx+4*u,cy-8*u-bob),(cx+8*u+swing*5*u,cy+52*u),(cx-8*u+swing*5*u,cy+52*u)],fill=light)
+        d.rectangle([cx-14*u+swing*7*u,cy+50*u,cx-2*u+swing*7*u,cy+58*u],fill=(77,51,41))
+        d.rectangle([cx+2*u-swing*7*u,cy+50*u,cx+14*u-swing*7*u,cy+58*u],fill=(77,51,41))
+    else:
+        pants=(61,61,77) if kind in ("officer","patrol") else (107,97,87)
+        d.line([cx-5*u,cy+8*u-bob,cx-8*u+swing*13*u,cy+50*u],fill=pants,width=max(2,int(11*u)))
+        d.line([cx+5*u,cy+8*u-bob,cx+8*u-swing*13*u,cy+50*u],fill=tuple(int(v*.85) for v in pants),width=max(2,int(11*u)))
+        d.rectangle([cx-16*u+swing*13*u,cy+48*u,cx+swing*13*u,cy+57*u],fill=(56,41,31))
+        d.rectangle([cx-swing*13*u,cy+48*u,cx+16*u-swing*13*u,cy+57*u],fill=(56,41,31))
+    d.polygon([(cx-14*u,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+12*u,cy+12*u-bob),(cx-12*u,cy+12*u-bob)],fill=color)
+    d.polygon([(cx,cy-34*u-bob),(cx+14*u,cy-34*u-bob),(cx+12*u,cy+12*u-bob),(cx,cy+12*u-bob)],fill=dark)
+    d.line([cx-6*u,cy-32*u-bob,cx+4*u,cy-16*u-bob],fill=light,width=max(2,int(5*u)))
+    d.rectangle([cx-13*u,cy+2*u-bob,cx+13*u,cy+10*u-bob],fill=(71,51,31))
+    d.rectangle([cx-3*u,cy+2*u-bob,cx+4*u,cy+10*u-bob],fill=(235,184,71))
+    if kind in ("officer","patrol"):
+        for r in range(3):
+            for c in range(4):
+                col=(158,163,173) if (r+c)%2==0 else (107,112,128)
+                d.rectangle([cx+(-11+c*6)*u,cy+(-20+r*7)*u-bob,cx+(-6+c*6)*u,cy+(-15+r*7)*u-bob],fill=col)
+    d.line([cx-12*u,cy-30*u-bob,cx-20*u-swing*9*u,cy+2*u-bob],fill=color,width=max(2,int(10*u)))
+    d.line([cx+12*u,cy-30*u-bob,cx+20*u+swing*9*u,cy+2*u-bob],fill=dark,width=max(2,int(10*u)))
+    d.ellipse([cx-26*u-swing*9*u,cy-4*u-bob,cx-14*u-swing*9*u,cy+8*u-bob],fill=skin)
+    d.ellipse([cx+14*u+swing*9*u,cy-4*u-bob,cx+26*u+swing*9*u,cy+8*u-bob],fill=skin)
+    if kind=="patrol":
+        d.line([cx+26*u,cy-52*u,cx+22*u+swing*4*u,cy+42*u],fill=(115,82,46),width=max(2,int(4*u)))
+        d.polygon([(cx+26*u,cy-62*u),(cx+21*u,cy-48*u),(cx+31*u,cy-48*u)],fill=(217,222,230))
+        d.ellipse([cx-37*u,cy-24*u-bob,cx-11*u,cy+12*u-bob],fill=(92,107,158))
+        d.ellipse([cx-31*u,cy-16*u-bob,cx-17*u,cy+4*u-bob],fill=(199,168,77))
+    if kind=="officer":
+        d.line([cx+18*u,cy+6*u-bob,cx+30*u+swing*5*u,cy+34*u],fill=(209,214,224),width=max(2,int(5*u)))
+    if kind=="merchant_male":
+        d.rectangle([cx+14*u,cy-2*u-bob,cx+34*u,cy+12*u-bob],fill=(122,82,41))
+        for i in range(4):
+            d.ellipse([cx+(17+i*5)*u,cy+2*u-bob,cx+(21+i*5)*u,cy+7*u-bob],fill=(242,204,89))
+    if kind=="merchant_female":
+        d.polygon([(cx+12*u,cy-2*u-bob),(cx+34*u,cy-2*u-bob),(cx+28*u,cy+20*u-bob),(cx+18*u,cy+20*u-bob)],fill=(158,122,71))
+        d.ellipse([cx+13*u,cy-8*u-bob,cx+33*u,cy+2*u-bob],fill=(140,184,89))
+    d.ellipse([cx-13*u,cy-58*u-bob,cx+13*u,cy-28*u-bob],fill=skin)
+    d.ellipse([cx-7*u,cy-45*u-bob,cx-3*u,cy-39*u-bob],fill=hair)
+    d.ellipse([cx+3*u,cy-45*u-bob,cx+7*u,cy-39*u-bob],fill=hair)
+    if kind in ("officer","patrol"):
+        col=(140,122,77) if kind=="officer" else (87,102,148)
+        d.polygon([(cx-15*u,cy-50*u-bob),(cx+15*u,cy-50*u-bob),(cx+10*u,cy-62*u-bob),(cx-10*u,cy-62*u-bob)],fill=col)
+        d.rectangle([cx-17*u,cy-53*u-bob,cx+17*u,cy-47*u-bob],fill=(77,71,77))
+        if kind=="officer":
+            d.line([cx,cy-62*u-bob,cx+8*u+swing*3*u,cy-66*u-bob],fill=(204,51,41),width=max(2,int(6*u)))
+    elif kind=="merchant_male":
+        d.ellipse([cx-21*u,cy-58*u-bob,cx+21*u,cy-46*u-bob],fill=(184,148,87))
+        d.rectangle([cx-9*u,cy-62*u-bob,cx+9*u,cy-52*u-bob],fill=hair)
+        d.polygon([(cx-6*u,cy-32*u-bob),(cx+6*u,cy-32*u-bob),(cx,cy-18*u-bob)],fill=hair)
+    elif female:
+        d.ellipse([cx-14*u,cy-62*u-bob,cx+14*u,cy-44*u-bob],fill=hair)
+        d.ellipse([cx-7*u,cy-70*u-bob,cx+7*u,cy-58*u-bob],fill=hair)
+        d.line([cx+4*u,cy-64*u-bob,cx+14*u,cy-68*u-bob],fill=(235,184,71),width=max(1,int(3*u)))
+        d.rectangle([cx-15*u,cy-40*u-bob,cx-9*u,cy-16*u-bob],fill=hair)
+        d.rectangle([cx+9*u,cy-40*u-bob,cx+15*u,cy-16*u-bob],fill=hair)
+    else:
+        d.ellipse([cx-13*u,cy-62*u-bob,cx+13*u,cy-46*u-bob],fill=hair)
+        d.ellipse([cx-6*u,cy-70*u-bob,cx+6*u,cy-60*u-bob],fill=hair)
 
 def token(img, d, x, y, name, oid=None, officer=False, female=False,
-          patrol=False, player=False, bubble=None):
+          patrol=False, player=False, bubble=None, typ=""):
     cx, cy = xy(x, y)
-    r = int((30 if officer else 27) * S)
-    if officer:
-        d.rectangle([cx-r-3, cy-r-3, cx+r+3, cy+r+3],
-                    fill=(80,190,255) if player else (230,180,70))
-        img.paste(portrait(oid, r*2), (int(cx-r), int(cy-r)))
-        d.rectangle([cx-r-3, cy-r-3, cx+r+3, cy+r+3],
-                    outline=(255,230,150), width=max(2, int(2*S)))
-        label = ("★ " if player else "") + name
-    elif patrol:
-        d.ellipse([cx-r, cy-r, cx+r, cy+r], fill=(77,97,158),
-                  outline=(190,215,255), width=max(2, int(2*S)))
-        d.text((cx, cy), "巡", font=font(24, True), fill="white", anchor="mm")
-        label = name
+    frame = (abs(int(x*3+y)) % 4)
+    if patrol:
+        draw_figure(d,cx,cy,"patrol",(77,97,158),0.60,frame); label=name
+    elif officer or player:
+        if player:
+            d.ellipse([cx-30*S,cy+34*S,cx+30*S,cy+50*S],outline=(115,217,255),width=max(3,int(4*S)))
+        draw_figure(d,cx,cy,"officer",(92,110,160) if not player else (70,140,90),0.66,frame)
+        label=("★ " if player else "")+name
     else:
-        # Civilian roles: merchant=amber ring + 상 badge,
-        # citizen female=pink, citizen male=blue; all use the
-        # actual virtual-portrait face (male_/female_ pools).
-        merchant = name.startswith("상인")
-        ring = (235,168,46) if merchant else \
-            (217,115,140) if female else (89,140,204)
-        d.ellipse([cx-r-3, cy-r-3, cx+r+3, cy+r+3], fill=ring,
-                  outline="white", width=max(2, int(2*S)))
-        if oid:
-            img.alpha_composite(virtual_portrait(oid, r*2),
-                                (int(cx-r), int(cy-r)))
-            d = ImageDraw.Draw(img, "RGBA")
-        br = int(13*S)
-        bx, by = cx+r-2, cy-r+2
-        d.ellipse([bx-br, by-br, bx+br, by+br],
-                  fill=(140,82,13) if merchant else (41,71,107),
-                  outline="white", width=max(1, int(2*S)))
-        d.text((bx, by), "상" if merchant else "민",
-               font=font(14, True), fill="white", anchor="mm")
-        label = name
-    lw = 58 if name.startswith(("상인", "시민")) else 42
-    d.rounded_rectangle([cx-lw*S, cy+r+2, cx+lw*S, cy+r+24*S], radius=6,
-                        fill=(0, 0, 0, 150))
-    d.text((cx, cy+r+13*S), label, font=font(13, officer),
-           fill="white", anchor="mm")
+        kind=typ or ("merchant_female" if name.startswith("상인") and female else
+                     "merchant_male" if name.startswith("상인") else
+                     "citizen_female" if female else "citizen_male")
+        color={"merchant_male":(184,115,41),"merchant_female":(46,140,128),
+               "citizen_female":(199,107,133),"citizen_male":(82,112,158),
+               "residence_woman":(204,122,148)}[kind]
+        draw_figure(d,cx,cy,kind,color,0.55 if kind=="residence_woman" else 0.62,frame)
+        if kind.startswith(("merchant","citizen")):
+            merchant=kind.startswith("merchant"); br=int(13*S); bx,by=cx+22*S,cy-34*S
+            d.ellipse([bx-br,by-br,bx+br,by+br],fill=(140,82,13) if merchant else (41,71,107),outline="white",width=max(1,int(2*S)))
+            d.text((bx,by),"상" if merchant else "민",font=font(14,True),fill="white",anchor="mm")
+        label=name
+    lw = 46 if name.startswith(("상인", "시민")) else 36
+    d.rounded_rectangle([cx-lw*S, cy+44*S, cx+lw*S, cy+64*S], radius=6, fill=(0, 0, 0, 150))
+    d.text((cx, cy+54*S), label, font=font(13, officer), fill="white", anchor="mm")
     if bubble:
-        tw = max(120, len(bubble)*17) * S
-        d.rounded_rectangle([cx-tw/2, cy-r-48*S, cx+tw/2, cy-r-12*S],
-                            radius=10, fill=(255,248,220), outline=(180,140,60),
-                            width=max(2, int(2*S)))
-        d.polygon([(cx-8*S, cy-r-12*S), (cx+8*S, cy-r-12*S),
-                   (cx, cy-r-2*S)], fill=(255,248,220))
-        d.text((cx, cy-r-30*S), bubble, font=font(15, True),
-               fill=(60,40,20), anchor="mm")
-
+        # Portrait only inside the dialogue bubble (officers).
+        has_portrait = (officer or player) and oid
+        pw = 52*S if has_portrait else 0
+        tw = max(120, len(bubble)*17) * S + pw
+        bx0,bx1=cx-tw/2,cx+tw/2; by0,by1=cy-92*S,cy-50*S
+        d.rounded_rectangle([bx0,by0,bx1,by1],radius=10,fill=(255,248,220),outline=(180,140,60),width=max(2,int(2*S)))
+        d.polygon([(cx-8*S,by1),(cx+8*S,by1),(cx,by1+10*S)],fill=(255,248,220))
+        if has_portrait:
+            img.paste(portrait(oid,int(40*S)),(int(bx0+6*S),int(by0+1*S)))
+            d=ImageDraw.Draw(img,"RGBA")
+            d.rectangle([bx0+6*S,by0+1*S,bx0+46*S,by0+41*S],outline=(180,140,60),width=max(2,int(2*S)))
+        d.text((cx+pw/2, cy-71*S), bubble, font=font(15, True), fill=(60,40,20), anchor="mm")
 
 def render(c, filename):
     night = c.get("night", False)
@@ -280,7 +421,7 @@ def render(c, filename):
     for p in c["people"]:
         entities.append((p[2], "person", p))
     for _, kind, obj in sorted([e for e in entities if e[1]=="building"], key=lambda e: -e[0]):
-        draw_building(img, d, obj, night, season)
+        draw_building(img, d, obj, night, season, c.get("player_home", False))
     # Patrol range: faint in daytime city view, flashlight cone at night.
     # Drawn over buildings but under people so range remains readable.
     overlay = Image.new("RGBA", img.size, (0,0,0,0))
@@ -305,7 +446,7 @@ def render(c, filename):
             token(img, d, x, y, name, oid, officer=typ in ("officer", "player"),
                   female=typ.endswith("female"), patrol=(typ == "patrol"),
                   player=(typ == "player"),
-                  bubble=obj[6] if len(obj) > 6 else None)
+                  bubble=obj[6] if len(obj) > 6 else None, typ=typ)
             if typ == "player":
                 # Player token uses officer portrait frame too.
                 pass
@@ -358,8 +499,8 @@ PATROLS6 = [
 
 SCENES = [
     dict(title="대도시 · 낙양 (수도) — 발전도 95",
-         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
-         importance=5, capital=True, template="capital", water=True, seed=11,
+         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
+         importance=5, capital=True, template="capital", water=True, seed=11, player_home=True,
          cultivation=90, commerce=92, security=88, training=85,
          development=95, morale=82, troops=12000, landmark="백마사",
          people=[("player", -70, 55, "관우", "guan_yu", 0, "상가를 둘러보자."),
@@ -369,10 +510,13 @@ SCENES = [
                  ("officer", 150, -95, "곽가", "guo_jia", 0, None),
                  ("officer", -150, -218, "장료", "zhang_liao", 0, None),
                  ("officer", 402, -218, "서황", "xu_huang", 0, None)]
+                + [("residence_woman", -440, -178, "정실", None, 0, None),
+                   ("residence_woman", -398, -178, "측실", None, 0, None),
+                   ("residence_woman", -356, -178, "하녀", None, 0, None)]
                 + COMMON + PATROLS6),
     dict(title="중도시 · 하내 — 발전도 55",
-         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
-         importance=3, capital=False, template="plain", water=True, seed=22,
+         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
+         importance=3, capital=False, template="plain", water=True, seed=22, player_home=True,
          cultivation=55, commerce=52, security=55, training=50,
          development=55, morale=62, troops=4500,
          people=[("player", 0, -95, "유비", "liu_bei", 0, "관청 업무를 보자."),
@@ -380,15 +524,18 @@ SCENES = [
                  ("officer", 256, 55, "제갈량", "zhuge_liang", 0, None),
                  ("officer", -256, -150, "조운", "zhao_yun", 0, None),
                  ("officer", 402, -95, "미축", "mi_zhu", 0, None)]
+                + [("residence_woman", -430, -178, "정실", None, 0, None),
+                   ("residence_woman", -382, -178, "하녀", None, 0, None)]
                 + COMMON[:7] + PATROLS6[:4]),
     dict(title="소도시 · 삭방 (변경) — 발전도 22",
-         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
+         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택",
          importance=2, capital=False, template="frontier", water=True,
-         mountains=True, seed=33, cultivation=25, commerce=20, security=30,
+         mountains=True, seed=33, player_home=True, cultivation=25, commerce=20, security=30,
          training=35, development=22, morale=48, troops=1200,
          people=[("player", -180, 55, "마초", "ma_chao", 0, "약탈할까..?"),
                  ("officer", -402, 55, "방덕", "pang_de", 0, None),
                  ("officer", 256, -95, "마대", "ma_dai", 0, None)]
+                + [("residence_woman", -412, -178, "정실", None, 0, None)]
                 + COMMON[:6] + PATROLS6[:3]),
     dict(title="계략·첩보 · 허창 잠입 (낮) — 발전도 88",
          subtitle="농지 → 상가 → 궁전 순차 조사 · 순찰 부채꼴 감시 · 도시 명령 UI 없음 · 출구 탈출",
@@ -413,7 +560,7 @@ for _season, _label, _months in [
     _scene = copy.deepcopy(SCENES[1])
     _scene["season"] = _season
     _scene["title"] = f"계절 · 하내 {_label} — 발전도 55"
-    _scene["subtitle"] = _months + " · 순찰 4명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보"
+    _scene["subtitle"] = _months + " · 순찰 4명 · 걷는 장수·상인·시민 스프라이트 · ★내 자택"
     SCENES.append(_scene)
 
 if __name__ == "__main__":

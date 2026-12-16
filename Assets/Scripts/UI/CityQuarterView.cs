@@ -691,6 +691,10 @@ namespace ThreeDragons.UI
             public Action<CityCommoner, Vector2> OnCommonerClick;
             // 소속 장수 전원 이동 + 자택 여자(자택 안만) 표시용
             public GameState State;
+            // 플레이어(장수제 본인/군주)가 이 도시에 살아
+            // 자택을 '내 자택'으로 또렷이 표시할지. 비우면
+            // State+CityId로 자동 판정합니다.
+            public bool? PlayerHomeCity;
             public string CityId;
             // 약탈 말풍선: watched=true면 일기토 관전,
             // false면 자동 정산 후 결과 말풍선 콜백으로 표시
@@ -728,18 +732,22 @@ namespace ThreeDragons.UI
                 entitiesImg.raycastTarget = false;
             entities.gameObject.AddComponent<
                 QuarterDepthSorter>();
+            Officer homeOwner = PlayerHomeOwner(options);
+            bool playerHome = options.PlayerHomeCity.HasValue
+                ? options.PlayerHomeCity.Value
+                : homeOwner != null;
             var sorted = new List<QuarterBuildingLayout>(
                 layout.Buildings);
             sorted.Sort((a, b) => b.Pos.y.CompareTo(a.Pos.y));
             foreach (QuarterBuildingLayout b in sorted)
-                DrawBuilding(entities, b, options, season);
+                DrawBuilding(entities, b, options, season, playerHome);
             if (options.Commoners != null &&
                 options.Commoners.Count > 0)
                 DrawCommoners(entities, layout, options);
             if (options.State != null &&
                 !string.IsNullOrEmpty(options.CityId))
             {
-                DrawResidenceWomen(entities, layout, options);
+                DrawResidenceWomen(entities, layout, options, homeOwner);
                 DrawOfficers(entities, layout, options);
             }
             DrawWalls(root, layout, options.Night);
@@ -950,6 +958,49 @@ namespace ThreeDragons.UI
         }
 
 
+
+        /// <summary>이 도시에 사는 플레이어(장수제 본인 우선,
+        /// 없으면 플레이어 군주). 자택 표시·자택 여자 기준.</summary>
+        private static Officer PlayerHomeOwner(
+            RenderOptions options)
+        {
+            if (options.State == null ||
+                string.IsNullOrEmpty(options.CityId))
+                return null;
+            List<Officer> here =
+                options.State.OfficersIn(options.CityId);
+            if (options.State.PlayerOfficer != null &&
+                here.Contains(options.State.PlayerOfficer))
+                return options.State.PlayerOfficer;
+            Officer ruler = options.State.RulerOf(
+                options.State.PlayerFactionId);
+            return ruler != null && here.Contains(ruler)
+                ? ruler : null;
+        }
+
+        /// <summary>걷는 전신 스프라이트를 토큰에 붙입니다.
+        /// 초상화 칩이 아니라 사람 모습이며, 이동 거리로
+        /// 프레임이 넘어가 깜빡임 없이 걷습니다.</summary>
+        public static QuarterFigureAnimator CreateFigure(
+            RectTransform token, QuarterFigureKind kind,
+            Color clothing, float w, float h,
+            bool raycast = false)
+        {
+            RectTransform fig = Panel(token, "Figure",
+                Color.white);
+            Place(fig, 0, 0, w, h);
+            Image img = fig.GetComponent<Image>();
+            if (img != null)
+            {
+                img.preserveAspect = true;
+                img.raycastTarget = raycast;
+            }
+            var anim = fig.gameObject
+                .AddComponent<QuarterFigureAnimator>();
+            anim.Init(kind, clothing, img, token);
+            return anim;
+        }
+
         /// <summary>민가와 상가 사이를 오가는 백성 토큰.
         /// 초상화 칩 + 이름표, 클릭하면 약탈 패널이 열립니다.</summary>
         private static void DrawCommoners(RectTransform root,
@@ -993,55 +1044,37 @@ namespace ThreeDragons.UI
                     pointList.Add(p);
                 }
                 var points = pointList.ToArray();
+                // 민간인은 초상화 칩이 아니라 걷는 전신
+                // 스프라이트: 상인(봇짐·주판·갓/비녀)과
+                // 시민 남녀(상투/치마)가 실루엣으로 갈립니다.
                 RectTransform token = Panel(root,
-                    "Commoner_" + idx,
-                    // 상인=호박색, 시민 여=분홍, 시민 남=파랑
-                    commoner.IsMerchant
-                        ? new Color(0.92f, 0.66f, 0.18f, 0.97f)
-                        : commoner.Female
-                            ? new Color(0.85f, 0.45f, 0.55f, 0.95f)
-                            : new Color(0.35f, 0.55f, 0.80f, 0.95f));
-                Place(token, from.x, from.y, 58f, 58f);
+                    "Commoner_" + idx, new Color(0, 0, 0, 0));
+                Place(token, from.x, from.y, 62f, 84f);
                 Image tokenImg = token.GetComponent<Image>();
                 if (tokenImg != null)
-                {
-                    tokenImg.sprite = UiFactory.CircleSprite();
                     tokenImg.raycastTarget =
                         options.OnCommonerClick != null;
-                }
+                QuarterFigureKind figKind = commoner.IsMerchant
+                    ? (commoner.Female
+                        ? QuarterFigureKind.MerchantFemale
+                        : QuarterFigureKind.MerchantMale)
+                    : (commoner.Female
+                        ? QuarterFigureKind.CitizenFemale
+                        : QuarterFigureKind.CitizenMale);
+                Color figColor = commoner.IsMerchant
+                    ? new Color(0.72f, 0.45f, 0.16f)
+                    : commoner.Female
+                        ? new Color(0.78f, 0.42f, 0.52f)
+                        : new Color(0.32f, 0.44f, 0.62f);
+                CreateFigure(token, figKind, figColor,
+                    58f, 78f, options.OnCommonerClick != null);
                 {
-                    // 상인·시민 남녀 모두 가상 포트레잇 풀
-                    // (male_01~120 / female_01~120) 실제 얼굴 사용.
-                    Sprite sprite = ArtLoader.LoadSprite(
-                        "Commercial/VirtualPortraits/" +
-                        commoner.PortraitId);
-                    if (sprite != null)
-                    {
-                        RectTransform face = Panel(token, "Face",
-                            Color.white);
-                        Place(face, 0, 0, 50f, 50f);
-                        Image faceImg = face.GetComponent<Image>();
-                        if (faceImg != null)
-                        {
-                            faceImg.sprite = sprite;
-                            faceImg.preserveAspect = true;
-                            faceImg.raycastTarget = false;
-                        }
-                    }
-                    else
-                    {
-                        Text glyph = UiFactory.CreateText(token,
-                            "Glyph", "👤", 30, Color.white,
-                            TextAnchor.MiddleCenter);
-                        Place(glyph.rectTransform, 0, 0, 54f, 54f);
-                        glyph.raycastTarget = false;
-                    }
                     // 역할 배지: 상인=상, 시민=민 (오른쪽 위)
                     RectTransform badge = Panel(token, "RoleBadge",
                         commoner.IsMerchant
                             ? new Color(0.55f, 0.32f, 0.05f, 0.97f)
                             : new Color(0.16f, 0.28f, 0.42f, 0.95f));
-                    Place(badge, 24f, 24f, 24f, 24f);
+                    Place(badge, 24f, 32f, 24f, 24f);
                     Image badgeImg = badge.GetComponent<Image>();
                     if (badgeImg != null)
                     {
@@ -1065,12 +1098,12 @@ namespace ThreeDragons.UI
                                  : commoner.NameKo),
                     14, Color.white, TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
-                Place(name.rectTransform, 0, -40f, 132f, 22f);
+                Place(name.rectTransform, 0, -50f, 132f, 22f);
                 name.raycastTarget = false;
                 // 이름표 배경
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0f, 0f, 0f, 0.45f));
-                Place(nameBg, 0, -40f, 124f, 22f);
+                Place(nameBg, 0, -50f, 124f, 22f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
                 name.rectTransform.SetAsLastSibling();
@@ -1215,22 +1248,25 @@ namespace ThreeDragons.UI
 
                 // 장수가 많은 수도에서도 토큰이 서로를 덮지
                 // 않도록 인원수에 따라 크기를 줄입니다.
-                float tokenSize = officers.Count > 36 ? 38f
-                    : officers.Count > 20 ? 46f : 56f;
+                // 장수는 초상화 칩이 아니라 갑옷·투구·망토·
+                // 검을 찬 걷는 전신 스프라이트입니다. 초상화는
+                // 대사 말풍선이 뜰 때만 그 안에 들어갑니다.
+                float tokenSize = officers.Count > 36 ? 44f
+                    : officers.Count > 20 ? 54f : 64f;
+                float tokenH = tokenSize * 1.32f;
                 RectTransform token = Panel(root,
-                    "Officer_" + officer.id, UiFactory.Accent);
+                    "Officer_" + officer.id, new Color(0, 0, 0, 0));
                 Place(token, points[0].x, points[0].y,
-                    tokenSize, tokenSize);
+                    tokenSize, tokenH);
+                Image tokenImg = token.GetComponent<Image>();
+                if (tokenImg != null) tokenImg.raycastTarget = false;
+                CreateFigure(token, QuarterFigureKind.Officer,
+                    factionColor, tokenSize, tokenH);
                 // 세력색 깃발 (민간인과의 구별)
                 RectTransform flag = Panel(token, "Flag",
                     factionColor);
-                Place(flag, tokenSize * 0.39f,
-                    tokenSize * 0.48f, 24f, 15f);
-                OfficerPortraitView portrait =
-                    OfficerPortraits.Create(token, officer,
-                        tokenSize - 9f);
-                Place(portrait.GetComponent<RectTransform>(),
-                    0, 2f, tokenSize - 9f, tokenSize - 9f);
+                Place(flag, tokenSize * 0.42f,
+                    tokenH * 0.40f, 24f, 15f);
                 Text name = UiFactory.CreateText(token, "Name",
                     "⚔ " + L.Name(officer),
                     officers.Count > 36 ? 11 : 13,
@@ -1238,11 +1274,11 @@ namespace ThreeDragons.UI
                     TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
                 Place(name.rectTransform, 0,
-                    -tokenSize / 2f - 11f, 120f, 22f);
+                    -tokenH / 2f - 11f, 120f, 22f);
                 name.raycastTarget = false;
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0.08f, 0.05f, 0f, 0.72f));
-                Place(nameBg, 0, -tokenSize / 2f - 11f,
+                Place(nameBg, 0, -tokenH / 2f - 11f,
                     108f, 22f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
@@ -1274,8 +1310,8 @@ namespace ThreeDragons.UI
                     // 플레이어 장수 표시: 하늘색 링 + ★
                     RectTransform ring = Panel(token, "PlayerRing",
                         new Color(0.45f, 0.85f, 1f, 0.95f));
-                    Place(ring, 0, 0, tokenSize + 14f,
-                        tokenSize + 14f);
+                    Place(ring, 0, -tokenH / 2f + 8f,
+                        tokenSize + 16f, 26f);
                     Image ringImg = ring.GetComponent<Image>();
                     if (ringImg != null)
                     {
@@ -1287,7 +1323,7 @@ namespace ThreeDragons.UI
                         "★", 22, new Color(0.55f, 0.90f, 1f),
                         TextAnchor.MiddleCenter);
                     Place(star.rectTransform, -tokenSize / 2f,
-                        tokenSize / 2f, 28f, 28f);
+                        tokenH / 2f, 28f, 28f);
                     star.raycastTarget = false;
                     var controller = token.gameObject
                         .AddComponent<PlayerQuarterController>();
@@ -1378,11 +1414,12 @@ namespace ThreeDragons.UI
         /// 대상이 되지 않습니다(클릭 불가·이름표만).
         /// </summary>
         private static void DrawResidenceWomen(RectTransform root,
-            CityQuarterLayout layout, RenderOptions options)
+            CityQuarterLayout layout, RenderOptions options,
+            Officer owner)
         {
             QuarterBuildingLayout home =
                 layout.Find(QuarterBuilding.Residence);
-            Officer owner = options.State.PlayerOfficer;
+            // 플레이어가 사는 도시에서만 자택 여자가 보입니다.
             if (home == null || owner == null) return;
             var spouses = MarriageSystem.SpousesOf(
                 options.State, owner.id);
@@ -1391,84 +1428,35 @@ namespace ThreeDragons.UI
             {
                 if (idx >= 6) break; // 자택 안 표시 상한
                 RectTransform token = Panel(root,
-                    "ResidenceWoman_" + idx,
-                    new Color(0.92f, 0.72f, 0.80f, 0.95f));
+                    "ResidenceWoman_" + idx, new Color(0, 0, 0, 0));
                 float x = home.Pos.x - home.Size.x / 2f + 34f +
                     idx * 38f;
-                Place(token, x, home.Pos.y - 6f, 34f, 34f);
+                Place(token, x, home.Pos.y - 10f, 40f, 56f);
                 Image img = token.GetComponent<Image>();
-                if (img != null)
-                {
-                    img.sprite = UiFactory.CircleSprite();
-                    img.raycastTarget = false;
-                }
-                var profile = new CommonWomanProfile
-                {
-                    FaceSeed = spouse.FaceSeed,
-                    Charm = spouse.Charm,
-                    Intelligence = spouse.Intelligence,
-                    Politics = spouse.Politics,
-                    Housekeeping = spouse.Housekeeping,
-                };
-                CommonWomanPortraitView portrait =
-                    CommonWomanPortraitView.Create(token, 30f,
-                        profile);
-                Place(portrait.GetComponent<RectTransform>(),
-                    0, 0, 30f, 30f);
+                if (img != null) img.raycastTarget = false;
+                CreateFigure(token,
+                    QuarterFigureKind.ResidenceWoman,
+                    new Color(0.80f, 0.48f, 0.58f), 38f, 54f);
                 Text name = UiFactory.CreateText(token, "Name",
                     MarriageSystem.SpouseDisplayName(
                         options.State, spouse),
                     11, Color.white, TextAnchor.MiddleCenter);
-                Place(name.rectTransform, 0, -26f, 80f, 18f);
+                Place(name.rectTransform, 0, -36f, 80f, 18f);
                 name.raycastTarget = false;
                 var mover = token.gameObject
                     .AddComponent<ResidenceWomanMover>();
                 // 자택 건물 경계 안에서만 왕복
                 mover.MinX = home.Pos.x - home.Size.x / 2f + 24f;
                 mover.MaxX = home.Pos.x + home.Size.x / 2f - 24f;
-                mover.Y = home.Pos.y - 6f;
+                mover.Y = home.Pos.y - 10f;
                 mover.Phase = idx * 0.37f;
                 idx++;
             }
         }
 
-        private static Color BodyColor(QuarterBuilding kind, bool night)
-        {
-            Color c;
-            switch (kind)
-            {
-                case QuarterBuilding.Farm:
-                    c = new Color(0.32f, 0.52f, 0.22f); break;
-                case QuarterBuilding.Shops:
-                case QuarterBuilding.Market:
-                    c = new Color(0.58f, 0.42f, 0.24f); break;
-                case QuarterBuilding.Palace:
-                    c = new Color(0.62f, 0.30f, 0.24f); break;
-                case QuarterBuilding.Office:
-                    c = new Color(0.45f, 0.38f, 0.34f); break;
-                case QuarterBuilding.Barracks:
-                    c = new Color(0.40f, 0.34f, 0.30f); break;
-                case QuarterBuilding.Warehouse:
-                    c = new Color(0.50f, 0.40f, 0.26f); break;
-                case QuarterBuilding.Tavern:
-                    c = new Color(0.52f, 0.32f, 0.30f); break;
-                case QuarterBuilding.Academy:
-                    c = new Color(0.24f, 0.42f, 0.40f); break;
-                case QuarterBuilding.Residence:
-                    c = new Color(0.46f, 0.50f, 0.38f); break;
-                case QuarterBuilding.Landmark:
-                    c = new Color(0.55f, 0.48f, 0.30f); break;
-                case QuarterBuilding.Gate:
-                    c = new Color(0.38f, 0.46f, 0.34f); break;
-                default:
-                    c = new Color(0.52f, 0.46f, 0.36f); break;
-            }
-            return night ? c * 0.7f : c;
-        }
-
         private static void DrawBuilding(RectTransform root,
             QuarterBuildingLayout b, RenderOptions options,
-            QuarterSeason season)
+            QuarterSeason season, bool playerHome = false)
         {
             // 그림자 (쿼터뷰 깊이감)
             RectTransform shadow = Panel(root, "Shadow_" + b.Kind,
@@ -1476,129 +1464,49 @@ namespace ThreeDragons.UI
             Place(shadow, b.Pos.x + 10, b.Pos.y - 10,
                 b.Size.x, b.Size.y * 0.82f);
 
+            // 당시(후한) 건물 실사풍 절차 스프라이트: 기와
+            // 팔작지붕·처마·기둥·창살·석축 기단·현판/깃발을
+            // 그리고, 발전도(DetailCount)가 높을수록 곁채·
+            // 2층·점포/민가 유닛이 늘며 건물 규모 자체도
+            // 레이아웃 크기 공식으로 커집니다.
+            bool isPlayerHome = playerHome &&
+                b.Kind == QuarterBuilding.Residence;
             RectTransform body = Panel(root, "B_" + b.Kind,
-                BodyColor(b.Kind, options.Night));
+                Color.white);
             Place(body, b.Pos.x, b.Pos.y, b.Size.x, b.Size.y);
-
-            // 지붕: 위로 어긋난 판 + 기와색 (농지는 논밭 줄무늬)
-            if (b.Kind == QuarterBuilding.Farm)
+            Image bodyImg = body.GetComponent<Image>();
+            if (bodyImg != null)
             {
-                // 개간수치 비례 논밭: 많을수록 2~3줄 격자로 촘촘히
-                int plots = Math.Max(2, Math.Min(15, b.DetailCount));
-                int rows = plots <= 5 ? 1 : plots <= 10 ? 2 : 3;
-                int cols = (plots + rows - 1) / rows;
-                float pw = b.Size.x / cols - 6;
-                float ph = (b.Size.y - 52) / rows - 5;
-                for (int i = 0; i < plots; i++)
-                {
-                    int col = i % cols, row = i / cols;
-                    Color plotA, plotB;
-                    switch (season)
-                    {
-                        case QuarterSeason.Spring:
-                            plotA = new Color(0.55f, 0.78f, 0.38f);
-                            plotB = new Color(0.78f, 0.86f, 0.45f); break;
-                        case QuarterSeason.Autumn:
-                            plotA = new Color(0.82f, 0.62f, 0.20f);
-                            plotB = new Color(0.92f, 0.74f, 0.28f); break;
-                        case QuarterSeason.Winter:
-                            plotA = new Color(0.82f, 0.86f, 0.88f);
-                            plotB = new Color(0.68f, 0.74f, 0.76f); break;
-                        default:
-                            plotA = new Color(0.36f, 0.62f, 0.26f);
-                            plotB = new Color(0.62f, 0.70f, 0.30f); break;
-                    }
-                    RectTransform plot = Panel(body, "Plot",
-                        (col + row) % 2 == 0 ? plotA : plotB);
-                    Place(plot,
-                        -b.Size.x / 2f + pw / 2f + 3 +
-                            col * (pw + 6),
-                        (b.Size.y - 52) / 2f - ph / 2f - 18 -
-                            row * (ph + 5),
-                        pw, ph);
-                }
+                bodyImg.sprite = QuarterBuildingSprites.Get(
+                    b.Kind, b.DetailCount, season,
+                    options.Night, isPlayerHome);
+                bodyImg.preserveAspect = false;
+                bodyImg.raycastTarget = false;
             }
-            else
+            if (isPlayerHome)
             {
-                RectTransform roof = Panel(body, "Roof",
-                    b.Kind == QuarterBuilding.Palace
-                        ? new Color(0.85f, 0.62f, 0.20f)
-                        : new Color(0.30f, 0.26f, 0.30f));
-                roof.localRotation = Quaternion.Euler(0, 0, 0);
-                Place(roof, -8, b.Size.y / 2f - 12,
-                    b.Size.x * 0.94f, 30);
-                if (season == QuarterSeason.Winter)
+                // 내 자택: 금테 + 등불 글로우로 한눈에 구분
+                RectTransform frame = Panel(root, "HomeFrame",
+                    new Color(1f, 0.80f, 0.30f, 0.95f));
+                Place(frame, b.Pos.x, b.Pos.y,
+                    b.Size.x + 10f, b.Size.y + 10f);
+                frame.SetSiblingIndex(
+                    body.GetSiblingIndex());
+                Image frameImg = frame.GetComponent<Image>();
+                if (frameImg != null)
                 {
-                    RectTransform snow = Panel(body, "RoofSnow",
-                        new Color(0.96f, 0.98f, 1f, 0.95f));
-                    Place(snow, -8, b.Size.y / 2f - 4,
-                        b.Size.x * 0.96f, 12);
-                }
-                // 상업/인구 비례 세부 건물: 점포·민가 유닛을
-                // 격자로 촘촘히 (많을수록 작고 빽빽하게)
-                bool dense = b.Kind == QuarterBuilding.Shops ||
-                    b.Kind == QuarterBuilding.Market ||
-                    b.Kind == QuarterBuilding.Houses ||
-                    b.Kind == QuarterBuilding.Academy;
-                int detail = Math.Min(dense ? 14 : 8,
-                    b.DetailCount);
-                int drows = !dense ? 1 :
-                    detail <= 5 ? 1 : detail <= 10 ? 2 : 3;
-                int dcols = (detail + drows - 1) / drows;
-                for (int i = 0; i < detail; i++)
-                {
-                    int col = i % dcols, row = i / dcols;
-                    float cellW = (b.Size.x - 24) / dcols;
-                    float cellH = (b.Size.y - 56) / drows;
-                    float sx = -b.Size.x / 2f + 12 + cellW / 2f +
-                        col * cellW;
-                    float sy = (b.Size.y - 56) / 2f - cellH / 2f -
-                        16 - row * cellH;
-                    if (dense)
-                    {
-                        RectTransform unit = Panel(body, "Unit",
-                            i % 3 == 0
-                                ? new Color(0.66f, 0.52f, 0.36f)
-                                : i % 3 == 1
-                                    ? new Color(0.58f, 0.46f, 0.34f)
-                                    : new Color(0.72f, 0.58f, 0.40f));
-                        Place(unit, sx, sy, cellW - 6, cellH - 8);
-                        RectTransform uroof = Panel(unit, "URoof",
-                            new Color(0.30f, 0.26f, 0.30f));
-                        Place(uroof, 0, (cellH - 8) / 2f - 5,
-                            (cellW - 6) * 0.92f, 10);
-                    }
-                    RectTransform win = Panel(body, "Detail",
-                        options.Night
-                            ? new Color(1f, 0.85f, 0.45f, 0.95f)
-                            : new Color(0.95f, 0.90f, 0.70f, 0.9f));
-                    Place(win, sx, dense ? sy - 4 : -b.Size.y / 4f,
-                        dense ? 12 : 22, dense ? 14 : 28);
-                }
-                if (b.Kind == QuarterBuilding.Palace ||
-                    b.Kind == QuarterBuilding.Office ||
-                    b.Kind == QuarterBuilding.Landmark)
-                {
-                    RectTransform castle = Panel(body, "Castle",
-                        Color.white);
-                    Image ci = castle.GetComponent<Image>();
-                    if (ci != null)
-                    {
-                        ci.sprite = UiTheme.CastleSprite();
-                        ci.color = b.Kind == QuarterBuilding.Palace
-                            ? new Color(1f, 0.92f, 0.70f)
-                            : new Color(0.88f, 0.88f, 0.92f);
-                    }
-                    Place(castle, 0, -8, b.Size.x * 0.55f,
-                        b.Size.y * 0.62f);
+                    frameImg.sprite = MinigameFx.RingSprite();
+                    frameImg.raycastTarget = false;
                 }
             }
 
             if (options.ShowLabels)
             {
-                string label = !string.IsNullOrEmpty(b.LabelOverride)
-                    ? b.LabelOverride
-                    : L.Get(b.LabelKey);
+                string label = isPlayerHome
+                    ? L.Get("quarter_my_residence")
+                    : !string.IsNullOrEmpty(b.LabelOverride)
+                        ? b.LabelOverride
+                        : L.Get(b.LabelKey);
                 Text name = UiFactory.CreateText(body, "Name", label,
                     19, UiFactory.Accent, TextAnchor.MiddleCenter);
                 Place(name.rectTransform, 0, b.Size.y / 2f - 18,
@@ -1657,13 +1565,860 @@ namespace ThreeDragons.UI
         }
     }
 
+    /// <summary>거리 사람 종류. 실루엣·복장이 서로 다릅니다:
+    /// 장수(갑옷·투구·망토·검), 순찰병(투구·창·방패),
+    /// 상인 남녀(봇짐·주판/바구니), 시민 남녀(상투/치마),
+    /// 자택 여자(긴 치마·비녀).</summary>
+    public enum QuarterFigureKind
+    {
+        Officer, Patrol, MerchantMale, MerchantFemale,
+        CitizenMale, CitizenFemale, ResidenceWoman,
+    }
+
+    /// <summary>
+    /// 걷는 전신 스프라이트 절차 생성 + 캐시. 프레임 4장
+    /// (다리·팔 교차, 옷자락 흔들림)을 한 번만 만들어
+    /// 재사용하므로 깜빡임이 없습니다. 초상화는 여기 없고
+    /// 대사 말풍선에만 들어갑니다.
+    /// </summary>
+    public static class QuarterFigureSprites
+    {
+        private static readonly Dictionary<string, Sprite[]> Cache =
+            new Dictionary<string, Sprite[]>();
+
+        public static Sprite[] Frames(QuarterFigureKind kind,
+            Color clothing)
+        {
+            string key = kind + "|" +
+                Mathf.RoundToInt(clothing.r * 20) + "," +
+                Mathf.RoundToInt(clothing.g * 20) + "," +
+                Mathf.RoundToInt(clothing.b * 20);
+            Sprite[] frames;
+            if (Cache.TryGetValue(key, out frames)) return frames;
+            frames = new Sprite[4];
+            for (int f = 0; f < 4; f++)
+                frames[f] = Draw(kind, clothing, f);
+            Cache[key] = frames;
+            return frames;
+        }
+
+        private static Sprite Draw(QuarterFigureKind kind,
+            Color cloth, int frame)
+        {
+            const int W = 96, H = 128;
+            var px = new Color[W * H];
+            // 걷기 위상: 0·2 중립, 1 왼발, 3 오른발
+            float swing = frame == 1 ? 1f : frame == 3 ? -1f : 0f;
+            float bob = frame == 1 || frame == 3 ? 2f : 0f;
+            bool female = kind == QuarterFigureKind.MerchantFemale ||
+                kind == QuarterFigureKind.CitizenFemale ||
+                kind == QuarterFigureKind.ResidenceWoman;
+            Color skin = new Color(0.96f, 0.80f, 0.62f);
+            Color hair = new Color(0.16f, 0.12f, 0.10f);
+            Color dark = cloth * 0.62f;
+            Color light = Color.Lerp(cloth, Color.white, 0.28f);
+            Color pants = kind == QuarterFigureKind.Officer ||
+                kind == QuarterFigureKind.Patrol
+                ? new Color(0.24f, 0.24f, 0.30f)
+                : new Color(0.42f, 0.38f, 0.34f);
+            // 그림자
+            Ellipse(px, W, H, 48, 8, 30, 7,
+                new Color(0, 0, 0, 0.30f));
+            float hipY = 52 + bob;
+            // 망토(장수) / 봇짐(상인) 뒤쪽
+            if (kind == QuarterFigureKind.Officer)
+                Poly(px, W, H, new[] {
+                    34f, 96 + bob, 62f, 96 + bob,
+                    68 + swing * 4, 34f, 28 + swing * 4, 34f },
+                    new Color(0.55f, 0.16f, 0.14f));
+            if (kind == QuarterFigureKind.MerchantMale)
+                Rect(px, W, H, 20, 66 + bob, 18, 30,
+                    new Color(0.55f, 0.42f, 0.26f));
+            // 다리: 보폭 교차 (치마는 아래로 넓게)
+            if (female)
+            {
+                Poly(px, W, H, new[] {
+                    36f, hipY + 16, 60f, hipY + 16,
+                    66 + swing * 5, 14f, 30 + swing * 5, 14f },
+                    cloth);
+                Poly(px, W, H, new[] {
+                    44f, hipY + 16, 52f, hipY + 16,
+                    56 + swing * 5, 14f, 40 + swing * 5, 14f },
+                    light);
+                Rect(px, W, H, 34 + swing * 7, 8, 13, 7,
+                    new Color(0.30f, 0.20f, 0.16f));
+                Rect(px, W, H, 50 - swing * 7, 8, 13, 7,
+                    new Color(0.30f, 0.20f, 0.16f));
+            }
+            else
+            {
+                Line(px, W, H, 43, hipY, 40 + swing * 13, 14,
+                    11, pants);
+                Line(px, W, H, 53, hipY, 56 - swing * 13, 14,
+                    11, pants * 0.85f);
+                Rect(px, W, H, 32 + swing * 13, 7, 16, 8,
+                    new Color(0.22f, 0.16f, 0.12f));
+                Rect(px, W, H, 48 - swing * 13, 7, 16, 8,
+                    new Color(0.22f, 0.16f, 0.12f));
+            }
+            // 몸통: 옷 + 겹깃 + 허리띠
+            Poly(px, W, H, new[] {
+                34f, 94 + bob, 62f, 94 + bob,
+                60f, hipY, 36f, hipY }, cloth);
+            Poly(px, W, H, new[] {
+                48f, 94 + bob, 62f, 94 + bob,
+                60f, hipY, 48f, hipY }, dark);
+            Line(px, W, H, 42, 92 + bob, 52, 76 + bob, 5,
+                light);
+            Rect(px, W, H, 35, hipY + 8, 26, 7,
+                new Color(0.28f, 0.20f, 0.12f));
+            Rect(px, W, H, 45, hipY + 8, 7, 7,
+                new Color(0.92f, 0.72f, 0.28f));
+            if (kind == QuarterFigureKind.Officer ||
+                kind == QuarterFigureKind.Patrol)
+            {
+                // 갑옷 비늘
+                for (int r = 0; r < 3; r++)
+                    for (int c = 0; c < 4; c++)
+                        Rect(px, W, H, 37 + c * 6,
+                            74 + bob + r * 7, 5, 5,
+                            (r + c) % 2 == 0
+                                ? new Color(0.62f, 0.64f, 0.68f)
+                                : new Color(0.42f, 0.44f, 0.50f));
+            }
+            // 팔: 다리와 반대로 흔들림
+            Line(px, W, H, 36, 90 + bob, 28 - swing * 9,
+                58 + bob, 10, cloth);
+            Line(px, W, H, 60, 90 + bob, 68 + swing * 9,
+                58 + bob, 10, dark);
+            Ellipse(px, W, H, 28 - swing * 9, 56 + bob, 6, 6,
+                skin);
+            Ellipse(px, W, H, 68 + swing * 9, 56 + bob, 6, 6,
+                skin);
+            // 소품
+            if (kind == QuarterFigureKind.Patrol)
+            {
+                Line(px, W, H, 74, 116, 70 + swing * 4, 22, 4,
+                    new Color(0.45f, 0.32f, 0.18f));
+                Poly(px, W, H, new[] {
+                    74f, 126f, 69f, 112f, 79f, 112f },
+                    new Color(0.85f, 0.87f, 0.90f));
+                Ellipse(px, W, H, 24, 68 + bob, 13, 17,
+                    new Color(0.36f, 0.42f, 0.62f));
+                Ellipse(px, W, H, 24, 68 + bob, 7, 10,
+                    new Color(0.78f, 0.66f, 0.30f));
+            }
+            if (kind == QuarterFigureKind.Officer)
+            {
+                Line(px, W, H, 66, hipY + 10,
+                    78 + swing * 5, 30, 5,
+                    new Color(0.82f, 0.84f, 0.88f));
+                Rect(px, W, H, 62, hipY + 10, 10, 5,
+                    new Color(0.92f, 0.72f, 0.28f));
+            }
+            if (kind == QuarterFigureKind.MerchantMale)
+            {
+                Rect(px, W, H, 62, 52 + bob, 20, 13,
+                    new Color(0.48f, 0.32f, 0.16f));
+                for (int i = 0; i < 4; i++)
+                    Ellipse(px, W, H, 66 + i * 5, 58 + bob,
+                        2.4f, 2.4f,
+                        new Color(0.95f, 0.80f, 0.35f));
+            }
+            if (kind == QuarterFigureKind.MerchantFemale)
+            {
+                Poly(px, W, H, new[] {
+                    60f, 62 + bob, 82f, 62 + bob,
+                    76f, 42 + bob, 66f, 42 + bob },
+                    new Color(0.62f, 0.48f, 0.28f));
+                Ellipse(px, W, H, 71, 63 + bob, 10, 5,
+                    new Color(0.55f, 0.72f, 0.35f));
+            }
+            // 머리·머리모양
+            Ellipse(px, W, H, 48, 106 + bob, 13, 15, skin);
+            Ellipse(px, W, H, 43, 107 + bob, 2.2f, 3f, hair);
+            Ellipse(px, W, H, 53, 107 + bob, 2.2f, 3f, hair);
+            if (kind == QuarterFigureKind.Officer ||
+                kind == QuarterFigureKind.Patrol)
+            {
+                Poly(px, W, H, new[] {
+                    33f, 112 + bob, 63f, 112 + bob,
+                    58f, 124 + bob, 38f, 124 + bob },
+                    kind == QuarterFigureKind.Officer
+                        ? new Color(0.55f, 0.48f, 0.30f)
+                        : new Color(0.34f, 0.40f, 0.58f));
+                Rect(px, W, H, 31, 109 + bob, 34, 6,
+                    new Color(0.30f, 0.28f, 0.30f));
+                if (kind == QuarterFigureKind.Officer)
+                    Line(px, W, H, 48, 124 + bob,
+                        56 + swing * 3, 128, 6,
+                        new Color(0.80f, 0.20f, 0.16f));
+            }
+            else if (kind == QuarterFigureKind.MerchantMale)
+            {
+                Ellipse(px, W, H, 48, 119 + bob, 21, 6,
+                    new Color(0.72f, 0.58f, 0.34f));
+                Rect(px, W, H, 39, 119 + bob, 18, 9, hair);
+                Poly(px, W, H, new[] {
+                    42f, 98 + bob, 54f, 98 + bob,
+                    48f, 86 + bob }, hair); // 수염
+            }
+            else if (female)
+            {
+                Ellipse(px, W, H, 48, 116 + bob, 14, 9, hair);
+                Ellipse(px, W, H, 48, 124 + bob, 7, 6, hair);
+                Line(px, W, H, 52, 124 + bob, 62, 128, 3,
+                    new Color(0.92f, 0.72f, 0.28f));
+                Rect(px, W, H, 33, 92 + bob, 6, 22, hair);
+                Rect(px, W, H, 57, 92 + bob, 6, 22, hair);
+            }
+            else
+            {
+                Ellipse(px, W, H, 48, 117 + bob, 13, 8, hair);
+                Ellipse(px, W, H, 48, 124 + bob, 6, 5, hair);
+            }
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32,
+                false);
+            tex.SetPixels(px);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, W, H),
+                new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        internal static void Rect(Color[] px, int W, int H,
+            float x, float y, float w, float h, Color c)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(x));
+            int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(x + w));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(y));
+            int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(y + h));
+            for (int yy = y0; yy <= y1; yy++)
+                for (int xx = x0; xx <= x1; xx++)
+                    Blend(px, yy * W + xx, c);
+        }
+
+        internal static void Ellipse(Color[] px, int W, int H,
+            float cx, float cy, float rx, float ry, Color c)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(cx - rx));
+            int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(cx + rx));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - ry));
+            int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(cy + ry));
+            for (int yy = y0; yy <= y1; yy++)
+                for (int xx = x0; xx <= x1; xx++)
+                {
+                    float dx = (xx - cx) / rx;
+                    float dy = (yy - cy) / ry;
+                    if (dx * dx + dy * dy <= 1f)
+                        Blend(px, yy * W + xx, c);
+                }
+        }
+
+        internal static void Line(Color[] px, int W, int H,
+            float x0, float y0, float x1, float y1,
+            float width, Color c)
+        {
+            int steps = Mathf.Max(2,
+                Mathf.CeilToInt(Vector2.Distance(
+                    new Vector2(x0, y0), new Vector2(x1, y1))));
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = (float)i / steps;
+                Ellipse(px, W, H, Mathf.Lerp(x0, x1, t),
+                    Mathf.Lerp(y0, y1, t), width / 2f,
+                    width / 2f, c);
+            }
+        }
+
+        internal static void Poly(Color[] px, int W, int H,
+            float[] pts, Color c)
+        {
+            float minX = pts[0], maxX = pts[0];
+            float minY = pts[1], maxY = pts[1];
+            for (int i = 0; i < pts.Length; i += 2)
+            {
+                minX = Math.Min(minX, pts[i]);
+                maxX = Math.Max(maxX, pts[i]);
+                minY = Math.Min(minY, pts[i + 1]);
+                maxY = Math.Max(maxY, pts[i + 1]);
+            }
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(minX));
+            int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(maxX));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(minY));
+            int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(maxY));
+            int n = pts.Length / 2;
+            for (int yy = y0; yy <= y1; yy++)
+                for (int xx = x0; xx <= x1; xx++)
+                {
+                    bool inside = false;
+                    for (int i = 0, j = n - 1; i < n; j = i++)
+                    {
+                        float xi = pts[i * 2], yi = pts[i * 2 + 1];
+                        float xj = pts[j * 2], yj = pts[j * 2 + 1];
+                        if ((yi > yy) != (yj > yy) &&
+                            xx < (xj - xi) * (yy - yi) /
+                                (yj - yi) + xi)
+                            inside = !inside;
+                    }
+                    if (inside) Blend(px, yy * W + xx, c);
+                }
+        }
+
+        internal static void Blend(Color[] px, int i, Color c)
+        {
+            if (c.a >= 0.999f) { px[i] = c; return; }
+            Color d = px[i];
+            float a = c.a + d.a * (1f - c.a);
+            if (a <= 0f) { px[i] = new Color(0, 0, 0, 0); return; }
+            px[i] = new Color(
+                (c.r * c.a + d.r * d.a * (1f - c.a)) / a,
+                (c.g * c.a + d.g * d.a * (1f - c.a)) / a,
+                (c.b * c.a + d.b * d.a * (1f - c.a)) / a, a);
+        }
+    }
+
+    /// <summary>
+    /// 걷기 애니메이션: 토큰이 실제로 이동한 거리로만
+    /// 프레임이 넘어갑니다. 멈추면 중립 자세, 방향이
+    /// 바뀔 때만 좌우 반전(히스테리시스)이라 깜빡임이
+    /// 없습니다. 스프라이트는 캐시를 재사용합니다.
+    /// </summary>
+    public class QuarterFigureAnimator : MonoBehaviour
+    {
+        public QuarterFigureKind Kind;
+        public Color Clothing = Color.white;
+        private Image _img;
+        private RectTransform _token;
+        private RectTransform _fig;
+        private Sprite[] _frames;
+        private Vector2 _last;
+        private float _phase;
+        private int _frame = -1;
+        private float _facing = 1f;
+        private bool _ready;
+
+        public void Init(QuarterFigureKind kind, Color clothing,
+            Image img, RectTransform token)
+        {
+            Kind = kind;
+            Clothing = clothing;
+            _img = img;
+            _token = token;
+            _fig = GetComponent<RectTransform>();
+            _frames = QuarterFigureSprites.Frames(kind, clothing);
+            _last = token != null
+                ? token.anchoredPosition : Vector2.zero;
+            _ready = true;
+            SetFrame(0);
+        }
+
+        public void SetKind(QuarterFigureKind kind, Color clothing)
+        {
+            if (Kind == kind && Clothing == clothing) return;
+            Init(kind, clothing, _img, _token);
+        }
+
+        private void SetFrame(int f)
+        {
+            if (_img == null || _frames == null ||
+                f == _frame) return;
+            _frame = f;
+            _img.sprite = _frames[f];
+        }
+
+        private void Update()
+        {
+            if (!_ready || _token == null) return;
+            Vector2 pos = _token.anchoredPosition;
+            Vector2 delta = pos - _last;
+            _last = pos;
+            float dist = delta.magnitude;
+            if (dist < 0.02f)
+            {
+                SetFrame(0);
+                return;
+            }
+            _phase += dist / 13f;
+            SetFrame(Mathf.FloorToInt(_phase) % 4);
+            if (Mathf.Abs(delta.x) > 0.25f)
+            {
+                float want = delta.x > 0f ? 1f : -1f;
+                if (want != _facing)
+                {
+                    _facing = want;
+                    if (_fig != null)
+                        _fig.localScale =
+                            new Vector3(_facing, 1f, 1f);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 후한 건물 실사풍 절차 스프라이트. 기와 팔작지붕
+    /// (처마·용마루·기와줄), 목조 기둥, 창살문, 석축 기단,
+    /// 현판·깃발·등불·차양 등 종류별 장식을 그리고,
+    /// DetailCount(발전도 등 수치)가 높을수록 곁채·2층·
+    /// 유닛이 늘어 규모 차이가 보입니다. 캐시 재사용.
+    /// </summary>
+    public static class QuarterBuildingSprites
+    {
+        private static readonly Dictionary<string, Sprite> Cache =
+            new Dictionary<string, Sprite>();
+
+        public static Sprite Get(QuarterBuilding kind, int detail,
+            QuarterSeason season, bool night, bool playerHome)
+        {
+            int tier = detail <= 3 ? 0 : detail <= 7 ? 1 : 2;
+            string key = kind + "|" + detail + "|" + season +
+                "|" + night + "|" + playerHome;
+            Sprite sprite;
+            if (Cache.TryGetValue(key, out sprite)) return sprite;
+            sprite = Draw(kind, detail, tier, season, night,
+                playerHome);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        private static Sprite Draw(QuarterBuilding kind,
+            int detail, int tier, QuarterSeason season,
+            bool night, bool playerHome)
+        {
+            const int W = 384, H = 256;
+            var px = new Color[W * H];
+            float dim = night ? 0.68f : 1f;
+            Color wall = Shade(new Color(0.88f, 0.80f, 0.66f),
+                dim);
+            Color timber = Shade(new Color(0.38f, 0.26f, 0.16f),
+                dim);
+            Color roof = Shade(kind == QuarterBuilding.Palace
+                ? new Color(0.82f, 0.60f, 0.20f)
+                : new Color(0.30f, 0.30f, 0.36f), dim);
+            Color roofDark = roof * 0.72f;
+            Color stone = Shade(new Color(0.52f, 0.50f, 0.47f),
+                dim);
+            Color red = Shade(new Color(0.62f, 0.22f, 0.16f),
+                dim);
+            // 마당/석축 바닥
+            QuarterFigureSprites.Ellipse(px, W, H, 192, 26,
+                178, 26, new Color(0, 0, 0, 0.25f));
+            QuarterFigureSprites.Rect(px, W, H, 24, 18, 336, 22,
+                stone);
+            for (int i = 0; i < 12; i++)
+                QuarterFigureSprites.Rect(px, W, H,
+                    30 + i * 28, 20, 2, 18, stone * 0.8f);
+
+            if (kind == QuarterBuilding.Farm)
+            {
+                DrawFarm(px, W, H, detail, season, dim);
+                return Finish(px, W, H);
+            }
+            if (kind == QuarterBuilding.Houses)
+            {
+                int units = Math.Max(2, Math.Min(14, detail));
+                int cols = units <= 5 ? units
+                    : units <= 10 ? 5 : 7;
+                int rows = (units + cols - 1) / cols;
+                for (int i = 0; i < units; i++)
+                {
+                    int c = i % cols, r = i / cols;
+                    float uw = 336f / cols;
+                    float uh = 190f / rows;
+                    float ux = 24 + c * uw;
+                    float uy = 40 + (rows - 1 - r) * uh;
+                    Hall(px, W, H, ux + 4, uy, uw - 8, uh - 8,
+                        wall, timber, roof, roofDark, season,
+                        night, i % 3 == 0);
+                }
+                return Finish(px, W, H);
+            }
+            if (kind == QuarterBuilding.Gate)
+            {
+                QuarterFigureSprites.Rect(px, W, H, 40, 40,
+                    304, 120, stone);
+                for (int i = 0; i < 10; i++)
+                    QuarterFigureSprites.Rect(px, W, H,
+                        48 + i * 30, 146, 18, 18, stone * 0.9f);
+                QuarterFigureSprites.Poly(px, W, H, new[] {
+                    150f, 40f, 234f, 40f, 234f, 110f,
+                    212f, 140f, 172f, 140f, 150f, 110f },
+                    Shade(new Color(0.16f, 0.12f, 0.10f), dim));
+                QuarterFigureSprites.Rect(px, W, H, 188, 40, 8,
+                    96, timber);
+                Hall(px, W, H, 110, 158, 164, 76, wall, red,
+                    roof, roofDark, season, night, true);
+                return Finish(px, W, H);
+            }
+            if (kind == QuarterBuilding.Landmark)
+            {
+                // 누각/탑: 층마다 지붕이 겹침
+                int floors = 2 + tier;
+                for (int f = 0; f < floors; f++)
+                {
+                    float wdt = 190 - f * 34;
+                    Hall(px, W, H, 192 - wdt / 2f,
+                        40 + f * 52, wdt, 56, wall, red,
+                        roof, roofDark, season, night,
+                        f == floors - 1);
+                }
+                return Finish(px, W, H);
+            }
+
+            bool grand = kind == QuarterBuilding.Palace ||
+                kind == QuarterBuilding.Office;
+            // 곁채 (발전도 높을수록)
+            if (tier >= 1)
+            {
+                Hall(px, W, H, 18, 40, 96, 104, wall, timber,
+                    roof, roofDark, season, night, false);
+                Hall(px, W, H, 270, 40, 96, 104, wall, timber,
+                    roof, roofDark, season, night, false);
+            }
+            if (kind == QuarterBuilding.Residence)
+            {
+                // 담장 + 대문 + 나무
+                QuarterFigureSprites.Rect(px, W, H, 20, 34,
+                    344, 34, wall * 0.92f);
+                QuarterFigureSprites.Rect(px, W, H, 16, 64,
+                    352, 10, roof);
+                QuarterFigureSprites.Rect(px, W, H, 168, 30,
+                    48, 44, playerHome ? red : timber);
+                QuarterFigureSprites.Rect(px, W, H, 189, 30,
+                    5, 44, timber * 0.7f);
+                Tree(px, W, H, 52, 78, season, dim);
+                Tree(px, W, H, 332, 78, season, dim);
+            }
+            float mainW = tier == 0 ? 220 : tier == 1 ? 252 : 276;
+            float mainH = grand ? 168 : 138;
+            if (tier == 2 && !grand) mainH = 158;
+            Hall(px, W, H, 192 - mainW / 2f, 40, mainW, mainH,
+                wall, grand || playerHome ? red : timber,
+                roof, roofDark, season, night, true);
+            if (tier == 2 && (grand ||
+                kind == QuarterBuilding.Academy ||
+                kind == QuarterBuilding.Tavern))
+                Hall(px, W, H, 192 - mainW * 0.32f,
+                    40 + mainH - 18, mainW * 0.64f, 62,
+                    wall, timber, roof, roofDark, season,
+                    night, true);
+
+            // 종류별 장식
+            switch (kind)
+            {
+                case QuarterBuilding.Shops:
+                case QuarterBuilding.Market:
+                    for (int i = 0; i < 3 + tier * 2; i++)
+                    {
+                        float ax = 52 + i * (280f / (2 + tier * 2));
+                        QuarterFigureSprites.Poly(px, W, H,
+                            new[] { ax, 92f, ax + 52, 92f,
+                                ax + 44, 70f, ax + 8, 70f },
+                            Shade(i % 2 == 0
+                                ? new Color(0.72f, 0.30f, 0.22f)
+                                : new Color(0.88f, 0.78f, 0.58f),
+                                dim));
+                        QuarterFigureSprites.Rect(px, W, H,
+                            ax + 8, 42, 36, 28,
+                            Shade(new Color(0.55f, 0.40f, 0.24f),
+                                dim));
+                    }
+                    break;
+                case QuarterBuilding.Tavern:
+                    for (int i = 0; i < 4 + tier; i++)
+                    {
+                        float lx = 70 + i * 58;
+                        QuarterFigureSprites.Line(px, W, H,
+                            lx, 150, lx, 132, 3, timber);
+                        QuarterFigureSprites.Ellipse(px, W, H,
+                            lx, 120, 13, 16,
+                            new Color(0.92f, 0.30f, 0.18f,
+                                night ? 1f : 0.92f));
+                        QuarterFigureSprites.Ellipse(px, W, H,
+                            lx, 120, 6, 9,
+                            new Color(1f, 0.82f, 0.40f));
+                    }
+                    Banner(px, W, H, 330, 96, red, dim);
+                    break;
+                case QuarterBuilding.Barracks:
+                    for (int i = 0; i < 3 + tier; i++)
+                    {
+                        float tx = 36 + i * 86;
+                        QuarterFigureSprites.Poly(px, W, H,
+                            new[] { tx, 40f, tx + 64, 40f,
+                                tx + 32, 96f },
+                            Shade(new Color(0.62f, 0.58f, 0.46f),
+                                dim));
+                        QuarterFigureSprites.Line(px, W, H,
+                            tx + 32, 96, tx + 32, 118, 3,
+                            timber);
+                        QuarterFigureSprites.Poly(px, W, H,
+                            new[] { tx + 32, 118f, tx + 58, 110f,
+                                tx + 32, 102f }, red);
+                    }
+                    break;
+                case QuarterBuilding.Warehouse:
+                    for (int i = 0; i < 4 + tier * 2; i++)
+                    {
+                        float sx = 44 + i * 42;
+                        QuarterFigureSprites.Ellipse(px, W, H,
+                            sx, 52, 17, 14,
+                            Shade(new Color(0.74f, 0.62f, 0.42f),
+                                dim));
+                        QuarterFigureSprites.Rect(px, W, H,
+                            sx - 14, 60, 28, 5,
+                            Shade(new Color(0.50f, 0.38f, 0.22f),
+                                dim));
+                    }
+                    break;
+                case QuarterBuilding.Academy:
+                    Tree(px, W, H, 44, 70, season, dim);
+                    Tree(px, W, H, 340, 70, season, dim);
+                    Banner(px, W, H, 330, 110,
+                        Shade(new Color(0.20f, 0.42f, 0.40f),
+                            dim), dim);
+                    break;
+                case QuarterBuilding.Office:
+                case QuarterBuilding.Palace:
+                    Banner(px, W, H, 44, 120, red, dim);
+                    Banner(px, W, H, 330, 120, red, dim);
+                    // 북/계단
+                    QuarterFigureSprites.Ellipse(px, W, H,
+                        192, 52, 26, 20, red);
+                    QuarterFigureSprites.Ellipse(px, W, H,
+                        192, 52, 17, 13, wall);
+                    break;
+                case QuarterBuilding.Residence:
+                    if (playerHome)
+                        for (int i = 0; i < 2; i++)
+                        {
+                            float lx = i == 0 ? 150 : 234;
+                            QuarterFigureSprites.Ellipse(px, W, H,
+                                lx, 92, 14, 17,
+                                new Color(0.94f, 0.32f, 0.18f));
+                            QuarterFigureSprites.Ellipse(px, W, H,
+                                lx, 92, 7, 10,
+                                new Color(1f, 0.84f, 0.42f));
+                        }
+                    break;
+            }
+            return Finish(px, W, H);
+        }
+
+        private static void Hall(Color[] px, int W, int H,
+            float x, float y, float w, float h, Color wall,
+            Color timber, Color roof, Color roofDark,
+            QuarterSeason season, bool night, bool plaque)
+        {
+            float roofH = Math.Min(h * 0.45f, Math.Max(14f, h * 0.34f));
+            float wallTop = y + h - roofH;
+            // 벽 + 기둥
+            QuarterFigureSprites.Rect(px, W, H, x + 8, y,
+                w - 16, wallTop - y, wall);
+            int pillars = Math.Max(1,
+                Mathf.RoundToInt(w / 64f));
+            for (int i = 0; i <= pillars; i++)
+            {
+                float pxp = x + 10 + i * (w - 20) / pillars;
+                QuarterFigureSprites.Rect(px, W, H, pxp - 4, y,
+                    8, wallTop - y, timber);
+            }
+            // 창살문/창
+            int bays = Math.Max(1, pillars);
+            for (int i = 0; i < bays; i++)
+            {
+                float bx = x + 14 + i * (w - 28) / bays;
+                float bw = (w - 28) / bays - 8;
+                bool door = i == bays / 2;
+                QuarterFigureSprites.Rect(px, W, H, bx, y + 4,
+                    bw, wallTop - y - 12,
+                    door ? timber * 0.8f
+                        : new Color(0.96f, 0.88f, 0.68f,
+                            night ? 1f : 0.9f));
+                for (int g = 1; g < 4; g++)
+                {
+                    QuarterFigureSprites.Rect(px, W, H,
+                        bx + bw * g / 4f, y + 4, 2,
+                        wallTop - y - 12, timber);
+                    QuarterFigureSprites.Rect(px, W, H, bx,
+                        y + 4 + (wallTop - y - 12) * g / 4f,
+                        bw, 2, timber);
+                }
+            }
+            // 팔작지붕: 처마 곡선 + 기와줄 + 용마루
+            QuarterFigureSprites.Poly(px, W, H, new[] {
+                x - 6, wallTop, x + w + 6, wallTop,
+                x + w * 0.82f, y + h, x + w * 0.18f, y + h },
+                roof);
+            QuarterFigureSprites.Poly(px, W, H, new[] {
+                x - 6, wallTop, x + w + 6, wallTop,
+                x + w * 0.90f, wallTop + roofH * 0.45f,
+                x + w * 0.10f, wallTop + roofH * 0.45f },
+                roofDark);
+            int tiles = Math.Max(6, Mathf.RoundToInt(w / 16f));
+            for (int i = 0; i <= tiles; i++)
+            {
+                float tx = x + i * w / tiles;
+                float topX = x + w * 0.18f +
+                    i * w * 0.64f / tiles;
+                QuarterFigureSprites.Line(px, W, H, tx, wallTop,
+                    topX, y + h, 2, roofDark);
+            }
+            QuarterFigureSprites.Rect(px, W, H,
+                x + w * 0.16f, y + h - 5, w * 0.68f, 9,
+                roofDark);
+            QuarterFigureSprites.Ellipse(px, W, H,
+                x + w * 0.16f, y + h, 8, 7, roofDark);
+            QuarterFigureSprites.Ellipse(px, W, H,
+                x + w * 0.84f, y + h, 8, 7, roofDark);
+            if (season == QuarterSeason.Winter)
+                QuarterFigureSprites.Poly(px, W, H, new[] {
+                    x + w * 0.14f, y + h - 12,
+                    x + w * 0.86f, y + h - 12,
+                    x + w * 0.80f, y + h + 2,
+                    x + w * 0.20f, y + h + 2 },
+                    new Color(0.96f, 0.98f, 1f, 0.95f));
+            if (plaque)
+            {
+                QuarterFigureSprites.Rect(px, W, H,
+                    x + w / 2f - 26, wallTop - 24, 52, 18,
+                    new Color(0.20f, 0.16f, 0.12f));
+                QuarterFigureSprites.Rect(px, W, H,
+                    x + w / 2f - 22, wallTop - 20, 44, 10,
+                    new Color(0.92f, 0.76f, 0.42f));
+            }
+        }
+
+        private static void DrawFarm(Color[] px, int W, int H,
+            int detail, QuarterSeason season, float dim)
+        {
+            int plots = Math.Max(2, Math.Min(15, detail));
+            int rows = plots <= 5 ? 1 : plots <= 10 ? 2 : 3;
+            int cols = (plots + rows - 1) / rows;
+            Color a, b;
+            switch (season)
+            {
+                case QuarterSeason.Spring:
+                    a = new Color(0.55f, 0.78f, 0.38f);
+                    b = new Color(0.78f, 0.86f, 0.45f); break;
+                case QuarterSeason.Autumn:
+                    a = new Color(0.82f, 0.62f, 0.20f);
+                    b = new Color(0.92f, 0.74f, 0.28f); break;
+                case QuarterSeason.Winter:
+                    a = new Color(0.82f, 0.86f, 0.88f);
+                    b = new Color(0.68f, 0.74f, 0.76f); break;
+                default:
+                    a = new Color(0.36f, 0.62f, 0.26f);
+                    b = new Color(0.62f, 0.70f, 0.30f); break;
+            }
+            for (int i = 0; i < plots; i++)
+            {
+                int c = i % cols, r = i / cols;
+                float pw = 330f / cols, ph = 150f / rows;
+                float x = 27 + c * pw, y = 34 + r * ph;
+                // 원근 논두렁
+                QuarterFigureSprites.Poly(px, W, H, new[] {
+                    x + 6, y, x + pw - 6, y,
+                    x + pw - 14, y + ph - 6, x + 14, y + ph - 6 },
+                    Shade((c + r) % 2 == 0 ? a : b, dim));
+                for (int g = 1; g < 5; g++)
+                    QuarterFigureSprites.Line(px, W, H,
+                        x + 10, y + ph * g / 5f,
+                        x + pw - 10, y + ph * g / 5f, 2,
+                        Shade(a * 0.75f, dim));
+            }
+            // 수로 + 초가 오두막 + 허수아비 + 울타리
+            QuarterFigureSprites.Rect(px, W, H, 24, 28, 336, 8,
+                Shade(new Color(0.30f, 0.52f, 0.72f), dim));
+            Hall(px, W, H, 286, 168, 78, 62,
+                Shade(new Color(0.86f, 0.78f, 0.62f), dim),
+                Shade(new Color(0.38f, 0.26f, 0.16f), dim),
+                Shade(new Color(0.72f, 0.58f, 0.32f), dim),
+                Shade(new Color(0.55f, 0.42f, 0.22f), dim),
+                season, false, false);
+            QuarterFigureSprites.Line(px, W, H, 70, 60, 70,
+                126, 5, Shade(new Color(0.42f, 0.30f, 0.18f),
+                    dim));
+            QuarterFigureSprites.Line(px, W, H, 44, 104, 96,
+                104, 5, Shade(new Color(0.42f, 0.30f, 0.18f),
+                    dim));
+            QuarterFigureSprites.Ellipse(px, W, H, 70, 132,
+                11, 11, Shade(new Color(0.88f, 0.76f, 0.48f),
+                    dim));
+            for (int i = 0; i < 12; i++)
+                QuarterFigureSprites.Rect(px, W, H,
+                    28 + i * 30, 36, 5, 22,
+                    Shade(new Color(0.45f, 0.34f, 0.20f), dim));
+        }
+
+        private static void Tree(Color[] px, int W, int H,
+            float x, float y, QuarterSeason season, float dim)
+        {
+            QuarterFigureSprites.Rect(px, W, H, x - 4, y, 8,
+                44, Shade(new Color(0.36f, 0.26f, 0.18f), dim));
+            Color leaf = season == QuarterSeason.Spring
+                ? new Color(0.94f, 0.64f, 0.74f)
+                : season == QuarterSeason.Autumn
+                    ? new Color(0.84f, 0.44f, 0.18f)
+                    : season == QuarterSeason.Winter
+                        ? new Color(0.50f, 0.44f, 0.40f)
+                        : new Color(0.20f, 0.48f, 0.24f);
+            QuarterFigureSprites.Ellipse(px, W, H, x, y + 62,
+                30, 26, Shade(leaf, dim));
+            QuarterFigureSprites.Ellipse(px, W, H, x - 18,
+                y + 48, 20, 17, Shade(leaf * 0.85f, dim));
+            QuarterFigureSprites.Ellipse(px, W, H, x + 18,
+                y + 48, 20, 17, Shade(leaf * 1.08f, dim));
+        }
+
+        private static void Banner(Color[] px, int W, int H,
+            float x, float y, Color color, float dim)
+        {
+            QuarterFigureSprites.Line(px, W, H, x, y + 64, x,
+                y - 30, 4,
+                Shade(new Color(0.36f, 0.26f, 0.18f), dim));
+            QuarterFigureSprites.Poly(px, W, H, new[] {
+                x, y + 64, x + 34, y + 52, x, y + 38 }, color);
+        }
+
+        private static Color Shade(Color c, float dim)
+        {
+            return new Color(Mathf.Clamp01(c.r * dim),
+                Mathf.Clamp01(c.g * dim),
+                Mathf.Clamp01(c.b * dim), c.a);
+        }
+
+        private static Sprite Finish(Color[] px, int W, int H)
+        {
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32,
+                false);
+            tex.SetPixels(px);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, W, H),
+                new Vector2(0.5f, 0.5f), 100f);
+        }
+    }
+
     /// <summary>말풍선 공용 표시(토큰 위 작은 풍선+꼬리).</summary>
     public static class TokenBubble
     {
         public static void Show(RectTransform token, string text,
             Color bg, float seconds)
         {
-            ShowInternal(token, text, bg, seconds, null, null);
+            ShowInternal(token, text, bg, seconds, null, null,
+                null);
+        }
+
+        /// <summary>장수 대사: 말풍선 안에만 초상화가
+        /// 들어갑니다(거리 토큰은 걷는 스프라이트).</summary>
+        public static void Show(RectTransform token, string text,
+            Color bg, float seconds, Officer speaker)
+        {
+            ShowInternal(token, text, bg, seconds, null, null,
+                speaker);
         }
 
         /// <summary>클릭 가능한 말풍선. 클릭하면 onClick,
@@ -1673,12 +2428,20 @@ namespace ThreeDragons.UI
             Action onClick, Action onExpire)
         {
             ShowInternal(token, text, bg, seconds, onClick,
-                onExpire);
+                onExpire, null);
+        }
+
+        public static void ShowClickable(RectTransform token,
+            string text, Color bg, float seconds,
+            Action onClick, Action onExpire, Officer speaker)
+        {
+            ShowInternal(token, text, bg, seconds, onClick,
+                onExpire, speaker);
         }
 
         private static void ShowInternal(RectTransform token,
             string text, Color bg, float seconds,
-            Action onClick, Action onExpire)
+            Action onClick, Action onExpire, Officer speaker)
         {
             if (token == null || string.IsNullOrEmpty(text)) return;
             Transform old = token.Find("Bubble");
@@ -1692,10 +2455,11 @@ namespace ThreeDragons.UI
             bool longText = text.Length > 24;
             bubble.anchoredPosition = new Vector2(0,
                 longText ? 72f : 58f);
+            float portraitW = speaker != null ? 52f : 0f;
             bubble.sizeDelta = longText
-                ? new Vector2(340f, 62f)
+                ? new Vector2(340f + portraitW, 64f)
                 : new Vector2(Math.Max(110f,
-                    text.Length * 15f + 52f), 36f);
+                    text.Length * 15f + 52f) + portraitW, 44f);
             Image img = bubble.GetComponent<Image>();
             if (img != null)
                 img.raycastTarget = onClick != null;
@@ -1720,8 +2484,21 @@ namespace ThreeDragons.UI
             label.fontStyle = FontStyle.Bold;
             label.rectTransform.anchorMin = Vector2.zero;
             label.rectTransform.anchorMax = Vector2.one;
-            label.rectTransform.offsetMin = new Vector2(6, 2);
+            label.rectTransform.offsetMin =
+                new Vector2(6 + portraitW, 2);
             label.rectTransform.offsetMax = new Vector2(-6, -2);
+            if (speaker != null)
+            {
+                OfficerPortraitView portrait =
+                    OfficerPortraits.Create(bubble, speaker, 42f);
+                RectTransform prt = portrait
+                    .GetComponent<RectTransform>();
+                prt.anchorMin = new Vector2(0f, 0.5f);
+                prt.anchorMax = new Vector2(0f, 0.5f);
+                prt.pivot = new Vector2(0f, 0.5f);
+                prt.anchoredPosition = new Vector2(5f, 0f);
+                prt.sizeDelta = new Vector2(42f, 42f);
+            }
             label.raycastTarget = false;
             RectTransform tail = UiFactory.CreatePanel(bubble,
                 "Tail", bg);
@@ -1894,14 +2671,12 @@ namespace ThreeDragons.UI
                         TokenBubble.Show(_rt,
                             DwellLines[arrived],
                             new Color(1f, 0.97f, 0.88f, 0.96f),
-                            _dwellLeft);
+                            _dwellLeft, Officer);
                 }
             }
             else
             {
                 pos += to / dist * step;
-                pos.y += Mathf.Abs(Mathf.Sin(
-                    Time.unscaledTime * 7f + Phase * 20f)) * 0.6f;
                 _rt.anchoredPosition = pos;
             }
             CheckRaidOpportunity(true);
@@ -1958,7 +2733,7 @@ namespace ThreeDragons.UI
                                     L.Get(
                                         "quarter_raid_think_maybe"),
                                     new Color(1f, 0.96f, 0.78f,
-                                        0.97f), 1.5f);
+                                        0.97f), 1.5f, Officer);
                                 _thinkCooldown = 12f;
                             }
                         }
@@ -1970,7 +2745,8 @@ namespace ThreeDragons.UI
                 {
                     if (_restraintCooldown > 0f) return;
                     TokenBubble.Show(_rt, RestraintLine,
-                        new Color(0.88f, 0.94f, 1f, 0.97f), 2.6f);
+                        new Color(0.88f, 0.94f, 1f, 0.97f), 2.6f,
+                        Officer);
                     commoner.ShowBubble(
                         L.Get("quarter_commoner_safe"));
                     // 행동: 순간이동으로 건물·사람 위를 넘지
@@ -2000,7 +2776,8 @@ namespace ThreeDragons.UI
                         UnityEngine.Object.Destroy(
                             capturedMover.gameObject);
                     TokenBubble.Show(_rt, resultText,
-                        new Color(1f, 0.90f, 0.70f, 0.98f), 3.4f);
+                        new Color(1f, 0.90f, 0.70f, 0.98f), 3.4f,
+                        Officer);
                 };
                 TokenBubble.ShowClickable(_rt,
                     RaidLine + " " +
@@ -2021,7 +2798,7 @@ namespace ThreeDragons.UI
                                 showResult);
                         else showResult(
                             L.Get("quarter_raid_no_watch"));
-                    });
+                    }, Officer);
                 return;
             }
         }
@@ -2075,7 +2852,8 @@ namespace ThreeDragons.UI
             _rt = GetComponent<RectTransform>();
             TokenBubble.Show(_rt,
                 L.Get("quarter_player_control_hint"),
-                new Color(0.85f, 0.95f, 1f, 0.97f), 3.2f);
+                new Color(0.85f, 0.95f, 1f, 0.97f), 3.2f,
+                Officer);
         }
 
         /// <summary>건물 클릭: 그 장소 앞까지 도로로 걸어갑니다.
@@ -2171,8 +2949,6 @@ namespace ThreeDragons.UI
             pos.y = Mathf.Clamp(pos.y,
                 -CityQuarterView.ArenaH / 2f + 34f,
                 CityQuarterView.ArenaH / 2f - 34f);
-            pos.y += Mathf.Abs(Mathf.Sin(
-                Time.unscaledTime * 9f)) * 0.5f;
             _rt.anchoredPosition = pos;
         }
 
@@ -2240,7 +3016,7 @@ namespace ThreeDragons.UI
                     TokenBubble.Show(_rt,
                         L.Get("quarter_place_no_command"),
                         new Color(1f, 0.97f, 0.88f, 0.96f),
-                        1.8f);
+                        1.8f, Officer);
                     _hintCooldown = 4f;
                 }
                 return;
@@ -2325,9 +3101,7 @@ namespace ThreeDragons.UI
             float u = Mathf.PingPong(
                 Time.unscaledTime * 14f + Phase * span, span);
             GetComponent<RectTransform>().anchoredPosition =
-                new Vector2(MinX + u, Y +
-                    Mathf.Abs(Mathf.Sin(
-                        Time.unscaledTime * 5f + Phase * 9f)) * 2f);
+                new Vector2(MinX + u, Y);
         }
     }
 
@@ -2378,8 +3152,6 @@ namespace ThreeDragons.UI
                 }
                 remain -= seg;
             }
-            pos.y += Mathf.Abs(Mathf.Sin(
-                Time.unscaledTime * 6f + Phase * 20f)) * 3f;
             GetComponent<RectTransform>().anchoredPosition = pos;
         }
     }

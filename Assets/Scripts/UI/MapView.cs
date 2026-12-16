@@ -1198,6 +1198,8 @@ namespace ThreeDragons.UI
                     Mode = QuarterMode.CityLife,
                     ControllableOfficerId = controllable != null
                         ? controllable.id : null,
+                    // 플레이어가 사는 도시면 자택을 '내 자택'으로 표시
+                    PlayerHomeCity = controllable != null,
                     PlaceCommands = kind => QuarterPlaceCommands(
                         root, capturedParent, capturedGo, captured,
                         kind, quarterCommoners, officePos),

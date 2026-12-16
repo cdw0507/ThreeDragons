@@ -218,6 +218,7 @@ namespace ThreeDragons.UI
         private Vector2 _playerFacing = Vector2.up;
         private RectTransform _playerRoot;
         private Image _playerBody;
+        private QuarterFigureAnimator _playerFigure;
         private Text _playerLabel;
         private float _attackCooldown;
         private float _slowTimer;
@@ -574,32 +575,21 @@ namespace ThreeDragons.UI
             p.Cone = cone;
             p.ConeImage = coneImg;
 
+            // 순찰병: 투구·창·방패 걷는 스프라이트
             RectTransform root = UiFactory.CreatePanel(_arena,
-                "Patrol", new Color(0.30f, 0.38f, 0.62f));
-            Image body = root.GetComponent<Image>();
-            if (body != null)
-            {
-                body.sprite = UiFactory.CircleSprite();
-                body.raycastTarget = false;
-            }
-            Place(root, p.Pos.x, p.Pos.y, 40, 40);
-            RectTransform head = UiFactory.CreatePanel(root, "Head",
-                new Color(0.95f, 0.80f, 0.62f));
-            Image headImg = head.GetComponent<Image>();
-            if (headImg != null)
-            {
-                headImg.sprite = UiFactory.CircleSprite();
-                headImg.raycastTarget = false;
-            }
-            Place(head, 0, 8, 20, 20);
-            RectTransform spear = UiFactory.CreatePanel(root, "Spear",
-                new Color(0.85f, 0.85f, 0.90f));
-            Place(spear, 20, 4, 30, 5);
-            spear.localRotation = Quaternion.Euler(0, 0, 35);
+                "Patrol", new Color(0, 0, 0, 0));
+            Image rootImg = root.GetComponent<Image>();
+            if (rootImg != null) rootImg.raycastTarget = false;
+            Place(root, p.Pos.x, p.Pos.y, 52, 72);
+            QuarterFigureAnimator figure =
+                CityQuarterView.CreateFigure(root,
+                    QuarterFigureKind.Patrol,
+                    new Color(0.30f, 0.38f, 0.62f), 52, 72);
+            Image body = figure.GetComponent<Image>();
             Text mark = UiFactory.CreateText(root, "Mark", "", 26,
                 new Color(1f, 0.85f, 0.3f),
                 TextAnchor.MiddleCenter);
-            Place(mark.rectTransform, 0, 34, 40, 34);
+            Place(mark.rectTransform, 0, 48, 40, 34);
             p.Root = root;
             p.BodyImage = body;
             p.Mark = mark;
@@ -610,24 +600,17 @@ namespace ThreeDragons.UI
         private void BuildPlayer()
         {
             _playerPos = _exitPos + new Vector2(0, 64);
+            // 플레이어(첩자 장수): 변복에 맞는 걷는 스프라이트.
+            // 초상화는 대사 말풍선에만 들어갑니다.
             RectTransform root = UiFactory.CreatePanel(_arena,
-                "Player", DisguiseColor());
-            Image body = root.GetComponent<Image>();
-            if (body != null)
-            {
-                body.sprite = UiFactory.CircleSprite();
-                body.raycastTarget = false;
-            }
-            Place(root, _playerPos.x, _playerPos.y, 42, 42);
-            RectTransform head = UiFactory.CreatePanel(root, "Head",
-                new Color(0.98f, 0.84f, 0.66f));
-            Image headImg = head.GetComponent<Image>();
-            if (headImg != null)
-            {
-                headImg.sprite = UiFactory.CircleSprite();
-                headImg.raycastTarget = false;
-            }
-            Place(head, 0, 9, 21, 21);
+                "Player", new Color(0, 0, 0, 0));
+            Image rootImg = root.GetComponent<Image>();
+            if (rootImg != null) rootImg.raycastTarget = false;
+            Place(root, _playerPos.x, _playerPos.y, 56, 76);
+            _playerFigure = CityQuarterView.CreateFigure(root,
+                QuarterFigureKind.CitizenMale, DisguiseColor(),
+                56, 76);
+            Image body = _playerFigure.GetComponent<Image>();
             RectTransform glow = UiFactory.CreatePanel(root, "Glow",
                 new Color(1f, 0.9f, 0.45f, 0.55f));
             Image glowImg = glow.GetComponent<Image>();
@@ -636,11 +619,11 @@ namespace ThreeDragons.UI
                 glowImg.sprite = MinigameFx.RingSprite();
                 glowImg.raycastTarget = false;
             }
-            Place(glow, 0, 0, 58, 58);
+            Place(glow, 0, -30, 62, 24);
             glow.SetAsFirstSibling();
             _playerLabel = UiFactory.CreateText(root, "Label", "", 15,
                 Color.white, TextAnchor.MiddleCenter);
-            Place(_playerLabel.rectTransform, 0, 38, 130, 26);
+            Place(_playerLabel.rectTransform, 0, 52, 150, 26);
             _playerRoot = root;
             _playerBody = body;
             RefreshDisguiseLabel();
@@ -877,7 +860,19 @@ namespace ThreeDragons.UI
             if (_playerLabel != null)
                 _playerLabel.text = "▼ " + DisguiseName();
             if (_playerBody != null)
-                _playerBody.color = DisguiseColor();
+                _playerBody.color = Color.white;
+            if (_playerFigure != null)
+            {
+                QuarterFigureKind kind =
+                    _intel >= 100 || _uniformDisguise
+                        ? QuarterFigureKind.Patrol
+                    : _disguise == BuildingKind.Market
+                        ? QuarterFigureKind.MerchantMale
+                    : _disguise == BuildingKind.Office
+                        ? QuarterFigureKind.Officer
+                        : QuarterFigureKind.CitizenMale;
+                _playerFigure.SetKind(kind, DisguiseColor());
+            }
         }
 
         // 같은 순찰자에게 둘러대기가 통하는 횟수.
@@ -1011,13 +1006,9 @@ namespace ThreeDragons.UI
                 _playerPos.y = Mathf.Clamp(_playerPos.y,
                     -ArenaH / 2f + 30, ArenaH / 2f - 30);
             }
-            Place(_playerRoot, _playerPos.x, _playerPos.y, 42, 42);
-            _playerRoot.localRotation = Quaternion.Euler(0, 0,
-                Mathf.Atan2(_playerFacing.y, _playerFacing.x) *
-                Mathf.Rad2Deg - 90f);
-            if (_playerLabel != null)
-                _playerLabel.rectTransform.localRotation =
-                    Quaternion.Inverse(_playerRoot.localRotation);
+            // 걷기 프레임·좌우 반전은 스프라이트 애니메이터가
+            // 이동 거리로 처리합니다(회전 없음, 깜빡임 없음).
+            Place(_playerRoot, _playerPos.x, _playerPos.y, 56, 76);
 
             bool handFootKey = Input.GetKeyDown(KeyCode.J) ||
                                Input.GetKeyDown(KeyCode.Z) ||
@@ -1509,7 +1500,7 @@ namespace ThreeDragons.UI
 
         private void RefreshPatrolVisual(Patrol p)
         {
-            Place(p.Root, p.Pos.x, p.Pos.y, 40, 40);
+            Place(p.Root, p.Pos.x, p.Pos.y, 52, 72);
             float ang = Mathf.Atan2(p.Facing.y, p.Facing.x) *
                         Mathf.Rad2Deg;
             p.Cone.localRotation = Quaternion.Euler(0, 0, ang);
@@ -1539,12 +1530,12 @@ namespace ThreeDragons.UI
                     : p.Alerted || _redAlert ? "!"
                     : p.Suspicious ? "?"
                     : p.Exposure > 0.4f ? "?" : "";
-            if (p.BodyImage != null)
+            if (p.BodyImage != null && !p.Dead)
                 p.BodyImage.color = !PerfectIntel && p.Alerted
-                    ? new Color(0.72f, 0.28f, 0.25f)
+                    ? new Color(1f, 0.52f, 0.48f)
                     : !PerfectIntel && _redAlert
-                        ? new Color(0.62f, 0.34f, 0.34f)
-                        : new Color(0.30f, 0.38f, 0.62f);
+                        ? new Color(1f, 0.68f, 0.62f)
+                        : Color.white;
         }
 
         /// <summary>시체 발견 시 빨간 경계 상태 진입: 10초간
@@ -1821,6 +1812,9 @@ namespace ThreeDragons.UI
             if (p.BodyImage != null)
                 p.BodyImage.color = new Color(0.35f, 0.32f, 0.32f);
             if (p.Mark != null) p.Mark.text = "✚";
+            QuarterFigureAnimator deadFigure = p.Root
+                .GetComponentInChildren<QuarterFigureAnimator>();
+            if (deadFigure != null) deadFigure.enabled = false;
             p.Root.localRotation = Quaternion.Euler(0, 0, 90);
             MinigameFx.Burst(_arena, p.Pos,
                 new Color(0.85f, 0.35f, 0.30f), 14, 200f);
@@ -2462,13 +2456,9 @@ namespace ThreeDragons.UI
                 _playerPos.y = Mathf.Clamp(_playerPos.y,
                     -ArenaH / 2f + 30, ArenaH / 2f - 30);
             }
-            Place(_playerRoot, _playerPos.x, _playerPos.y, 42, 42);
-            _playerRoot.localRotation = Quaternion.Euler(0, 0,
-                Mathf.Atan2(_playerFacing.y, _playerFacing.x) *
-                Mathf.Rad2Deg - 90f);
-            if (_playerLabel != null)
-                _playerLabel.rectTransform.localRotation =
-                    Quaternion.Inverse(_playerRoot.localRotation);
+            // 걷기 프레임·좌우 반전은 스프라이트 애니메이터가
+            // 이동 거리로 처리합니다(회전 없음, 깜빡임 없음).
+            Place(_playerRoot, _playerPos.x, _playerPos.y, 56, 76);
             RefreshAmbushPrompt();
         }
 
