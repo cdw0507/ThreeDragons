@@ -73,6 +73,23 @@ def portrait(oid, size):
         return Image.new("RGB", (size, size), (90, 80, 70))
 
 
+def virtual_portrait(pid, size):
+    """Actual male_/female_ virtual portrait (120 each in repo)."""
+    path = os.path.join(ROOT, "Assets/Resources/Commercial/VirtualPortraits",
+                        pid + ".img.b64.txt")
+    raw = base64.b64decode(open(path).read())
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    # Centre-top crop (face) then circular mask.
+    side = min(im.width, im.height)
+    left = (im.width - side)//2
+    im = im.crop((left, 0, left+side, side)).resize((size, size))
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size, size], fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(im, (0, 0), mask)
+    return out
+
+
 def buildings(c):
     imp, cult, com = c["importance"], c["cultivation"], c["commerce"]
     sec, train, dev = c["security"], c["training"], c["development"]
@@ -181,13 +198,28 @@ def token(img, d, x, y, name, oid=None, officer=False, female=False,
         d.text((cx, cy), "巡", font=font(24, True), fill="white", anchor="mm")
         label = name
     else:
-        d.ellipse([cx-r, cy-r, cx+r, cy+r],
-                  fill=(217,115,140) if female else (89,140,204),
+        # Civilian roles: merchant=amber ring + 상 badge,
+        # citizen female=pink, citizen male=blue; all use the
+        # actual virtual-portrait face (male_/female_ pools).
+        merchant = name.startswith("상인")
+        ring = (235,168,46) if merchant else \
+            (217,115,140) if female else (89,140,204)
+        d.ellipse([cx-r-3, cy-r-3, cx+r+3, cy+r+3], fill=ring,
                   outline="white", width=max(2, int(2*S)))
-        d.ellipse([cx-9*S, cy-18*S, cx+9*S, cy], fill="white")
-        d.pieslice([cx-16*S, cy-2*S, cx+16*S, cy+26*S], 180, 360, fill="white")
+        if oid:
+            img.alpha_composite(virtual_portrait(oid, r*2),
+                                (int(cx-r), int(cy-r)))
+            d = ImageDraw.Draw(img, "RGBA")
+        br = int(13*S)
+        bx, by = cx+r-2, cy-r+2
+        d.ellipse([bx-br, by-br, bx+br, by+br],
+                  fill=(140,82,13) if merchant else (41,71,107),
+                  outline="white", width=max(1, int(2*S)))
+        d.text((bx, by), "상" if merchant else "민",
+               font=font(14, True), fill="white", anchor="mm")
         label = name
-    d.rounded_rectangle([cx-42*S, cy+r+2, cx+42*S, cy+r+24*S], radius=6,
+    lw = 58 if name.startswith(("상인", "시민")) else 42
+    d.rounded_rectangle([cx-lw*S, cy+r+2, cx+lw*S, cy+r+24*S], radius=6,
                         fill=(0, 0, 0, 150))
     d.text((cx, cy+r+13*S), label, font=font(13, officer),
            fill="white", anchor="mm")
@@ -271,7 +303,7 @@ def render(c, filename):
         else:
             typ, x, y, name, oid = obj[:5]
             token(img, d, x, y, name, oid, officer=typ in ("officer", "player"),
-                  female=(typ == "female"), patrol=(typ == "patrol"),
+                  female=typ.endswith("female"), patrol=(typ == "patrol"),
                   player=(typ == "player"),
                   bubble=obj[6] if len(obj) > 6 else None)
             if typ == "player":
@@ -304,14 +336,16 @@ def render(c, filename):
 
 
 COMMON = [
-    ("female", -256, -150, "백성", None, 0, None),
-    ("male", -180, 55, "백성", None, 0, None),
-    ("female", 256, -40, "백성", None, 0, "도와주세요!"),
-    ("male", 330, 55, "백성", None, 0, None),
-    ("female", -520, -120, "백성", None, 0, None),
-    ("male", 520, 120, "백성", None, 0, None),
-    ("female", 80, -218, "백성", None, 0, None),
-    ("male", -80, -95, "백성", None, 0, None),
+    # 상인 남녀 각 1명(상가↔시장) + 시민 남 3·여 3(민가↔상가).
+    # 포트레잇은 가상 풀 male_/female_ 01~120 실제 얼굴.
+    ("merchant_male", 256, -40, "상인 왕복", "male_07", 0, None),
+    ("merchant_female", 330, 55, "상인 이옥", "female_12", 0, "도와주세요!"),
+    ("citizen_female", -256, -150, "시민 장란", "female_23", 0, None),
+    ("citizen_male", -180, 55, "시민 조평", "male_31", 0, None),
+    ("citizen_female", -500, -150, "시민 손영", "female_45", 0, None),
+    ("citizen_male", 545, -95, "시민 주창", "male_52", 0, None),
+    ("citizen_female", 80, -218, "시민 오연", "female_68", 0, None),
+    ("citizen_male", -80, -95, "시민 정량", "male_84", 0, None),
 ]
 PATROLS6 = [
     ("patrol", -256, 220, "순찰병", None, 0, None),
@@ -324,7 +358,7 @@ PATROLS6 = [
 
 SCENES = [
     dict(title="대도시 · 낙양 (수도) — 발전도 95",
-         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 장수/민간인 활보",
+         subtitle="개간 90 · 상업 92 · 치안 88 · 훈련 85 · 민심 82 · 순찰 6명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
          importance=5, capital=True, template="capital", water=True, seed=11,
          cultivation=90, commerce=92, security=88, training=85,
          development=95, morale=82, troops=12000, landmark="백마사",
@@ -337,7 +371,7 @@ SCENES = [
                  ("officer", 402, -218, "서황", "xu_huang", 0, None)]
                 + COMMON + PATROLS6),
     dict(title="중도시 · 하내 — 발전도 55",
-         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 장수/민간인 활보",
+         subtitle="개간 55 · 상업 52 · 치안 55 · 훈련 50 · 민심 62 · 순찰 4명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
          importance=3, capital=False, template="plain", water=True, seed=22,
          cultivation=55, commerce=52, security=55, training=50,
          development=55, morale=62, troops=4500,
@@ -348,7 +382,7 @@ SCENES = [
                  ("officer", 402, -95, "미축", "mi_zhu", 0, None)]
                 + COMMON[:7] + PATROLS6[:4]),
     dict(title="소도시 · 삭방 (변경) — 발전도 22",
-         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 장수/민간인 활보",
+         subtitle="개간 25 · 상업 20 · 치안 30 · 훈련 35 · 민심 48 · 순찰 3명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보",
          importance=2, capital=False, template="frontier", water=True,
          mountains=True, seed=33, cultivation=25, commerce=20, security=30,
          training=35, development=22, morale=48, troops=1200,
@@ -379,7 +413,7 @@ for _season, _label, _months in [
     _scene = copy.deepcopy(SCENES[1])
     _scene["season"] = _season
     _scene["title"] = f"계절 · 하내 {_label} — 발전도 55"
-    _scene["subtitle"] = _months + " · 순찰 4명 · 장수/민간인 활보"
+    _scene["subtitle"] = _months + " · 순찰 4명 · 장수·상인(상 배지)·시민 남녀(민 배지) 활보"
     SCENES.append(_scene)
 
 if __name__ == "__main__":

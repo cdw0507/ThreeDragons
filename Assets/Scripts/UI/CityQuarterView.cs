@@ -959,6 +959,8 @@ namespace ThreeDragons.UI
                 layout.Find(QuarterBuilding.Houses);
             QuarterBuildingLayout shops =
                 layout.Find(QuarterBuilding.Shops);
+            QuarterBuildingLayout market =
+                layout.Find(QuarterBuilding.Market);
             if (houses == null || shops == null) return;
             int idx = 0;
             foreach (CityCommoner commoner in options.Commoners)
@@ -968,10 +970,15 @@ namespace ThreeDragons.UI
                 // 출발·도착합니다(고정 오프셋은 큰 건물에서
                 // 출발점이 건물 확장 영역 안에 들어가 경로가
                 // 실패하고 대각선으로 건물을 가로질렀습니다).
-                Vector2 from = new Vector2(houses.Pos.x + lane,
-                    houses.Pos.y + houses.Size.y / 2f + 20f);
-                Vector2 to = new Vector2(shops.Pos.x + lane,
-                    shops.Pos.y - shops.Size.y / 2f - 20f);
+                // 상인은 상가↔시장, 시민은 민가↔상가를 오갑니다.
+                QuarterBuildingLayout startB = commoner.IsMerchant
+                    ? shops : houses;
+                QuarterBuildingLayout endB = commoner.IsMerchant
+                    ? (market ?? shops) : shops;
+                Vector2 from = new Vector2(startB.Pos.x + lane,
+                    startB.Pos.y + startB.Size.y / 2f + 20f);
+                Vector2 to = new Vector2(endB.Pos.x + lane,
+                    endB.Pos.y - endB.Size.y / 2f - 20f);
                 // 도로 그래프를 따라 이동합니다. 예전 직선 동선은
                 // 민가→상가 사이 창고/병영 건물을 가로질렀습니다.
                 var pointList = new List<Vector2> { from };
@@ -988,9 +995,12 @@ namespace ThreeDragons.UI
                 var points = pointList.ToArray();
                 RectTransform token = Panel(root,
                     "Commoner_" + idx,
-                    commoner.Female
-                        ? new Color(0.85f, 0.45f, 0.55f, 0.95f)
-                        : new Color(0.35f, 0.55f, 0.80f, 0.95f));
+                    // 상인=호박색, 시민 여=분홍, 시민 남=파랑
+                    commoner.IsMerchant
+                        ? new Color(0.92f, 0.66f, 0.18f, 0.97f)
+                        : commoner.Female
+                            ? new Color(0.85f, 0.45f, 0.55f, 0.95f)
+                            : new Color(0.35f, 0.55f, 0.80f, 0.95f));
                 Place(token, from.x, from.y, 58f, 58f);
                 Image tokenImg = token.GetComponent<Image>();
                 if (tokenImg != null)
@@ -999,29 +1009,12 @@ namespace ThreeDragons.UI
                     tokenImg.raycastTarget =
                         options.OnCommonerClick != null;
                 }
-                if (commoner.Female)
                 {
-                    var profile = new CommonWomanProfile
-                    {
-                        FaceSeed = commoner.FaceSeed,
-                        Charm = commoner.Charm,
-                        Intelligence = commoner.Intelligence,
-                        Politics = commoner.Politics,
-                        Housekeeping = commoner.Housekeeping,
-                    };
-                    CommonWomanPortraitView portrait =
-                        CommonWomanPortraitView.Create(
-                            token, 50f, profile);
-                    Place(portrait.GetComponent<RectTransform>(),
-                        0, 0, 50f, 50f);
-                }
-                else
-                {
-                    string pid = "male_" +
-                        (commoner.FaceSeed % 120 + 1)
-                            .ToString("00");
+                    // 상인·시민 남녀 모두 가상 포트레잇 풀
+                    // (male_01~120 / female_01~120) 실제 얼굴 사용.
                     Sprite sprite = ArtLoader.LoadSprite(
-                        "Commercial/VirtualPortraits/" + pid);
+                        "Commercial/VirtualPortraits/" +
+                        commoner.PortraitId);
                     if (sprite != null)
                     {
                         RectTransform face = Panel(token, "Face",
@@ -1043,18 +1036,41 @@ namespace ThreeDragons.UI
                         Place(glyph.rectTransform, 0, 0, 54f, 54f);
                         glyph.raycastTarget = false;
                     }
+                    // 역할 배지: 상인=상, 시민=민 (오른쪽 위)
+                    RectTransform badge = Panel(token, "RoleBadge",
+                        commoner.IsMerchant
+                            ? new Color(0.55f, 0.32f, 0.05f, 0.97f)
+                            : new Color(0.16f, 0.28f, 0.42f, 0.95f));
+                    Place(badge, 24f, 24f, 24f, 24f);
+                    Image badgeImg = badge.GetComponent<Image>();
+                    if (badgeImg != null)
+                    {
+                        badgeImg.sprite = UiFactory.CircleSprite();
+                        badgeImg.raycastTarget = false;
+                    }
+                    Text badgeText = UiFactory.CreateText(badge,
+                        "Role", L.IsEnglish
+                            ? (commoner.IsMerchant ? "M" : "C")
+                            : (commoner.IsMerchant ? "상" : "민"),
+                        14, Color.white, TextAnchor.MiddleCenter);
+                    badgeText.fontStyle = FontStyle.Bold;
+                    Place(badgeText.rectTransform, 0, 0, 24f, 24f);
+                    badgeText.raycastTarget = false;
                 }
                 Text name = UiFactory.CreateText(token, "Name",
-                    L.IsEnglish ? commoner.NameEn
-                                : commoner.NameKo,
+                    (L.IsEnglish
+                        ? (commoner.IsMerchant ? "Merchant " : "Citizen ")
+                        : (commoner.IsMerchant ? "상인 " : "시민 ")) +
+                    (L.IsEnglish ? commoner.NameEn
+                                 : commoner.NameKo),
                     14, Color.white, TextAnchor.MiddleCenter);
                 name.fontStyle = FontStyle.Bold;
-                Place(name.rectTransform, 0, -40f, 110f, 22f);
+                Place(name.rectTransform, 0, -40f, 132f, 22f);
                 name.raycastTarget = false;
                 // 이름표 배경
                 RectTransform nameBg = Panel(token, "NameBg",
                     new Color(0f, 0f, 0f, 0.45f));
-                Place(nameBg, 0, -40f, 92f, 22f);
+                Place(nameBg, 0, -40f, 124f, 22f);
                 nameBg.SetSiblingIndex(
                     name.rectTransform.GetSiblingIndex());
                 name.rectTransform.SetAsLastSibling();

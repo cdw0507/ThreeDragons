@@ -1658,9 +1658,12 @@ namespace ThreeDragons.UI
                     _state.PlayerFactionId, commoner.FactionId);
 
             Text title = UiFactory.CreateText(card, "Title",
-                (commoner.Female ? "👩 " : "👨 ") +
+                (commoner.IsMerchant ? "🧮 " :
+                    commoner.Female ? "👩 " : "👨 ") +
                 L.Get(atOffice ? "commoner_office_title"
-                               : "commoner_title"),
+                    : commoner.IsMerchant
+                        ? "commoner_merchant_title"
+                        : "commoner_citizen_title"),
                 27, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
             title.fontStyle = FontStyle.Bold;
@@ -1712,8 +1715,13 @@ namespace ThreeDragons.UI
                 L.F("commoner_body",
                     L.IsEnglish ? commoner.NameEn
                                 : commoner.NameKo,
-                    L.Get(commoner.Female ? "commoner_female"
-                                          : "commoner_male"),
+                    L.Get(commoner.IsMerchant
+                        ? (commoner.Female
+                            ? "commoner_merchant_female"
+                            : "commoner_merchant_male")
+                        : (commoner.Female
+                            ? "commoner_female"
+                            : "commoner_male")),
                     commoner.Gold, patrol,
                     commoner.Charm, commoner.Intelligence,
                     commoner.Politics, commoner.Housekeeping) +

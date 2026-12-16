@@ -59,6 +59,20 @@ namespace ThreeDragons.Core
         public string CityId = "";
         public string FactionId = "";
         public bool Female;
+        // merchant(상인) / citizen(시민). 도시 표시에서 토큰 색·
+        // 배지·동선(상인: 상가↔시장, 시민: 민가↔상가)이 갈립니다.
+        public string Role = "citizen";
+        public bool IsMerchant { get { return Role == "merchant"; } }
+        // 남녀 가상 포트레잇 풀(각 120종)에서 FaceSeed로 고정 선택.
+        public string PortraitId
+        {
+            get
+            {
+                int n = ((FaceSeed % 120) + 120) % 120 + 1;
+                return (Female ? "female_" : "male_") +
+                    n.ToString("00");
+            }
+        }
         public string NameKo = "";
         public string NameEn = "";
         public string FamilyNameKo = "";
@@ -539,8 +553,9 @@ namespace ThreeDragons.Core
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 
-        /// <summary>이번 달 도시 쿼터뷰 일반 백성 8명(남녀 섞임,
-        /// 결정적 생성). 이미 약탈한 백성은 제외합니다.</summary>
+        /// <summary>이번 달 도시 쿼터뷰 민간인 8명(상인 남녀 각
+        /// 1명 + 시민 남자 3명·여자 3명, 결정적 생성). 이미
+        /// 약탈한 민간인은 제외합니다.</summary>
         public static List<CityCommoner> CityCommoners(
             GameState state, string cityId)
         {
@@ -556,7 +571,13 @@ namespace ThreeDragons.Core
                     state.TurnCount + "|" + i;
                 if (state.RaidedTaxCaravans.Contains(id)) continue;
                 int h = Hash(id);
-                bool female = ((h >> 3) + i) % 2 == 0;
+                // 구성 고정: 0=상인 남, 1=상인 여, 2~4=시민 남,
+                // 5~7=시민 여. 도시·턴 해시로 시작 위치만 돌려
+                // 매번 같은 자리에 같은 역할이 서지 않게 합니다.
+                int slot = (i + (Hash(cityId + "|" +
+                    state.TurnCount) % 8)) % 8;
+                bool merchant = slot < 2;
+                bool female = slot == 1 || slot >= 5;
                 int si = h % SurnameKo.Length;
                 int gi = (h / 11) % WomanKo.Length;
                 var profile = CommonWomanProfile.Roll(
@@ -567,6 +588,7 @@ namespace ThreeDragons.Core
                     CityId = cityId,
                     FactionId = cs.OwnerFactionId,
                     Female = female,
+                    Role = merchant ? "merchant" : "citizen",
                     NameKo = SurnameKo[si] + (female
                         ? WomanKo[gi] : ManKo[(h / 11) % ManKo.Length]),
                     NameEn = (female ? WomanEn[gi]
@@ -575,7 +597,9 @@ namespace ThreeDragons.Core
                     FamilyNameKo = SurnameKo[si] + "가",
                     FamilyNameEn = SurnameEn[si] + " family",
                     FaceSeed = h % 100000 + 1,
-                    Gold = 10 + h % 50 + cs.Commerce / 3 +
+                    // 상인은 장사 밑천을 더 들고 다닙니다.
+                    Gold = (merchant ? 45 + cs.Commerce / 2 : 10) +
+                        h % 50 + cs.Commerce / 3 +
                         cs.Def.importance * 5,
                     // 관청(0,160)에서 가까울수록 순찰병이 많음.
                     // 이동 위상 기준 현재 위치로 근사하고, 클릭
@@ -584,8 +608,10 @@ namespace ThreeDragons.Core
                     GuardTroops = PatrolTroopsAt(state, cityId,
                         CommonerOfficeDistance(i, h), false),
                     Charm = profile.Charm,
-                    Intelligence = profile.Intelligence,
-                    Politics = profile.Politics,
+                    Intelligence = Math.Min(95,
+                        profile.Intelligence + (merchant ? 12 : 0)),
+                    Politics = Math.Min(95,
+                        profile.Politics + (merchant ? 8 : 0)),
                     Housekeeping = profile.Housekeeping,
                     Phase = (h % 100) / 100f,
                     Speed = 0.025f + (h % 20) / 1000f,
@@ -1060,8 +1086,10 @@ namespace ThreeDragons.Core
                     SinceTurn = state.TurnCount,
                     FaceSeed = caravan.FaceSeed,
                     Charm = profile.Charm,
-                    Intelligence = profile.Intelligence,
-                    Politics = profile.Politics,
+                    Intelligence = Math.Min(95,
+                        profile.Intelligence + (merchant ? 12 : 0)),
+                    Politics = Math.Min(95,
+                        profile.Politics + (merchant ? 8 : 0)),
                     Housekeeping = profile.Housekeeping,
                 });
             }
@@ -1087,8 +1115,10 @@ namespace ThreeDragons.Core
                     SinceTurn = state.TurnCount,
                     FaceSeed = caravan.FaceSeed,
                     Charm = profile.Charm,
-                    Intelligence = profile.Intelligence,
-                    Politics = profile.Politics,
+                    Intelligence = Math.Min(95,
+                        profile.Intelligence + (merchant ? 12 : 0)),
+                    Politics = Math.Min(95,
+                        profile.Politics + (merchant ? 8 : 0)),
                     Housekeeping = profile.Housekeeping,
                 });
             }
