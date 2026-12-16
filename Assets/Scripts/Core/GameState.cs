@@ -281,6 +281,9 @@ namespace ThreeDragons.Core
         public Dictionary<string, int> OfficerLifeBonusYears =
             new Dictionary<string, int>();
         // 주점 도박 빚 / 누적 도박 횟수(중독 단계 표시)
+        public readonly Dictionary<string, int> TroopMealRemainders = new Dictionary<string, int>();
+        public readonly Dictionary<string, TavernAccount> Taverns =
+            new Dictionary<string, TavernAccount>();
         public Dictionary<string, int> OfficerGamblingDebt =
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerGamblingPlays =

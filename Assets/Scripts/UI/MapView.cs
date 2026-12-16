@@ -2429,7 +2429,7 @@ namespace ThreeDragons.UI
                 new Vector2(1f, 1f), new Vector2(16f, -24f),
                 new Vector2(-16f, 36f), true);
             OfficerPortraitView portrait =
-                OfficerPortrait.Create(panel, enemy, 120f);
+                OfficerPortraits.Create(panel, enemy, 120f);
             if (portrait != null)
                 portrait.GetComponent<RectTransform>()
                     .anchoredPosition = new Vector2(0f, 105f);

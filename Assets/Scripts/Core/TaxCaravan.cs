@@ -543,6 +543,7 @@ namespace ThreeDragons.Core
                 return null;
             TaxCaravan caravan = result.Caravan;
             Officer actor = result.Actor;
+            if (choice == "servant" && !OfficerLife.HasRoom(state,actor.id)) choice = "release";
             var profile = new CommonWomanProfile
             {
                 FaceSeed = caravan.FaceSeed,

@@ -122,7 +122,7 @@ namespace ThreeDragons.UI
             UiFactory.FitModal(root, 0.9f, CommandKind.Management);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.09f, 0.16f, 0.98f);
-            MinigameFx.SparkleField(root, 26);
+            MinigameFx.SparkleField(root, new Color(1f, 0.85f, 0.4f), 26);
 
             Text title = UiFactory.CreateText(root, "Title",
                 L.F("juice_title",

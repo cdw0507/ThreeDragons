@@ -144,14 +144,7 @@ namespace ThreeDragons.UI
         private int ResidenceTier()
         {
             if (_state == null || _owner == null) return 0;
-            FactionState faction = _state.PlayerFaction;
-            if (faction != null &&
-                _owner.id == faction.RulerOfficerId) return 3;
-            if (_state.PlayerIsStrategist ||
-                _state.RankTierOf(_owner.id) >= 5) return 2;
-            if (_state.PlayerIsAdvisor ||
-                _state.RankTierOf(_owner.id) >= 3) return 1;
-            return 0;
+            return OfficerLife.HouseTier(_state, _owner.id);
         }
 
         private string RoleLabel()
@@ -169,6 +162,84 @@ namespace ThreeDragons.UI
             return _state.RankNameOf(_owner.id);
         }
 
+        private readonly System.Random _recommendRandom = new System.Random();
+
+        private void RosterButton(Transform root,string label,float x,float y,float width,Action click)
+        {
+            var b=UiFactory.CreateButton(root,"RosterAction",label,17,UiFactory.PanelLight,()=>click());
+            Place((RectTransform)b.transform,x,y,width,46);
+        }
+
+        private void ShowRoster(int page, Member chosen=null, string role=null)
+        {
+            Refresh();
+            var panel=UiFactory.CreateFullPanel(_content,"Household",new Color(.09f,.06f,.08f,1));
+            var list=BuildMembers().FindAll(m=>m.Servant!=null || m.Spouse!=null);
+            int pages=Math.Max(1,(list.Count+4)/5);
+            page=Math.Min(page,pages-1);
+            TextAt(panel,"Heading","인물 목록 · 가문 능력 비교    "+(page+1)+" / "+pages,
+                0,303,900,48,26,UiFactory.Accent,TextAnchor.MiddleCenter);
+            RosterButton(panel,"자택으로",495,304,160,Refresh);
+            for (int i=0;i<5 && page*5+i<list.Count;i++)
+            {
+                var m=list[page*5+i];
+                float y=222-78*i;
+                var portrait=CreatePortrait(panel,m,68);
+                Place(portrait,-510,y,68,68);
+                TextAt(panel,"Name",m.Name+" · "+m.Relation,-355,y,228,64,17,
+                    UiFactory.Accent,TextAnchor.MiddleCenter);
+                var sv=m.Servant ?? MarriageSystem.HouseholdProfile(_state,m.Spouse);
+                string stats=m.Stats;
+                if (sv!=null)
+                {
+                    var a=MarriageSystem.CandidateStats(sv);
+                    stats="매력 "+a.charm+"   지력 "+a.intelligence+"   정치 "+a.politics+
+                        "   가사 "+sv.Housekeeping+"    |    예상 통솔 "+a.leadership+"   무력 "+a.might;
+                    RosterButton(panel,"선택",490,y,144,()=>ShowRoster(page,m));
+                }
+                TextAt(panel,"Stats",stats,87,y,630,64,17,UiFactory.TextMain,TextAnchor.MiddleLeft);
+            }
+            if(page>0) RosterButton(panel,"이전",-490,-175,125,()=>ShowRoster(page-1));
+            if(page+1<pages) RosterButton(panel,"다음",490,-175,125,()=>ShowRoster(page+1));
+            if(chosen==null)
+            {
+                TextAt(panel,"Help",list.Count==0 ? "등록된 가족이 없습니다." :
+                    "인물을 선택해 관계 변경 또는 장수 추천을 진행하세요.",0,-185,810,60,18,
+                    UiFactory.TextMain,TextAnchor.MiddleCenter);
+                return;
+            }
+            var selected=chosen.Servant;
+            if(role==null)
+            {
+                TextAt(panel,"Selected",chosen.Name+" · "+chosen.Stats,0,-166,815,55,18,
+                    UiFactory.Accent,TextAnchor.MiddleCenter);
+                if(chosen.Kind!=MemberKind.Primary)
+                    RosterButton(panel,"정실",-369,-257,225,()=>ShowRoster(page,chosen,"primary"));
+                if(chosen.Kind!=MemberKind.Secondary)
+                    RosterButton(panel,"측실",-123,-257,225,()=>ShowRoster(page,chosen,"secondary"));
+                if(chosen.Servant==null)
+                    RosterButton(panel,"하인",123,-257,225,()=>ShowRoster(page,chosen,"servant"));
+                RosterButton(panel,"장수 추천",369,-257,225,()=>ShowRoster(page,chosen,"recommend"));
+                return;
+            }
+            bool ruler=_state.OfficerFaction.TryGetValue(_owner.id,out string faction) &&
+                _state.Factions.TryGetValue(faction,out FactionState f) && f.RulerOfficerId==_owner.id;
+            string prompt=role=="recommend" ? (ruler ? "군주 권한으로 직접 임명합니다." :
+                "군주 수락 확률 "+MarriageSystem.ApprovalChance(selected ?? MarriageSystem.HouseholdProfile(_state,chosen.Spouse))+"% · 거절 시 타국 재야 장수로 떠납니다.") :
+                role=="servant" ? "하인으로 변경합니다." :
+                role=="primary" && MarriageSystem.HasPrimary(_state,_owner.id) ?
+                    "정실로 맞이하면 기존 정실은 측실이 됩니다." : MarriageSystem.RankName(role)+"로 맞이합니다.";
+            TextAt(panel,"Confirm",chosen.Name+" · "+prompt+
+                (role=="recommend" ? "\n임명되거나 타국으로 떠나면 가문 명단에서 제외됩니다." : ""),
+                0,-177,820,84,18,UiFactory.Accent,TextAnchor.MiddleCenter);
+            RosterButton(panel,"확정",-145,-270,245,()=>{
+                _status=MarriageSystem.ChooseHouseholdRole(_state,_owner.id,selected,chosen.Spouse,role,_recommendRandom);
+                _selectedKey=null;
+                Refresh();
+            });
+            RosterButton(panel,"취소",145,-270,245,()=>ShowRoster(page,chosen));
+        }
+
         private void Refresh()
         {
             if (_content == null) return;
@@ -184,6 +255,8 @@ namespace ThreeDragons.UI
                 L.F("residence_title", cityName, ownerName),
                 0f, 322f, 980f, 42f, 30, UiFactory.Accent,
                 TextAnchor.MiddleCenter);
+            if (_owner != null)
+                RosterButton(_content,"인물 목록",492,321,176,()=>ShowRoster(0));
             title.fontStyle = FontStyle.Bold;
             int stamina = _owner != null
                 ? EconomyUnits.StaminaOf(_state, _owner.id) : 100;
@@ -192,7 +265,11 @@ namespace ThreeDragons.UI
                     L.Get("residence_tier_" + tier),
                     _owner != null
                         ? _state.PersonalGoldOf(_owner.id) : 0,
-                    stamina),
+                    stamina) + (_owner == null ? "" :
+                    " · 자택 " + (4-tier) + "품 · 하인 " +
+                    OfficerLife.ServantCount(_state,_owner.id) + "/" +
+                    OfficerLife.ServantLimit(_state,_owner.id) + " · 취사 " +
+                    OfficerLife.FedTroops(_state,_owner.id) + "명"),
                 0f, 282f, 1120f, 30f, 17, UiFactory.TextSub,
                 TextAnchor.MiddleCenter);
 
@@ -651,6 +728,9 @@ namespace ThreeDragons.UI
         private RectTransform CreatePortrait(Transform parent,
             Member member, float size)
         {
+            if (member.Servant!=null && !string.IsNullOrEmpty(member.Servant.OfficerId) &&
+                _state.Data.OfficerById.TryGetValue(member.Servant.OfficerId,out Officer former))
+                return OfficerPortraits.Create(parent,former,size).Rect;
             if (member.Spouse != null &&
                 !string.IsNullOrEmpty(member.Spouse.SpouseOfficerId))
             {

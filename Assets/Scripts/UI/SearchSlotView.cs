@@ -287,6 +287,7 @@ namespace ThreeDragons.UI
 
                 RectTransform strip = CreateStrip(window, i);
                 _strips[i] = strip;
+                ArcadeMetal.Create(window, strip: strip);
                 FillStrip(i, RandomColumn(), 3);
 
                 // 행 구분선

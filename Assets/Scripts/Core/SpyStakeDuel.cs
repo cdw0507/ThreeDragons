@@ -911,7 +911,7 @@ namespace ThreeDragons.Core
                     officerName, kindName,
                     string.Join("/", rankNames.ToArray())) + notes;
             }
-            else if (choice == "servant")
+            else if (choice == "servant" && OfficerLife.HasRoom(State,FamilyWinnerOfficerId,FamilyKind == "daughter_wife" ? 2 : 1))
             {
                 // 담보 가족 전원을 하인(가사 담당)으로 차지합니다.
                 var kinds = new List<string>();
@@ -1000,6 +1000,7 @@ namespace ThreeDragons.Core
 
         public static string FamilyKindName(string kind)
         {
+            if (kind == "hostess") return "주점 접객인";
             if (kind == "daughter") return L.Get("stake_family_daughter");
             if (kind == "wife") return L.Get("stake_family_wife");
             if (kind == "daughter_wife")
