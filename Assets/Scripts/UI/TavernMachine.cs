@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace ThreeDragons.UI
 {
-    public sealed class TavernMachine : MonoBehaviour, IPointerClickHandler,
+    public sealed class TavernMachine : MonoBehaviour, IPointerDownHandler, IPointerClickHandler,
         IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         private static readonly Color Brass = new Color(.88f,.56f,.17f,.9f);
@@ -50,7 +50,12 @@ namespace ThreeDragons.UI
         private int[,] _grid;
         private int[] _rates;
         private string _receipt;
-        private const float Tilt = 34;
+        // Orthographic view at 25 degrees above the tabletop.
+        private const float Tilt = 65;
+        private Transform _winner;
+        private float[] _multipliers;
+        private Color[] _colors;
+        private int _selected=-1;
         private const int Layer = 30;
         public bool Busy { get; private set; }
         public bool Jackpot => _jackpot;
@@ -62,6 +67,46 @@ namespace ThreeDragons.UI
         {
             _tier=tier;
             _play = play;
+            BuildCamera();
+            _slot = Node(_stage, "Cabinet");
+            BuildSlot();
+            BuildWheel();
+            BuildMoney();
+            BuildLights();
+            _tray=Label("Collected",16,440,32);
+            _tray.rectTransform.anchoredPosition=new Vector2(-38,-309);
+            _tray.gameObject.AddComponent<Outline>();
+            _tray.color=new Color(1,.95f,.72f);
+            ShowTray(0);
+            _meter = Label("Payout", 21, 500, 40);
+            SetWheel(false);
+        }
+
+        internal void InitializeCommerce(float[] payouts,Color[] colors)
+        {
+            _multipliers=payouts;
+            _colors=colors;
+            _tier=1;
+            _roulette=true;
+            BuildCamera();
+            BuildWheel();
+        }
+
+        internal void CommerceFrame(float angle,float orbit,float progress,int selected)
+        {
+            _selected=selected;
+            PositionWheel(angle,orbit,Mathf.LerpUnclamped(282,180,progress));
+            _dirty=true;
+        }
+
+        internal Vector2 PocketPosition(int index)
+        {
+            Vector3 local=TavernMesh.Polar(_angle+index*30)*180+Vector3.back*18;
+            return _wheel.localRotation*local;
+        }
+
+        private void BuildCamera()
+        {
             _metal = Own(new Material(Resources.Load<Shader>("TavernMetal")));
             _stage = new GameObject("Tavern miniature").transform;
             _stage.position = new Vector3(0, -20000, 0);
@@ -74,27 +119,15 @@ namespace ThreeDragons.UI
             _camera.nearClipPlane=400;
             _camera.farClipPlane=1750;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(.08f,.047f,.055f);
+            _camera.backgroundColor = new Color(.08f,.047f,.055f,0);
             _camera.cullingMask = 1 << Layer;
             _camera.useOcclusionCulling = false;
             _camera.allowHDR = false;
             _target = new RenderTexture(720,660,16);
             _camera.targetTexture = _target;
             GetComponent<RawImage>().texture = _target;
-            _slot = Node(_stage, "Cabinet");
             _wheel = Node(_stage, "Table");
             _wheel.localRotation = Quaternion.Euler(Tilt,0,0);
-            BuildSlot();
-            BuildWheel();
-            BuildMoney();
-            BuildLights();
-            _tray=Label("Collected",16,440,32);
-            _tray.rectTransform.anchoredPosition=new Vector2(-38,-309);
-            _tray.gameObject.AddComponent<Outline>();
-            _tray.color=new Color(1,.95f,.72f);
-            ShowTray(0);
-            _meter = Label("Payout", 21, 500, 40);
-            SetWheel(false);
         }
 
         private T Own<T>(T resource) where T : UnityEngine.Object
@@ -248,12 +281,26 @@ namespace ThreeDragons.UI
             var m = new TavernMesh();
             Vector3 o = Vector3.zero;
             m.Band(o,0,35,338,35,Wood);
+            m.Band(o,288,92,274,116,Ink);
+            m.Band(o,274,116,279,124,Trim);
+            m.Band(o,279,124,282,137,Wood);
+            m.Band(o,282,137,287,142,Gold);
+            m.Band(o,287,142,0,142,Bronze);
             m.Band(o,338,35,338,87,Bronze);
             m.Band(o,338,87,344,94,Brass);
             m.Band(o,296,4,321,-28,Wood);
             m.Band(o,321,-28,335,-31,Trim);
             m.Band(o,335,-31,344,-20,Brass);
-            m.Band(o,344,-20,344,94,Wood);
+            m.Band(o,344,-20,344,0,Ink);
+            m.Band(o,344,0,344,5,Trim);
+            m.Band(o,344,5,344,70,Wood);
+            m.Band(o,344,70,344,76,Trim);
+            m.Band(o,344,76,344,90,Ink);
+            m.Band(o,344,90,341,94,Trim);
+            for(int i=0;i<48;i++){
+                Vector3 stud=TavernMesh.Polar(i*7.5f)*344+Vector3.forward*38;
+                m.Orb(stud,i%4==0?7:3,i%4==0?Gold:Bronze,6);
+            }
             m.Band(o,266,-5,296,4,_tier==0 ? Wood : Jade);
             if (_tier>0)
                 for (int j=0;j<36;j+=_tier==1 ? 3 : 1)
@@ -268,12 +315,14 @@ namespace ThreeDragons.UI
             for (int i = 0; i < 12; i++)
             {
                 float a = i*30-15;
-                Color paint = i == 0 ? Jade : i%2 == 0 ? Ink : Red;
+                Color paint = _colors!=null?_colors[i]:i == 0 ? Jade : i%2 == 0 ? Ink : Red;
                 m.Band(o,142,0,263,0,paint,a,30,10);
                 m.Band(o,142,-3,263,-3,Brass,a,1,1);
                 m.Band(o,211,0,214,-3,Gold,a,30,10);
                 m.Band(o,144,-8,210,-8,Gold,a,1.4f,1);
-                _numbers[i] = Label((i+1).ToString(),26,66,38);
+                string text=_multipliers==null?(i+1).ToString():_multipliers[i]==0?"0":"×"+_multipliers[i].ToString("0.#");
+                _numbers[i]=Label(text,_multipliers==null?21:18,70,30);
+                _numbers[i].gameObject.AddComponent<Outline>().effectColor=new Color(.05f,.02f,.01f,.85f);
             }
             m.Band(o,0,-67,138,-4,_tier==0 ? Wood : Jade);
             if (_tier==2)
@@ -281,18 +330,18 @@ namespace ThreeDragons.UI
                     m.Band(o,42,-52,131,-10,j%2==0 ? Gold : Brass,j*15,3,2);
             m.Band(o,138,-4,145,-9,Brass);
             m.Band(o,145,-9,148,0,Gold);
-            m.Band(o,0,-99,24,-95,Gold);
-            m.Band(o,24,-95,38,-47,Bronze);
-            m.Box(0,0,-96,189,12,12,Brass);
-            m.Box(0,0,-96,12,189,12,Brass);
-            for (int i=0; i<4; i++)
-                m.Orb(TavernMesh.Polar(i*90)*94 + Vector3.back*96,14,Gold,10);
-            m.Orb(Vector3.back*108,24,Gold);
+            m.Band(o,36,-49,28,-57,Bronze);
+            m.Band(o,28,-57,28,-63,Brass);
+            m.Band(o,28,-63,17,-67,Gold);
+            m.Orb(Vector3.back*66,12,Gold);
             _rotor = Part(_wheel,"Rotor",Own(m.Build()));
             m = new TavernMesh();
-            m.Orb(o,16,Color.white);
+            m.Band(o,148,-11,210,-11,Gold,-14,28,12);
+            _winner=Part(_rotor,"Winning pocket",Own(m.Build()));
+            m=new TavernMesh();
+            m.Orb(o,15,new Color(1,1,1,.28f));
             _ball = Part(_wheel,"Pearl",Own(m.Build()));
-            PositionWheel(0,90,282);
+            PositionWheel(0,23,282);
         }
 
         private void PositionWheel(float angle, float orbit, float radius)
@@ -300,11 +349,16 @@ namespace ThreeDragons.UI
             _angle = angle;
             _orbit = orbit;
             _rotor.localRotation = Quaternion.Euler(0,0,angle);
-            _ball.localPosition = TavernMesh.Polar(orbit)*radius + Vector3.back*18;
+            _winner.gameObject.SetActive(_selected>=0);
+            if(_selected>=0)_winner.localRotation=Quaternion.Euler(0,0,_selected*30);
+            float drop=Mathf.InverseLerp(280,180,radius);
+            float bounce=Mathf.Sin(Mathf.PI*drop)*Mathf.Abs(Mathf.Sin(orbit*Mathf.Deg2Rad*6))*13;
+            _ball.localPosition=TavernMesh.Polar(orbit)*radius+Vector3.back*(22+bounce);
             for (int i=0; i<12; i++)
             {
                 Vector3 p = TavernMesh.Polar(angle+i*30)*238;
                 _numbers[i].rectTransform.anchoredPosition = _wheel.localRotation * p;
+                _numbers[i].color=i==_selected?Gold:Color.white;
             }
         }
 
@@ -377,6 +431,7 @@ namespace ThreeDragons.UI
             if (Busy) return;
             _roulette = wheel;
             _camera.orthographic=wheel;
+            _camera.backgroundColor=new Color(.08f,.047f,.055f,wheel?0:1);
             if(!wheel)_camera.fieldOfView=2*Mathf.Rad2Deg*Mathf.Atan(330f/852f);
             _tray.enabled=!wheel;
             _jackpot=false;
@@ -386,7 +441,7 @@ namespace ThreeDragons.UI
             _wheel.gameObject.SetActive(wheel);
             foreach (Text n in _numbers) n.enabled = wheel;
             _meter.rectTransform.anchoredPosition = wheel
-                ? new Vector2(0,-301) : new Vector2(-36,259);
+                ? new Vector2(0,-270) : new Vector2(-36,259);
             _meter.text = wheel ? "1 – 12" : "가로 3줄 균등 베팅   ·   레버를 당기세요";
             _meter.color = Gold;
             _pull = 0;
@@ -450,7 +505,7 @@ namespace ThreeDragons.UI
         }
 
         public void Spin(int[,] grid, int[] rates, int pocket, int bet, int paid,
-            int repaid,int balanceAfterStake, Action reveal)
+            int repaid,int balanceAfterStake, Action reveal, int intel=0, Action<int> settle=null)
         {
             if(Busy)return;
             ClearLines();
@@ -460,25 +515,74 @@ namespace ThreeDragons.UI
             _revealed = false;
             _dragging = false;
             _reveal = reveal;
+            _settle=settle;
+            _window=BrakeWindow(intel);
+            _braked=0;
+            if(!_roulette)for(int col=0;col<3;col++){
+                nextSymbol[col]=reelRandom.Next(_paints.Length);
+                _faces[col,10].sharedMaterial=_paints[nextSymbol[col]];
+            }
+            _pocket=pocket;
             _time = 0;
             _stops = _sounded = 0;
             _grid = grid;
             _rates = rates;
+            Receipt(bet,paid,repaid);
+            _initialPull = _pull;
+            _startAngle = Mathf.Repeat(_angle,360);
+            _orbitStart = Mathf.Repeat(_orbit,360);
+            _selected=-1;
+            _finish = _startAngle + 720 + Mathf.Repeat(270-pocket*30-_startAngle,360);
+            _meter.text = _withdraw>0
+                ? (L.IsEnglish?"From tray   −":"기계에서 판돈으로   −")+_withdraw.ToString("N0") : "•••";
+        }
+
+        internal void Receipt(int bet,int paid,int repaid)
+        {
             _paid = Math.Max(0,paid-repaid);
-            _jackpot=!_roulette && _paid>0 && Array.Exists(rates,rate=>rate>=8);
+            _jackpot=!_roulette && _paid>0 && Array.Exists(_rates,rate=>rate>=8);
             _kind = bet >= 200 ? 2 : bet >= 50 ? 1 : 0;
             // The mesh count is symbolic; the caption keeps the exact net receipts.
             _pieces=_roulette||_paid==0?0:_jackpot?104:
                 Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(_paid)*1.7f),1,34);
-            _initialPull = _pull;
-            _startAngle = Mathf.Repeat(_angle,360);
-            _orbitStart = Mathf.Repeat(_orbit,360);
-            _finish = _startAngle + 720 + Mathf.Repeat(270-pocket*30-_startAngle,360);
-            _meter.text = _withdraw>0
-                ? (L.IsEnglish?"From tray   −":"기계에서 판돈으로   −")+_withdraw.ToString("N0") : "•••";
-            _receipt = (_roulette ? (pocket+1) + "번   " : "")
+            _receipt = (_roulette ? (_pocket+1) + "번   " : "")
                 + "×" + (paid/(double)bet).ToString("0.##") + "   지급 " + paid.ToString("N0")
                 + (repaid > 0 ? "   상환 " + repaid + "   수령 " + _paid : "");
+        }
+
+        Action<int> _settle;
+        int _braked,_pocket;
+        float _window;
+        readonly int[] nextSymbol=new int[3];
+        readonly System.Random reelRandom=new System.Random();
+        readonly float[] brakeAt=new float[3];
+        internal static float BrakeWindow(int stat)=> .10f+.0016f*Mathf.Clamp(stat,0,120);
+        static float Stop(int col)=>1.619f+col*.36f;
+
+        int Target()
+        {
+            if(_settle==null)return -1;
+            for(int i=0;i<(_roulette?1:3);i++){
+                float left=(_roulette?2.90f:Stop(i)-.30f)-_time;
+                if(left>=0 && left<=_window && (_braked&(1<<i))==0)return i;
+            }
+            return -1;
+        }
+
+        void Brake(int col)
+        {
+            if(col<0)return;
+            _braked|=1<<col;
+            brakeAt[col]=_time;
+            if(_roulette)_pocket=(_pocket+1)%12;
+            else{
+                // At 690 degrees the visible faces are 0, 11 and 10.
+                _grid[0,col]=_grid[1,col];
+                _grid[1,col]=_grid[2,col];
+                _grid[2,col]=nextSymbol[col];
+            }
+            _meter.text="제동 성공";
+            SoundManager.Ensure().PlaySfx("clunk");
         }
 
         private float _orbitStart;
@@ -491,6 +595,8 @@ namespace ThreeDragons.UI
             float drop = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f,.94f,t));
             float lockIn = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,t));
             orbit += Mathf.DeltaAngle(orbit,270+angle-_finish)*lockIn;
+            if(_braked!=0)orbit+=30*Mathf.SmoothStep(0,1,Mathf.InverseLerp(brakeAt[0],3.2f,_time));
+            if(t>=1)_selected=_pocket;
             PositionWheel(angle,orbit,Mathf.Lerp(282,180,drop));
         }
 
@@ -503,6 +609,12 @@ namespace ThreeDragons.UI
                 float t = Mathf.Clamp01((_time-.159f)/(1.46f+col*.36f));
                 float ease = t*t*(3-2*t);
                 float degrees = 720*ease;
+                if((_braked&(1<<col))!=0){
+                    float start=(brakeAt[col]-.159f)/(1.46f+col*.36f);
+                    float from=720*start*start*(3-2*start);
+                    float remain=1-Mathf.InverseLerp(brakeAt[col],Stop(col),_time);
+                    degrees=Mathf.Lerp(690,from,remain*remain);
+                }
                 _drums[col].localRotation = Quaternion.Euler(-degrees,0,0);
                 if (_stops == col && degrees >= 134)
                 {
@@ -567,7 +679,12 @@ namespace ThreeDragons.UI
         {
             if (Busy)
             {
-                _time += Time.unscaledDeltaTime;
+                int target=Target();
+                if(target>=0){
+                    _meter.text=(_roulette?"룰렛":(target+1)+"열")+" 제동 · 터치 / SPACE";
+                    if(Input.GetKeyDown(KeyCode.Space))Brake(target);
+                }else if(_settle!=null && _time>.85f)_meter.text="•••";
+                _time += Time.unscaledDeltaTime*(target>=0?.55f:1f);
                 if(_withdraw>0)DrawWithdrawal(_time);
                 float duration = _roulette ? 3.2f : 2.34f;
                 if (!_revealed)
@@ -576,6 +693,9 @@ namespace ThreeDragons.UI
                     else TurnReels();
                     if (_time >= duration)
                     {
+                        var settle=_settle;
+                        _settle=null;
+                        settle?.Invoke(_pocket);
                         _revealed = true;
                         _meter.text = _receipt;
                         if (!_roulette)
@@ -611,7 +731,7 @@ namespace ThreeDragons.UI
                 Illuminate();
                 _nextLight=Time.unscaledTime+1f/20;
             }
-            _arm.localRotation = Quaternion.Euler(-8-126*_pull,12,0);
+            if(_arm)_arm.localRotation = Quaternion.Euler(-8-126*_pull,12,0);
             _camera.Render();
             _dirty = false;
         }
@@ -632,9 +752,16 @@ namespace ThreeDragons.UI
             return Mathf.Abs(p.x-knob.x)<49 && p.y>knob.y-94 && p.y<knob.y+45;
         }
 
+        public void OnPointerDown(PointerEventData e)
+        {
+            if(!Busy)return;
+            e.eligibleForClick=false;
+            Brake(Target());
+        }
+
         public void OnPointerClick(PointerEventData e)
         {
-            if (OnHandle(e) && !e.dragging) _play();
+            if (_play!=null && OnHandle(e) && !e.dragging) _play();
         }
 
         public void OnBeginDrag(PointerEventData e)
@@ -662,7 +789,7 @@ namespace ThreeDragons.UI
         private void OnDestroy()
         {
             if (_camera != null) _camera.targetTexture = null;
-            if (_stage != null) Destroy(_stage.gameObject);
+            if (_stage != null) { _stage.gameObject.SetActive(false); Destroy(_stage.gameObject); }
             if (_target != null) { _target.Release(); Destroy(_target); }
             foreach (var resource in _resources) Destroy(resource);
         }

@@ -71,7 +71,9 @@ namespace ThreeDragons.UI
             }
             list.Sort((a, b) =>
                 GameState.TotalStats(b).CompareTo(GameState.TotalStats(a)));
-            if (_tavern && _state.PlayerOfficer != null &&
+            var ruler=_state.RulerOf(_state.PlayerFactionId);
+            if(ruler!=null && (list.Remove(ruler)||(_venue!=0 && _state.PlayerOfficer==null && !_state.DeadOfficers.Contains(ruler.id) && !_state.PrisonerOf.ContainsKey(ruler.id))))list.Insert(0,ruler);
+            if (_state.PlayerOfficer != null && (_venue!=0 || list.Contains(_state.PlayerOfficer)) &&
                 !_state.DeadOfficers.Contains(_state.PlayerOfficerId) &&
                 !_state.PrisonerOf.ContainsKey(_state.PlayerOfficerId))
             {
@@ -95,13 +97,13 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
-            if (_tavern)
+            if (_venue!=0)
             {
                 BuildInn(root, own.Count > 0 ? own[0] : null);
                 return;
             }
             UiFactory.RegisterModal(root);
-            root=TavernRoom.Facility(root,_venue,Close);
+            root=TavernRoom.Facility(root,_venue,Close,own.Count>0?own[0]:null);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.09f, 0.07f, 0.98f);
 
@@ -132,13 +134,10 @@ namespace ThreeDragons.UI
 
         private void Refresh()
         {
-            if (_tavern) { RefreshInn(); return; }
+            if (_venue!=0) { RefreshInn(); return; }
             ClearRows();
-            _title.text = L.F(_venue == 1 ? "life_tavern_title"
-                : _venue == 2 ? "life_academy_title"
-                : "life_market_title", L.Name(_city));
-            if (_venue == 2) RefreshAcademy();
-            else RefreshMarket();
+            _title.text = L.F("life_market_title", L.Name(_city));
+            RefreshMarket();
             if(!_listRoot.gameObject.activeInHierarchy){_animateRows=false;return;}
             if (_animateRows)
             {
@@ -344,7 +343,6 @@ namespace ThreeDragons.UI
             public Officer Officer;
             public string Note;
             public bool Recruitable;
-            // 주점에 방문 중인 장수만 술을 살 수 있습니다.
             public bool IsVisitor;
             public string VisitReason;
             public int VisitExpireTurn;
@@ -451,14 +449,14 @@ namespace ThreeDragons.UI
             AddActionButton(L.Get("life_talk"), by, () =>
             {
                 OfficerLife.AddAffinity(_state, talkerId, _selectedId, 2);
-                _status.text = L.F("life_talked", L.Name(target));
+                SpeakTo(target);
                 SoundManager.Ensure().PlaySfx("chime");
-                Refresh();
             });
             by -= 48f;
             int targetDrunk = OfficerLife.DrunkLevel(_state,
                 _selectedId);
-            if(isVisitor) AddActionButton(L.F("life_drink_drunk", targetDrunk),
+            if(_venue==2)AddActionButton("도서 선물",by,()=>Gifts(target));
+            else AddActionButton(L.F("life_drink_drunk", targetDrunk),
                 by, () =>
             {
                 int level = OfficerLife.BuyDrinkFor(_state,
@@ -494,6 +492,7 @@ namespace ThreeDragons.UI
                     _status.text = L.Get("life_no_personal_gold");
                     SoundManager.Ensure().PlaySfx("error");
                 }
+                if(level>=0)Dismiss();
                 Refresh();
             });
             by -= 48f;
@@ -566,175 +565,6 @@ namespace ThreeDragons.UI
         }
 
 
-        private void RefreshAcademy()
-        {
-            var own = OwnOfficersHere();
-            // 문관 성향 구매자를 우선합니다.
-            own.Sort((a, b) => OfficerLife.MartialLean(_state, a)
-                .CompareTo(OfficerLife.MartialLean(_state, b)));
-            if (_buyerId == null && own.Count > 0)
-                _buyerId = own[0].id;
-            Officer buyer = null;
-            if (_buyerId != null)
-                _state.Data.OfficerById.TryGetValue(_buyerId,
-                    out buyer);
-            _status.text = L.Get("life_academy_hint");
-            float y = 190f;
-            if (buyer != null)
-            {
-                if (own.Count > 1)
-                {
-                    Button cycle = UiFactory.CreateButton(_listRoot,
-                        "AcademyCycle", L.Get("life_change_buyer"),
-                        16, UiFactory.PanelLight, () =>
-                        {
-                            int i = own.FindIndex(
-                                o => o.id == _buyerId);
-                            _buyerId = own[(i + 1) % own.Count].id;
-                            Refresh();
-                        });
-                    Place(cycle.GetComponent<RectTransform>(),
-                        -260, y, 500, 40);
-                    _rows.Add(cycle.gameObject);
-                    y -= 52f;
-                }
-                int books = OfficerLife.BooksOf(_state, buyer.id);
-                string nextTitle = OfficerLife.NextBookTitle(
-                    _state, buyer.id);
-                Button buy = UiFactory.CreateButton(_listRoot,
-                    "BuyBook",
-                    L.F("life_buy_book",
-                        OfficerLife.BookCost(books), books,
-                        OfficerLife.BookCap,
-                        OfficerLife.BookBonusOf(_state, buyer.id),
-                        nextTitle) +
-                    " · " + L.Name(buyer) + " · " +
-                    L.F("status_personal_chip",
-                        _state.PersonalGoldOf(buyer.id)),
-                    17, new Color(0.16f, 0.24f, 0.24f), () =>
-                    {
-                        string msg = OfficerLife.BuyBook(
-                            _state, buyer.id);
-                        Refresh();
-                        _status.text = msg != null
-                            ? L.F("life_book_bought",
-                                OfficerLife.BooksOf(
-                                    _state, buyer.id),
-                                OfficerLife.BookBonusOf(
-                                    _state, buyer.id), nextTitle)
-                            : L.Get("life_book_cannot");
-                        if (msg != null)
-                            CoinFlightTo(new Vector2(0f, 120f));
-                        else
-                        {
-                            SoundManager.Ensure().PlaySfx("error");
-                            ShakeStatus();
-                        }
-                    });
-                Place(buy.GetComponent<RectTransform>(), 0, y,
-                    980, 46);
-                _rows.Add(buy.gameObject);
-                y -= 58f;
-                var ownedTitles = OfficerLife.BookTitlesOf(
-                    _state, buyer.id);
-                Text owned = UiFactory.CreateText(_listRoot,
-                    "OwnedBooks", ownedTitles.Count > 0
-                        ? L.F("life_owned_books", string.Join(
-                            ", ", ownedTitles.ToArray()))
-                        : L.Get("life_owned_books_none"),
-                    15, UiFactory.TextSub, TextAnchor.MiddleCenter);
-                Place(owned.rectTransform, 0, y - 14f, 980, 52);
-                _rows.Add(owned.gameObject);
-                y -= 66f;
-            }
-            var people = PeopleHere("academy");
-            string talkerId = own.Count > 0 ? own[0].id : null;
-            if (people.Count == 0)
-            {
-                Text empty = UiFactory.CreateText(_listRoot,
-                    "AcademyEmpty", L.Get("life_academy_empty"),
-                    18, UiFactory.TextSub, TextAnchor.MiddleCenter);
-                Place(empty.rectTransform, -140, y, 700, 40);
-                _rows.Add(empty.gameObject);
-                return;
-            }
-            foreach (PersonRow person in people)
-            {
-                PersonRow captured = person;
-                int affinity = talkerId != null
-                    ? OfficerLife.EffectiveAffinity(_state,
-                        talkerId, person.Officer.id) : 0;
-                var sharedBooks = talkerId != null
-                    ? OfficerLife.SharedBookTitles(_state,
-                        talkerId, person.Officer.id)
-                    : new System.Collections.Generic
-                        .List<string>();
-                string rowLabel = L.F("life_person_row",
-                    L.Name(person.Officer), person.Note,
-                    affinity) + (sharedBooks.Count > 0
-                        ? " · " + L.F("life_shared_book",
-                            sharedBooks[0]) : "");
-                Button row = UiFactory.CreateButton(_listRoot,
-                    "AcademyPerson_" + person.Officer.id,
-                    rowLabel, 17,
-                    _selectedId == person.Officer.id
-                        ? UiFactory.Accent
-                        : new Color(0.14f, 0.20f, 0.20f),
-                    () =>
-                    {
-                        _selectedId = captured.Officer.id;
-                        Refresh();
-                    });
-                Place(row.GetComponent<RectTransform>(), -140, y,
-                    700, 42);
-                _rows.Add(row.gameObject);
-                y -= 50f;
-                if (y < -180f) break;
-            }
-            if (_selectedId == null || talkerId == null) return;
-            Officer target;
-            if (!_state.Data.OfficerById.TryGetValue(_selectedId,
-                    out target)) return;
-            float by = 94f;
-            AddActionButton(L.Get("life_talk"), by, () =>
-            {
-                OfficerLife.AddAffinity(_state, talkerId,
-                    _selectedId, 2);
-                var shared = OfficerLife.SharedBookTitles(
-                    _state, talkerId, _selectedId);
-                _status.text = shared.Count > 0
-                    ? L.F("life_shared_book_talk", shared[0])
-                    : L.F("life_talked", L.Name(target));
-                if (shared.Count > 0)
-                    DialogueScroll.Show(
-                        GetComponent<RectTransform>(),
-                        new System.Collections.Generic
-                            .List<DialogueLine>
-                        {
-                            new DialogueLine(target,
-                                L.F("life_shared_book_talk",
-                                    shared[0])),
-                        });
-                SoundManager.Ensure().PlaySfx("chime");
-                Refresh();
-            });
-            by -= 48f;
-            by = AddGrudgeReconcileButton(talkerId, target, by);
-            if (people.Exists(p => p.Officer.id == _selectedId &&
-                    p.Recruitable))
-                AddActionButton(L.F("life_recruit",
-                    _state.RecruitCost(target)), by, () =>
-                {
-                    string msg = OfficerLife.TryTavernRecruit(
-                        _state, _state.PlayerFactionId,
-                        _selectedId, _city.id, talkerId, _rng);
-                    _status.text = msg ??
-                        L.Get("life_cannot_recruit");
-                    Refresh();
-                });
-        }
-
-        // 호감도 100이면 원한 한 단계 낮추기 선택지/힌트
         private float AddGrudgeReconcileButton(string talkerId,
             Officer target, float by)
         {
@@ -784,7 +614,7 @@ namespace ThreeDragons.UI
         {
             Button b = UiFactory.CreateButton(_listRoot, "Action_" + y,
                 label, 16, UiFactory.PanelLight, () => onClick());
-            Place(b.GetComponent<RectTransform>(), _tavern ? 0 : 420, y, _tavern ? 334 : 260, 46);
+            Place(b.GetComponent<RectTransform>(), _venue!=0 ? 0 : 420, y, _venue!=0 ? 334 : 260, 46);
             _rows.Add(b.gameObject);
         }
 

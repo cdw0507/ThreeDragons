@@ -12,6 +12,7 @@ namespace ThreeDragons.Core
         public bool DancerNext;
         public int Score(TavernStaffMember m) => m.Role=="dancer" ? DancerAffinity : Affinity;
         public bool Invited;
+        public long MachineNet;
     }
 
     [Serializable]
@@ -20,6 +21,36 @@ namespace ThreeDragons.Core
         public string CityId;
         public long Cash;
         public const int CoinsPerIngot = 100;
+        public string ManagerRival;
+        public int ManagerStake,ManagerRounds;
+        public bool Challenged=>!string.IsNullOrEmpty(ManagerRival);
+        public string Address(string id,string line)=>Owned && Owner==id?"주인님, "+line:line;
+
+        public bool Eligible(CityState city,string id)
+        {
+            return !Owned && !Pledged && !Challenged && Bond(id).MachineNet>=Price(city)/2;
+        }
+
+        public bool StartChallenge(CityState city,string id)
+        {
+            if(city.Id!=CityId || !Eligible(city,id))return false;
+            ManagerRival=id;
+            Cash=Price(city)/2;
+            ManagerStake=Limit(city);
+            ManagerRounds=0;
+            return true;
+        }
+
+        public bool FinishChallenge(string id,int remaining)
+        {
+            if(!Challenged || ManagerRival!=id || (Cash>0 && remaining>0))return false;
+            if(Cash==0)Owner=id;
+            ManagerRival=null;
+            ManagerStake=ManagerRounds=0;
+            Bond(id).MachineNet=0;
+            return true;
+        }
+
         public int DeedPrice;
         public int DeedLeft;
         public string Challenger;
@@ -40,7 +71,7 @@ namespace ThreeDragons.Core
             if (Bonds != null)
                 foreach (var b in Bonds)
                     if (b != null) result.Bonds.Add(new TavernBond {
-                        OfficerId = b.OfficerId, Affinity = b.Affinity, DancerAffinity=b.DancerAffinity, DancerNext=b.DancerNext, Invited = b.Invited });
+                        OfficerId = b.OfficerId, Affinity = b.Affinity, DancerAffinity=b.DancerAffinity, DancerNext=b.DancerNext, Invited = b.Invited, MachineNet=b.MachineNet });
             return result;
         }
 
@@ -94,7 +125,7 @@ namespace ThreeDragons.Core
 
         public bool Buy(GameState s, string id)
         {
-            if (Owned || Pledged || string.IsNullOrEmpty(id) ||
+            if (Owned || Challenged || Pledged || string.IsNullOrEmpty(id) ||
                 !s.Cities.TryGetValue(CityId,out CityState city) ||
                 !s.SpendPersonalGold(id,Price(city))) return false;
             Owner = id;
@@ -104,7 +135,7 @@ namespace ThreeDragons.Core
 
         public bool Pledge(string id, CityState city)
         {
-            if (Owned || Pledged || Cash != 0 || city.Id != CityId) return false;
+            if (Owned || Challenged || Pledged || Cash != 0 || city.Id != CityId) return false;
             Challenger = id;
             DeedPrice = DeedLeft = Price(city);
             return true;
@@ -112,7 +143,7 @@ namespace ThreeDragons.Core
 
         public bool CanPlay(string id)
         {
-            return !Owned && (!Pledged || Challenger == id) && (Cash > 0 || Pledged);
+            return !Owned && !Challenged && (!Pledged || Challenger == id) && (Cash > 0 || Pledged);
         }
 
         // 현금 배당과 담보 지분은 서로 중복 지급하지 않는다.
@@ -151,7 +182,7 @@ namespace ThreeDragons.Core
         public string Drink(GameState s, string id)
         {
             if (Owner != id && !s.SpendPersonalGold(id, 5)) return "술값 5금이 부족합니다.";
-            Recover(s,id,10);
+            Recover(s,id,EconomyUnits.CommandStaminaCost);
             return "술 한 잔 · 현재 기력 " + EconomyUnits.StaminaOf(s,id);
         }
 
@@ -212,7 +243,8 @@ namespace ThreeDragons.Core
 
         public bool Visit(GameState s,string id,TavernStaffMember m)
         {
-            if(!Current(s,m) || !s.SpendPersonalGold(id,VisitPrice(m)))return false;
+            if(!Current(s,m) || (Owner!=id && !s.SpendPersonalGold(id,VisitPrice(m))))return false;
+            Recover(s,id,m.Role=="dancer"?100:EconomyUnits.CommandStaminaCost);
             var bond=Bond(id);
             int score=Math.Min(100,bond.Score(m)+VisitGain);
             if(m.Role=="dancer")bond.DancerAffinity=score;

@@ -22,7 +22,7 @@ namespace ThreeDragons.UI
             var v=surface.AddComponent<LuoyangView>();
             v.panel=modal;v.state=s;v.inCell=true;
             v.BuildCell(wait,refresh);
-            if(Application.isMobilePlatform)v.stick=CityStick.Create(modal);
+            v.stick=CityStick.Create(modal);
             return v;
         }
 
@@ -72,14 +72,19 @@ namespace ThreeDragons.UI
                 var inmate=Place(other,body,paint);
                 inmate.localPosition=p;
                 inmate.localRotation=Quaternion.Euler(0,180,0);
+                AffinityHearts meter=null;
                 var b=Chip(L.Name(o),()=>{
+                    int before=OfficerLife.Affinity(state,id,other);
                     bool first=state.TalkInCustody(other);
+                    int after=OfficerLife.Affinity(state,id,other);
+                    if(before!=after)StartCoroutine(ShowBond(meter,before,after));
                     status.text=L.Name(o)+(first?T("  “밖에 나가면 술 한잔합시다.”","  “Let’s share a drink when we get out.”"):
                         T("  “이달에는 이야기를 충분히 나눴군요.”","  “Let’s talk again next month.”"))+
                         T("   친밀도 ","   Affinity ")+OfficerLife.Affinity(state,id,other);
                 },116);
                 b.navigation=new Navigation{mode=Navigation.Mode.None};
                 var r=(RectTransform)b.transform;
+                meter=new AffinityHearts(r,38);
                 r.anchoredPosition=ScreenPoint(p+V.up*2.3f);
                 var hit=UiFactory.CreatePanel(r,"Talk",Color.clear);
                 hit.sizeDelta=new Vector2(78,100);hit.anchoredPosition=Vector2.down*60;
@@ -96,6 +101,15 @@ namespace ThreeDragons.UI
                 Choice(T("거절하고 남기","Decline"),110,()=>{state.AnswerCustodyOffer(false);refresh();});
             }else Choice(T("한 달 보내기","Wait one month"),0,wait);
             eye.Render();
+        }
+
+        System.Collections.IEnumerator ShowBond(AffinityHearts meter,int before,int after)
+        {
+            for(float t=0;t<2.45f;t+=Time.unscaledDeltaTime){
+                meter.Show(Mathf.SmoothStep(before,after,t/.62f),t);
+                yield return null;
+            }
+            meter.Show(after,3);
         }
 
         void CellTap(PointerEventData e)

@@ -138,9 +138,8 @@ namespace ThreeDragons.Core
                 {
                     if (!s.OfficerFaction.TryGetValue(o.id,out var owner) || owner != f.Id ||
                         s.DeadOfficers.Contains(o.id) || s.PrisonerOf.ContainsKey(o.id) ||
-                        s.OfficerActedThisTurn(o.id) || s.IsOfficerAway(o.id) ||
+                        s.OfficerActedThisTurn(o.id) || !s.ReadyForMission(o.id) ||
                         EconomyUnits.IllnessOf(s,o.id)>0 ||
-                        EconomyUnits.StaminaOf(s,o.id)<=EconomyUnits.CommandStaminaCost ||
                         s.OfficerVisits.Exists(v=>v.OfficerId==o.id && v.ExpireTurn>=s.TurnCount)) continue;
                     if (o.id==s.PlayerOfficerId || o.id==f.RulerOfficerId || o.id==city.AutoOfficerId ||
                         o.id==f.StrategistOfficerId || f.AdvisorOfficerIds.Contains(o.id) ||

@@ -28,16 +28,60 @@ public static class TavernSlotChecks
             var view=CityLifeView.ShowVenue(host,state,town.Def,1,null);
             var room=host.GetComponentInChildren<TavernRoom>();
             Check(room && room.TableCount==4+2*TavernAccount.Tier(town),"room size");
-            Check(room.Opponent(0)!=null && room.Opponent(1)==null,"fixture seats");
-            foreach(int index in new[]{1,0}){
+            Check(room.Opponent(2)!=null && room.Opponent(3)==null && room.Opponent(0)!=null && room.Opponent(1)==null,"fixture seats");
+            foreach(int index in new[]{3,2,1,0}){
                 var rival=room.Opponent(index);
                 room.transform.Find("Machine"+index).GetComponent<Button>().onClick.Invoke();
+                if(rival!=null){
+                    Check(!host.GetComponentInChildren<TavernGamblingView>(),"wait for challenge");
+                    Array.Find(view.GetComponentsInChildren<Button>(),b=>b.name=="Action_94").onClick.Invoke();
+                }
                 var game=host.GetComponentInChildren<TavernGamblingView>();
+                Check((bool)typeof(TavernGamblingView).GetField("_roulette",Private).GetValue(game)==(index>=2),"machine type");
                 Check(game && (game.transform.Find("GuestSeat")!=null)==(rival!=null),"match seats");
                 var scroll=host.GetComponentInChildren<DialogueScroll>();
                 if(scroll)UnityEngine.Object.DestroyImmediate(scroll.gameObject);
-                typeof(TavernGamblingView).GetMethod("FinishRound",Private).Invoke(game,
-                    new object[]{0,10,10,null,null,false});
+                if(index==2){
+                    game.transform.Find("Felt/Wager12").GetComponent<Button>().onClick.Invoke();
+                    game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
+                    var wheel=game.GetComponentInChildren<TavernMachine>();
+                    Check(wheel.Busy,"roulette duel starts");
+                    typeof(TavernMachine).GetField("_time",Private).SetValue(wheel,5f);
+                    typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(wheel,null);
+                    Check(!wheel.Busy,"roulette duel resolves");
+                }
+                if(rival!=null && index<2){
+                    var who=(ThreeDragons.Data.Officer)typeof(TavernGamblingView).GetField("_gambler",Private).GetValue(game);
+                    state.OfficerPersonalGold[who.id]=100;
+                    state.OfficerPersonalGold[rival.id]=100;
+                    var machine=game.GetComponentInChildren<TavernMachine>();
+                    int Bet()=>(int)typeof(TavernGamblingView).GetField("_bet",Private).GetValue(game);
+                    void Round(){
+                        game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
+                        Check(machine.Busy,"paired spin");
+                        var symbols=(int[,])typeof(TavernMachine).GetField("_grid",Private).GetValue(machine);
+                        for(int col=0;col<3;col++){
+                            int mid=symbols[1,col],bottom=symbols[2,col];
+                            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,1.27f+col*.36f);
+                            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+                            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+                            Check(symbols[0,col]==mid && symbols[1,col]==bottom,"one step per reel");
+                        }
+                        typeof(TavernMachine).GetField("_time",Private).SetValue(machine,6f);
+                        typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
+                        Check(state.PersonalGoldOf(who.id)+state.PersonalGoldOf(rival.id)==200,"conserved pot");
+                        Check(game.transform.Find("Title").GetComponent<Text>().text.EndsWith(state.PersonalGoldOf(who.id).ToString()),"settled header");
+                    }
+                    Round();Round();
+                    Check(Bet()==20,"AI raises");
+                    void Raise(int amount)=>typeof(TavernGamblingView).GetMethod("MatchStake",Private).Invoke(game,new object[]{amount});
+                    Raise(50);Raise(5);
+                    Check(Bet()==50,"cannot lower");
+                    Raise(500);
+                    Check(Bet()==Math.Min(state.PersonalGoldOf(who.id),state.PersonalGoldOf(rival.id)),"matched all-in");
+                    for(int n=0;n<32 && Bet()>0;n++)Round();
+                    Check(Bet()==0 && !game.transform.Find("Play").GetComponent<Button>().interactable,"bust ends game");
+                }
                 UnityEngine.Object.DestroyImmediate(game.gameObject);
                 typeof(CityLifeView).GetMethod("ResumeInn",Private).Invoke(view,null);
             }
@@ -47,8 +91,252 @@ public static class TavernSlotChecks
         }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
     }
 
+    sealed class AlwaysVisit:System.Random
+    {
+        public override int Next(int maxValue)=>0;
+    }
+
+    static void CheckReading()
+    {
+        var s=DistrictChecks.Fixture();
+        var player=s.RulerOf(s.PlayerFactionId);
+        string here=s.OfficerCity[player.id];
+        var reader=s.OfficersIn(here).Find(o=>o!=player);
+        string id=reader.id;
+        s.OfficerStamina[id]=0;
+        s.OfficerPersonalGold[id]=100;
+        OfficerLife.RemoteReading(s,new AlwaysVisit());
+        Check(EconomyUnits.StaminaOf(s,id)==0,"local reading requires seat");
+        foreach(var city in s.Cities.Keys)if(city!=here){s.OfficerCity[id]=city;break;}
+        OfficerLife.RemoteReading(s,new AlwaysVisit());
+        Check(EconomyUnits.StaminaOf(s,id)==50 && s.PersonalGoldOf(id)==75,"remote reading");
+        OfficerLife.RemoteReading(s,new AlwaysVisit());
+        Check(EconomyUnits.StaminaOf(s,id)==50 && s.PersonalGoldOf(id)==75,"no duplicate visit");
+        s.TurnCount++;
+        s.OfficerPersonalGold[id]=0;
+        OfficerLife.RemoteReading(s,new AlwaysVisit());
+        Check(EconomyUnits.StaminaOf(s,id)==100 && OfficerLife.BooksOf(s,id)==1,"reread without funds");
+        Debug.Log("Remote reading checks OK");
+    }
+
+    static void CheckManager()
+    {
+        var s=DistrictChecks.Fixture();
+        var player=s.RulerOf(s.PlayerFactionId);
+        string id=player.id;
+        var town=s.Cities[s.OfficerCity[id]];
+        var ledger=TavernAccount.Get(s,town);
+        int price=TavernAccount.Price(town);
+        ledger.Bond(id).MachineNet=price/2-1;
+        Check(!ledger.Eligible(town,id),"threshold");
+        ledger.Bond(id).MachineNet++;
+        s.OfficerPersonalGold[id]=price;
+        Check(ledger.StartChallenge(town,id)&&ledger.Cash==price/2,"manager bankroll");
+        var copy=SaveGame.Restore(s.Data,SaveGame.Capture(s)).Taverns[town.Id];
+        Check(copy.ManagerRival==id && copy.Cash==price/2 && copy.Bond(id).MachineNet==price/2,"challenge saved");
+        var host=new GameObject("Manager",typeof(RectTransform)).GetComponent<RectTransform>();
+        host.sizeDelta=new Vector2(1280,720);
+        try{
+            var game=TavernGamblingView.Show(host,s,town.Def,player,null,false,true);
+            var intro=host.GetComponentInChildren<DialogueScroll>();
+            if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
+            Check(game.transform.Find("GuestSeat") && !game.transform.Find("RouletteTab").GetComponent<Button>().interactable,"owner challenge UI");
+            game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
+            var machine=game.GetComponentInChildren<TavernMachine>();
+            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,6f);
+            typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
+            Check(ledger.ManagerRounds==1 && ledger.Cash+s.PersonalGoldOf(id)==price*3/2,"manager pot");
+            ledger.Cash=0;
+            typeof(TavernGamblingView).GetMethod("EndOwnerMatch",Private).Invoke(game,null);
+            Check(ledger.Owner==id && ledger.Address(id,"환영합니다").StartsWith("주인님"),"manager address");
+            s.OfficerPersonalGold[id]=0;s.OfficerStamina[id]=0;
+            ledger.Drink(s,id);
+            Check(EconomyUnits.StaminaOf(s,id)==50 && s.ReadyForMission(id),"free drink");
+            var staff=OfficerLife.TavernStaffFor(s,town.Id);
+            s.OfficerStamina[id]=0;
+            Check(ledger.Visit(s,id,staff[1]) && EconomyUnits.StaminaOf(s,id)==100,"free show");
+            for(int i=0;i<2;i++){
+                Check(s.EligibleCommandOfficers(town.Id,s.PlayerFactionId).Contains(player),"second mission");
+                EconomyUnits.SpendStamina(s,player,EconomyUnits.CommandStaminaCost,new System.Random(1));
+            }
+            Check(!s.ReadyForMission(id) && EconomyUnits.IllnessOf(s,id)==0,"two missions");
+            Debug.Log("Manager checks OK");
+        }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
+    }
+
+    static void CheckPledge()
+    {
+        foreach(var mode in new[]{"item","redeem","daughter"}){
+            var s=DistrictChecks.Fixture();
+            var player=s.RulerOf(s.PlayerFactionId);
+            var town=s.Cities[s.OfficerCity[player.id]];
+            var rival=s.OfficersIn(town.Id).Find(o=>o!=player);
+            var host=new GameObject("Security",typeof(RectTransform)).GetComponent<RectTransform>();
+            host.sizeDelta=new Vector2(1280,720);
+            try{
+                s.OfficerPersonalGold[rival.id]=0;
+                s.OfficerPersonalGold[player.id]=2000;
+                s.OfficerItems[rival.id]=new System.Collections.Generic.HashSet<string>();
+                if(mode=="daughter")s.OfficerChildren.Add(new ChildRecord{FatherOfficerId=rival.id,Gender="female",
+                    BirthTurn=s.TurnCount-240,NameKo="검증"});
+                else s.OfficerItems[rival.id].Add("sunzi");
+                var game=TavernGamblingView.Show(host,s,town.Def,player,null,false,true,rival);
+                var intro=host.GetComponentInChildren<DialogueScroll>();
+                if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
+                object Call(string name)=>typeof(TavernGamblingView).GetMethod(name,Private).Invoke(game,null);
+                Call("OnBust");
+                var row=Array.Find(game.GetComponentsInChildren<Button>(),b=>b.name=="Offer" &&
+                    b.GetComponentInChildren<Text>().text.Contains(mode=="daughter"?"성인 딸":"손자"));
+                Check(row!=null && s.PersonalGoldOf(rival.id)==0,"offer before funds");
+                row.onClick.Invoke();
+                int advance=mode=="daughter"?300:900;
+                Check(s.PersonalGoldOf(rival.id)==advance && s.PersonalGoldOf(player.id)==2000-advance,"funded");
+                Check(!s.OfficerFamilyHeldBy.ContainsKey(rival.id) &&
+                    (mode=="daughter"||OfficerLife.Owns(s,rival.id,"sunzi")),"no immediate transfer");
+                if(mode=="redeem"){
+                    Check((bool)Call("Redeem")&&s.PersonalGoldOf(player.id)==2000&&OfficerLife.Owns(s,rival.id,"sunzi"),"redeem");
+                    continue;
+                }
+                s.SpendPersonalGold(rival.id,advance);s.AddPersonalGold(player.id,advance);
+                Call("OnBust");
+                var restored=SaveGame.Restore(s.Data,SaveGame.Capture(s));
+                Check(mode=="daughter"?restored.OfficerFamilyHostageKind[rival.id]=="daughter":
+                    OfficerLife.Owns(restored,player.id,"sunzi")&&!OfficerLife.Owns(restored,rival.id,"sunzi"),"second bust transfer");
+            }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
+        }
+        Debug.Log("Pledge checks OK");
+    }
+
+    static void CheckChips()
+    {
+        var s=DistrictChecks.Fixture();
+        var player=s.RulerOf(s.PlayerFactionId);
+        var city=s.Cities[s.OfficerCity[player.id]];
+        var host=new GameObject("Chips",typeof(RectTransform)).GetComponent<RectTransform>();
+        host.sizeDelta=new Vector2(1280,720);
+        try{
+            s.OfficerPersonalGold[player.id]=100;
+            var game=TavernGamblingView.Show(host,s,city.Def,player,null,false,true);
+            var intro=host.GetComponentInChildren<DialogueScroll>();
+            if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
+            void Tap(string path)=>game.transform.Find(path).GetComponent<Button>().onClick.Invoke();
+            Tap("RouletteTab");
+            Tap("Felt/Chip0");
+            var token=game.transform.Find("Felt/Chip0").gameObject;
+            var target=game.transform.Find("Felt/Wager3");
+            var drag=new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current){
+                position=RectTransformUtility.WorldToScreenPoint(null,target.position)
+            };
+            UnityEngine.EventSystems.ExecuteEvents.Execute(token,drag,UnityEngine.EventSystems.ExecuteEvents.beginDragHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(token,drag,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(token,drag,UnityEngine.EventSystems.ExecuteEvents.endDragHandler);
+            Check(game.transform.Find("Felt/Wager3/Amount").GetComponent<Text>().text=="1","chip drop");
+            Tap("Felt/Undo");
+            var type=typeof(TavernGamblingView);
+            long Award(int pocket)=>(long)type.GetMethod("ChipPayout",Private).Invoke(game,new object[]{pocket});
+            Check(Award(3)==0 && s.PersonalGoldOf(player.id)==100,"uncommitted chips");
+            Tap("Felt/Wager3");
+            Tap("Felt/Wager13");
+            Check(Award(3)==14 && Award(1)==2 && Award(0)==0,"split payout");
+            Tap("Felt/Clear");
+            for(int i=0;i<14;i++)Tap("Felt/Wager"+i);
+            Tap("Play");
+            var machine=game.GetComponentInChildren<TavernMachine>();
+            Check(machine.Busy && s.PersonalGoldOf(player.id)==86,"debit before result");
+            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,2.85f);
+            int initial=(int)type.GetField("_pocket",Private).GetValue(game);
+            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,4f);
+            typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
+            int result=(int)type.GetField("_pocket",Private).GetValue(game);
+            Check(result==(initial+1)%12 && s.PersonalGoldOf(player.id)==100,"single brake and payout");
+            Check(!machine.Busy && result==(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine),"wheel result");
+            Check(game.transform.Find("Info").GetComponent<Text>().text.Contains("100"),"updated balance");
+            Check(MoneyArt.Count(237,0)==7 && MoneyArt.Count(237,1)==3 && MoneyArt.Count(237,2)==2,"denominations");
+        }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
+    }
+
+    static void CheckBooks()
+    {
+        var s=DistrictChecks.Fixture();
+        var owner=s.RulerOf(s.PlayerFactionId);
+        string id=owner.id;
+        var city=s.Cities[s.OfficerCity[id]];
+        var host=new GameObject("Study",typeof(RectTransform)).GetComponent<RectTransform>();
+        host.sizeDelta=new Vector2(1280,720);
+        try{
+            var view=CityLifeView.ShowVenue(host,s,city.Def,2,null);
+            var room=view.GetComponentInChildren<TavernRoom>();
+            Check(room && room.GetComponentInChildren<CityStick>(),"academy stick");
+            var type=typeof(TavernRoom);
+            void Call(string name,params object[] args)=>type.GetMethod(name,Private).Invoke(room,args);
+            id=(string)typeof(CityLifeView).GetField("_buyerId",Private).GetValue(view);
+            s.OfficerPersonalGold[id]=500;
+            int exp=s.ExpOf(id,"intelligence");
+            var stick=room.GetComponentInChildren<CityStick>();
+            void Hold(Vector2 dir,int steps){
+                var touch=new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current){
+                    position=RectTransformUtility.WorldToScreenPoint(null,stick.transform.position)+dir*56
+                };
+                stick.OnPointerDown(touch);
+                for(int step=0;step<steps;step++)Call("Tick",.05f);
+                stick.OnPointerUp(touch);
+            }
+            Hold(Vector2.right,Mathf.RoundToInt((room.TableCount-2)*3.75f+10));
+            Hold(Vector2.up,9);
+            Check(room.transform.Find("Volumes"),"walk to shelf");
+            var shelf=room.transform.Find("Volumes");
+            shelf.Find("Volume17").GetComponent<Button>().onClick.Invoke();
+            Call("Browse",.5f);
+            shelf.Find("Shelf menu/Buy").GetComponent<Button>().onClick.Invoke();
+            Check(s.PersonalGoldOf(id)==475 && s.ExpOf(id,"intelligence")==exp+2,"book purchase "+id+" "+s.PersonalGoldOf(id)+" "+s.ExpOf(id,"intelligence"));
+            Check(OfficerLife.BuyBook(s,id,17)==null && s.PersonalGoldOf(id)==475,"duplicate");
+            Check(!room.CloseShelf(),"reading closed shelf");
+            s.OfficerStamina[id]=0;
+            for(int i=0;i<24;i++)Call("Tick",.05f);
+            Check(EconomyUnits.StaminaOf(s,id)==50 && OfficerLife.ReadBook(s,id)==0,"reading once");
+            Check(OfficerLife.ReadBook(SaveGame.Restore(s.Data,SaveGame.Capture(s)),id)==0,"reading save");
+            var customers=(System.Collections.Generic.List<ThreeDragons.Data.Officer>)
+                typeof(CityLifeView).GetField("guests",Private).GetValue(view);
+            Check(customers.Count>0,"readers");
+            var reader=customers[0];
+            var hearts=room.transform.Find("Guest0/Affinity").GetComponent<CanvasGroup>();
+            Check(hearts.alpha==0,"hide initial");
+            s.OfficerAffinity[string.CompareOrdinal(id,reader.id)<0?id+"|"+reader.id:reader.id+"|"+id]=70;
+            for(int i=0;i<16;i++)Call("Tick",.05f);
+            var half=hearts.transform.GetChild(3).Find("Fill").GetComponent<Image>();
+            Check(hearts.alpha==1 && Mathf.Abs(half.fillAmount-.5f)<.01f,"70 affinity");
+            OfficerLife.AddAffinity(s,id,reader.id,-20);
+            for(int i=0;i<16;i++)Call("Tick",.05f);
+            Check(half.fillAmount==0 && hearts.alpha==1,"decrease");
+            for(int i=0;i<40;i++)Call("Tick",.05f);
+            Check(hearts.alpha==0,"hide hearts");
+            Check(OfficerLife.GiveBook(s,id,reader.id,17),"transfer");
+            Check(!OfficerLife.Library(s,id).ContainsKey(17),"remove");
+            var saved=SaveGame.Restore(s.Data,SaveGame.Capture(s));
+            Check(OfficerLife.Library(saved,reader.id)[17]==25,"save price and title");
+            int wallet=s.PersonalGoldOf(reader.id);
+            for(int i=0;i<400;i++)Call("Tick",.05f);
+            Check(s.PersonalGoldOf(reader.id)<wallet,"reader spent gold");
+            Debug.Log("Study checks OK");
+        }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
+    }
+
     public static void Play(GameState state)
     {
+        float Window(string type,string method,int stat)=>(float)typeof(TavernMachine).Assembly
+            .GetType("ThreeDragons.UI."+type).GetMethod(method,System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+            .Invoke(null,new object[]{stat});
+        foreach(int stat in new[]{0,50,100,120}){
+            Check(Mathf.Approximately(Window("TavernMachine","BrakeWindow",stat),.1f+.0016f*stat),"intelligence window");
+            Check(Mathf.Approximately(Window("BattleScreenView","DuelWindow",stat),.2f+.002f*stat),"might window");
+        }
+        CheckReading();
+        CheckManager();
+        CheckPledge();
+        CheckChips();
+        CheckBooks();
         CheckRoom(state);
         var host=new GameObject("Slot test",typeof(RectTransform)).GetComponent<RectTransform>();
         host.sizeDelta=new Vector2(1280,720);
@@ -128,9 +416,9 @@ public static class TavernSlotChecks
             field.text="1";
             int before=state.GamblingPlaysOf(officer.id);
             play.Invoke(view,null);
-            Check(machine.Busy && state.GamblingPlaysOf(officer.id)==before+1,"one coin");
+            Check(machine.Busy && state.GamblingPlaysOf(officer.id)==before,"one coin pending");
             play.Invoke(view,null);
-            Check(state.GamblingPlaysOf(officer.id)==before+1,"double tap");
+            Check(state.GamblingPlaysOf(officer.id)==before,"double tap");
             Frame(6);
             state.OfficerPersonalGold[officer.id]=0;
             play.Invoke(view,null);

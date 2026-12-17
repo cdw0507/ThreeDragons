@@ -13,8 +13,8 @@ namespace ThreeDragons.EditorTools
         public static void BuildApk()
         {
             const string identifier = "com.cdw0507.threedragons";
-            PlayerSettings.bundleVersion = "1.1.4";
-            PlayerSettings.Android.bundleVersionCode = 6;
+            PlayerSettings.bundleVersion = "1.1.5";
+            PlayerSettings.Android.bundleVersionCode = 7;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;

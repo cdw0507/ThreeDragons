@@ -104,17 +104,17 @@ namespace ThreeDragons.UI
                 var image=Prop(_content,x,56,184,190,Color.white).GetComponent<Image>();
                 image.sprite=ArtLoader.LoadSprite("Commercial/VirtualPortraits/"+m.PortraitId);
                 image.preserveAspect=true;
-                Label(m.RoleName+" · "+m.Name,x,-68,19,232);
+                Label((i==0&&_account.Owned?"지점장":m.RoleName)+" · "+m.Name,x,-68,19,232);
                 Label("친밀도 "+bond.Score(m)+" / 100",x,-108,17,232);
             }
-            Label(_invitation ? "“좀 쉬다가세요. 술과 안주를 준비했어요.”"
-                : owner ? "“오늘도 편하게 쉬어 가세요.”" : "“따뜻한 술을 내올까요?”",
+            Label(_invitation && !owner ? "“좀 쉬다가세요. 술과 안주를 준비했어요.”"
+                : owner ? "“주인님, 오늘도 편하게 쉬어 가세요.”" : "“따뜻한 술을 내올까요?”",
                 -313,192,20,516);
 
             if (!_invitation)
             {
                 Button("전국 주점 · "+owned+"곳 소유",466,294,284,()=>Directory(_page));
-                if (!_account.Owned && !_account.Pledged)
+                if (!_account.Owned && !_account.Pledged && !_account.Challenged)
                 {
                     int price = TavernAccount.Price(city);
                     Button((_buyConfirm ? "매입 확정 " : "주점 매입 ")+price.ToString("N0")+"금화",
@@ -138,7 +138,7 @@ namespace ThreeDragons.UI
                         OfficerLife.BanquetCost(i,_guests.Count)+"금화"),
                         51+i*192,122,184,()=>Feast(tier));
                 }
-                Button("개인 술 한 잔  ·  기력 +10  ·  "+(owner ? "무료" : "5금화"),
+                Button("개인 술 한 잔  ·  기력 +50  ·  "+(owner ? "무료" : "5금화"),
                     243,55,568,()=>Draw(_account.Drink(_state,id)));
             }
             if (owner || (present && bond.Invited))
@@ -182,7 +182,7 @@ namespace ThreeDragons.UI
                 return;
             }
             TavernGamblingView.Show((RectTransform)transform.parent,_state,
-                _state.Cities[_account.CityId].Def,_host,msg=>Draw(),true);
+                _state.Cities[_account.CityId].Def,_host,msg=>Draw(),house:_account.Pledged,machineSeat:!_account.Pledged);
         }
 
         private List<Officer> Guests(string cityId)

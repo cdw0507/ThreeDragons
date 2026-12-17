@@ -1966,6 +1966,15 @@ namespace ThreeDragons.UI
         // 흘리기 타이밍 창: 상대 공격이 닿기 전 이 시간 안에 눌러야 함
         private const float ParryWindowSeconds = 0.30f;
 
+        internal static float DuelWindow(int might)=>.20f+.002f*Mathf.Clamp(might,0,120);
+
+        private float ManualWindow(Fighter fighter)
+        {
+            var officer=fighter.Officer;
+            return DuelWindow(_setup?.State!=null && officer!=null
+                ? _setup.State.ManualStat(officer,"might") : MightOf(officer));
+        }
+
         private bool TryParryInput(Fighter self, Fighter foe, bool foot)
         {
             if (self == null || foe == null) return false;
@@ -1973,7 +1982,7 @@ namespace ThreeDragons.UI
             // 발동 직전 타이밍에 손(무기) 버튼을 눌러야 흘립니다.
             if (foe.SpecialPending)
             {
-                if (foe.SpecialTimer > SpecialParryWindowSeconds)
+                if (foe.SpecialTimer > ManualWindow(self)+.05f)
                     return false; // 너무 이름: 내 공격으로 진행
                 if (Math.Abs(self.Pos.x - foe.Pos.x) >
                     SpecialRange(foe))
@@ -1994,7 +2003,7 @@ namespace ThreeDragons.UI
                 return true;
             }
             if (!foe.PendingActive) return false;
-            if (foe.PendingTimer > ParryWindowSeconds)
+            if (foe.PendingTimer > ManualWindow(self))
                 return false; // 너무 이름: 내 공격으로 진행
             if (Math.Abs(self.Pos.x - foe.Pos.x) > 190f)
                 return false; // 닿지 않는 거리면 흘릴 것도 없음
@@ -2741,6 +2750,14 @@ namespace ThreeDragons.UI
             Fighter e = _enemyFighter;
             if (p == null || e == null) return;
 
+            if(!_duelAuto && p.Stagger<=0 && !p.Thrown && !p.EatingMantou &&
+                !p.ChargingKi && p.HeldBy==null && p.Holding==null){
+                float distance=Mathf.Abs(p.Pos.x-e.Pos.x);
+                float window=ManualWindow(p);
+                if(e.SpecialPending && distance<=SpecialRange(e) && e.SpecialTimer<=window+.05f ||
+                   e.PendingActive && distance<=190 && e.PendingTimer<=window)
+                    dt*=.65f;
+            }
             _duelElapsed += dt;
             // 플레이어 입력 (키보드) 또는 오토 AI
             int move = 0;

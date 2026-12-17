@@ -724,7 +724,26 @@ namespace ThreeDragons.UI
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
 
-            // 개인돈: 장수제면 플레이어 장수, 군주 모드면 군주 본인.
+            RefreshPersonalFunds();
+            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
+            RefreshMenuVisibility();
+            // 플레이어 장수 승진 시 축하 대사 (최초 기록 시 제외)
+            if (_state.PlayerOfficer != null)
+            {
+                int tier = _state.RankTierOf(_state.PlayerOfficerId);
+                if (_lastPlayerRankTier >= 0 && tier > _lastPlayerRankTier)
+                    DialogueScroll.ShowContext(_bg, "promotion",
+                        _state.PlayerOfficer);
+                _lastPlayerRankTier = tier;
+            }
+            if (_state.GameOver && !_resultShown) ShowResult();
+            else CheckEventPanels();
+        }
+
+        private void RefreshPersonalFunds()
+        {
+            var playerOfficer=_state.PlayerOfficer;
+            var me=_state.PlayerFaction;
             string personalOwnerId = playerOfficer != null
                 ? playerOfficer.id : me.RulerOfficerId;
             Officer personalOwner = null;
@@ -749,19 +768,7 @@ namespace ThreeDragons.UI
                 UiPolish.SetTooltip(_personalChip, _fundsTooltip);
             }
             _personalNums = personalNums;
-            // 진급·군사 임명·후계로 역할이 바뀌면 메뉴 노출 갱신
-            RefreshMenuVisibility();
-            // 플레이어 장수 승진 시 축하 대사 (최초 기록 시 제외)
-            if (_state.PlayerOfficer != null)
-            {
-                int tier = _state.RankTierOf(_state.PlayerOfficerId);
-                if (_lastPlayerRankTier >= 0 && tier > _lastPlayerRankTier)
-                    DialogueScroll.ShowContext(_bg, "promotion",
-                        _state.PlayerOfficer);
-                _lastPlayerRankTier = tier;
-            }
-            if (_state.GameOver && !_resultShown) ShowResult();
-            else CheckEventPanels();
+            if(_personalChip)MoneyArt.Balance(_personalChip.transform.Find("Icon").GetComponent<Image>(),personalNums[0]);
         }
 
         // ---------- 역할별 메뉴 / 국가 메뉴 ----------
@@ -3367,6 +3374,12 @@ namespace ThreeDragons.UI
         private RectTransform battleHeaderShield;
         private void Update()
         {
+            if(_state!=null && _personalChip && _personalChip.gameObject.activeInHierarchy &&
+                _personalNums!=null && _state.PlayerFaction!=null){
+                string owner=_state.PlayerOfficer?.id??_state.PlayerFaction.RulerOfficerId;
+                if(!string.IsNullOrEmpty(owner)&&_personalNums[0]!=_state.PersonalGoldOf(owner))
+                    RefreshPersonalFunds();
+            }
             bool locked=BattleMapOverlay.Showing || (_mapView && _mapView.InTransit);
             if(battleHeaderShield && battleHeaderShield.gameObject.activeSelf!=locked)
                 battleHeaderShield.gameObject.SetActive(locked);

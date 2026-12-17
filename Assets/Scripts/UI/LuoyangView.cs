@@ -100,7 +100,7 @@ namespace ThreeDragons.UI
             heights.wrapMode=TextureWrapMode.Clamp;
             eye.targetTexture=heights;
             eye.aspect=1;
-            eye.orthographicSize=40;
+            eye.orthographicSize=48;
             eye.transform.SetPositionAndRotation(Origin+V.up*60,Quaternion.Euler(90,0,0));
             eye.RenderWithShader(Resources.Load<Shader>("LuoyangSun"),"");
             paint.SetTexture("_Heights",heights);
@@ -128,7 +128,7 @@ namespace ThreeDragons.UI
         }
 
         void Home(){ follow=false;center=new V(0,1,-1); yaw=-29; size=18.5f; dirty=true; }
-        void Zoom(float factor){ size=Mathf.Clamp(size*factor,6,24); dirty=true; }
+        void Zoom(float factor){ size=Mathf.Clamp(size*factor,6,32); dirty=true; }
         public void OnScroll(PointerEventData e){ Zoom(Mathf.Pow(.9f,e.scrollDelta.y)); }
         public void OnDrag(PointerEventData e)
         {
@@ -136,7 +136,7 @@ namespace ThreeDragons.UI
             follow=false;
             float scale=2*size/Mathf.Max(Screen.height,1);
             center-=Quaternion.Euler(0,yaw,0)*new V(e.delta.x,0,e.delta.y/.64f)*scale;
-            center.x=Mathf.Clamp(center.x,-24,24);
+            center.x=Mathf.Clamp(center.x,-41,26);
             center.z=Mathf.Clamp(center.z,-21,15);
             dirty=true;
         }

@@ -371,9 +371,9 @@ namespace ThreeDragons.Core
         }
         public const int BanditThreshold = 30;
         public const float DisasterChancePct = 0.8f;  // 도시당 월 %
-        public const int CommandStaminaCost = 25;
+        public const int CommandStaminaCost = 50;
         public const int BattleStaminaCost = 15;
-        public const int StaminaRegen = 10;
+        public const int StaminaRegen = 100;
 
         /// <summary>도시 초기 개간수치(비옥도): 중요도와 지형으로 결정.
         /// 평야·강·호수가 비옥하고 산지·사막·변경은 척박합니다.
@@ -680,7 +680,7 @@ namespace ThreeDragons.Core
             if (rng == null) rng = new Random();
             state.OfficerLastCommandTurn[officer.id] = state.TurnCount;
             int st = StaminaOf(state, officer.id) - amount;
-            if (st > 0)
+            if (st >= 0)
             {
                 state.OfficerStamina[officer.id] = st;
                 return;
@@ -957,12 +957,7 @@ namespace ThreeDragons.Core
                      new List<string>(state.OfficerFaction.Keys))
             {
                 int ill = IllnessOf(state, id);
-                int lastCommand;
-                bool actedThisTurn =
-                    state.OfficerLastCommandTurn.TryGetValue(id,
-                        out lastCommand) && lastCommand == state.TurnCount;
-                int regen = actedThisTurn ? 0
-                    : ill > 0 ? StaminaRegen / 2 : StaminaRegen;
+                int regen = ill > 0 ? StaminaRegen / 2 : StaminaRegen;
                 int cap = ill >= 2 ? 60 : 100;
                 int st = Math.Min(cap, StaminaOf(state, id) + regen);
                 state.OfficerStamina[id] = st;

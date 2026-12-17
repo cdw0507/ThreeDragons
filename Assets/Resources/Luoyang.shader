@@ -40,7 +40,7 @@ Shader "ThreeDragons/Luoyang"
                 float3 p=i.p;
                 float3 normal=normalize(i.n);
                 normal*=dot(normal,UNITY_MATRIX_V[2].xyz)<0?-1:1;
-                float2 uv=(p.xz+p.y*float2(.62,.47))/80+.5;
+                float2 uv=(p.xz+p.y*float2(.62,.47))/96+.5;
                 float2 e=float2(.00056,0);
                 float sun=(lightAt(uv+e.xy,p.y)+lightAt(uv-e.xy,p.y)
                     +lightAt(uv+e.yx,p.y)+lightAt(uv-e.yx,p.y))*.25;

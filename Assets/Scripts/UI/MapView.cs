@@ -1724,7 +1724,7 @@ namespace ThreeDragons.UI
                             ? " · " + EconomyUnits.IllnessLabel(_state, o.id)
                             : "") +
                         (isMine
-                            ? " · " + (_state.OfficerActedThisTurn(o.id)
+                            ? " · " + (!_state.ReadyForMission(o.id)
                                 ? "✔ " + L.Get("action_done")
                                 : "● " + L.Get("action_ready"))
                             : "");
@@ -2894,7 +2894,7 @@ namespace ThreeDragons.UI
                     Text assignTitle = UiFactory.CreateText(panel,
                         "AssignTitle",
                         L.Get("assign_command_title") + " · " +
-                        (_state.OfficerActedThisTurn(o.id)
+                        (!_state.ReadyForMission(o.id)
                             ? L.Get("action_done")
                             : L.Get("action_ready")),
                         16, UiFactory.TextMain);
@@ -2941,7 +2941,7 @@ namespace ThreeDragons.UI
                                 ShowCity(backCity);
                             });
                         ab.interactable = !done &&
-                            !_state.OfficerActedThisTurn(o.id);
+                            _state.ReadyForMission(o.id);
                         RectTransform art =
                             ab.GetComponent<RectTransform>();
                         art.anchorMin = new Vector2(

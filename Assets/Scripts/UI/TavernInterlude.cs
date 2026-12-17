@@ -14,7 +14,7 @@ namespace ThreeDragons.UI
         Button yes,no;
         Text details;
         Func<bool> pay;
-        bool accept,finished;
+        bool accept,finished,owner;
         TavernPerformance performance;
         float elapsed;
         int opened;
@@ -52,12 +52,13 @@ namespace ThreeDragons.UI
             var view=dim.gameObject.AddComponent<TavernInterlude>();
             view.root=dim;
             view.staff=member;
+            view.owner=account.Owned && account.Owner==id;
             view.closed=onClose;
             view.opened=Time.frameCount;
             view.DrawPrompt();
             int score=account.Bond(id).Score(member);
-            int price=TavernAccount.VisitPrice(member);
-            view.details=Caption(view.card,(member.Role=="dancer"?"공연 ":"건배 ")+price+"금화   ·   친밀도 "+score+" → "+Math.Min(100,score+TavernAccount.VisitGain),17,Gold,120,-109,440);
+            int price=view.owner?0:TavernAccount.VisitPrice(member);
+            view.details=Caption(view.card,(member.Role=="dancer"?"공연 ":"건배 ")+(price==0?"무료":price+"금")+" · 기력 +"+(member.Role=="dancer"?100:50)+" · 친밀도 "+score+" → "+Math.Min(100,score+TavernAccount.VisitGain),17,Gold,120,-109,440);
             view.pay=()=>{
                 if(!account.Visit(state,id,member))return false;
                 refresh();
@@ -81,7 +82,7 @@ namespace ThreeDragons.UI
             Caption(card,staff.RoleName+"  ·  "+staff.Name,20,Gold,120,96,427);
             Panel(card,"Tail",Paper,-98,37,23,23).localRotation=Quaternion.Euler(0,0,45);
             var bubble=Panel(card,"Bubble",Paper,122,32,440,82);
-            Caption(bubble,"조금 쉬었다 해요~오빠앙♥",27,Lacquer,0,0,428);
+            Caption(bubble,owner?(staff.Role=="dancer"?"주인님, 춤 한 곡 보시겠어요?":"주인님, 함께 건배하실까요?"):"조금 쉬었다 해요~오빠앙♥",owner?22:27,Lacquer,0,0,428);
             yes=Choice("Yes",20,true);
             no=Choice("No",228,false);
             arrow=Panel(card,"Arrow",Color.clear,0,0,18,22);

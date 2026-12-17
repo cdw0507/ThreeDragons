@@ -263,6 +263,8 @@ namespace ThreeDragons.Core
         // 소장 책 권수: 문관이 녹봉으로 사 모읍니다. 고유능력치가
         // 아니라 직접 미니게임에서만 실효 능력치 보너스로 작용하고
         // 자동 처리에는 아무 효과가 없습니다.
+        public Dictionary<string,int> LastReading = new Dictionary<string,int>();
+        public Dictionary<string, Dictionary<int,int>> BookPrices = new Dictionary<string, Dictionary<int,int>>();
         public Dictionary<string, int> OfficerBooks =
             new Dictionary<string, int>();
         public Dictionary<string, int> OfficerLastGroupDrinkTurn =
@@ -5549,8 +5551,12 @@ namespace ThreeDragons.Core
             return "D";
         }
 
+        public bool ReadyForMission(string id)=>!string.IsNullOrEmpty(id) &&
+            !IsOfficerAway(id) &&
+            EconomyUnits.StaminaOf(this,id)>=EconomyUnits.CommandStaminaCost;
+
         /// <summary>이번 턴 명령을 맡을 수 있는 도시 내 장수.
-        /// 행동 완료·사망·포로는 제외하고, AI는 가벼운 병부터
+        /// 기력 부족·사망·포로는 제외하고, AI는 가벼운 병부터
         /// 명령을 거부합니다(플레이어는 무리 가능).</summary>
         public List<Officer> EligibleCommandOfficers(string cityId,
             string factionId)
@@ -5566,7 +5572,7 @@ namespace ThreeDragons.Core
                     f != factionId) continue;
                 if (o.stats == null || DeadOfficers.Contains(o.id) ||
                     PrisonerOf.ContainsKey(o.id)) continue;
-                if (OfficerActedThisTurn(o.id)) continue;
+                if (!ReadyForMission(o.id)) continue;
                 if (!isPlayer &&
                     EconomyUnits.IllnessOf(this, o.id) >= 1) continue;
                 result.Add(o);
@@ -5608,8 +5614,7 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>
-        /// 도시 명령 담당 배치 계획. 한 장수는 한 턴에 명령 1개만
-        /// 맡으므로, 7개 명령에 서로 다른 장수를 배치해 기대 효과
+        /// 도시 명령 담당 배치 계획. 한 번의 배치 계획에서는 7개 명령에 서로 다른 장수를 배치해 기대 효과
         /// 합이 최대가 되게 합니다(헝가리안 알고리즘). 플레이어가
         /// 직접 지정한 담당은 먼저 고정하고 나머지만 최적화합니다.
         /// 이미 끝낸 명령 종류와 행동 완료 장수는 제외됩니다.
@@ -6637,7 +6642,7 @@ namespace ThreeDragons.Core
             {
                 if (kv.Value != factionId) continue;
                 // 첩자 미션도 주요 행동: 행동 완료·사망·포로 제외
-                if (OfficerActedThisTurn(kv.Key) || IsOfficerAway(kv.Key) ||
+                if (!ReadyForMission(kv.Key) ||
                     !OfficerCity.ContainsKey(kv.Key) || DeadOfficers.Contains(kv.Key) ||
                     PrisonerOf.ContainsKey(kv.Key)) continue;
                 Officer o;

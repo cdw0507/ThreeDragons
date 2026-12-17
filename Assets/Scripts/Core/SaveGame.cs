@@ -117,6 +117,9 @@ namespace ThreeDragons.Core
     public class SaveRelation { public string pair; public int value; }
 
     [Serializable]
+    public class SaveBook { public string owner; public int volume; public int price; }
+
+    [Serializable]
     public class SaveTravelEvent
     {
         public string officer; public string faction;
@@ -377,6 +380,8 @@ namespace ThreeDragons.Core
         public List<SaveRelation> pair_grudge_last_encounter =
             new List<SaveRelation>();
         // v37: 소장 책 권수 (구버전은 빈 값 기본)
+        public List<SaveRelation> last_reading = new List<SaveRelation>();
+        public List<SaveBook> book_prices = new List<SaveBook>();
         public List<SaveRelation> officer_books =
             new List<SaveRelation>();
         // v38: 함께 술 마신 쌍 호감도 쿨다운 (구버전은 빈 값 기본)
@@ -908,6 +913,11 @@ namespace ThreeDragons.Core
                      state.PairGrudgeLastEncounterTurn)
                 d.pair_grudge_last_encounter.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach(var entry in state.LastReading)
+                if(entry.Value==state.TurnCount)d.last_reading.Add(new SaveRelation{pair=entry.Key,value=entry.Value});
+            foreach(var owner in state.BookPrices)
+                foreach(var book in owner.Value)
+                    d.book_prices.Add(new SaveBook { owner=owner.Key, volume=book.Key, price=book.Value });
             foreach (KeyValuePair<string, int> kv in
                      state.OfficerBooks)
                 if (kv.Value > 0)
@@ -1503,6 +1513,16 @@ namespace ThreeDragons.Core
                             !string.IsNullOrEmpty(sr.pair))
                             state.PairGrudgeLastEncounterTurn[sr.pair] =
                                 sr.value;
+                state.LastReading.Clear();
+                if(d.last_reading!=null)foreach(var entry in d.last_reading)
+                    if(entry!=null && !string.IsNullOrEmpty(entry.pair))state.LastReading[entry.pair]=entry.value;
+                state.BookPrices.Clear();
+                if(d.book_prices!=null)foreach(var b in d.book_prices){
+                    if(b==null || string.IsNullOrEmpty(b.owner) || b.price<=0 || b.volume<0 || b.volume>=OfficerLife.BookCap)continue;
+                    if(!state.BookPrices.TryGetValue(b.owner,out var shelf))
+                        state.BookPrices[b.owner]=shelf=new Dictionary<int,int>();
+                    shelf[b.volume]=b.price;
+                }
                 state.OfficerBooks.Clear();
                 if (d.version >= 37 && d.officer_books != null)
                     foreach (SaveRelation sr in d.officer_books)

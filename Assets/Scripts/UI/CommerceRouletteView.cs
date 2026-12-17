@@ -22,13 +22,12 @@ namespace ThreeDragons.UI
     /// </summary>
     public class CommerceRouletteView : MonoBehaviour
     {
-        private ArcadeMetal _metal;
+        private TavernMachine _machine;
         private const int PocketCount = 12;
         private const float PocketDeg = 360f / PocketCount;
-        // 휠 로컬 좌표(타원 압축 전 원형 기준) 반지름들
+        // 룰렛 운동 계산용 반지름들
         private const float TrackRadius = 252f;   // 구슬 외곽 트랙
         private const float PocketRadius = 196f;  // 포켓 중심
-        private const float EllipseY = 0.72f;     // 원근 타원 압축
         private const float SpinDuration = 6.8f;
         private static readonly Vector2 TableCenter =
             new Vector2(-305f, 8f);
@@ -57,6 +56,7 @@ namespace ThreeDragons.UI
         private int _pendingBet;
 
         private int _nextPocket;
+        private float brakeTime=-1;
         private bool _spinning;
         private float _spinTime;
         private int _highlight = -1;
@@ -75,10 +75,6 @@ namespace ThreeDragons.UI
         private bool _clatterAlt;
 
         private RectTransform _table;
-        private RectTransform _rotor;
-        private Image _ball;
-        private Image _ballShadow;
-        private Image _winGlow;
         private Text _status;
         private Text _info;
         private Text _preview;
@@ -225,142 +221,15 @@ namespace ThreeDragons.UI
             RefreshInfo();
         }
 
-        /// <summary>실물 룰렛 테이블: 정지 림/트랙 + 회전 로터
-        /// (포켓·칸막이·콘·십자 핸들) + 구슬. 타원 압축으로 원근감.</summary>
         private void BuildTable(RectTransform root)
         {
-            _table = UiFactory.CreatePanel(root, "RouletteTable",
-                Color.clear);
-            _table.GetComponent<Image>().raycastTarget = false;
-            Place(_table, TableCenter.x, TableCenter.y, 580, 580);
-            _table.localScale = new Vector3(1f, EllipseY, 1f);
-
-            // 테이블 그림자
-            RectTransform shadow = UiFactory.CreatePanel(_table,
-                "TableShadow", new Color(0f, 0f, 0f, 0.45f));
-            shadow.GetComponent<Image>().sprite =
-                MinigameFx.GlowSprite();
-            shadow.GetComponent<Image>().raycastTarget = false;
-            Place(shadow, 0, -26, 600, 600);
-
-            // 정지 림: 목재 테두리 + 금테 + 구슬 트랙 + 다이아 디플렉터
-            RectTransform rim = UiFactory.CreatePanel(_table, "Rim",
-                Color.white);
-            Image rimImg = rim.GetComponent<Image>();
-            rimImg.sprite = RimSprite();
-            rimImg.raycastTarget = false;
-            Place(rim, 0, 0, 580, 580);
-
-            // 회전 로터
-            _rotor = UiFactory.CreatePanel(_table, "Rotor",
-                Color.clear);
-            _rotor.GetComponent<Image>().raycastTarget = false;
-            Place(_rotor, 0, 0, 580, 580);
-
-            for (int i = 0; i < PocketCount; i++)
-            {
-                float a = i * PocketDeg;
-                RectTransform wedge = UiFactory.CreatePanel(_rotor,
-                    "Pocket_" + i, _pocketColors[i]);
-                Image wImg = wedge.GetComponent<Image>();
-                wImg.sprite = WedgeSprite();
-                wImg.raycastTarget = false;
-                Place(wedge, 0, 0, 580, 580);
-                wedge.localRotation =
-                    Quaternion.Euler(0f, 0f, a);
-
-                // 배당 라벨 (포켓 중심, 방사 방향)
-                float rad = a * Mathf.Deg2Rad;
-                string label = _pockets[i] <= 0f ? "0"
-                    : "x" + _pockets[i].ToString("0.0");
-                Text t = UiFactory.CreateText(_rotor,
-                    "PocketLabel_" + i, label, 23, Color.white,
-                    TextAnchor.MiddleCenter);
-                t.fontStyle = FontStyle.Bold;
-                t.raycastTarget = false;
-                Place(t.rectTransform,
-                    Mathf.Cos(rad) * PocketRadius,
-                    Mathf.Sin(rad) * PocketRadius, 92, 40);
-                t.rectTransform.localRotation =
-                    Quaternion.Euler(0f, 0f, a - 90f);
-                // 타원 압축 보정
-                t.rectTransform.localScale =
-                    new Vector3(1f, 1f / EllipseY, 1f);
-            }
-
-            // 당첨 포켓 글로우 (로터와 함께 회전)
-            RectTransform glow = UiFactory.CreatePanel(_rotor,
-                "WinGlow", new Color(1f, 0.88f, 0.35f, 0f));
-            _winGlow = glow.GetComponent<Image>();
-            _winGlow.sprite = WedgeSprite();
-            _winGlow.raycastTarget = false;
-            Place(glow, 0, 0, 580, 580);
-
-            // 칸막이 (포켓 경계 금속 바)
-            for (int i = 0; i < PocketCount; i++)
-            {
-                float a = (i + 0.5f) * PocketDeg;
-                float rad = a * Mathf.Deg2Rad;
-                RectTransform bar = UiFactory.CreatePanel(_rotor,
-                    "Separator_" + i,
-                    new Color(0.82f, 0.72f, 0.42f));
-                bar.GetComponent<Image>().raycastTarget = false;
-                Place(bar, Mathf.Cos(rad) * PocketRadius,
-                    Mathf.Sin(rad) * PocketRadius, 58, 6);
-                bar.localRotation = Quaternion.Euler(0f, 0f, a);
-            }
-
-            // 중앙 콘 (음영 디스크)
-            RectTransform cone = UiFactory.CreatePanel(_rotor, "Cone",
-                Color.white);
-            Image coneImg = cone.GetComponent<Image>();
-            coneImg.sprite = ConeSprite();
-            coneImg.raycastTarget = false;
-            Place(cone, 0, 0, 580, 580);
-            _metal = ArcadeMetal.Create(_table, trim: true);
-
-            // 십자 핸들 (터렛): 팔 4개 + 끝 손잡이
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * 90f + 45f;
-                float rad = a * Mathf.Deg2Rad;
-                RectTransform arm = UiFactory.CreatePanel(_rotor,
-                    "HandleArm_" + i, new Color(0.72f, 0.56f, 0.22f));
-                arm.GetComponent<Image>().raycastTarget = false;
-                Place(arm, Mathf.Cos(rad) * 78f,
-                    Mathf.Sin(rad) * 78f, 156, 15);
-                arm.localRotation = Quaternion.Euler(0f, 0f, a);
-                RectTransform knob = UiFactory.CreatePanel(_rotor,
-                    "HandleKnob_" + i,
-                    new Color(0.88f, 0.70f, 0.30f));
-                Image knobImg = knob.GetComponent<Image>();
-                knobImg.sprite = SphereSprite();
-                knobImg.raycastTarget = false;
-                Place(knob, Mathf.Cos(rad) * 152f,
-                    Mathf.Sin(rad) * 152f, 40, 40);
-            }
-            // 중앙 스핀들
-            RectTransform spindle = UiFactory.CreatePanel(_rotor,
-                "Spindle", new Color(0.95f, 0.78f, 0.36f));
-            Image spindleImg = spindle.GetComponent<Image>();
-            spindleImg.sprite = SphereSprite();
-            spindleImg.raycastTarget = false;
-            Place(spindle, 0, 0, 74, 74);
-
-            // 구슬 그림자 + 구슬 (테이블 직속: 로터와 독립)
-            RectTransform bs = UiFactory.CreatePanel(_table,
-                "BallShadow", new Color(0f, 0f, 0f, 0.5f));
-            _ballShadow = bs.GetComponent<Image>();
-            _ballShadow.sprite = MinigameFx.GlowSprite();
-            _ballShadow.raycastTarget = false;
-            Place(bs, 0, TrackRadius, 40, 40);
-
-            RectTransform ballRt = UiFactory.CreatePanel(_table,
-                "Ball", Color.white);
-            _ball = ballRt.GetComponent<Image>();
-            _ball.sprite = SphereSprite();
-            _ball.raycastTarget = false;
-            Place(ballRt, 0, TrackRadius, 34, 34);
+            var surface=new GameObject("RouletteTable",typeof(RectTransform),typeof(RawImage));
+            _table=(RectTransform)surface.transform;
+            _table.SetParent(root,false);
+            surface.GetComponent<RawImage>().raycastTarget=false;
+            Place(_table,TableCenter.x,TableCenter.y,720,660);
+            _machine=surface.AddComponent<TavernMachine>();
+            _machine.InitializeCommerce(_pockets,_pocketColors);
         }
 
         /// <summary>
@@ -464,12 +333,12 @@ namespace ThreeDragons.UI
             _spinTime = 0f;
             _settledPocket = -1;
             _highlight = -1;
-            if (_winGlow != null)
-                _winGlow.color = new Color(1f, 0.88f, 0.35f, 0f);
+
 
             // 착지 계산: 휠은 반시계로, 구슬은 시계 방향으로 돕니다.
             // 종료 시 구슬 각도 ≡ 휠각 + 결과 포켓각 이 되도록
             // 구슬 총 회전량을 맞춥니다.
+            brakeTime=-1;
             _spinRotorFrom = _rotorAngle;
             _spinRotorTravel = 720f + (float)_rng.NextDouble() * 220f;
             float rotorFinal = _spinRotorFrom + _spinRotorTravel;
@@ -511,18 +380,23 @@ namespace ThreeDragons.UI
                         _settledPocket * PocketDeg;
                     _ballRadius = PocketRadius;
                 }
-                if (_highlight >= 0 && _winGlow != null)
-                {
-                    float pulse = 0.35f + 0.25f *
-                        Mathf.Sin(Time.time * 6f);
-                    _winGlow.color =
-                        new Color(1f, 0.88f, 0.35f, pulse);
-                }
                 _zoom = Mathf.Lerp(_zoom, 1f, dt * 1.5f);
                 ApplyTransforms();
                 return;
             }
 
+            float remaining=SpinDuration*.80f-_spinTime;
+            if(brakeTime<0 && remaining>=0 && remaining<=TavernMachine.BrakeWindow(_intel)){
+                _preview.text="제동 · 터치 / SPACE";
+                if(Input.GetKeyDown(KeyCode.Space) || (Input.GetMouseButtonDown(0) &&
+                    RectTransformUtility.RectangleContainsScreenPoint(_table,Input.mousePosition,
+                        _table.GetComponentInParent<Canvas>().worldCamera))){
+                    brakeTime=_spinTime;
+                    _nextPocket=(_nextPocket+1)%PocketCount;
+                    _preview.text="제동 성공";
+                }
+                dt*=.55f;
+            }else if(remaining<0 && brakeTime<0)_preview.text="";
             _spinTime += dt;
             float t = Mathf.Clamp01(_spinTime / SpinDuration);
 
@@ -573,6 +447,7 @@ namespace ThreeDragons.UI
                         Mathf.Clamp01((t - 0.93f) / 0.07f)));
             }
             _ballAngle += jitter;
+            if(brakeTime>=0)_ballAngle+=PocketDeg*Smooth(Mathf.InverseLerp(brakeTime,SpinDuration,_spinTime));
 
             // 칸막이 통과 소리: 상대 각도가 칸 경계를 넘을 때마다
             int cell = RelCell();
@@ -615,39 +490,15 @@ namespace ThreeDragons.UI
 
         private void ApplyTransforms()
         {
-            if (_table == null) return;
-            _table.localScale = new Vector3(_zoom,
-                EllipseY * _zoom, 1f);
-            if (_metal != null) _metal.SetAngle(_rotorAngle);
-            float rad = _ballAngle * Mathf.Deg2Rad;
-            float bx = Mathf.Cos(rad) * _ballRadius;
-            float by = Mathf.Sin(rad) * _ballRadius;
-            // 줌 시 구슬 쪽으로 살짝 팬
-            _table.anchoredPosition = TableCenter +
-                new Vector2(bx * 0.05f * (_zoom - 1f) * 10f,
-                    by * 0.03f * (_zoom - 1f) * 10f);
-            if (_rotor != null)
-                _rotor.localRotation =
-                    Quaternion.Euler(0f, 0f, _rotorAngle);
-            if (_ball != null)
-            {
-                Place(_ball.rectTransform, bx, by, 34, 34);
-                // 구슬도 타원 압축 보정으로 동그랗게
-                _ball.rectTransform.localScale =
-                    new Vector3(1f, 1f / EllipseY, 1f);
-            }
-            if (_ballShadow != null)
-                Place(_ballShadow.rectTransform, bx + 7f, by - 11f,
-                    42, 42);
+            if(!_machine)return;
+            _table.localScale=Vector3.one*(.82f*_zoom);
+            _machine.CommerceFrame(_rotorAngle,_ballAngle,
+                (TrackRadius-_ballRadius)/(TrackRadius-PocketRadius),_highlight);
         }
 
         private Vector2 PocketScreenPos(int pocket)
         {
-            float a = (_rotorAngle + pocket * PocketDeg) *
-                Mathf.Deg2Rad;
-            return TableCenter + new Vector2(
-                Mathf.Cos(a) * PocketRadius * _zoom,
-                Mathf.Sin(a) * PocketRadius * EllipseY * _zoom);
+            return TableCenter+_machine.PocketPosition(pocket)*_table.localScale.x;
         }
 
         private void SettleSpin()
@@ -669,13 +520,7 @@ namespace ThreeDragons.UI
                         _pendingBet, payout);
             // 당첨 포켓 글로우 켜기 (로터와 함께 회전)
             _highlight = _nextPocket;
-            if (_winGlow != null)
-            {
-                _winGlow.rectTransform.localRotation =
-                    Quaternion.Euler(0f, 0f,
-                        _nextPocket * PocketDeg);
-                _winGlow.color = new Color(1f, 0.88f, 0.35f, 0.55f);
-            }
+            ApplyTransforms();
             RectTransform root = GetComponent<RectTransform>();
             Vector2 pocketPos = PocketScreenPos(_nextPocket);
             if (multiplier >= 3f)
@@ -800,219 +645,5 @@ namespace ThreeDragons.UI
             rt.sizeDelta = new Vector2(w, h);
         }
 
-        // ---------- 코드 생성 텍스처 (실물 질감) ----------
-
-        private static Sprite _rimSprite;
-        private static Sprite _wedgeSprite;
-        private static Sprite _coneSprite;
-        private static Sprite _sphereSprite;
-
-        private static Sprite MakeSprite(Texture2D tex)
-        {
-            tex.filterMode = FilterMode.Bilinear;
-            tex.wrapMode = TextureWrapMode.Clamp;
-            return Sprite.Create(tex,
-                new Rect(0, 0, tex.width, tex.height),
-                new Vector2(0.5f, 0.5f));
-        }
-
-        /// <summary>목재 림 + 금테 + 광택 구슬 트랙 + 다이아 디플렉터.</summary>
-        private static Sprite RimSprite()
-        {
-            if (_rimSprite != null) return _rimSprite;
-            const int size = 512;
-            Texture2D tex = new Texture2D(size, size,
-                TextureFormat.RGBA32, false);
-            float half = size / 2f;
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dx = (x - half) / half;
-                float dy = (y - half) / half;
-                float r = Mathf.Sqrt(dx * dx + dy * dy);
-                float ang = Mathf.Atan2(dy, dx);
-                Color c = Color.clear;
-                if (r <= 1f && r > 0.795f)
-                {
-                    if (r > 0.975f)
-                    {
-                        // 바깥 금테
-                        float shine = 0.75f + 0.25f *
-                            Mathf.Sin(ang * 2f + 0.8f);
-                        c = new Color(0.80f * shine, 0.62f * shine,
-                            0.24f * shine);
-                    }
-                    else if (r > 0.925f)
-                    {
-                        // 목재 테두리 (나이테 결)
-                        float grain = 0.82f + 0.18f *
-                            Mathf.Sin(ang * 36f + r * 60f);
-                        float light = 0.8f + 0.35f *
-                            Mathf.Max(0f, Mathf.Sin(ang + 2.2f));
-                        c = new Color(0.36f * grain * light,
-                            0.20f * grain * light,
-                            0.10f * grain * light);
-                    }
-                    else if (r > 0.905f)
-                    {
-                        c = new Color(0.85f, 0.68f, 0.30f); // 금줄
-                    }
-                    else if (r > 0.825f)
-                    {
-                        // 구슬 트랙: 어두운 광택면 + 빛 반사 띠
-                        float refl = Mathf.Pow(Mathf.Max(0f,
-                            Mathf.Sin(ang + 2.4f)), 6f);
-                        float bowl = 1f - Mathf.Abs(r - 0.865f) *
-                            9f;
-                        float v = 0.16f + 0.10f * bowl +
-                            0.30f * refl;
-                        c = new Color(v * 0.9f, v * 0.85f, v);
-                        // 다이아몬드 디플렉터 4개
-                        for (int d = 0; d < 4; d++)
-                        {
-                            float da = d * Mathf.PI / 2f +
-                                Mathf.PI / 4f;
-                            float dd = Mathf.Abs(Mathf.DeltaAngle(
-                                ang * Mathf.Rad2Deg,
-                                da * Mathf.Rad2Deg));
-                            if (dd < 2.6f &&
-                                Mathf.Abs(r - 0.865f) < 0.022f)
-                                c = new Color(0.90f, 0.74f, 0.34f);
-                        }
-                    }
-                    else
-                    {
-                        // 트랙 안쪽 벽 그림자
-                        float v = 0.10f + (r - 0.795f) * 1.4f;
-                        c = new Color(v, v * 0.9f, v * 0.8f);
-                    }
-                    if (r > 0.995f) c.a = (1f - r) / 0.005f;
-                }
-                tex.SetPixel(x, y, c);
-            }
-            tex.Apply();
-            _rimSprite = MakeSprite(tex);
-            return _rimSprite;
-        }
-
-        /// <summary>포켓 부채꼴 (annulus sector, +x 중심, 음영 포함).
-        /// 흰색으로 그려 포켓 색으로 틴트합니다.</summary>
-        private static Sprite WedgeSprite()
-        {
-            if (_wedgeSprite != null) return _wedgeSprite;
-            const int size = 512;
-            Texture2D tex = new Texture2D(size, size,
-                TextureFormat.RGBA32, false);
-            float half = size / 2f;
-            float halfDeg = PocketDeg / 2f;
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dx = (x - half) / half;
-                float dy = (y - half) / half;
-                float r = Mathf.Sqrt(dx * dx + dy * dy);
-                float angDeg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
-                Color c = Color.clear;
-                // 포켓 링: 반지름 0.585 ~ 0.795 (로터 580 기준
-                // 170 ~ 231, 포켓 중심 196)
-                if (r > 0.585f && r < 0.795f &&
-                    Mathf.Abs(angDeg) < halfDeg)
-                {
-                    // 안쪽이 깊고 바깥쪽이 밝은 오목 음영 +
-                    // 경계 근처 그림자
-                    float depth = 0.62f + 0.38f *
-                        ((r - 0.585f) / 0.21f);
-                    float edge = 1f - 0.35f * Mathf.Pow(
-                        Mathf.Abs(angDeg) / halfDeg, 6f);
-                    float v = depth * edge;
-                    c = new Color(v, v, v);
-                    if (r > 0.782f) // 바깥 금속 립 하이라이트
-                        c = new Color(1.15f, 1.10f, 0.95f);
-                }
-                tex.SetPixel(x, y, c);
-            }
-            tex.Apply();
-            _wedgeSprite = MakeSprite(tex);
-            return _wedgeSprite;
-        }
-
-        /// <summary>중앙 콘: 방사 음영 + 금 링.</summary>
-        private static Sprite ConeSprite()
-        {
-            if (_coneSprite != null) return _coneSprite;
-            const int size = 512;
-            Texture2D tex = new Texture2D(size, size,
-                TextureFormat.RGBA32, false);
-            float half = size / 2f;
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dx = (x - half) / half;
-                float dy = (y - half) / half;
-                float r = Mathf.Sqrt(dx * dx + dy * dy);
-                float ang = Mathf.Atan2(dy, dx);
-                Color c = Color.clear;
-                if (r < 0.59f)
-                {
-                    if (r > 0.565f)
-                    {
-                        c = new Color(0.82f, 0.64f, 0.26f);
-                    }
-                    else
-                    {
-                        // 원뿔: 중심이 솟고 빛 방향 음영 + 스포크 결
-                        float light = 0.55f + 0.45f *
-                            Mathf.Max(0f, Mathf.Cos(ang - 2.2f)) *
-                            (1f - r);
-                        float spoke = 0.92f + 0.08f *
-                            Mathf.Sin(ang * 12f);
-                        float v = (0.30f + 0.55f * light) * spoke;
-                        c = new Color(v * 0.55f, v * 0.75f,
-                            v * 0.58f);
-                    }
-                }
-                tex.SetPixel(x, y, c);
-            }
-            tex.Apply();
-            _coneSprite = MakeSprite(tex);
-            return _coneSprite;
-        }
-
-        /// <summary>구슬/손잡이용 구 음영 (하이라이트 포함).</summary>
-        private static Sprite SphereSprite()
-        {
-            if (_sphereSprite != null) return _sphereSprite;
-            const int size = 128;
-            Texture2D tex = new Texture2D(size, size,
-                TextureFormat.RGBA32, false);
-            float half = size / 2f;
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dx = (x - half) / half;
-                float dy = (y - half) / half;
-                float r2 = dx * dx + dy * dy;
-                Color c = Color.clear;
-                if (r2 < 1f)
-                {
-                    float nz = Mathf.Sqrt(1f - r2);
-                    // 광원 방향 (-0.45, 0.55, 0.7) 정규화 근사
-                    float diff = Mathf.Max(0f,
-                        dx * -0.45f + dy * 0.55f + nz * 0.70f);
-                    float spec = Mathf.Pow(diff, 24f);
-                    float v = 0.35f + 0.65f * diff;
-                    c = new Color(
-                        Mathf.Clamp01(v + spec),
-                        Mathf.Clamp01(v + spec),
-                        Mathf.Clamp01(v * 1.02f + spec));
-                    if (r2 > 0.94f) c.a = (1f - Mathf.Sqrt(r2)) /
-                        0.03f;
-                }
-                tex.SetPixel(x, y, c);
-            }
-            tex.Apply();
-            _sphereSprite = MakeSprite(tex);
-            return _sphereSprite;
-        }
     }
 }

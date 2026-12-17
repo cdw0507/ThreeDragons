@@ -66,6 +66,7 @@ namespace ThreeDragons.UI
             // Central runner and a lacquered wine counter.
             Box(0,.002f,-.4f,2*w-.45f,.01f,1.14f,Wine);
             foreach(float z in new[]{-.88f,.08f})Box(0,.013f,z,2*w-.5f,.008f,.035f,Gold);
+            if(venue==2)return Finish();
             if(venue!=1){
                 Furnish(venue);
                 return Finish();
@@ -160,6 +161,22 @@ namespace ThreeDragons.UI
             return Finish();
         }
 
+        public Mesh InnRoulette()
+        {
+            Round(0,0,0,.74f,.51f,.88f,Oak);
+            Round(0,.84f,0,.86f,1.08f,.31f,Jade);
+            Round(0,1.15f,0,1.09f,1.09f,.1f,Brass);
+            Round(0,1.25f,0,1,1,.06f,Ink);
+            for(int i=0;i<12;i++){
+                float a=i*Mathf.PI/6;
+                Round(.75f*Mathf.Cos(a),1.31f,.75f*Mathf.Sin(a),.185f,.17f,.055f,i%2==0?Red:Teal);
+            }
+            Round(0,1.31f,0,.53f,.13f,.34f,Brass);
+            Pearl(0,1.74f,0,.16f,.16f,Gold);
+            Pearl(.32f,1.46f,-.66f,.11f,.11f,Ivory);
+            return Finish();
+        }
+
         public Mesh InnSlot()
         {
             Box(0,0,0,1.83f,1.2f,1.1f,Dark);
@@ -205,6 +222,46 @@ namespace ThreeDragons.UI
             Round(0,0,0,.125f,.104f,.89f,robe);
             Round(0,.83f,0,.114f,.108f,.065f,foot?Ink:Gold);
             Pearl(0,.96f,0,.089f,.16f,foot?Ink:Skin);
+            return Finish();
+        }
+
+        public Mesh Writing()
+        {
+            Box(-.44f,0,0,.74f,.025f,.8f,Ivory);
+            for(int i=0;i<5;i++)for(int j=0;j<6;j++)
+                if(i+j!=8)Box(-.7f+i*.12f,.026f,-.31f+j*.115f,.048f,.012f,.071f,Ink);
+            Round(.59f,0,.2f,.19f,.15f,.08f,Ink);
+            Box(.41f,0,-.23f,.76f,.05f,.042f,Brass);
+            Box(.8f,0,-.23f,.09f,.045f,.055f,Ink);
+            return Finish();
+        }
+
+        public Mesh Bookcase()
+        {
+            Box(0,0,.26f,5,3.82f,.12f,Dark);
+            for(int n=0;n<=4;n++){
+                Box(0,n*.91f,-.12f,5.12f,.12f,.88f,Oak);
+                Box(0,n*.91f,-.57f,5.14f,.025f,.025f,Brass);
+            }
+            foreach(int sign in new[]{-1,1})Box(2.43f*sign,0,-.12f,.14f,3.78f,.84f,Dark);
+            return Finish();
+        }
+
+        public Mesh Volume(int group,bool open=false)
+        {
+            if(open){
+                foreach(int side in new[]{-1,1}){
+                    Box(side*.19f,0,0,.38f,.035f,.52f,Jade);
+                    Box(side*.19f,.035f,0,.35f,.06f,.49f,Ivory);
+                    for(int i=0;i<4;i++)Box(side*(.07f+i*.073f),.096f,0,.023f,.008f,.37f,Ink);
+                }
+            }else{
+                int color=new[]{Jade,Wine,0x385884,0xb47d28,0x57426a,0x487740,0x975030,0x294450}[group%8];
+                Box(0,0,0,.4f,.74f,.62f,color);
+                Box(0,.71f,0,.34f,.025f,.54f,Ivory);
+                Box(0,.091f,-.316f,.215f,.6f,.02f,Ivory);
+                Box(0,.07f,-.315f,.4f,.038f,.02f,Gold);
+            }
             return Finish();
         }
     }

@@ -668,21 +668,83 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>장수가 소지한 일반 책 이름 목록(구입 순서).</summary>
-        public static List<string> BookTitlesOf(GameState s,
-            string officerId)
+        // Older saves contain counts only. Reconstruct their original title order once.
+        public static Dictionary<int,int> Library(GameState s,string id)
         {
-            int count = Math.Min(BooksOf(s, officerId),
-                GeneralBookTitles.GetLength(0));
-            var order = new List<int>();
-            for (int i = 0; i < GeneralBookTitles.GetLength(0); i++)
-                order.Add(i);
-            order.Sort((a, b) => BookTitleHash(officerId, a)
-                .CompareTo(BookTitleHash(officerId, b)));
-            var list = new List<string>();
-            int col = L.IsEnglish ? 1 : 0;
-            for (int i = 0; i < count; i++)
-                list.Add(GeneralBookTitles[order[i], col]);
+            if(s.BookPrices.TryGetValue(id,out var shelf))return shelf;
+            shelf=new Dictionary<int,int>();
+            var order=new List<int>();
+            for(int i=0;i<BookCap;i++)order.Add(i);
+            order.Sort((a,b)=>BookTitleHash(id,a).CompareTo(BookTitleHash(id,b)));
+            for(int i=0;i<Math.Min(BookCap,BooksOf(s,id));i++)shelf.Add(order[i],BookCost(i));
+            return s.BookPrices[id]=shelf;
+        }
+
+        public static string Title(int index)=>GeneralBookTitles[index,L.IsEnglish?1:0];
+
+        public static List<string> BookTitlesOf(GameState s,string officerId)
+        {
+            var list=new List<string>();
+            foreach(int i in Library(s,officerId).Keys)list.Add(Title(i));
             return list;
+        }
+
+        public static bool ReadThisMonth(GameState s,string id)=>
+            s.LastReading.TryGetValue(id,out int last) && last==s.TurnCount;
+
+        public static int ReadBook(GameState s,string id)
+        {
+            if(BooksOf(s,id)==0 || ReadThisMonth(s,id) || s.DeadOfficers.Contains(id) ||
+                s.PrisonerOf.ContainsKey(id))return 0;
+            int before=EconomyUnits.StaminaOf(s,id);
+            TavernAccount.Recover(s,id,EconomyUnits.CommandStaminaCost);
+            int gain=EconomyUnits.StaminaOf(s,id)-before;
+            if(gain>0)s.LastReading[id]=s.TurnCount;
+            return gain;
+        }
+
+        // Resolve offscreen visits before AI orders, while the recovered stamina can still be used.
+        public static void RemoteReading(GameState s,Random rng)
+        {
+            var player=s.PlayerOfficer??s.RulerOf(s.PlayerFactionId);
+            string here=null;
+            if(player!=null)s.OfficerCity.TryGetValue(player.id,out here);
+            foreach(var entry in s.OfficerCity){
+                string id=entry.Key;
+                if(entry.Value==here || id==player?.id || s.DeadOfficers.Contains(id) ||
+                    s.PrisonerOf.ContainsKey(id)||s.IsOfficerAway(id)||ReadThisMonth(s,id) ||
+                    EconomyUnits.StaminaOf(s,id)>=100 || !s.Data.OfficerById.TryGetValue(id,out var o))continue;
+                if(rng.Next(100)>=VenueAppearanceChance(s,o,"academy"))continue;
+                int count=BooksOf(s,id);
+                if(count<BookCap && s.PersonalGoldOf(id)>=BookCost(count)+50)BuyBook(s,id);
+                ReadBook(s,id);
+            }
+        }
+
+        public static int GiftGain(int price)=>5+price/45;
+
+        public static bool GiveBook(GameState s,string from,string to,int index,string rare=null)
+        {
+            if(string.IsNullOrEmpty(from)||string.IsNullOrEmpty(to)||from==to)return false;
+            int price;
+            if(rare!=null){
+                var item=ItemById(rare);
+                if(item==null || item.Kind!="book" || !Owns(s,from,rare) || Owns(s,to,rare))return false;
+                if(!s.OfficerItems.TryGetValue(to,out var items))s.OfficerItems[to]=items=new HashSet<string>();
+                s.OfficerItems[from].Remove(rare);
+                items.Add(rare);
+                price=item.Price;
+            }else{
+                var source=Library(s,from);
+                var dest=Library(s,to);
+                if(!source.TryGetValue(index,out price)||dest.ContainsKey(index))return false;
+                source.Remove(index);
+                dest.Add(index,price);
+                s.OfficerBooks[from]=source.Count;
+                s.OfficerBooks[to]=dest.Count;
+            }
+            AddAffinity(s,from,to,GiftGain(price));
+            return true;
         }
 
         /// <summary>같은 일반 책을 보유한 문관끼리 만날 때의
@@ -734,21 +796,27 @@ namespace ThreeDragons.Core
         public static string NextBookTitle(GameState s,
             string officerId)
         {
-            if (BooksOf(s, officerId) >= BookCap) return "";
-            // 구입 직전 권수 기준 다음 순서 제목을 돌려줍니다.
-            int count = BooksOf(s, officerId);
-            var order = new List<int>();
-            for (int i = 0; i < GeneralBookTitles.GetLength(0); i++)
-                order.Add(i);
-            order.Sort((a, b) => BookTitleHash(officerId, a)
-                .CompareTo(BookTitleHash(officerId, b)));
-            if (count >= order.Count) return "";
-            return GeneralBookTitles[order[count],
-                L.IsEnglish ? 1 : 0];
+            int i=NextVolume(s,officerId);
+            return i<0?"":Title(i);
         }
 
-        /// <summary>무관 성향: 무력/통솔 우세. 문관: 지력/정치 우세.
-        /// 차이가 5 이내면 문무겸비로 반반 지출합니다.</summary>
+        static int NextVolume(GameState s,string id)
+        {
+            var shelf=Library(s,id);
+            int best=-1;
+            for(int i=0;i<BookCap;i++)
+                if(!shelf.ContainsKey(i)&&(best<0||BookTitleHash(id,i)<BookTitleHash(id,best)))best=i;
+            return best;
+        }
+
+        static void Acquire(GameState s,string id,int index,int cost)
+        {
+            var shelf=Library(s,id);
+            shelf.Add(index,cost);
+            s.OfficerBooks[id]=shelf.Count;
+            s.AddExp(id,"intelligence",Math.Max(1,cost/10));
+        }
+
         public static int MartialLean(GameState s, Officer o)
         {
             if (o == null) return 0;
@@ -759,12 +827,12 @@ namespace ThreeDragons.Core
             return martial - civil;
         }
 
-        /// <summary>출몰 장소 성향: 무장(무력/통솔 우세)은 술집,
-        /// 문관(지력/정치 우세)은 서원에 자주 나타납니다.</summary>
+        /// <summary>출몰 장소 성향: 무장(무력 우세)은 술집,
+        /// 문관(지력 우세)은 서원에 자주 나타납니다.</summary>
         public static string PreferredVenue(GameState s, Officer o)
         {
-            int lean = MartialLean(s, o);
-            return lean > 5 ? "tavern" : lean < -5 ? "academy" : "both";
+            int lean = s.EffectiveStat(o,"might")-s.EffectiveStat(o,"intelligence");
+            return lean > 0 ? "tavern" : lean < 0 ? "academy" : "both";
         }
 
         /// <summary>해당 장소에 나타날 확률(%). 선호 장소 85,
@@ -788,7 +856,7 @@ namespace ThreeDragons.Core
 
         /// <summary>서원에서 책 1권 구입(개인돈, 상한 40권).
         /// 가격은 권수가 오를수록 비싸지는 기존 규칙을 씁니다.</summary>
-        public static string BuyBook(GameState s, string officerId)
+        public static string BuyBook(GameState s, string officerId,int index=-1)
         {
             Officer o;
             if (s == null || string.IsNullOrEmpty(officerId) ||
@@ -799,9 +867,11 @@ namespace ThreeDragons.Core
                 BooksOf(s, officerId) >= BookCap)
                 return null;
             int cost = BookCost(BooksOf(s, officerId));
-            string title = NextBookTitle(s, officerId);
+            if(index==-1)index=NextVolume(s,officerId);
+            if(index<0||index>=BookCap||Library(s,officerId).ContainsKey(index))return null;
+            string title=Title(index);
             if (!s.SpendPersonalGold(officerId, cost)) return null;
-            s.OfficerBooks[officerId] = BooksOf(s, officerId) + 1;
+            Acquire(s,officerId,index,cost);
             s.OfficerLastActiveTurn[officerId] = s.TurnCount;
             string msg = L.F("log_buy_book", L.Name(o), title,
                 BooksOf(s, officerId), cost);
@@ -860,8 +930,7 @@ namespace ThreeDragons.Core
                 int cost = BookCost(BooksOf(s, officerId));
                 if (cost > bookBudget) break;
                 if (!s.SpendPersonalGold(officerId, cost)) break;
-                s.OfficerBooks[officerId] =
-                    BooksOf(s, officerId) + 1;
+                Acquire(s,officerId,NextVolume(s,officerId),cost);
                 bookBudget -= cost;
             }
         }

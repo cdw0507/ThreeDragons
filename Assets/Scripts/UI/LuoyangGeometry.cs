@@ -168,7 +168,7 @@ namespace ThreeDragons.UI
         public Mesh City(bool capital=true, int cultivation=70, int commerce=75, int training=60, int development=70)
         {
             Box(0,-1,0,148,1,148,0xb4ad69);
-            Box(0,-.16f,0,65,.18f,49,0xe0be8c);
+            Box(0,-.16f,0,66,.18f,49,0xe0be8c);
             // Broad avenues, edging stones and a paved palace forecourt.
             for(int i=-24;i<=24;i++) foreach(int k in new[]{-1,1}) {
                 Box(k*3.1f,.02f,i,.36f,.07f,.97f,Stone,R(.84f,1.12f));
@@ -182,6 +182,7 @@ namespace ThreeDragons.UI
                 for(int i=0;i<5;i++) Tree(s*9.4f,6+i*2.75f,R(2.7f,4.2f));
                 for(int i=0;i<7;i++){
                     float z=-18+i*6;
+                    if(i==3 || s<0 && i<=2)continue;
                     Hall(s*27,z,6.2f,3.7f,i%2==0?Slate:0x965037);
                     if(i!=3) Tree(s*31,z+1,R(3,5),i%3==0?0xd07d32:0x658338);
                 }
@@ -195,7 +196,7 @@ namespace ThreeDragons.UI
 
             // West fields with irrigation ditches, grain stores and harvest rows.
             for(int i=0;i<3;i++) {
-                float x=-18.6f+i*2.57f;
+                float x=-40.6f+i*2.57f;
                 Box(x,0,8,2.52f,.11f,10,0x578b8a);
                 for(int j=0;j<5;j++) {
                     Box(x,0,4+j*2,2.32f,.15f,1.87f,0x91633a);
@@ -204,7 +205,7 @@ namespace ThreeDragons.UI
                             j%2==0?0xbac549:0x80a240,R(.88f,1.09f));
                 }
             }
-            Hall(-16.4f,16,6,3.6f,0x956538);
+            Hall(-38.4f,16,6,3.6f,0x956538);
             // East drill yard, command hall, drum stand and standards.
             Hall(16,13,6,4,Slate);
             Box(16,0,6.5f,7,.12f,7,0xbd8f5f);
@@ -225,9 +226,21 @@ namespace ThreeDragons.UI
             Hall(11,-15.2f,6.8f,3.8f,Slate);
             Hall(-11,-15,7,3.6f,Teal);
             Wall(-16,-15,.35f,7); Wall(-6,-15,.35f,7);
-            for(int i=0;i<1+Mathf.Clamp(development/40,0,2);i++)
-                Hall(5+i*6,-25.5f,4.3f,3.4f,Slate);
+
+            // The academy has a clear forecourt. Keep the west gate on the farm road.
+            Box(-25,.01f,-15,8,.06f,8,0xdeb987);
             Hall(-26,-15,6,3,Teal);
+            Tree(-28,-11.7f,3.4f,0xba552a);
+            Tree(-28,-18.3f,3.4f,0xba552a);
+            Box(-31,0,0,23,.06f,3.4f,0xc9ae81);
+            foreach(int side in new[]{-1,1}){
+                Wall(side*32,11.5f,.85f,19);
+                Wall(side*32,-12.5f,.85f,21);
+                Wall(side*17.8f,-23,28.4f,.85f);
+                for(int i=0;i<1+Mathf.Clamp(development/40,0,2);i++)Hall(side*(7+i*6),-26,4.3f,3.4f,Slate);
+            }
+            foreach(int side in new[]{-1,1})Box(-32,0,side*2.55f,2,3,1.1f,Stone);
+            Hall(-32,0,3,6,Slate,false,3);
             for(int i=0;i<6;i++) {
                 Box(6+i*1.18f,0,-8,1,.66f,.68f,0xb37842);
                 Box(6+i*1.18f,.65f,-8,1.06f,.06f,.74f,0x80512e);

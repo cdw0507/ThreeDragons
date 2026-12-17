@@ -12,6 +12,33 @@ namespace ThreeDragons.UI
         public Vector2 Axis { get; private set; }
         const float Radius=56;
 
+        static Sprite disc,heart;
+        public static Sprite Shape(bool love=false)
+        {
+            if(love?heart:disc)return love?heart:disc;
+            int size=love?96:384;
+            var texture=new Texture2D(size,size,TextureFormat.RGBA32,true);
+            var pixels=new Color32[size*size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                float u=(2*x+1f)/size-1,v=(2*y+1f)/size-1;
+                float d=Mathf.Sqrt(u*u+v*v)-.975f;
+                if(love){
+                    u=Mathf.Abs(u)*1.22f;
+                    v=v*1.22f-.1f;
+                    float h=u*u+v*v-1;
+                    d=h*h*h-u*u*v*v*v;
+                }
+                pixels[y*size+x]=new Color(1,1,1,Mathf.Clamp01(.5f-d*size*.32f));
+            }
+            texture.wrapMode=TextureWrapMode.Clamp;
+            texture.filterMode=FilterMode.Trilinear;
+            texture.SetPixels32(pixels);
+            texture.Apply(true,true);
+            var sprite=Sprite.Create(texture,new Rect(0,0,size,size),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+            if(love)heart=sprite;else disc=sprite;
+            return sprite;
+        }
+
         public static CityStick Create(RectTransform parent)
         {
             RectTransform Disc(Transform root,string name,float size,Color color)
@@ -19,7 +46,7 @@ namespace ThreeDragons.UI
                 var r=UiFactory.CreatePanel(root,name,color);
                 r.sizeDelta=Vector2.one*size;
                 var image=r.GetComponent<Image>();
-                image.sprite=UiFactory.CircleSprite();
+                image.sprite=Shape();
                 image.raycastTarget=false;
                 return r;
             }

@@ -18,7 +18,7 @@ namespace ThreeDragons.UI
         static V Street(float x,float z) => new V(x,.13f,z);
         static readonly V[] Roads={
             Street(0,-20),Street(0,-10),Street(0,0),Street(0,2),
-            Street(-16,0),Street(-16,2),Street(16,0),Street(16,2),
+            Street(-16,0),Street(-38,0),Street(16,0),Street(16,2),
             Street(10,0),Street(6,0),Street(10,-2.5f),
             Street(-11,-10),Street(-11,-8.5f),Street(-11,-20),Street(-11,-18.6f),
             Street(11,-20),Street(11,-19),Street(-21,-10),Street(-21,-15),
@@ -26,7 +26,7 @@ namespace ThreeDragons.UI
             Street(11,-10),Street(-10,0)
         };
         static readonly int[,] Links={
-            {0,1},{1,2},{2,3},{2,25},{25,4},{4,5},{4,19},{2,9},{9,8},{8,10},{8,6},{6,7},{6,20},
+            {0,1},{1,2},{2,3},{2,25},{25,4},{19,5},{4,19},{2,9},{9,8},{8,10},{8,6},{6,7},{6,20},
             {1,11},{11,12},{11,17},{1,24},{24,21},{0,13},{13,14},{13,23},{0,15},{15,16},
             {15,22},{19,17},{17,18},{18,23},{20,21},{21,22}
         };
@@ -225,7 +225,7 @@ namespace ThreeDragons.UI
                 sign.gameObject.AddComponent<Outline>().effectColor=new Color(.1f,.06f,.02f,.95f);
             }
             if(spectator){ RefreshOverlay();return; }
-            if(Application.isMobilePlatform)stick=CityStick.Create(panel);
+            stick=CityStick.Create(panel);
             indicator=UiFactory.CreateText(panel,"PlayerName","",17,UiFactory.Accent,TextAnchor.MiddleCenter);
             indicator.text="◆ "+(agent!=null?L.Name(agent):T("방문객","Visitor"));
             indicator.gameObject.AddComponent<Shadow>();
@@ -259,7 +259,7 @@ namespace ThreeDragons.UI
 
         // Project the sign from each roof or gate, independent of camera rotation.
         static readonly V[] Signs={
-            new V(-16,2,7),new V(10,3,-4.4f),new V(0,4,5),new V(16,3,8),
+            new V(-38,2,5),new V(10,3,-4.4f),new V(0,4,5),new V(16,3,8),
             new V(-11,4,-5.3f),new V(-11,4,-15),new V(11,4,-15.2f),
             new V(-25,4,-15),new V(0,6,-23)
         };
@@ -379,7 +379,10 @@ namespace ThreeDragons.UI
 
         static bool Clear(V p)
         {
-            if(Mathf.Abs(p.x)>22 || p.z < -21 || p.z>18)return false;
+            if(p.x<-29)return p.x>=-43 && (p.x<-31?p.z>=-4 && p.z<=13:Mathf.Abs(p.z)<1.65f);
+            if(p.x<-24)return Mathf.Abs(p.z)<1.65f;
+            if(Inside(-26,-15,3.6f,2.1f))return false;
+            if(Mathf.Abs(p.x)>24 || p.z < -21 || p.z>18)return false;
             bool Inside(float x,float z,float w,float d)=>Mathf.Abs(p.x-x)<w && Mathf.Abs(p.z-z)<d;
             return !Inside(0,13.4f,6.7f,3.7f) && !Inside(0,5,3,1.35f)
                 && !Inside(-11,-5.3f,3.9f,2.15f) && !Inside(-11,-15,4,2.2f)
@@ -408,7 +411,7 @@ namespace ThreeDragons.UI
         {
             bool Door(float x,float zMin,float zMax) =>
                 Mathf.Abs(p.x-x)<=1.45f+margin && p.z>=zMin-margin && p.z<=zMax+margin;
-            if(Door(-16,1.6f,3.3f))return 0;
+            if(Door(-38,-1,2.8f))return 0;
             if(Door(0,1.6f,3.7f))return 2;
             if(Door(16,1.6f,3.3f))return 3;
             if(Door(11,-19.35f,-17.3f))return 6;

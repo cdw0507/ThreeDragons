@@ -26,6 +26,7 @@ namespace ThreeDragons.Core
             if (rng == null) rng = new Random();
             if (state == null || state.GameOver) return;
 
+            OfficerLife.RemoteReading(state,rng);
             foreach (FactionState faction in
                      new System.Collections.Generic.List<FactionState>(
                          state.Factions.Values))
