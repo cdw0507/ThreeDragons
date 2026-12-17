@@ -103,7 +103,7 @@ namespace ThreeDragons.UI
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
             UiFactory.RegisterModal(root);
-            root=TavernRoom.Facility(root,3,Close,_owner);
+            root=TavernRoom.Facility(root,3,Close,_owner,state);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.09f, 0.10f, 0.99f);
 

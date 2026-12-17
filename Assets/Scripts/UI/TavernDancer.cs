@@ -1,3 +1,5 @@
+using ThreeDragons.Core;
+using ThreeDragons.Data;
 using UnityEngine;
 
 namespace ThreeDragons.UI
@@ -31,14 +33,48 @@ namespace ThreeDragons.UI
         readonly Quaternion[] relaxed=new Quaternion[2];
         readonly float[] side=new float[2];
 
-        public TavernDancer(Transform parent,bool close,Material silk,bool officer=false,int layer=30)
+        public enum Costume { Officer, GuardF, Scholar, ScholarF, Merchant, MerchantF, Citizen, CitizenF }
+        public readonly Costume Outfit;
+        public static Costume ForOfficer(GameState state,Officer officer)
         {
-            string resource="SilkDance/"+(officer?"Officer":close?"Close":"Room");
-            Root=new GameObject(officer?"Armored officer":"Silk dancer").transform;
+            bool female=MarriageSystem.IsFemaleOfficer(officer.id);
+            if(CouncilBook.Civil(state,officer))return female?Costume.ScholarF:Costume.Scholar;
+            return female?Costume.GuardF:Costume.Officer;
+        }
+        public static Costume ForLocal(bool merchant,bool female)
+        {
+            if(merchant)return female?Costume.MerchantF:Costume.Merchant;
+            return female?Costume.CitizenF:Costume.Citizen;
+        }
+
+        static readonly Color[] RobeDyes={
+            Color.clear,new Color(.18f,.69f,.61f,1),new Color(.51f,.41f,.74f,1),
+            new Color(.54f,.67f,.83f,1),new Color(.63f,.32f,.36f,1)
+        };
+
+        // The first five materials tint the original armour. All tailored meshes share one atlas.
+        public static TavernDancer Figure(Transform parent,Material[] pool,Costume outfit,int index,int layer=30)
+        {
+            int slot=outfit==Costume.Officer?index%5:5;
+            if(!pool[slot])pool[slot]=Uniform(slot);
+            var figure=new TavernDancer(parent,false,pool[slot],true,layer,outfit);
+            if(slot==5 && index%RobeDyes.Length!=0){
+                var dye=new MaterialPropertyBlock();
+                dye.SetVector("_RobeDye",RobeDyes[index%RobeDyes.Length]);
+                figure.Root.GetComponentInChildren<SkinnedMeshRenderer>().SetPropertyBlock(dye);
+            }
+            return figure;
+        }
+
+        public TavernDancer(Transform parent,bool close,Material silk,bool officer=false,int layer=30,Costume outfit=Costume.Officer)
+        {
+            Outfit=outfit;
+            string resource="SilkDance/"+(officer?outfit.ToString():close?"Close":"Room");
+            Root=new GameObject(officer?outfit.ToString():"Silk dancer").transform;
             Root.SetParent(parent,false);
             var model=Object.Instantiate(Resources.Load<GameObject>(resource),Root,false);
             var skin=model.GetComponentInChildren<SkinnedMeshRenderer>();
-            if(!silk.mainTexture)silk.mainTexture=Resources.Load<Texture2D>(resource);
+            if(!silk.mainTexture)silk.mainTexture=Resources.Load<Texture2D>(officer && outfit!=Costume.Officer?"SilkDance/Town":resource);
             skin.sharedMaterial=silk;
             skin.updateWhenOffscreen=true;
             skin.quality=SkinQuality.Bone4;

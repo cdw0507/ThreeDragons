@@ -83,6 +83,26 @@ public static class DistrictChecks
             Check(s.SetPlayerOfficer(resident.id),"select private resident");
             var view=LuoyangView.Open(panel,s,city,resident,k=>{count++;last=k;});
             var type=typeof(LuoyangView);
+            var localModels=(TavernDancer[])type.GetField("marching",flags).GetValue(view);
+            var people=(CityCommoner[])type.GetField("residents",flags).GetValue(view);
+            var costumes=new System.Collections.Generic.HashSet<TavernDancer.Costume>();
+            for(int i=0;i<people.Length;i++){
+                var person=people[i];
+                if(person==null)continue;
+                var model=localModels[i];
+                string expected=(person.IsMerchant?"Merchant":"Citizen")+(person.Female?"F":"");
+                Check(model!=null && model.Outfit.ToString()==expected,"street costume "+expected);
+                Check(model.Root.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMaterial.mainTexture,"street atlas");
+                costumes.Add(model.Outfit);
+            }
+            Check(costumes.Count==4,"both merchant and citizen genders");
+            var playerModel=(TavernDancer)type.GetField("playerModel",flags).GetValue(view);
+            Check(playerModel.Outfit==TavernDancer.ForOfficer(s,resident),"player costume");
+            foreach(var officer in s.OfficersIn(city.Id)){
+                bool civil=s.EffectiveIntelligence(officer)>=s.EffectiveMight(officer);
+                var costume=TavernDancer.ForOfficer(s,officer);
+                Check(civil==(costume==TavernDancer.Costume.Scholar || costume==TavernDancer.Costume.ScholarF),"stat costume");
+            }
             var pawn=(Transform)type.GetField("pawn",flags).GetValue(view);
             void Call(string name,params object[] args)=>type.GetMethod(name,flags).Invoke(view,args);
             void Walk(float x,float z,Vector2 direction)

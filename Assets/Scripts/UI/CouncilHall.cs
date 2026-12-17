@@ -65,9 +65,9 @@ namespace ThreeDragons.UI
             public float delay;
         }
         readonly List<Attendee> people=new List<Attendee>();
-        readonly Material[] cloth=new Material[5];
+        readonly Material[] cloth=new Material[6];
         Material paint;
-        Mesh chamber,figure;
+        Mesh chamber;
         Transform stage;
         Camera eye;
         RenderTexture target;
@@ -121,14 +121,8 @@ namespace ThreeDragons.UI
         void Place(Officer o,V position,float angle,int uniform,string role)
         {
             var a=new Attendee{start=position};
-            if(MarriageSystem.IsFemaleOfficer(o.id)){
-                if(!figure)figure=new LuoyangGeometry().Person(4);
-                a.root=MeshObject(o.id,figure);
-            }else{
-                if(!cloth[uniform])cloth[uniform]=TavernDancer.Uniform(uniform);
-                a.model=new TavernDancer(stage,false,cloth[uniform],true);
-                a.root=a.model.Root;
-            }
+            a.model=TavernDancer.Figure(stage,cloth,TavernDancer.ForOfficer(s,o),uniform);
+            a.root=a.model.Root;
             a.root.localPosition=position;
             a.root.localRotation=Quaternion.Euler(0,angle,0);
             a.tag=UiFactory.CreatePanel(room,"Name",new Color(.055f,.035f,.035f,.86f));
@@ -369,7 +363,7 @@ namespace ThreeDragons.UI
                 a.model?.OfficerPose(elapsed+i,step,i==0?1:0);
                 a.tag.gameObject.SetActive(!leaving && (exitTime<0 || i!=0));
                 if(!leaving){
-                    var p=eye.WorldToViewportPoint(a.root.position+V.up*1.91f);
+                    var p=eye.WorldToViewportPoint(a.root.position+V.up*2.08f);
                     float width=Mathf.Min(.125f,.88f/(eye.orthographicSize*eye.aspect));
                     Fit(a.tag,p.x-width/2,Mathf.Min(.92f,p.y),width,.072f);
                 }
@@ -387,7 +381,6 @@ namespace ThreeDragons.UI
             if(stage)Destroy(stage.gameObject);
             if(target){target.Release();Destroy(target);}
             if(chamber)Destroy(chamber);
-            if(figure)Destroy(figure);
             if(paint)Destroy(paint);
             foreach(var mat in cloth)if(mat)Destroy(mat);
         }

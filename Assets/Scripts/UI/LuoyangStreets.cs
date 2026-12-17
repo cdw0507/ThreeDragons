@@ -44,15 +44,16 @@ namespace ThreeDragons.UI
         Officer agent;
         RectTransform panel;
         Transform pawn;
-        readonly TavernDancer[] marching=new TavernDancer[9];
+        readonly TavernDancer[] marching=new TavernDancer[24];
+        readonly Material[] streetCloth=new Material[6];
         TavernDancer playerModel;
         V lastPlayer;
         float march;
 
-        TavernDancer Equip(Transform parent,int index)
+        TavernDancer Equip(Transform parent,int index,TavernDancer.Costume outfit)
         {
             parent.GetComponent<MeshRenderer>().enabled=false;
-            var model=new TavernDancer(parent,false,Own(TavernDancer.Uniform(index)),true,Layer);
+            var model=TavernDancer.Figure(parent,streetCloth,outfit,index,Layer);
             model.Root.localRotation=Quaternion.Euler(0,180,0);
             return model;
         }
@@ -144,7 +145,7 @@ namespace ThreeDragons.UI
             var tint=Own(new Material(Resources.Load<Shader>("LuoyangSight")));
             for(int i=0;i<walkers.Length;i++){
                 int kind;
-                bool armored=false;
+                TavernDancer.Costume? outfit=null;
                 if(i<4){
                     origins[i]=new[]{19,20,17,0}[i]; ends[i]=new[]{2,9,21,3}[i];
                     kind=0; names[i]=T("순찰병","Guard");
@@ -154,7 +155,7 @@ namespace ThreeDragons.UI
                     if(i<9 && officerIndex<officers.Count){
                         var o=officers[officerIndex++];
                         names[i]=L.Name(o); kind=1;
-                        armored=!MarriageSystem.IsFemaleOfficer(o.id);
+                        outfit=TavernDancer.ForOfficer(state,o);
                         origins[i]=i%2==0?Barracks:Office;
                         ends[i]=i%3==0?HomeLot:Inn;
                     } else {
@@ -163,19 +164,20 @@ namespace ThreeDragons.UI
                         kind=(person!=null?person.IsMerchant:i%3==0)?3:i%2==0?4:2;
                         names[i]=person!=null?(L.IsEnglish?person.NameEn:person.NameKo):
                             kind==3?T("상인","Trader"):T("주민","Resident");
+                        outfit=TavernDancer.ForLocal(kind==3,person?.Female??(i%2==0));
                         origins[i]=kind==3?Gate:i%2==0?Homes:HomeLot;
                         ends[i]=kind==3?Market:i%4<2?Farm:Inn;
                     }
                 }
                 walks[i]=Path(origins[i],ends[i]);
                 walkers[i]=Place(names[i],meshes[kind],costume);
-                if(armored)marching[i]=Equip(walkers[i],i);
+                if(outfit.HasValue)marching[i]=Equip(walkers[i],i,outfit.Value);
             }
             if(state!=null && !spectator) {
                 pawn=Place("Player",meshes[spy?1:0],costume);
                 pawn.localPosition=lastPlayer=Roads[here];
                 if(here!=Gate)pawn.localRotation=Quaternion.LookRotation(V.back);
-                if(!spy && agent!=null && !MarriageSystem.IsFemaleOfficer(agent.id))playerModel=Equip(pawn,0);
+                if(!spy && agent!=null)playerModel=Equip(pawn,0,TavernDancer.ForOfficer(state,agent));
                 pawn.localScale=V.one*1.12f;
             }
         }
@@ -220,7 +222,7 @@ namespace ThreeDragons.UI
                         dir=pause<wait*.5f?door:-door;
                     }
                     walkers[i].localPosition=p;
-                    if(i<marching.Length)marching[i]?.OfficerPose(time,Mathf.Sin(time*8+i));
+                    marching[i]?.OfficerPose(time,Mathf.Sin(time*8+i));
                     walkers[i].localRotation=Quaternion.LookRotation(dir);
                     walkers[i].localScale=V.one*(i<4?1:.88f+.035f*(i%4));
                     shadows[i].localPosition=p+new V(.49f,.015f,.34f);

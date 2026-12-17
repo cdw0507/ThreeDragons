@@ -113,7 +113,7 @@ namespace ThreeDragons.UI
                 return;
             }
             UiFactory.RegisterModal(root);
-            root=TavernRoom.Facility(root,_venue,Close,own.Count>0?own[0]:null);
+            root=TavernRoom.Facility(root,_venue,Close,own.Count>0?own[0]:null,state);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.09f, 0.07f, 0.98f);
 

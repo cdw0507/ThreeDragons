@@ -37,6 +37,8 @@ namespace ThreeDragons.UI
             var paint=Own(new Material(Resources.Load<Shader>("Luoyang")));
             Place("Cell block",Own(new LuoyangGeometry().Prison()),paint);
             pawn=Place("Captive",Own(new LuoyangGeometry().Person(0)),paint);
+            playerModel=Equip(pawn,0,TavernDancer.ForOfficer(state,agent));
+            playerModel.OfficerPose(0,0);
             destination=pawn.localPosition=new V(0,.11f,-2.4f);
             pawn.localRotation=Quaternion.Euler(0,180,0);
             eye=new GameObject("Prison camera",typeof(Camera)).GetComponent<Camera>();
@@ -70,6 +72,7 @@ namespace ThreeDragons.UI
                 if(other==id || !state.Data.OfficerById.TryGetValue(other,out var o))continue;
                 V p=new V(-5+2.5f*(n%5),.11f,.7f-1.8f*(n/5));n++;
                 var inmate=Place(other,body,paint);
+                Equip(inmate,n,TavernDancer.ForOfficer(state,o)).OfficerPose(n,0);
                 inmate.localPosition=p;
                 inmate.localRotation=Quaternion.Euler(0,180,0);
                 AffinityHearts meter=null;
@@ -130,6 +133,8 @@ namespace ThreeDragons.UI
             if(p==destination)return;
             pawn.localRotation=Quaternion.LookRotation(destination-p);
             pawn.localPosition=V.MoveTowards(p,destination,4*Time.unscaledDeltaTime);
+            march+=V.Distance(p,pawn.localPosition)*4;
+            playerModel.OfficerPose(Time.unscaledTime,pawn.localPosition==destination?0:Mathf.Sin(march));
             eye.Render();
         }
     }

@@ -209,6 +209,7 @@ namespace ThreeDragons.UI
         {
             if(eye) eye.targetTexture=null;
             if(stage) Dispose(stage);
+            foreach(var material in streetCloth)if(material)Dispose(material);
             foreach(var obj in owned) if(obj) Dispose(obj);
         }
         static void Dispose(Object obj)

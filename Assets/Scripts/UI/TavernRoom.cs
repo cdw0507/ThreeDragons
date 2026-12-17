@@ -20,14 +20,13 @@ namespace ThreeDragons.UI
             public float serving;
             public bool clearing;
             public V home;
-            public Transform root,body,cup,food,book;
+            public Transform root,cup,food,book;
             public AffinityHearts meter;
             public float bond,spin,initial,goal,elapsed=3;
             public CanvasGroup bubble;
             public Text reaction;
             public int phrase;
             public bool purchased,rested;
-            public Transform[] arm=new Transform[2],leg=new Transform[2];
             public RectTransform hit;
             public Text label;
             public V table;
@@ -57,7 +56,7 @@ namespace ThreeDragons.UI
         RectTransform panel;
         Actor hostess,attendant;
         Material jade,crimson;
-        readonly Material[] uniforms=new Material[5];
+        readonly Material[] uniforms=new Material[6];
         Func<bool> paused;
         public int TableCount {get;private set;}
         public int Served {get;private set;}
@@ -66,7 +65,6 @@ namespace ThreeDragons.UI
         V Machine(int i)=>new V(half-8.79f+i*2.45f,0,2.66f);
         V Counter=>new V(half-2.63f,0,-1.92f);
         static V Lane(V p)=>new V(p.x,0,Aisle);
-        static readonly int[] Coats={0x237c72,0x973c29,0x3d5981,0xad6b26,0x85416a,0x507442};
 
         Transform Part(string id,Transform parent,V pos,Func<LuoyangGeometry,Mesh> create)
         {
@@ -92,79 +90,27 @@ namespace ThreeDragons.UI
 
         void Dress(Actor a,int index)
         {
-            bool armor=a.person!=null && !MarriageSystem.IsFemaleOfficer(a.person.id);
-            if(armor && a.officer==null){
-                int k=index%uniforms.Length;
-                if(!uniforms[k])uniforms[k]=TavernDancer.Uniform(k);
-                a.officer=new TavernDancer(a.root,false,uniforms[k],true);
+            var outfit=a.person!=null?TavernDancer.ForOfficer(state,a.person):
+                index==3?TavernDancer.Costume.Citizen:index==2?TavernDancer.Costume.Scholar:TavernDancer.Costume.Merchant;
+            if(a.officer!=null){
+                if(a.officer.Outfit==outfit)return;
+                a.officer.Root.gameObject.SetActive(false);
+                Destroy(a.officer.Root.gameObject);
             }
-            if(!armor && !a.body){
-                int robe=Coats[index%Coats.Length];
-                a.body=Part("Robe"+index,a.root,V.up,g=>g.InnOfficer(robe,index));
-                for(int i=0;i<2;i++){
-                    a.arm[i]=Part("Sleeve"+robe,a.root,V.zero,g=>g.InnLimb(robe,false));
-                    a.leg[i]=Part("Boot"+robe,a.root,V.zero,g=>g.InnLimb(robe,true));
-                    shins.Add(a.leg[i],Part("Shin",a.root,V.zero,g=>g.InnLimb(0x372635,true)));
-                }
-            }
-            if(a.officer!=null)a.officer.Root.gameObject.SetActive(armor);
-            if(a.body){
-                a.body.gameObject.SetActive(!armor);
-                for(int i=0;i<2;i++){
-                    a.arm[i].gameObject.SetActive(!armor);
-                    a.leg[i].gameObject.SetActive(!armor);
-                    shins[a.leg[i]].gameObject.SetActive(!armor);
-                }
-            }
-        }
-
-        static void Limb(Transform t,V from,V to)
-        {
-            t.localPosition=from;
-            t.localRotation=Quaternion.FromToRotation(V.up,to-from);
-            t.localScale=new V(1,(to-from).magnitude,1);
+            a.officer=TavernDancer.Figure(a.root,uniforms,outfit,index);
         }
 
         void Pose(Actor a,float dt)
         {
-            bool lady=a==hostess,walking=a==hero?moving:a.path.Count>0;
-            bool sitting=!lady && (a.phase==Phase.Waiting || a.phase==Phase.Eating);
+            bool walking=a==hero?moving:a.path.Count>0;
+            bool sitting=a.phase==Phase.Waiting || a.phase==Phase.Eating;
             a.seat=Mathf.MoveTowards(a.seat,sitting?1:0,dt*3);
             if(walking)a.stride+=dt*10;
             float step=walking?Mathf.Sin(a.stride):0;
-            float lean=lady && a.serving>0?Mathf.Sin(a.serving*Mathf.PI/.65f):0;
-            float y=(lady?1.08f:.86f)-a.seat*.34f+.045f*Mathf.Abs(step);
             float sip=!school && a.phase==Phase.Eating?Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Sin((toast>0?toast:a.time)*1.9f)*1.7f)):0;
-            if(a.officer!=null && a.officer.Root.gameObject.activeSelf){
-                a.cup.gameObject.SetActive(!school && a.phase==Phase.Eating);
-                a.officer.OfficerPose(clock,step,a.seat,sip,a.phase==Phase.Playing,
-                    a.book && a.book.gameObject.activeSelf,a.cup);
-                return;
-            }
-            a.cup.localScale=V.one;
-            a.body.localPosition=new V(0,y,0);
-            a.body.localRotation=Quaternion.Euler(-lean*18,0,0);
-            for(int i=0;i<2;i++){
-                int side=i==0?-1:1;
-                var shoulder=new V(.255f*side,y+(lady?.39f:.59f),-.02f);
-                var hand=shoulder+new V(.08f*side,-.53f,-.115f+.22f*step*side);
-                if(!lady){
-                    var hip=new V(.132f*side,y,0);
-                    var knee=new V(hip.x,.405f,-a.seat*.41f+side*step*.185f);
-                    Limb(a.leg[i],hip,knee);
-                    Limb(shins[a.leg[i]],knee,new V(hip.x,.09f,knee.z+step*side*.13f-.055f));
-                    hand=V.Lerp(hand,new V(side*.29f,.94f,-.51f),a.seat);
-                    if(school && a.phase==Phase.Returning && a.book && a.book.gameObject.activeSelf)hand=new V(.29f*side,1.14f,-.43f);
-                    if(a.phase==Phase.Playing)hand=shoulder+new V(.055f*side,-.11f,-.48f+.07f*Mathf.Sin(clock*7+side));
-                    if(i==1){
-                        hand=V.Lerp(hand,new V(.09f,1.36f,-.39f),sip);
-                        a.cup.gameObject.SetActive(!school && a.phase==Phase.Eating);
-                        a.cup.localPosition=hand;
-                        a.cup.localRotation=Quaternion.Euler(sip*38,0,0);
-                    }
-                }else hand+=new V(0,.13f*lean,-.5f*lean);
-                Limb(a.arm[i],shoulder,hand);
-            }
+            a.cup.gameObject.SetActive(!school && a.phase==Phase.Eating);
+            a.officer.OfficerPose(clock,step,a.seat,sip,a.phase==Phase.Playing,
+                a.book && a.book.gameObject.activeSelf,a.cup);
         }
 
         RectTransform Hit(string id,string caption,float width,float height,Action action,out Text label)
@@ -205,11 +151,12 @@ namespace ThreeDragons.UI
         }
 
         // A stationary room only needs a new frame after resizing.
-        public static RectTransform Facility(RectTransform root,int venue,Action close,Officer owner)
+        public static RectTransform Facility(RectTransform root,int venue,Action close,Officer owner,GameState game)
         {
             var scene=new GameObject("Interior",typeof(RectTransform),typeof(RawImage));
             scene.transform.SetParent(root,false);
             var room=scene.AddComponent<TavernRoom>();
+            room.state=game;
             room.panel=(RectTransform)scene.transform;
             UiFactory.Stretch(room.panel);
             room.Shell(1,venue);
@@ -221,7 +168,10 @@ namespace ThreeDragons.UI
             Button open=null;
             open=UiFactory.CreateButton(room.panel,"Counter",label,22,UiFactory.PanelLight,
                 ()=>{open.gameObject.SetActive(false);menu.gameObject.SetActive(true);});
-            ((RectTransform)open.transform).sizeDelta=new Vector2(268,60);
+            var counter=(RectTransform)open.transform;
+            counter.anchorMin=counter.anchorMax=new Vector2(.5f,0);
+            counter.anchoredPosition=new Vector2(0,68);
+            counter.sizeDelta=new Vector2(268,60);
             UiFactory.CreateBackButton(root,()=>{
                 if(menu.gameObject.activeSelf){menu.gameObject.SetActive(false);open.gameObject.SetActive(true);}
                 else close();
@@ -304,7 +254,6 @@ namespace ThreeDragons.UI
             Frame(0);
         }
 
-        readonly Dictionary<Transform,Transform> shins=new Dictionary<Transform,Transform>();
 
         void StartPlaying(Actor a,int slot)
         {
@@ -447,7 +396,7 @@ namespace ThreeDragons.UI
             foreach(var actor in visitors)
                 Tag(actor.hit,actor.root.localPosition+V.up*1.28f);
 
-            if(hero!=null)Tag(hero.hit,hero.root.localPosition+V.up*2.36f);
+            if(hero!=null)Tag(hero.hit,hero.root.localPosition+V.up*2.54f);
             if(school)Tag(shelfSign,Shelf+V.up*1.5f);
             if(hostess==null){eye.Render();return;}
             Tag(hostess.hit,hostess.root.localPosition+V.up*1.38f);

@@ -197,34 +197,6 @@ namespace ThreeDragons.UI
             return Finish();
         }
 
-        public Mesh InnOfficer(int robe,int rank)
-        {
-            Round(0,-.15f,0,.318f,.22f,.33f,robe,.79f);
-            Round(0,.14f,0,.22f,.31f,.56f,robe,.72f);
-            Round(0,.13f,0,.255f,.252f,.085f,Dark,.75f);
-            Box(0,.15f,-.2f,.12f,.068f,.03f,Brass);
-            for(int i=-1;i<=1;i+=2){
-                Face(P(.2f*i,.69f,-.16f),P(.135f*i,.71f,-.21f),
-                    P(-.079f*i,.32f,-.2f),P(-.01f*i,.29f,-.186f),Ivory);
-                Pearl(.13f*i,1,-.245f,.036f,.018f,Ink,.45f);
-            }
-            Pearl(0,.97f,0,.266f,.32f,Skin);
-            Pearl(0,1.14f,.025f,.29f,.235f,Hair);
-            Round(0,1.21f,0,.29f,.25f,.12f,rank%2==0?Dark:robe);
-            Round(0,1.31f,0,.263f,.26f,.037f,Brass);
-            Pearl(0,1.43f,0,.14f,.145f,Ink);
-            if(rank%3!=0)Pearl(0,.721f,-.16f,.15f,.145f,Hair);
-            return Finish();
-        }
-
-        public Mesh InnLimb(int robe,bool foot)
-        {
-            Round(0,0,0,.125f,.104f,.89f,robe);
-            Round(0,.83f,0,.114f,.108f,.065f,foot?Ink:Gold);
-            Pearl(0,.96f,0,.089f,.16f,foot?Ink:Skin);
-            return Finish();
-        }
-
         public Mesh Writing()
         {
             Box(-.44f,0,0,.74f,.025f,.8f,Ivory);
