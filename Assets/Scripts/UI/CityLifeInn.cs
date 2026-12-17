@@ -109,9 +109,9 @@ namespace ThreeDragons.UI
             outside.transition=Selectable.Transition.None;
             outside.onClick.AddListener(Dismiss);
             _listRoot=UiFactory.CreatePanel(choices,"Order",new Color(.13f,.055f,.035f,.98f));
-            _listRoot.sizeDelta=new Vector2(390,484);
+            _listRoot.sizeDelta=new Vector2(390,510);
             _listRoot.anchoredPosition=new Vector2(-Mathf.Min(328,choices.rect.width*.24f),0);
-            _listRoot.localScale=Vector3.one*Mathf.Min(1f,(choices.rect.height-120)/484);
+            _listRoot.localScale=Vector3.one*Mathf.Min(1f,(choices.rect.height-120)/_listRoot.sizeDelta.y);
             var edge=UiFactory.CreateFullPanel(_listRoot,"Trim",Color.white).GetComponent<Image>();
             edge.sprite=UiTheme.FrameSprite();edge.type=Image.Type.Sliced;edge.raycastTarget=false;
             if(visitor!=null){
@@ -174,8 +174,13 @@ namespace ThreeDragons.UI
                 TavernInterlude.Prompt((RectTransform)transform,OfficerLife.TavernStaffFor(_state,_city.id)[1],
                     ledger,_state,player.id,RefreshInn,ResumeInn);
             });
+            Option("주모와 한잔 · "+(mine?"무료":"10금화")+" · 기력 +50",6,()=>{
+                if(!mine && _state.PersonalGoldOf(player.id)<TavernAccount.VisitPrice(Hostess)){Say("건배에는 10금화가 필요해요.");return;}
+                away=true;
+                TavernInterlude.Prompt((RectTransform)transform,Hostess,ledger,_state,player.id,RefreshInn,ResumeInn,true);
+            });
             if(ledger.ManagerRival==player.id || ledger.Eligible(_cs,player.id))
-                Option(ledger.Challenged?"주모와 대결 계속":"주모의 슬롯 대결 제안",4,()=>Machine(1,true));
+                Option(ledger.Challenged?"주모와 대결 계속":"주모의 대결 제안",4,()=>Machine(1,true));
             else if(ledger.Pledged && ledger.Challenger==player.id)Option("기존 담보전 계속",4,()=>{
                 away=true;
                 TavernGamblingView.Show((RectTransform)transform.parent,_state,_city,player,msg=>ResumeInn(),true);
@@ -214,14 +219,15 @@ namespace ThreeDragons.UI
         {
             if(!Ready())return;
             Officer opponent=manager?null:room.Opponent(slot);
-            void Join(){
+            void Join(bool wheel){
                 away=true;
                 TavernGamblingView.Show((RectTransform)transform.parent,_state,_city,player,msg=>ResumeInn(),
-                    machineSeat:true,opponent:opponent,challenge:manager,wheel:slot>=2);
+                    machineSeat:true,opponent:opponent,challenge:manager,wheel:wheel);
             }
-            if(opponent==null){Join();return;}
+            if(opponent==null){Join(slot>=2);return;}
             Card(L.Name(opponent),(slot>=2?"룰렛 ":"슬롯 ")+(slot%2+1)+" 이용 중\n소지금 "+_state.PersonalGoldOf(opponent.id).ToString("N0"),opponent);
-            Option("대결",0,Join);
+            Option("슬롯 대결",0,()=>Join(false));
+            Option("룰렛 대결",1,()=>Join(true));
         }
 
         string previousLine;

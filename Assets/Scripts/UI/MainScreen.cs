@@ -73,10 +73,18 @@ namespace ThreeDragons.UI
 
         public void Build(GameData data)
         {
+            var steps=BuildStages(data,null);
+            while(steps.MoveNext()){}
+        }
+
+        public IEnumerator BuildStages(GameData data,Action<int,string> report)
+        {
+            report?.Invoke(55,L.IsEnglish?"Preparing menus":"메뉴 준비 중");
+            yield return null;
             if (data == null)
             {
                 ShowMessage(L.F("data_load_failed", "no data"));
-                return;
+                yield break;
             }
             _data = data;
             GameSettings.Load();
@@ -202,6 +210,8 @@ namespace ThreeDragons.UI
             AddTool(endTurn,1.25f);
             RefreshMenuVisibility();
 
+            report?.Invoke(65,L.IsEnglish?"Preparing officers":"장수 목록 준비 중");
+            yield return null;
             _officerRoot = CreateContentRoot(bg, "OfficerScreen");
             _officerView = _officerRoot.gameObject.AddComponent<OfficerListView>();
             _officerView.Build(_officerRoot, data);
@@ -213,6 +223,8 @@ namespace ThreeDragons.UI
             battleHeaderShield.sizeDelta=header.sizeDelta;
             battleHeaderShield.anchoredPosition=Vector2.zero;
             battleHeaderShield.gameObject.SetActive(false);
+            report?.Invoke(75,L.IsEnglish?"Building map":"지도 만드는 중");
+            yield return null;
             _mapRoot = CreateContentRoot(bg, "MapScreen");
             MapView mapView = _mapRoot.gameObject.AddComponent<MapView>();
             _mapView = mapView.Build(_mapRoot, data);
@@ -220,6 +232,8 @@ namespace ThreeDragons.UI
                 BattleResultView.Show(_bg, report, resume);
             _mapView.OnWarMenuRequested = cityId => ShowWarMenu(cityId);
 
+            report?.Invoke(95,L.IsEnglish?"Preparing title":"타이틀 준비 중");
+            yield return null;
             ShowTab(false);
             ShowTitleNow(bg);
         }
@@ -1315,7 +1329,7 @@ namespace ThreeDragons.UI
             ClosePanel();
             _eventPanelOpen = true;
             if (SoundManager.Instance != null)
-                SoundManager.Instance.PlaySfx("whoosh");
+                SoundManager.Instance.PlaySfx("plateSlide");
 
             // 관련 장수 수집: 필수 장수 + 관련 세력 군주
             var officerIds = new List<string>();

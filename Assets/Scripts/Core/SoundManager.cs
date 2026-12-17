@@ -136,6 +136,9 @@ namespace ThreeDragons.Core
         {
             switch (name)
             {
+                case "plateDown": return .53f;
+                case "plateUp": return .26f;
+                case "plateSlide": return .35f;
                 case "hover": return 0.16f;
                 case "click": return 0.35f;
                 case "whoosh": return 0.30f;
@@ -144,6 +147,9 @@ namespace ThreeDragons.Core
                 case "lever": return 0.30f;
                 case "clunk": return 0.50f;
                 case "thud": return 0.55f;
+                case "silverDrop":
+                case "goldDrop":
+                case "barDrop":
                 case "coin": return 0.45f;
                 case "drum": return 0.65f;
                 case "seal": return 0.45f;
@@ -207,6 +213,16 @@ namespace ThreeDragons.Core
                 case "thud":
                     clip = Tone(name, new[] { 110f, 65f }, 0.18f, 1f);
                     break;
+                case "plateDown":
+                case "plateUp":
+                case "plateSlide":
+                    clip = PanelSound(name);
+                    break;
+                case "silverDrop":
+                case "goldDrop":
+                case "barDrop":
+                    clip = ChipDrop(name);
+                    break;
                 case "coin":
                     clip = Tone(name,
                         new[] { 1318f, 1760f, 2093f }, 0.30f, 0.8f);
@@ -262,6 +278,52 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>음들을 차례로 이어 붙인 짧은 멜로디 톤.</summary>
+        // A muted wooden strike, the smaller return of its latch, and a sliding panel.
+        private static AudioClip PanelSound(string name)
+        {
+            const int rate = 44100;
+            bool slide = name == "plateSlide", release = name == "plateUp";
+            float duration = slide ? .42f : release ? .105f : .19f;
+            float hz = slide ? 93 : release ? 286 : 148;
+            var samples = new float[(int)(rate * duration)];
+            var noise = new System.Random(37);
+            float grain = 0;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = i / (float)rate, phase = 2 * Mathf.PI * hz * t;
+                grain += ((float)noise.NextDouble() * 2 - 1 - grain) * (slide ? .052f : .36f);
+                float body = .5f * Mathf.Sin(phase) + .22f * Mathf.Sin(phase * 2.31f)
+                    + .1f * Mathf.Sin(phase * 4.76f);
+                samples[i] = slide
+                    ? (.13f * body + .9f * grain) * Mathf.Pow(Mathf.Sin(Mathf.PI * t / duration), 2)
+                    : (body + grain * .38f * Mathf.Exp(-120*t)) * Mathf.Min(1, t*1400)
+                        * Mathf.Exp(-6*t/duration);
+            }
+            var clip = AudioClip.Create("synth_" + name, samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        // Damped, inharmonic metal resonances over a short felt impact.
+        private static AudioClip ChipDrop(string name)
+        {
+            const int rate = 44100;
+            bool heavy = name == "barDrop";
+            float hz = heavy ? 480 : name == "goldDrop" ? 1640 : 2490;
+            var data = new float[rate / 6];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)rate, phase = 2 * Mathf.PI * t;
+                float ring = .46f * Mathf.Sin(phase * hz) + .21f * Mathf.Sin(phase * hz * 1.73f)
+                    + .10f * Mathf.Sin(phase * hz * 2.81f);
+                data[i] = ring * Mathf.Exp(-(heavy ? 66 : 38) * t)
+                    + .23f * Mathf.Sin(phase * (heavy ? 118 : 305)) * Mathf.Exp(-90 * t);
+            }
+            var clip = AudioClip.Create("synth_" + name, data.Length, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         private static AudioClip Tone(string name, float[] freqs,
             float duration, float gain, bool square = false)
         {

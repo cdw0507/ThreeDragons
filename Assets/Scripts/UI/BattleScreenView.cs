@@ -666,6 +666,7 @@ namespace ThreeDragons.UI
                 if (playerSide)
                 {
                     Button b = rt.gameObject.AddComponent<Button>();
+                    UiPolish.Attach(b);
                     b.targetGraphic = s.Body;
                     Squad captured = s;
                     b.onClick.AddListener(() =>

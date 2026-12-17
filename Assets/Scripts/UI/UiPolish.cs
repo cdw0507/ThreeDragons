@@ -9,13 +9,7 @@ using UnityEngine.UI;
 namespace ThreeDragons.UI
 {
     /// <summary>
-    /// 상업용(유료) 게임식 UI 손맛 공용 레이어 2차.
-    /// 원칙: 모든 메뉴/행이 마우스에 반응하고(호버 글로우·샤인·아이콘
-    /// 리프트·커서), 누르면 물결(리플)과 릴리즈 바운스가 있으며,
-    /// 비활성 버튼은 살짝 흔들려 "왜 안 되는지"를 몸으로 알려줍니다.
-    /// 화면 진입 시 메뉴는 캐스케이드로 차례로 들어오고, 숫자 변화는
-    /// 카운트업, 결과 알림은 토스트로 미끄러져 들어옵니다.
-    /// 전부 코드 구동·캐시 텍스처, 로직은 건드리지 않습니다.
+    /// 메뉴 입력, 툴팁, 화면 진입과 알림 연출.
     /// </summary>
     public static class UiPolish
     {
@@ -77,9 +71,7 @@ namespace ThreeDragons.UI
         // ---------- 캐스케이드 진입 ----------
 
         /// <summary>
-        /// 화면 진입 시 자식 버튼/행이 차례로 미끄러져 들어옵니다.
-        /// 상업용 게임 메뉴의 기본 연출. 연타/재진입에도 원래 위치로
-        /// 정확히 돌아옵니다(원위치를 마크에 보관).
+        /// 배치를 유지한 채 메뉴를 함께 드러냅니다.
         /// </summary>
         public static void Cascade(RectTransform root, float stagger = 0.045f,
             int maxItems = 24)
@@ -94,61 +86,22 @@ namespace ThreeDragons.UI
         {
             var items = new List<RectTransform>();
             CollectCascadeItems(root, items, maxItems);
-            // 레이아웃 그룹 자식은 위치를 건드리면 싸우므로
-            // 페이드+스케일로만 연출합니다.
-            bool layoutDriven =
-                root.GetComponent<LayoutGroup>() != null;
             var groups = new List<CanvasGroup>();
-            var origins = new List<Vector2>();
-            for (int i = 0; i < items.Count; i++)
+            foreach (var item in items)
             {
-                RectTransform rt = items[i];
-                UiCascadeMark mark = rt.GetComponent<UiCascadeMark>();
-                if (mark == null)
-                {
-                    mark = rt.gameObject.AddComponent<UiCascadeMark>();
-                    mark.Origin = rt.anchoredPosition;
-                }
-                origins.Add(mark.Origin);
-                CanvasGroup g = rt.GetComponent<CanvasGroup>();
-                if (g == null) g = rt.gameObject.AddComponent<CanvasGroup>();
-                groups.Add(g);
-                g.alpha = 0f;
-                if (layoutDriven)
-                    rt.localScale = new Vector3(0.97f, 0.97f, 1f);
-                else
-                    rt.anchoredPosition =
-                        mark.Origin + new Vector2(0f, -16f);
+                var group = item.GetComponent<CanvasGroup>();
+                if (!group) group = item.gameObject.AddComponent<CanvasGroup>();
+                groups.Add(group);
             }
-            float total = stagger * items.Count + 0.34f;
-            float t = 0f;
-            while (t < total)
+            // Keep the whole menu within one brief transition, regardless of row count.
+            float delay = Mathf.Min(Mathf.Min(.012f, stagger), .06f / Mathf.Max(1, items.Count));
+            for (float t = 0; t < .34f; t += Time.unscaledDeltaTime)
             {
-                t += Time.unscaledDeltaTime;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    if (items[i] == null) continue;
-                    float k = Mathf.Clamp01((t - i * stagger) / 0.34f);
-                    float e = UiTransitions.EaseOutCubic(k);
-                    groups[i].alpha = e;
-                    if (layoutDriven)
-                    {
-                        float sc = Mathf.Lerp(0.97f, 1f, e);
-                        items[i].localScale = new Vector3(sc, sc, 1f);
-                    }
-                    else
-                        items[i].anchoredPosition = origins[i] +
-                            new Vector2(0f, -16f * (1f - e));
-                }
+                for (int i = 0; i < groups.Count; i++)
+                    if (groups[i]) groups[i].alpha = Mathf.SmoothStep(.25f, 1, (t - i * delay) / .28f);
                 yield return null;
             }
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i] == null) continue;
-                groups[i].alpha = 1f;
-                if (layoutDriven) items[i].localScale = Vector3.one;
-                else items[i].anchoredPosition = origins[i];
-            }
+            foreach (var group in groups) if (group) group.alpha = 1;
         }
 
         /// <summary>다음 프레임에 캐스케이드(행이 채워진 뒤 실행).</summary>
@@ -257,7 +210,7 @@ namespace ThreeDragons.UI
                 while (t < 0.38f && panel != null)
                 {
                     t += Time.unscaledDeltaTime;
-                    float e = UiTransitions.EaseOutBack(
+                    float e = UiTransitions.EaseOutCubic(
                         Mathf.Clamp01(t / 0.38f));
                     panel.anchoredPosition =
                         new Vector2(0f, Mathf.Lerp(-64f, 26f, e));
@@ -384,7 +337,7 @@ namespace ThreeDragons.UI
             while (t < 0.28f && bar != null)
             {
                 t += Time.unscaledDeltaTime;
-                float e = UiTransitions.EaseOutBack(
+                float e = UiTransitions.EaseOutCubic(
                     Mathf.Clamp01(t / 0.28f));
                 bar.anchoredPosition = Vector2.Lerp(from, to, e);
                 bar.sizeDelta = new Vector2(Mathf.Lerp(fromW, toW, e), 5f);
@@ -413,7 +366,7 @@ namespace ThreeDragons.UI
                 return;
             }
             if (SoundManager.Instance != null)
-                SoundManager.Instance.PlaySfx("whoosh");
+                SoundManager.Instance.PlaySfx("plateSlide");
             UiPolishRunner.Ensure(parent).StartCoroutine(
                 LoadingRoutine(parent, label, midpoint));
         }
@@ -500,28 +453,7 @@ namespace ThreeDragons.UI
 
         // ---------- 공용 스프라이트 ----------
 
-        private static Sprite _shineSprite;
         private static Texture2D _cursorTexture;
-
-        /// <summary>샤인 스윕용 대각 그라데이션 띠.</summary>
-        public static Sprite ShineSprite()
-        {
-            if (_shineSprite != null) return _shineSprite;
-            const int w = 128, h = 32;
-            Texture2D tex = new Texture2D(w, h);
-            tex.filterMode = FilterMode.Bilinear;
-            for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                float fx = x / (float)w;
-                float a = Mathf.Pow(Mathf.Sin(fx * Mathf.PI), 2f) * 0.55f;
-                tex.SetPixel(x, y, new Color(1f, 0.95f, 0.80f, a));
-            }
-            tex.Apply();
-            _shineSprite = Sprite.Create(tex, new Rect(0, 0, w, h),
-                new Vector2(0.5f, 0.5f));
-            return _shineSprite;
-        }
 
         /// <summary>
         /// 클릭 가능한 요소 위에서 손가락 커서로 바꿉니다(데스크톱).
@@ -565,12 +497,6 @@ namespace ThreeDragons.UI
         }
     }
 
-    /// <summary>캐스케이드 원위치 보관 마크.</summary>
-    public class UiCascadeMark : MonoBehaviour
-    {
-        public Vector2 Origin;
-    }
-
     /// <summary>UiPolish 코루틴 실행자 (화면이 바뀌어도 살아남음).</summary>
     public class UiPolishRunner : MonoBehaviour
     {
@@ -595,326 +521,129 @@ namespace ThreeDragons.UI
     }
 
     /// <summary>
-    /// 버튼/행 하나의 호버·프레스 피드백.
-    /// 호버: 금테 글로우 페이드인 + 샤인 스윕 + 아이콘 리프트 +
-    /// 라벨 금색 + 부드러운 확대 + 포인터 커서 + 틱 사운드.
-    /// 프레스: 리플 물결. 릴리즈: 바운스. 비활성 클릭: 흔들림+버즈.
+    /// The button face and its shadow travel together without changing layout offsets.
     /// </summary>
-    public class UiHoverFx : MonoBehaviour, IPointerEnterHandler,
-        IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+    public class UiHoverFx : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
+        IPointerDownHandler, IPointerUpHandler, ISubmitHandler
     {
         public string Tooltip;
-
         private Button _button;
         private RectTransform _rt;
         private Image _glow;
-        private Image _shine;
-        private RectTransform _iconRt;
-        private Vector2 _iconOrigin;
-        private Image _portrait;
-        private Text _label;
-        private Color _labelOrigin;
-        // 호버로 라벨 색을 실제로 바꿨을 때만 복원합니다. 비활성
-        // 버튼은 OnPointerEnter에서 일찍 반환해 _labelOrigin이 기본값
-        // (투명 검정)인 채로 남는데, 그대로 복원하면 글자가 사라집니다.
-        private bool _labelColorChanged;
-        private bool _hover;
-        private bool _down;
-        private bool _selected;
-
-        /// <summary>선택된 행: 금테가 은은히 맥동합니다.</summary>
-        public void SetSelected(bool selected) { _selected = selected; }
-        private float _glowT;
-        private float _shakeT = 1f;
-        private Vector2 _basePos;
-        private bool _posCaptured;
+        private Shadow _edge;
+        private bool _hover, _selected, _held;
+        private int _pointer;
+        private Vector3 _rest, _applied;
+        private float _depth, _glowT, _pressUntil;
         private Coroutine _tooltipRoutine;
-        private static float _lastHoverSoundAt = -1f;
+
+        public void SetSelected(bool selected) { _selected = selected; }
 
         public void Bind(Button button)
         {
+            if (_button) return;
             _button = button;
-            _rt = GetComponent<RectTransform>();
-            if (_glow != null) return;
-
-            // 버튼 영역 밖으로 샤인이 새지 않게 클립
-            if (GetComponent<RectMask2D>() == null)
-                gameObject.AddComponent<RectMask2D>();
-
-            GameObject glowGo = new GameObject("HoverGlow",
-                typeof(RectTransform));
-            glowGo.transform.SetParent(transform, false);
-            RectTransform glowRt = glowGo.GetComponent<RectTransform>();
-            UiFactory.Stretch(glowRt);
-            glowRt.offsetMin = new Vector2(1f, 1f);
-            glowRt.offsetMax = new Vector2(-1f, -1f);
-            _glow = glowGo.AddComponent<Image>();
+            _rt = (RectTransform)button.transform;
+            var label = GetComponentInChildren<Text>();
+            if (label) Tooltip = UiPolish.AutoTooltip(name, label.text);
+            // Keep transparent world hit targets and their labels free of rectangular trim.
+            if (!button.image || button.image.color.a < .1f || button.image.sprite != UiTheme.ButtonSprite()) return;
+            _edge = gameObject.AddComponent<Shadow>();
+            _edge.effectColor = new Color(.055f,.024f,.012f,.85f);
+            _edge.effectDistance = new Vector2(0,-3);
+            var trim = UiFactory.CreateFullPanel(_rt,"HoverGlow",Color.clear);
+            trim.offsetMin = Vector2.one;
+            trim.offsetMax = -Vector2.one;
+            _glow = trim.GetComponent<Image>();
             _glow.sprite = UiTheme.FrameSprite();
             _glow.type = Image.Type.Sliced;
-            _glow.color = new Color(1f, 0.84f, 0.42f, 0f);
             _glow.raycastTarget = false;
-
-            GameObject shineGo = new GameObject("HoverShine",
-                typeof(RectTransform));
-            shineGo.transform.SetParent(transform, false);
-            RectTransform shineRt = shineGo.GetComponent<RectTransform>();
-            shineRt.anchorMin = shineRt.anchorMax = new Vector2(0.5f, 0.5f);
-            shineRt.pivot = new Vector2(0.5f, 0.5f);
-            shineRt.sizeDelta = new Vector2(90f, 220f);
-            shineRt.localRotation = Quaternion.Euler(0f, 0f, 18f);
-            shineRt.anchoredPosition = new Vector2(-9999f, 0f);
-            _shine = shineGo.AddComponent<Image>();
-            _shine.sprite = UiPolish.ShineSprite();
-            _shine.raycastTarget = false;
-
-            Transform icon = transform.Find("Icon");
-            if (icon != null)
-            {
-                _iconRt = icon.GetComponent<RectTransform>();
-                _iconOrigin = _iconRt.anchoredPosition;
-            }
-            _label = GetComponentInChildren<Text>();
-            if (_label != null) _labelOrigin = _label.color;
-            // 초상화(행 버튼): 아이콘/라벨이 아닌 첫 스프라이트 이미지
-            Image[] images = GetComponentsInChildren<Image>(true);
-            foreach (Image img in images)
-            {
-                if (img.gameObject == gameObject || img == _glow ||
-                    img == _shine) continue;
-                if (img.sprite != null &&
-                    img.transform.name != "Icon")
-                {
-                    _portrait = img;
-                    break;
-                }
-            }
-            if (string.IsNullOrEmpty(Tooltip) && _label != null)
-                Tooltip = UiPolish.AutoTooltip(gameObject.name,
-                    _label.text);
         }
 
-        public void OnPointerEnter(PointerEventData eventData)
+        public void OnPointerEnter(PointerEventData e)
         {
+            if (!_button || !_button.IsInteractable()) return;
             _hover = true;
-            if (_button == null || !_button.interactable) return;
             UiPolish.SetPointerCursor(true);
-            if (_label != null)
-            {
-                _labelOrigin = _label.color;
-                _label.color = UiTheme.GoldBright;
-                _labelColorChanged = true;
-            }
-            // 샤인 스윕
-            if (_shine != null && _rt != null)
-            {
-                float half = _rt.rect.width * 0.5f + 70f;
-                StartCoroutine(ShineRoutine(-half, half));
-            }
-            // 호버 틱 (연속 이동 시 과하게 울리지 않게 스로틀)
-            if (Time.unscaledTime - _lastHoverSoundAt > 0.07f &&
-                SoundManager.Instance != null)
-            {
-                _lastHoverSoundAt = Time.unscaledTime;
-                SoundManager.Instance.PlaySfx("hover");
-            }
-            if (!string.IsNullOrEmpty(Tooltip))
-            {
-                if (_tooltipRoutine != null)
-                    StopCoroutine(_tooltipRoutine);
+            if (!string.IsNullOrEmpty(Tooltip) && _tooltipRoutine == null)
                 _tooltipRoutine = StartCoroutine(TooltipRoutine());
-            }
         }
 
-        public void OnPointerExit(PointerEventData eventData)
+        public void OnPointerExit(PointerEventData e)
         {
+            if (!_hover) return;
             _hover = false;
-            _down = false;
             UiPolish.SetPointerCursor(false);
-            RestoreLabelColor();
-            if (_tooltipRoutine != null)
-            {
-                StopCoroutine(_tooltipRoutine);
-                _tooltipRoutine = null;
-            }
+            if (_tooltipRoutine != null) StopCoroutine(_tooltipRoutine);
+            _tooltipRoutine = null;
             UiTooltip.Hide();
         }
 
-        public void OnPointerDown(PointerEventData eventData)
+        public void OnPointerDown(PointerEventData e)
         {
-            if (_button != null && !_button.interactable)
-            {
-                // 비활성: 흔들림 + 버즈로 이유를 몸으로 알림
-                if (!_posCaptured && _rt != null)
-                {
-                    _basePos = _rt.anchoredPosition;
-                    _posCaptured = true;
-                }
-                _shakeT = 0f;
-                if (SoundManager.Instance != null)
-                    SoundManager.Instance.PlaySfx("error");
-                return;
-            }
-            _down = true;
-            SpawnRipple(eventData);
+            if (_held || e.button != PointerEventData.InputButton.Left || !_button.IsInteractable()) return;
+            _held = true;
+            _pointer = e.pointerId;
+            Press();
         }
 
-        public void OnPointerUp(PointerEventData eventData)
+        private void Press()
         {
-            if (_down && _hover)
-            {
-                // 릴리즈 바운스: 펀치와 겹치지 않게 짧게
-                StartCoroutine(ReleaseBounce());
-            }
-            _down = false;
+            _pressUntil = Time.unscaledTime + .085f;
+            if (_depth == 0) _rest = _rt.localScale;
+            Apply(Mathf.Max(.28f, _depth));
+            if (SoundManager.Instance) SoundManager.Instance.PlaySfx("plateDown");
         }
 
-        private void RestoreLabelColor()
+        public void OnPointerUp(PointerEventData e)
         {
-            if (_label != null && _labelColorChanged)
-                _label.color = _labelOrigin;
-            _labelColorChanged = false;
+            if (!_held || e.pointerId != _pointer) return;
+            _held = false;
+            if (_hover && _button.IsInteractable() && e.eligibleForClick && SoundManager.Instance)
+                SoundManager.Instance.PlaySfx("plateUp");
         }
+
+        public void OnSubmit(BaseEventData e)
+        {
+            if (isActiveAndEnabled && _button.IsInteractable()) Press();
+        }
+
+        private void Apply(float depth)
+        {
+            _depth = depth;
+            _applied = Vector3.Scale(_rest, new Vector3(1-.012f*depth,1-.055f*depth,1));
+            _rt.localScale = _applied;
+            if (_edge) _edge.effectDistance = new Vector2(0, -3f + 2.75f*depth);
+        }
+
+        private void OnApplicationFocus(bool focus) { if (!focus) _held = false; }
 
         private void OnDisable()
         {
-            _hover = false;
-            _down = false;
-            RestoreLabelColor();
-            UiPolish.SetPointerCursor(false);
-            UiTooltip.Hide();
-            if (_rt != null && _posCaptured)
-                _rt.anchoredPosition = _basePos;
+            OnPointerExit(null);
+            _held = false;
+            _pressUntil = 0;
+            if (_depth > 0 && _rt) Apply(0);
+            _glowT = 0;
+            if (_glow) _glow.color = Color.clear;
         }
 
-        private void Update()
+        private void LateUpdate()
         {
-            if (_rt == null) return;
-            bool active = _hover && _button != null &&
-                          _button.interactable;
-            float glowGoal = active ? 1f
-                : _selected
-                    ? 0.55f + 0.25f * Mathf.Sin(
-                        Time.unscaledTime * 3.2f)
-                    : 0f;
-            _glowT = Mathf.MoveTowards(_glowT, glowGoal,
-                Time.unscaledDeltaTime * 7f);
-            if (_glow != null)
-                _glow.color = new Color(1f, 0.84f, 0.42f,
-                    _glowT * 0.95f);
-
-            // 부드러운 확대 (펀치 중에는 펀치가 우선)
-            if (GetComponent<UiPunchMark>() == null)
+            if (!_button) return;
+            if (_depth > 0)
             {
-                float target = _down ? 0.975f : active ? 1.032f : 1f;
-                Vector3 current = _rt.localScale;
-                float next = Mathf.Lerp(current.x, target,
-                    1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-                _rt.localScale = new Vector3(next, next, 1f);
+                if (!_button.IsInteractable()) _held = false;
+                if (_rt.localScale != _applied) _rest = _rt.localScale;
+                bool pressing = _held || Time.unscaledTime < _pressUntil;
+                float step = Time.unscaledDeltaTime / (pressing ? .075f : .18f);
+                if (!pressing || _depth < 1 || _rt.localScale != _applied)
+                    Apply(Mathf.MoveTowards(_depth, pressing ? 1 : 0, step));
             }
-            // 아이콘 리프트 + 초상화 줌
-            if (_iconRt != null)
-            {
-                Vector2 goal = _iconOrigin +
-                    new Vector2(0f, active ? 2.5f : 0f);
-                _iconRt.anchoredPosition = Vector2.Lerp(
-                    _iconRt.anchoredPosition, goal,
-                    1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
-                float s = Mathf.Lerp(_iconRt.localScale.x,
-                    active ? 1.09f : 1f,
-                    1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
-                _iconRt.localScale = new Vector3(s, s, 1f);
-            }
-            if (_portrait != null)
-            {
-                RectTransform prt = _portrait.rectTransform;
-                float s = Mathf.Lerp(prt.localScale.x,
-                    active ? 1.07f : 1f,
-                    1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
-                prt.localScale = new Vector3(s, s, 1f);
-            }
-            // 비활성 흔들림
-            if (_shakeT < 1f)
-            {
-                _shakeT = Mathf.Min(1f,
-                    _shakeT + Time.unscaledDeltaTime / 0.32f);
-                float amp = (1f - _shakeT) * 5f;
-                _rt.anchoredPosition = _basePos + new Vector2(
-                    Mathf.Sin(_shakeT * Mathf.PI * 5f) * amp, 0f);
-                if (_shakeT >= 1f) _rt.anchoredPosition = _basePos;
-            }
-        }
-
-        private IEnumerator ShineRoutine(float from, float to)
-        {
-            RectTransform shineRt = _shine.rectTransform;
-            float t = 0f;
-            while (t < 0.45f && _shine != null)
-            {
-                t += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(t / 0.45f);
-                shineRt.anchoredPosition = new Vector2(
-                    Mathf.Lerp(from, to, UiTransitions.EaseOutCubic(k)),
-                    0f);
-                yield return null;
-            }
-            if (_shine != null)
-                shineRt.anchoredPosition = new Vector2(-9999f, 0f);
-        }
-
-        private IEnumerator ReleaseBounce()
-        {
-            float t = 0f;
-            while (t < 0.22f && _rt != null)
-            {
-                t += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(t / 0.22f);
-                float s = 1f + Mathf.Sin(k * Mathf.PI) * 0.018f;
-                if (GetComponent<UiPunchMark>() == null)
-                    _rt.localScale = new Vector3(s, s, 1f);
-                yield return null;
-            }
-        }
-
-        private void SpawnRipple(PointerEventData eventData)
-        {
-            if (_rt == null) return;
-            Vector2 local;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    _rt, eventData.position, eventData.pressEventCamera,
-                    out local))
-                local = Vector2.zero;
-            GameObject go = new GameObject("Ripple",
-                typeof(RectTransform));
-            go.transform.SetParent(transform, false);
-            RectTransform rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = local;
-            rt.sizeDelta = new Vector2(14f, 14f);
-            Image img = go.AddComponent<Image>();
-            img.sprite = MinigameFx.RingSprite();
-            img.color = new Color(1f, 0.88f, 0.55f, 0.85f);
-            img.raycastTarget = false;
-            StartCoroutine(RippleRoutine(rt, img));
-        }
-
-        private IEnumerator RippleRoutine(RectTransform rt, Image img)
-        {
-            float target = Mathf.Max(_rt.rect.width, _rt.rect.height) *
-                           1.6f;
-            float t = 0f;
-            while (t < 0.42f && rt != null)
-            {
-                t += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(t / 0.42f);
-                float size = Mathf.Lerp(14f, target,
-                    UiTransitions.EaseOutCubic(k));
-                rt.sizeDelta = new Vector2(size, size);
-                img.color = new Color(1f, 0.88f, 0.55f,
-                    0.85f * (1f - k));
-                yield return null;
-            }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            if (!_glow) return;
+            float target = _selected ? .62f : _hover && _button.IsInteractable() ? .36f : 0;
+            _glowT = Mathf.MoveTowards(_glowT,target,Time.unscaledDeltaTime*3);
+            _glow.color = new Color(1,.8f,.45f,_glowT*(1-_depth*.8f));
         }
 
         private IEnumerator TooltipRoutine()

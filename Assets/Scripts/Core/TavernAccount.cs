@@ -23,6 +23,7 @@ namespace ThreeDragons.Core
         public const int CoinsPerIngot = 100;
         public string ManagerRival;
         public int ManagerStake,ManagerRounds;
+        public bool ManagerWheel;
         public bool Challenged=>!string.IsNullOrEmpty(ManagerRival);
         public string Address(string id,string line)=>Owned && Owner==id?"주인님, "+line:line;
 
@@ -31,10 +32,11 @@ namespace ThreeDragons.Core
             return !Owned && !Pledged && !Challenged && Bond(id).MachineNet>=Price(city)/2;
         }
 
-        public bool StartChallenge(CityState city,string id)
+        public bool StartChallenge(CityState city,string id,bool wheel=false)
         {
             if(city.Id!=CityId || !Eligible(city,id))return false;
             ManagerRival=id;
+            ManagerWheel=wheel;
             Cash=Price(city)/2;
             ManagerStake=Limit(city);
             ManagerRounds=0;
@@ -46,6 +48,7 @@ namespace ThreeDragons.Core
             if(!Challenged || ManagerRival!=id || (Cash>0 && remaining>0))return false;
             if(Cash==0)Owner=id;
             ManagerRival=null;
+            ManagerWheel=false;
             ManagerStake=ManagerRounds=0;
             Bond(id).MachineNet=0;
             return true;

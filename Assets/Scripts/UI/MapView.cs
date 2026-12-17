@@ -229,6 +229,7 @@ namespace ThreeDragons.UI
                 var hit=go.AddComponent<Image>();
                 hit.color=Color.clear;
                 var button=go.AddComponent<Button>();
+                UiPolish.Attach(button);
                 button.targetGraphic=hit;
                 RawImage Model(string name,float size){
                     var child=new GameObject(name,typeof(RectTransform),typeof(RawImage));
@@ -1052,6 +1053,7 @@ namespace ThreeDragons.UI
                 _cityDots[c.id] = img;
                 _zoomScaled.Add(rt);
                 Button button = go.AddComponent<Button>();
+                UiPolish.Attach(button);
                 button.targetGraphic = img;
                 City captured = c;
                 button.onClick.AddListener(() => handler.SelectCity3D(captured));
@@ -1344,6 +1346,7 @@ namespace ThreeDragons.UI
             var raw=area.GetComponent<RawImage>();
             raw.raycastTarget=false;
             var button=globe.gameObject.AddComponent<Button>();
+            UiPolish.Attach(button);
             button.navigation=new Navigation{mode=Navigation.Mode.None};
             button.onClick.AddListener(action);
             return raw;

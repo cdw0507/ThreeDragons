@@ -7,13 +7,8 @@ using UnityEngine.UI;
 namespace ThreeDragons.UI
 {
     /// <summary>
-    /// 상업용 게임식 화면 전환 공용 시스템.
-    /// 원칙: 화면이 뚝뚝 끊기지 않게 — 큰 화면 전환은 먹물 와이프,
-    /// 모달/미니게임은 팝인(살짝 오버슈트), 닫기는 축소 페이드,
-    /// 탭은 크로스페이드, 버튼은 눌림 펀치, 턴 종료는 월 배너.
-    /// 전부 코드 구동 코루틴, 외부 패키지 없음. 시간은 unscaled라
-    /// 일시정지/배속과 무관하게 일정합니다. 애니메이션 중 클릭은
-    /// 와이프를 건너뛰고, 상태 변경(midpoint)은 반드시 한 번 실행됩니다.
+    /// 게임 속도와 무관하게 메뉴를 전환합니다. 전환을 건너뛰어도
+    /// 화면을 교체하는 콜백은 한 번만 실행합니다.
     /// </summary>
     public static class UiTransitions
     {
@@ -86,7 +81,7 @@ namespace ThreeDragons.UI
         // ---------- 모달 팝인 / 닫기 ----------
 
         /// <summary>
-        /// 패널 팝인: 0.92배+투명에서 오버슈트하며 제자리로.
+        /// 패널은 98.5% 크기에서 출발해 원래 크기에서 멈춥니다.
         /// 현재 localScale(FitModal 축소 등)을 기준 크기로 존중합니다.
         /// </summary>
         public static void PopIn(RectTransform root, float duration = 0.32f)
@@ -107,7 +102,7 @@ namespace ThreeDragons.UI
             {
                 t += Time.unscaledDeltaTime;
                 float k = Mathf.Clamp01(t / duration);
-                float s = Mathf.Lerp(0.92f, 1f, EaseOutBack(k));
+                float s = Mathf.Lerp(0.985f, 1f, EaseInOutCubic(k));
                 root.localScale = baseScale * s;
                 group.alpha = EaseOutCubic(k);
                 yield return null;
@@ -181,7 +176,7 @@ namespace ThreeDragons.UI
             {
                 t += Time.unscaledDeltaTime;
                 float k = EaseInOutCubic(t / duration);
-                root.localScale = baseScale * Mathf.Lerp(1f, 0.94f, k);
+                root.localScale = baseScale * Mathf.Lerp(1f, 0.985f, k);
                 group.alpha = Mathf.Lerp(startAlpha, 0f, k);
                 yield return null;
             }
@@ -230,7 +225,7 @@ namespace ThreeDragons.UI
                 t += Time.unscaledDeltaTime;
                 float k = EaseOutCubic(t / duration);
                 group.alpha = Mathf.Lerp(0.25f, 1f, k);
-                float dx = Mathf.Lerp(36f, 0f, k);
+                float dx = Mathf.Lerp(8f, 0f, k);
                 root.offsetMin = baseMin + new Vector2(dx, 0f);
                 root.offsetMax = baseMax + new Vector2(dx, 0f);
                 yield return null;
@@ -264,7 +259,7 @@ namespace ThreeDragons.UI
                 t += Time.unscaledDeltaTime;
                 float k = EaseOutCubic(t / duration);
                 group.alpha = Mathf.Lerp(0.3f, 1f, k);
-                float dx = Mathf.Lerp(distance, 0f, k);
+                float dx = Mathf.Lerp(distance*.25f, 0f, k);
                 root.offsetMin = baseMin + new Vector2(dx, 0f);
                 root.offsetMax = baseMax + new Vector2(dx, 0f);
                 yield return null;
@@ -286,7 +281,7 @@ namespace ThreeDragons.UI
 
         // ---------- 버튼 펀치 ----------
 
-        /// <summary>버튼 눌림 피드백: 눌렸다 튕겨 돌아옵니다.</summary>
+        /// <summary>일기토 전투 키 전용 반동입니다.</summary>
         public static void Punch(RectTransform root)
         {
             if (root == null) return;
@@ -321,8 +316,6 @@ namespace ThreeDragons.UI
             }
         }
 
-        // ---------- 먹물 와이프 (큰 화면 전환) ----------
-
         private static Sprite _inkSprite;
 
         /// <summary>먹물 붓질 텍스처: 왼쪽 진하고 오른쪽 가장자리가 번짐.</summary>
@@ -355,12 +348,7 @@ namespace ThreeDragons.UI
             return _inkSprite;
         }
 
-        /// <summary>
-        /// 먹물 와이프: 먹이 왼쪽에서 덮고(midpoint에서 화면 교체)
-        /// 오른쪽으로 빠져나갑니다. 도중 클릭하면 건너뜁니다.
-        /// 이미 와이프 중이면 애니메이션 없이 midpoint만 실행해
-        /// 빠른 연타에도 상태가 꼬이지 않습니다.
-        /// </summary>
+        // Dim the outgoing page before building the next one.
         public static void Wipe(RectTransform parent, Action midpoint,
             float duration = 0.55f)
         {
@@ -371,7 +359,7 @@ namespace ThreeDragons.UI
             }
             _wiping = true;
             if (ThreeDragons.Core.SoundManager.Instance != null)
-                ThreeDragons.Core.SoundManager.Instance.PlaySfx("whoosh");
+                ThreeDragons.Core.SoundManager.Instance.PlaySfx("plateSlide");
             Runner(parent).StartCoroutine(
                 WipeRoutine(parent, midpoint, duration));
         }
@@ -391,102 +379,31 @@ namespace ThreeDragons.UI
             blocker.raycastTarget = true;
             UiWipeSkip skip = overlayGo.AddComponent<UiWipeSkip>();
 
-            // 먹 패널 2겹 (뒤쪽은 옅고 늦게 따라옴)
-            RectTransform[] panels = new RectTransform[2];
-            float[] delays = { 0f, 0.07f };
-            for (int i = 0; i < 2; i++)
+            float half = Mathf.Max(.01f, duration * .5f);
+            try
             {
-                GameObject p = new GameObject("Ink_" + i,
-                    typeof(RectTransform));
-                p.transform.SetParent(overlay, false);
-                RectTransform rt = p.GetComponent<RectTransform>();
-                rt.anchorMin = Vector2.zero;
-                rt.anchorMax = Vector2.one;
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.offsetMin = new Vector2(-260f, -40f);
-                rt.offsetMax = new Vector2(260f, 40f);
-                Image img = p.AddComponent<Image>();
-                img.sprite = InkSprite();
-                img.color = i == 0
-                    ? Color.white
-                    : new Color(0.55f, 0.48f, 0.38f, 0.55f);
-                img.raycastTarget = false;
-                panels[i] = rt;
+                for (int side = 0; side < 2; side++)
+                {
+                    for (float t = 0; t < half && blocker && !skip.Skipped; t += Time.unscaledDeltaTime)
+                    {
+                        float alpha = Mathf.SmoothStep(side, 1-side, t/half);
+                        blocker.color = new Color(.04f,.024f,.014f,alpha);
+                        yield return null;
+                    }
+                    if (side == 0)
+                    {
+                        if (blocker) blocker.color = new Color(.04f,.024f,.014f);
+                        midpoint?.Invoke();
+                        if (!overlay) yield break;
+                        overlay.SetAsLastSibling();
+                        yield return null;
+                    }
+                }
             }
-            // 금색 붓끝 선
-            GameObject lineGo = new GameObject("GoldEdge",
-                typeof(RectTransform));
-            lineGo.transform.SetParent(overlay, false);
-            RectTransform line = lineGo.GetComponent<RectTransform>();
-            line.anchorMin = new Vector2(0.5f, 0f);
-            line.anchorMax = new Vector2(0.5f, 1f);
-            line.pivot = new Vector2(0.5f, 0.5f);
-            line.sizeDelta = new Vector2(5f, 80f);
-            Image lineImg = lineGo.AddComponent<Image>();
-            lineImg.color = new Color(0.85f, 0.65f, 0.25f, 0.9f);
-            lineImg.raycastTarget = false;
-
-            float width = parent.rect.width > 0f
-                ? parent.rect.width : 1280f;
-            float travel = width + 560f;
-            float half = duration * 0.5f;
-            bool swapped = false;
-
-            // 1단계: 덮기
-            float t = 0f;
-            while (t < half)
+            finally
             {
-                if (skip.Skipped) break;
-                t += Time.unscaledDeltaTime;
-                PlaceWipe(panels, delays, line, travel,
-                    EaseInOutCubic(t / half));
-                yield return null;
-            }
-            PlaceWipe(panels, delays, line, travel, 1f);
-            if (!swapped)
-            {
-                swapped = true;
-                if (midpoint != null) midpoint();
-            }
-            // 교체된 화면이 한 프레임 그려지게 양보
-            yield return null;
-
-            // 2단계: 빠져나가기 (스킵이면 즉시)
-            t = 0f;
-            while (t < half && !skip.Skipped)
-            {
-                t += Time.unscaledDeltaTime;
-                PlaceWipe(panels, delays, line, travel,
-                    1f + EaseInOutCubic(t / half));
-                yield return null;
-            }
-
-            UnityEngine.Object.Destroy(overlayGo);
-            _wiping = false;
-        }
-
-        /// <summary>progress 0=왼쪽 밖, 1=덮음, 2=오른쪽 밖.</summary>
-        private static void PlaceWipe(RectTransform[] panels,
-            float[] delays, RectTransform line, float travel,
-            float progress)
-        {
-            for (int i = 0; i < panels.Length; i++)
-            {
-                if (panels[i] == null) continue;
-                float p = Mathf.Clamp01(progress - delays[i]);
-                if (progress > 1f)
-                    p = 1f + Mathf.Clamp01(progress - 1f - delays[i]);
-                float x = Mathf.Lerp(-travel, travel, p * 0.5f);
-                panels[i].anchoredPosition = new Vector2(x, 0f);
-            }
-            if (line != null)
-            {
-                float x = Mathf.Lerp(-travel, travel,
-                    Mathf.Clamp01(progress * 0.5f));
-                // 덮인 순간에는 금선이 오른쪽 가장자리에 머뭅니다.
-                line.anchoredPosition = new Vector2(
-                    x + travel * 0.42f, 0f);
-                line.gameObject.SetActive(progress < 1.85f);
+                if (overlayGo) UnityEngine.Object.Destroy(overlayGo);
+                _wiping = false;
             }
         }
 

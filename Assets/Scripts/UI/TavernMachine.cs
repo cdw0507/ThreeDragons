@@ -360,6 +360,9 @@ namespace ThreeDragons.UI
             Vector3 ball=_wheel.localRotation*_ball.localPosition;
             var pan=new Vector3(ball.x*.30f,ball.y*.55f-38,0)*zoom;
             _camera.transform.localPosition=Vector3.back*1100+pan;
+            if(activeColumn==0 && predictedPocket>=0)
+                Preview(0,_wheel.TransformPoint(TavernMesh.Polar(angle+30*predictedPocket)*180+
+                    Vector3.back*22),CityStick.Shape(),new Color(.48f,1,1),34+10*zoom);
             for (int i=0; i<12; i++)
             {
                 Vector3 p = TavernMesh.Polar(angle+i*30)*238;
@@ -573,11 +576,11 @@ namespace ThreeDragons.UI
         readonly System.Random reelRandom=new System.Random();
         SpinControl control;
         readonly int[] shifts=new int[3];
-        readonly float[] offsets=new float[3], velocities=new float[3];
+        readonly float[] offsets=new float[3];
         int activeColumn=-1, predictedPocket=-1, originalPocket=-1;
         float zoom;
         int focus;
-        const float WheelEnd=2.22f, ReelCoast=.54f;
+        const float WheelEnd=3.2f;
 
         bool request;
         int used;
@@ -603,7 +606,7 @@ namespace ThreeDragons.UI
             activeColumn=-1;
             Array.Clear(shifts,0,3);
             Array.Clear(offsets,0,3);
-            Array.Clear(velocities,0,3);
+            HidePrediction();
             Zoom(0);
         }
 
@@ -617,11 +620,11 @@ namespace ThreeDragons.UI
         }
 
         // One shared, real-time control interval per reel or ball.
-        internal float ControlStep(float time,float dt,float end,float duration,int col,int pocket)
+        internal float ControlStep(float time,float dt,float end,float duration,int col,int pocket,Func<float,float> wheelDistance=null)
         {
             float left=end-time;
-            float ideal=_roulette?.70f:SpinControl.Span;
-            float error=(left-ideal)/(_roulette?.36f:.22f);
+            float ideal=_multipliers!=null?2.05f:_roulette?.79f:SpinControl.Span;
+            float error=(left-ideal)/(_multipliers!=null?.38f:_roulette?.19f:.145f);
             bool pressed=request || Input.GetKeyDown(KeyCode.Space);
             request=false;
             if(activeColumn<0){
@@ -665,11 +668,17 @@ namespace ThreeDragons.UI
             activeColumn=focus=col;
             float fraction=Mathf.Clamp01(left/controlSpan);
             float tick=Mathf.Min(dt,fraction*controlTime);
-            control.Tick(tick,fraction,_roulette,col,perfect);
+            float next=Mathf.Max(0,fraction-tick/controlTime);
+            float Distance(float remaining){
+                if(!_roulette)return RemainingDegrees(remaining)/30;
+                if(wheelDistance!=null)return wheelDistance(remaining);
+                float ratio=remaining/WheelEnd;
+                return (_finish-_startAngle+_orbitStart+1170)*ratio*ratio/30;
+            }
+            control.Tick(tick,fraction,next,Distance(left),_roulette,col,perfect);
             Zoom(Mathf.SmoothStep(0,1,(1-fraction)*controlTime/.17f));
-            shifts[col]=control.Steps;
-            offsets[col]=control.Offset;
-            velocities[col]=control.Velocity;
+            shifts[col]=control.Prediction;
+            offsets[col]=control.Engaged?Distance(controlSpan*next)-control.Remaining:0;
             if(_roulette){
                 originalPocket=pocket;
                 predictedPocket=WheelResult(pocket);
@@ -691,6 +700,8 @@ namespace ThreeDragons.UI
 
         void FinishControl(int col)
         {
+            offsets[col]=shifts[col];
+            HidePrediction();
             control.Hide();
             activeColumn=-1;
             if(!_roulette)for(int row=0;row<3;row++)
@@ -698,12 +709,35 @@ namespace ThreeDragons.UI
         }
 
         internal int WheelResult(int original)=>(12+original-shifts[0])%12;
-        internal float Motion(int col,float t)
+        internal float Motion(int col)=>offsets[col];
+
+        readonly Image[] ghosts=new Image[3];
+
+        void HidePrediction()
         {
-            if(t<=0)return offsets[col];
-            // Ease the remaining momentum into the selected detent without a jump.
-            float u=Mathf.Clamp01(t);
-            return Mathf.SmoothStep(offsets[col],shifts[col],u)+velocities[col]*.32f*u*(1-u)*(1-u);
+            foreach(var image in ghosts)if(image)image.gameObject.SetActive(false);
+        }
+
+        void Preview(int row,Vector3 world,Sprite sprite,Color tint,float size)
+        {
+            if(!ghosts[row]){
+                var rect=UiFactory.CreatePanel(transform,"StopPreview",Color.clear);
+                var img=ghosts[row]=rect.GetComponent<Image>();
+                img.raycastTarget=false;
+                var outline=rect.gameObject.AddComponent<Outline>();
+                outline.effectColor=new Color(1,.81f,.27f,.34f);
+                outline.effectDistance=new Vector2(3,-3);
+                outline.useGraphicAlpha=false;
+                rect.SetSiblingIndex(transform.Find("SpinControl").GetSiblingIndex());
+            }
+            var ghost=ghosts[row];
+            ghost.gameObject.SetActive(true);
+            ghost.sprite=sprite;
+            tint.a=.54f;
+            ghost.color=tint;
+            var point=_camera.WorldToViewportPoint(world);
+            ghost.rectTransform.anchoredPosition=new Vector2((point.x-.5f)*720,(point.y-.5f)*660);
+            ghost.rectTransform.sizeDelta=Vector2.one*size;
         }
 
         // All reels share the same speed and coast for the final 0.8 seconds.
@@ -724,7 +758,7 @@ namespace ThreeDragons.UI
             if(_settle==null)return dt;
             if(_roulette)return ControlStep(_time,dt,WheelEnd,_window,0,_pocket);
             for(int col=0;col<3;col++){
-                float end=Stop(col)-ReelCoast;
+                float end=Stop(col);
                 if(_time<=end || activeColumn==col)
                     return ControlStep(_time,dt,end,_window,col,0);
             }
@@ -741,9 +775,10 @@ namespace ThreeDragons.UI
             float angle = Mathf.Lerp(_startAngle,_finish,progress);
             float orbit = Mathf.Lerp(_orbitStart,-1170,progress);
             float drop = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f,.94f,t));
-            float lockIn = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,t));
-            orbit += Mathf.DeltaAngle(orbit,270+angle-_finish)*lockIn;
-            orbit-=30*Motion(0,(_time-WheelEnd)/(3.2f-WheelEnd));
+            float travel=_finish-_startAngle+_orbitStart+1170;
+            float correction=30*Motion(0)/travel;
+            angle+=(_finish-_startAngle)*correction;
+            orbit-=(_orbitStart+1170)*correction;
             WheelAudio(angle,orbit,t);
             if(t>=1)_selected=WheelResult(_pocket);
             PositionWheel(angle,orbit,Mathf.Lerp(282,180,drop));
@@ -771,7 +806,13 @@ namespace ThreeDragons.UI
                 float left=Stop(col)-Mathf.Max(Lead,_time);
                 float degrees=360*Rotations(col)-RemainingDegrees(left);
                 degrees+=startOffset[col]*(1-Mathf.SmoothStep(0,1,(_time-Lead)/.2f));
-                degrees+=30*Motion(col,1-left/ReelCoast);
+                degrees+=30*Motion(col);
+                if(activeColumn==col){
+                    for(int row=0;row<3;row++){
+                        int id=strip[col,(13-row+shifts[col])%12];
+                        Preview(row,_drums[col].position+new Vector3(0,(1-row)*97,-190),art[id],_paints[id].color,88+20*zoom);
+                    }
+                }
                 _drums[col].localRotation = Quaternion.Euler(-degrees,0,0);
                 // Preserve the visible strip. Replace each face only as it travels behind the drum.
                 if(prepared[col]!=0xfff)for(int face=0;face<12;face++){
@@ -857,11 +898,11 @@ namespace ThreeDragons.UI
                 if(_settle!=null){
                     if(activeColumn>=0 || zoom>0)_meter.text="";
                     else if(!_roulette && _sounded<3)_meter.text=(_sounded+1)+"열 · "+
-                        (_time<Stop(_sounded)-ReelCoast?"패링 준비":"정지 중");
+                        (_time<Stop(_sounded)-SpinControl.Span?"패링 준비":"정지 중");
                     else _meter.text="•••";
                 }
                 if(_withdraw>0)DrawWithdrawal(_time);
-                float duration = _roulette ? 3.2f : Stop(2);
+                float duration = _roulette ? WheelEnd : Stop(2);
                 if (!_revealed)
                 {
                     if (_roulette) TurnWheel(Mathf.Clamp01(_time/duration));

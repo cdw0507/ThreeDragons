@@ -216,6 +216,7 @@ namespace ThreeDragons.UI
                 sign.rectTransform.sizeDelta=new Vector2(84,40);
                 sign.raycastTarget=!spectator;
                 var marker=sign.gameObject.AddComponent<Button>();
+                UiPolish.Attach(marker);
                 markers[i]=marker;
                 marker.transition=Selectable.Transition.None;
                 marker.navigation=new Navigation {mode=Navigation.Mode.None};

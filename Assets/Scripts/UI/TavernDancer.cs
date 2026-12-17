@@ -63,6 +63,63 @@ namespace ThreeDragons.UI
             }
         }
 
+        // Solve both segments from the bind pose so the cup follows the hand,
+        // even when a target is just outside the reach of the forearm.
+        Vector3 Reach(int i,Vector3 target)
+        {
+            arm[i].Bend(0,0,0);
+            elbow[i].Bend(0,0,0);
+            wrist[i].Bend(0,0,0);
+            Transform shoulder=arm[i].Bone, joint=elbow[i].Bone, hand=wrist[i].Bone;
+            Vector3 fingers=hand.InverseTransformDirection(Root.TransformDirection(
+                new Vector3(side[i]*.38f,-.89f,-.26f)));
+            Vector3 a=Root.InverseTransformPoint(shoulder.position);
+            Vector3 b=Root.InverseTransformPoint(joint.position);
+            Vector3 c=Root.InverseTransformPoint(hand.position);
+            float upper=(a-b).magnitude, lower=(b-c).magnitude;
+            Vector3 dir=(target-a).normalized;
+            float length=Mathf.Clamp((target-a).magnitude,Mathf.Abs(upper-lower)+.002f,upper+lower-.002f);
+            float along=(length*length+upper*upper-lower*lower)/(2*length);
+            Vector3 pole=Vector3.ProjectOnPlane(new Vector3(side[i]*.48f,-1,.16f),dir).normalized;
+            Vector3 bend=a+dir*along+pole*Mathf.Sqrt(Mathf.Max(0,upper*upper-along*along));
+            shoulder.rotation=Quaternion.FromToRotation(joint.position-shoulder.position,
+                Root.TransformVector(bend-a))*shoulder.rotation;
+            Vector3 forearm=a+dir*length-bend;
+            joint.rotation=Quaternion.FromToRotation(hand.position-joint.position,
+                Root.TransformVector(forearm))*joint.rotation;
+            Vector3 palm=Root.TransformDirection(new Vector3(-side[i]*.68f,.17f,-.58f));
+            hand.rotation=Quaternion.FromToRotation(hand.TransformDirection(fingers),palm)*hand.rotation;
+            return Root.InverseTransformPoint(hand.position);
+        }
+
+        public Vector3 Toast(float t,float lift,float sip,float look)
+        {
+            chest.Bend(-4*lift-4*look,4-7*look,0);
+            head.Bend(8-12*sip+3*Mathf.Sin(t*2),-4+6*look,-4*look);
+            Reach(1,new Vector3(.22f,1.05f,-.25f));
+            Vector3 hand=Vector3.Lerp(new Vector3(-.24f,1.045f,-.235f),
+                new Vector3(-.152f,1.30f,-.39f),lift);
+            hand=Vector3.Lerp(hand,new Vector3(-.095f,1.398f,-.153f),sip);
+            return Root.TransformPoint(Reach(0,hand)+new Vector3(.056f,.037f,-.047f));
+        }
+
+        public void Carry(float stride,float bow,Transform tray)
+        {
+            float step=Mathf.Sin(stride);
+            hips.Bone.localPosition=restHip+hips.Bone.parent.InverseTransformVector(
+                Root.TransformVector(Vector3.up*(.016f*Mathf.Abs(step))));
+            waist.Bend(-9*bow,0,1.8f*step);
+            head.Bend(9+5*bow,3*step,0);
+            for(int i=0;i<2;i++){
+                float s=side[i];
+                thigh[i].Bend(s*step*11,0,0);
+                shin[i].Bend(-Mathf.Max(0,s*step)*12,0,0);
+                hem[i].Bend(s*step*6,0,0);
+                Reach(i,new Vector3(s*.19f,1.135f-.12f*bow,-.34f));
+            }
+            tray.localPosition=new Vector3(0,1.18f-.12f*bow,-.414f);
+        }
+
         public void Pose(float t,float finish,float affection)
         {
             float beat=t*Mathf.PI*.68f;

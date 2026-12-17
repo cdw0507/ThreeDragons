@@ -18,7 +18,7 @@ namespace ThreeDragons.Data
     /// </summary>
     public static class GameDataLoader
     {
-        public static IEnumerator LoadAll(Action<GameData> onLoaded, Action<string> onError)
+        public static IEnumerator LoadAll(Action<GameData> onLoaded, Action<string> onError, Action<int,string> progress=null)
         {
             string officersJson = null;
             string citiesJson = null;
@@ -28,14 +28,22 @@ namespace ThreeDragons.Data
             string error = null;
 
             yield return LoadText("officers.json", t => officersJson = t, e => error = e);
-            if (error == null)
+            if (error == null){
+                progress?.Invoke(10,L.IsEnglish?"Loading cities":"도시 불러오는 중");
                 yield return LoadText("cities.json", t => citiesJson = t, e => error = e);
-            if (error == null)
+            }
+            if (error == null){
+                progress?.Invoke(17,L.IsEnglish?"Loading scenarios":"시나리오 불러오는 중");
                 yield return LoadText("scenarios.json", t => scenariosJson = t, e => error = e);
-            if (error == null)
+            }
+            if (error == null){
+                progress?.Invoke(24,L.IsEnglish?"Loading skills":"특기 불러오는 중");
                 yield return LoadText("skills.json", t => skillsJson = t, e => error = e);
-            if (error == null)
+            }
+            if (error == null){
+                progress?.Invoke(31,L.IsEnglish?"Loading events":"사건 불러오는 중");
                 yield return LoadText("events.json", t => eventsJson = t, e => error = e);
+            }
 
             if (error != null)
             {
@@ -43,6 +51,10 @@ namespace ThreeDragons.Data
                 yield break;
             }
 
+            if(progress!=null){
+                progress(40,L.IsEnglish?"Indexing data":"게임 데이터 정리 중");
+                yield return null;
+            }
             GameData data = new GameData();
             try
             {

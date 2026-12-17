@@ -222,13 +222,8 @@ namespace ThreeDragons.UI
                 Button button = row.GetComponent<Button>();
                 button.onClick.RemoveAllListeners();
                 Officer captured = o;
-                // 풀링 행은 리스너를 갈아끼우므로 클릭 피드백도 다시 연결
                 button.onClick.AddListener(() =>
                 {
-                    if (SoundManager.Instance != null)
-                        SoundManager.Instance.PlaySfx("click");
-                    UiTransitions.Punch(
-                        button.GetComponent<RectTransform>());
                     ShowDetail(captured);
                     foreach (GameObject pooled in _rowPool)
                     {

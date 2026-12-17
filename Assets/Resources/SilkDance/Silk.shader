@@ -1,6 +1,7 @@
 Shader "ThreeDragons/SilkDance"
 {
-    Properties { _MainTex("Silk",2D)="white" {} }
+    Properties { _MainTex("Silk",2D)="white" {}
+        _Jade("Jade silk", Range(0,1)) = 0 }
     SubShader {
         Pass {
             CGPROGRAM
@@ -8,11 +9,14 @@ Shader "ThreeDragons/SilkDance"
             #pragma fragment frag
             #include "UnityCG.cginc"
             sampler2D _MainTex;
-            struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half3 light:TEXCOORD1; half3 sheen:TEXCOORD2; };
+            half _Jade;
+            float _Collar;
+            struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half3 light:TEXCOORD1; half3 sheen:TEXCOORD2; half cloth:TEXCOORD3; };
             Out vert(appdata_base i){
                 Out o;
                 o.pos=UnityObjectToClipPos(i.vertex);
                 o.uv=i.texcoord;
+                o.cloth=saturate((_Collar-mul(unity_ObjectToWorld,i.vertex).y)*40);
                 half3 n=normalize(UnityObjectToWorldNormal(i.normal));
                 half3 key=normalize(half3(-.48,.64,-.69));
                 half rim=saturate(dot(n,normalize(half3(.72,.38,.6))));
@@ -25,6 +29,9 @@ Shader "ThreeDragons/SilkDance"
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=LinearToGammaSpace(c);
                 #endif
+                // Retain the gold trim, hair and skin while recolouring crimson cloth.
+                half dye=_Jade*i.cloth*smoothstep(.12,.35,c.r-c.g)*smoothstep(-.15,-.025,c.b-c.g);
+                c=lerp(c,half3(c.g*.64,c.r*.77,c.r*.71),dye);
                 c=c*i.light+i.sheen;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=GammaToLinearSpace(c);

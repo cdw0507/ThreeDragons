@@ -8,24 +8,26 @@ namespace ThreeDragons.UI
     // The choice runs on real time. Only the active miniature slows down.
     internal sealed class SpinControl
     {
-        internal const float Span=.42f;
+        internal const float Span=.49f;
         readonly RectTransform panel, timer, strength;
         readonly Text title, choice, original, predicted;
         readonly Image[] symbols=new Image[6];
         readonly Image slow;
         int pointer;
         bool braking;
-        // In cells, with linear drag. The projected displacement after coasting is x + v * tau.
-        const float Tau=.32f, Force=6.25f;
-        float velocity, projected;
-        public float Offset=>projected-velocity*Tau;
-        public float Velocity=>velocity;
+        // Distances are measured backward from the unbraked stop, in detents.
+        // Once released the brake latches to the next reachable detent.
+        float held, start, target, startFraction, releaseFraction;
+        bool latched;
+        public float Remaining {get;private set;}
+        public bool Engaged=>held>0;
         public static float Duration(int intel)=>.90f+.012f*Mathf.Clamp(intel,0,120);
         const int Keyboard=int.MinValue;
         static readonly Color Blue=new Color(.04f,.36f,.48f);
         static readonly Color Gold=new Color(1,.82f,.36f);
 
-        public int Steps=>Mathf.RoundToInt(projected);
+        public int Steps=>-Mathf.FloorToInt(Remaining+.00001f);
+        public int Prediction=>Engaged?Steps:0;
         public bool Active=>panel.gameObject.activeSelf;
 
         static RectTransform Box(Transform parent,string name,Color color,float x,float y,float w,float h)
@@ -92,7 +94,7 @@ namespace ThreeDragons.UI
 
         void Begin(int id)
         {
-            if(!Active || braking)return;
+            if(!Active || braking || latched)return;
             braking=true;
             pointer=id;
         }
@@ -106,10 +108,11 @@ namespace ThreeDragons.UI
         {
             panel.gameObject.SetActive(false);
             braking=false;
-            velocity=projected=0;
+            latched=false;
+            held=Remaining=releaseFraction=0;
         }
 
-        public void Tick(float dt,float fraction,bool wheel,int col,bool perfect)
+        public void Tick(float dt,float fraction,float next,float distance,bool wheel,int col,bool perfect)
         {
             if(!Active){
                 panel.gameObject.SetActive(true);
@@ -120,15 +123,33 @@ namespace ThreeDragons.UI
             }
             if(Input.GetKeyDown(KeyCode.LeftArrow))Begin(Keyboard);
             if(pointer==Keyboard && !Input.GetKey(KeyCode.LeftArrow))End(Keyboard);
-            float terminal=braking?-Force*Tau:0;
-            velocity=Mathf.Lerp(terminal,velocity,Mathf.Exp(-dt/Tau));
-            projected+=terminal*dt;
+            if(braking && !Engaged){
+                start=distance;
+                startFraction=fraction;
+                target=Mathf.Floor(distance*.47f);
+            }
+            if(braking)held+=dt;
+            if(Engaged){
+                if(!braking && !latched){
+                    latched=true;
+                    float stop=-Steps;
+                    // Quadratic coast. Shorten time in proportion to travel to
+                    // preserve speed exactly at release, then decelerate to zero.
+                    float ratio=(Remaining-stop)/Mathf.Max(.00001f,Remaining-target);
+                    startFraction=fraction*Mathf.Clamp01(ratio);
+                    releaseFraction=fraction-startFraction;
+                    start=Remaining;
+                    target=stop;
+                }
+                float u=Mathf.Clamp01((next-releaseFraction)/Mathf.Max(.00001f,startFraction));
+                Remaining=target+(start-target)*u*u;
+            }else Remaining=distance;
             timer.localScale=new Vector3(Mathf.Clamp01(fraction),1,1);
-            strength.localScale=new Vector3(Mathf.Clamp01(-projected/5f),1,1);
+            strength.localScale=new Vector3(Engaged?1-next:0,1,1);
             slow.color=braking?Blue*1.4f:Blue;
             title.text="기본 정지점                     예상 정지점";
             choice.text=(wheel?"룰렛":(col+1)+"열")+(perfect?" · 정밀 패링":"")+
-                "   ·   "+(-projected/(Force*Tau)).ToString("0.00")+"초 감속   ·   "+(-Steps)+"칸 이동";
+                "   ·   "+held.ToString("0.00")+"초 감속   ·   "+(-Prediction)+"칸 앞";
         }
 
         public void Pocket(string start,string result)

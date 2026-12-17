@@ -23,8 +23,8 @@ namespace ThreeDragons.UI
                 float u=(2*x+1f)/size-1,v=(2*y+1f)/size-1;
                 float d=Mathf.Sqrt(u*u+v*v)-.975f;
                 if(love){
-                    u=Mathf.Abs(u)*1.22f;
-                    v=v*1.22f-.1f;
+                    u=Mathf.Abs(u)*1.29f;
+                    v=v*1.32f+.115f;
                     float h=u*u+v*v-1;
                     d=h*h*h-u*u*v*v*v;
                 }

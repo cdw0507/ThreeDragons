@@ -959,7 +959,7 @@ namespace ThreeDragons.UI
                 _state.ResidenceDuty[StateKey(member)] = next;
             _status = L.F("residence_duty_changed", member.Name,
                 L.Get(DutyKeys[next]));
-            SoundManager.Ensure().PlaySfx("whoosh");
+            SoundManager.Ensure().PlaySfx("plateSlide");
             Refresh();
         }
 

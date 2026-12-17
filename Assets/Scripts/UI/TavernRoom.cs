@@ -15,6 +15,11 @@ namespace ThreeDragons.UI
         sealed class Actor
         {
             public Officer person;
+            public TavernDancer server;
+            public Actor order;
+            public float serving;
+            public bool clearing;
+            public V home;
             public Transform root,body,cup,food,book;
             public AffinityHearts meter;
             public float bond,spin,initial,goal,elapsed=3;
@@ -50,9 +55,8 @@ namespace ThreeDragons.UI
         Material paint;
         RenderTexture output;
         RectTransform panel;
-        Actor hostess,service;
-        float serving;
-        bool clearing;
+        Actor hostess,attendant;
+        Material jade,crimson;
         Func<bool> paused;
         public int TableCount {get;private set;}
         public int Served {get;private set;}
@@ -112,7 +116,7 @@ namespace ThreeDragons.UI
             a.seat=Mathf.MoveTowards(a.seat,sitting?1:0,dt*3);
             if(walking)a.stride+=dt*10;
             float step=walking?Mathf.Sin(a.stride):0;
-            float lean=lady && serving>0?Mathf.Sin(serving*Mathf.PI/.65f):0;
+            float lean=lady && a.serving>0?Mathf.Sin(a.serving*Mathf.PI/.65f):0;
             float y=(lady?1.08f:.86f)-a.seat*.34f+.045f*Mathf.Abs(step);
             a.body.localPosition=new V(0,y,0);
             a.body.localRotation=Quaternion.Euler(-lean*18,0,0);
@@ -145,6 +149,7 @@ namespace ThreeDragons.UI
             var r=UiFactory.CreatePanel(panel,id,Color.clear);
             r.sizeDelta=new Vector2(width,height);
             var button=r.gameObject.AddComponent<Button>();
+            UiPolish.Attach(button);
             button.transition=Selectable.Transition.None;
             button.navigation=new Navigation{mode=Navigation.Mode.None};
             button.onClick.AddListener(()=>{if(!paused())action();});
@@ -252,10 +257,28 @@ namespace ThreeDragons.UI
             }
             for(int i=TableCount;i<guests.Count;i++)waiting.Add(guests[i]);
             if(!school){
-            hostess=Person(-1,Counter);
+            Actor Server(string title,V home,Material cloth){
+                var a=new Actor{home=home,root=new GameObject(title).transform};
+                a.root.SetParent(stage,false);
+                a.root.localPosition=home;
+                a.server=new TavernDancer(a.root,false,cloth);
+                a.cup=Part("Tray",a.server.Root,V.zero,g=>g.InnFood());
+                a.cup.localScale=V.one*.46f;
+                return a;
+            }
+            jade=new Material(Resources.Load<Shader>("SilkDance/Silk"));
+            jade.SetFloat("_Jade",1);
+            jade.SetFloat("_Collar",stage.position.y+1.39f);
+            crimson=new Material(jade);
+            crimson.SetFloat("_Jade",0);
+            hostess=Server("Hostess",Counter,jade);
+            attendant=Server("Dancer",Counter+V.left*1.62f,crimson);
             staffBond=owner==null?null:TavernAccount.Get(state,city).Bond(owner.id);
             hostess.hit=Hit("Hostess","주모 · "+name,122,144,speak,out hostess.label);
             Decorate(hostess);
+            var dancer=OfficerLife.TavernStaffFor(state,city.Id)[1];
+            attendant.hit=Hit("Dancer","무희 · "+dancer.Name,119,144,speak,out attendant.label);
+            Decorate(attendant);
             var gambler=visitors.FindLast(a=>state.PersonalGoldOf(a.person.id)>=5);
             if(visitors.Count>1 && gambler!=null)StartPlaying(gambler,0);
             var spinner=visitors.FindLast(a=>a!=gambler && state.PersonalGoldOf(a.person.id)>=5);
@@ -321,40 +344,50 @@ namespace ThreeDragons.UI
             }
         }
 
-        Actor LongestWait()
+        // Separate lanes and reservations keep the two servers off each other's orders.
+        void Serve(Actor a,Actor other,float dt)
         {
-            Actor first=null;
-            foreach(var a in visitors)
-                if(a.phase==Phase.Waiting && (first==null || first.time<a.time))first=a;
-            return first;
-        }
-
-        void Serve(float dt)
-        {
-            if(service==null){
-                if(!Move(hostess,dt,3.1f))return;
-                service=visitors.Find(a=>a.food.gameObject.activeSelf && a.phase==Phase.Leaving && a.seat==0)
-                    ??visitors.Find(a=>a.food.gameObject.activeSelf && a.phase==Phase.Playing)
-                    ??LongestWait();
-                if(service==null){
-                    if(hostess.root.localPosition!=Counter){
-                        hostess.path.Enqueue(Lane(Counter));hostess.path.Enqueue(Counter);
-                    }else hostess.root.localRotation=Quaternion.identity;
+            V AislePoint(V p)=>Lane(p)+V.forward*(a==hostess?.31f:-.31f);
+            if(a.order==null){
+                if(!Move(a,dt,2.9f))return;
+                Actor next=null;
+                foreach(var guest in visitors){
+                    if(guest==other.order)continue;
+                    if(guest.food.gameObject.activeSelf && (guest.phase==Phase.Playing ||
+                        guest.phase==Phase.Leaving && guest.seat==0)){next=guest;break;}
+                    if(guest.phase==Phase.Waiting && (next==null || next.time<guest.time))next=guest;
+                }
+                if(next==null){
+                    if(a.root.localPosition!=a.home){
+                        a.path.Enqueue(AislePoint(a.home));
+                        a.path.Enqueue(a.home);
+                    }else a.root.localRotation=Quaternion.identity;
                     return;
                 }
-                clearing=service.food.gameObject.activeSelf;
-                hostess.path.Enqueue(Lane(hostess.root.localPosition));
-                hostess.path.Enqueue(Lane(service.Side));hostess.path.Enqueue(service.Side);
+                a.order=next;
+                a.clearing=next.food.gameObject.activeSelf;
+                a.path.Enqueue(AislePoint(a.root.localPosition));
+                a.path.Enqueue(AislePoint(next.Side));
+                a.path.Enqueue(next.Side);
             }
-            if(!Move(hostess,dt,3.1f))return;
-            hostess.root.localRotation=Quaternion.Euler(0,90,0);
-            serving+=dt;
-            if(serving<.65f)return;
-            service.food.gameObject.SetActive(!clearing);
-            if(clearing)Cleared++;
-            else {service.phase=Phase.Eating;service.time=0;Served++;}
-            hostess.path.Enqueue(Lane(service.Side));
-            service=null;serving=0;
+            if(!Move(a,dt,2.9f))return;
+            a.root.localRotation=Quaternion.Euler(0,90,0);
+            a.serving+=dt;
+            if(a.serving<.65f)return;
+            a.order.food.gameObject.SetActive(!a.clearing);
+            if(a.clearing)Cleared++;
+            else {a.order.phase=Phase.Eating;a.order.time=0;Served++;}
+            a.path.Enqueue(AislePoint(a.order.Side));
+            a.order=null;a.serving=0;
+        }
+
+        void ServerFrame(Actor a,Actor other,float dt)
+        {
+            if(toast<=0)Serve(a,other,dt);
+            if(a.path.Count>0)a.stride+=dt*9;
+            a.server.Carry(a.path.Count>0?a.stride:0,Mathf.Sin(a.serving*Mathf.PI/.65f),a.cup);
+            a.cup.gameObject.SetActive(a.order!=null && !a.clearing);
+            Hearts(a,dt);
         }
 
         void Tag(RectTransform hit,V point)
@@ -376,9 +409,8 @@ namespace ThreeDragons.UI
                 a.hit.gameObject.SetActive(a.phase!=Phase.Playing);
             }
             if(hostess==null)return;
-            if(toast<=0)Serve(dt);
-            Hearts(hostess,dt);
-            Pose(hostess,dt);
+            ServerFrame(attendant,hostess,dt);
+            ServerFrame(hostess,attendant,dt);
         }
 
         void Frame(float dt)
@@ -402,6 +434,7 @@ namespace ThreeDragons.UI
             if(school)Tag(shelfSign,Shelf+V.up*1.5f);
             if(hostess==null){eye.Render();return;}
             Tag(hostess.hit,hostess.root.localPosition+V.up*1.38f);
+            Tag(attendant.hit,attendant.root.localPosition+V.up*1.38f);
             for(int i=0;i<slots.Length;i++){
                 var rival=Opponent(i);
                 captions[i].text=(i<2?"슬롯 ":"룰렛 ")+(i%2+1)+" · "+(rival==null?"혼자":L.Name(rival));
@@ -446,6 +479,8 @@ namespace ThreeDragons.UI
             if(output){output.Release();Destroy(output);}
             foreach(var mesh in meshes.Values)Destroy(mesh);
             if(paint)Destroy(paint);
+            if(jade)Destroy(jade);
+            if(crimson)Destroy(crimson);
         }
 
         GameState state;
@@ -530,12 +565,12 @@ namespace ThreeDragons.UI
         }
 
         TavernBond staffBond;
-        float Bond(Actor a)=>a==hostess?(staffBond?.Affinity??0):hero==null?0:Mathf.Clamp(OfficerLife.Affinity(state,hero.person.id,a.person.id),0,100);
+        float Bond(Actor a)=>a==attendant?(staffBond?.DancerAffinity??0):a==hostess?(staffBond?.Affinity??0):hero==null?0:Mathf.Clamp(OfficerLife.Affinity(state,hero.person.id,a.person.id),0,100);
 
         void Decorate(Actor a)
         {
             a.bond=a.goal=Bond(a);
-            a.meter=new AffinityHearts(a.hit,a==hostess?88:66);
+            a.meter=new AffinityHearts(a.hit,a.server!=null?88:66);
             if(!school)return;
             Thought(a);
         }
@@ -560,6 +595,11 @@ namespace ThreeDragons.UI
                 a.elapsed=0;
             }
             if(a.elapsed>=2.45f)return;
+            var pos=a.hit.anchoredPosition;
+            var bounds=panel.rect;
+            a.meter.Row.anchoredPosition=new Vector2(
+                Mathf.Clamp(pos.x,bounds.xMin+56,bounds.xMax-56)-pos.x,
+                Mathf.Min(a.server!=null?88:66,bounds.yMax-84-pos.y));
             a.elapsed+=dt;
             a.bond=Mathf.SmoothStep(a.initial,goal,a.elapsed/.62f);
             a.meter.Show(a.bond,a.elapsed);
@@ -742,14 +782,15 @@ namespace ThreeDragons.UI
         public AffinityHearts(RectTransform parent,float height)
         {
             var row=UiFactory.CreatePanel(parent,"Affinity",Color.clear);
+            row.sizeDelta=new Vector2(104,24);
             row.anchoredPosition=V.up*height;
             group=row.gameObject.AddComponent<CanvasGroup>();
             group.alpha=0;group.blocksRaycasts=false;
             hearts=new Image[5];
             for(int i=0;i<5;i++){
                 var r=UiFactory.CreatePanel(row,"Heart",new Color(.26f,.12f,.1f,.92f));
-                r.sizeDelta=Vector2.one*19;
-                r.anchoredPosition=new Vector2((i-2)*18,0);
+                r.sizeDelta=Vector2.one*20;
+                r.anchoredPosition=new Vector2((i-2)*20,0);
                 var bg=r.GetComponent<Image>();
                 bg.sprite=CityStick.Shape(true);bg.raycastTarget=false;
                 var fill=UiFactory.CreateFullPanel(r,"Fill",new Color(1,.25f,.34f)).GetComponent<Image>();

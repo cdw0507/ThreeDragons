@@ -56,7 +56,11 @@ namespace ThreeDragons.UI
         private int _pendingBet;
 
         private int _nextPocket;
-        private const float ControlEnd=SpinDuration*.59f;
+        private float RemainingCells(float seconds)
+        {
+            float u=seconds/SpinDuration;
+            return (_spinRotorTravel*Mathf.Pow(u,2.4f)+_spinBallTravel*Mathf.Pow(u,3.2f))/PocketDeg;
+        }
         private bool _spinning;
         private float _spinTime;
         private int _highlight = -1;
@@ -371,7 +375,7 @@ namespace ThreeDragons.UI
                 return;
             }
 
-            _spinTime+=_machine.ControlStep(_spinTime,dt,ControlEnd,SpinControl.Duration(_intel),0,_nextPocket);
+            _spinTime+=_machine.ControlStep(_spinTime,dt,SpinDuration,SpinControl.Duration(_intel),0,_nextPocket,RemainingCells);
             float t = Mathf.Clamp01(_spinTime / SpinDuration);
 
             // 휠: 관성 감속 (끝에서도 천천히 계속 도는 느낌)
@@ -413,7 +417,7 @@ namespace ThreeDragons.UI
 
             // 낙하 구간 각도 덜컹임 (칸막이 충돌 지터, 종료 시 0)
             float jitter = 0f;
-            if (t > 0.80f)
+            if (t > 0.80f && _machine.Motion(0)==0)
             {
                 float k = (t - 0.80f) / 0.20f;
                 jitter = 3.2f * Mathf.Exp(-k * 4.5f) *
@@ -421,7 +425,7 @@ namespace ThreeDragons.UI
                         Mathf.Clamp01((t - 0.93f) / 0.07f)));
             }
             _ballAngle += jitter;
-            _ballAngle-=PocketDeg*_machine.Motion(0,(_spinTime-ControlEnd)/(SpinDuration-ControlEnd));
+            _ballAngle-=PocketDeg*_machine.Motion(0);
 
             _machine.WheelAudio(_rotorAngle,_ballAngle,t);
 

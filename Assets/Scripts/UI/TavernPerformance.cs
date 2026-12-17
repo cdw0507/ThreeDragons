@@ -221,10 +221,10 @@ namespace ThreeDragons.UI
     public sealed class TavernPerformance : MonoBehaviour
     {
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
-        readonly Transform[] upper=new Transform[2],sleeve=new Transform[2],cups=new Transform[2];
+        readonly Transform[] cups=new Transform[2];
         TavernDancer dancer;
         Material silk;
-        Transform stage,body,face,eyes,skirt;
+        Transform stage;
         float closeness;
         Camera eye;
         Material material;
@@ -276,33 +276,18 @@ namespace ThreeDragons.UI
             room.localPosition=new V(0,-1.54f,dance?4.2f:3.2f);
             Part("Pavilion",room);
             Part("Banquet",room).localPosition=new V(0,dance?.26f:.90f,-1.11f);
+            silk=new Material(Resources.Load<Shader>("SilkDance/Silk"));
+            dancer=new TavernDancer(room,true,silk);
             if(dance){
-                silk=new Material(Resources.Load<Shader>("SilkDance/Silk"));
-                dancer=new TavernDancer(room,true,silk);
                 for(int i=0;i<2;i++)Part("Cup",room).localPosition=new V((2*i-1)*.36f,.27f,-1.26f);
                 Sample(0);
                 return;
             }
-            body=Part("Coat",room);
-            face=Part("Face",body);
-            face.localPosition=V.up*.525f;
-            face.localScale=V.one*.84f;
-            eyes=Part("Eyes",face);
-            eyes.localPosition=V.up*.147f;
-            skirt=Part("Skirt",body);
-            for(int i=0;i<2;i++){
-                upper[i]=Part("Upper",body);
-                sleeve[i]=Part("Sleeve",body);
-                cups[i]=Part(i==1?"Toast":"Cup",room);
-            }
+            silk.SetFloat("_Jade",1);
+            cups[0]=Part("Cup",room);
+            cups[1]=Part("Toast",room);
+            cups[0].localScale=cups[1].localScale=V.one*.62f;
             Sample(0);
-        }
-
-        static void Link(Transform t,V a,V b)
-        {
-            t.localPosition=a;
-            t.localScale=new V(1,V.Distance(a,b),1);
-            t.localRotation=Quaternion.FromToRotation(V.up,b-a);
         }
 
         public void Sample(float t)
@@ -321,37 +306,24 @@ namespace ThreeDragons.UI
                 Draw(dancer.Head.position+V.up*.4f,t);
                 return;
             }
-            float beat=t*Mathf.PI;
-            float up=Mathf.SmoothStep(0,1,(t-.36f)/1.12f)*(1-Mathf.SmoothStep(0,1,(t-2.75f)/1.25f));
-            float sip=Mathf.SmoothStep(0,1,(t-1.68f)/.7f)*(1-Mathf.SmoothStep(0,1,(t-2.7f)/.8f));
-            if(t>=1.48f && !clink){clink=true;SoundManager.Ensure().PlaySfx("chime");}
-            var room=body.parent;
-            room.localRotation=Quaternion.Euler(-3.8f,0,0);
-            room.localPosition=room.localRotation*new V(0,-1.54f,3.2f);
-            float look=Mathf.SmoothStep(0,1,(t-2.85f)/.72f);
-            float lean=look*(.035f+.095f*closeness);
-            float turn=8-11*look;
-            body.localPosition=new V(.10f-.08f*look,.982f+.012f*Mathf.Sin(beat),-lean);
-            body.localRotation=Quaternion.Euler(-4*up-lean*48,turn,-3*look);
-            face.localRotation=Quaternion.Euler(5+9*sip,-turn+10*sip,3*up+(6+5*closeness)*look);
-            float blink=Mathf.Clamp01(Mathf.Abs(Mathf.Repeat(t+.65f,2.24f)-1.12f)/.096f);
-            eyes.localScale=new V(1,Mathf.Lerp(.11f,1-.4f*sip,blink),1);
-            skirt.localRotation=Quaternion.Euler(0,-19*Mathf.Sin(beat-.45f),0);
-            for(int i=0;i<2;i++){
-                int s=i*2-1;
-                V shoulder=new V(s*.19f,.35f,0);
-                V hand=new V(s*.32f,.012f,-.39f);
-                if(i==0)hand=V.Lerp(hand,new V(-.265f,.39f,-.56f),up);
-                else hand=V.Lerp(hand,new V(.117f,.516f,-.118f),look*(.7f+.3f*closeness));
-                hand=V.Lerp(hand,i==0?new V(-.025f,.442f,-.204f):hand,sip);
-                V elbow=(shoulder+hand)*.5f+new V(s*.076f,-.119f,.045f);
-                Link(upper[i],shoulder,elbow);
-                Link(sleeve[i],elbow,hand);
-                cups[i].localPosition=i==0?room.InverseTransformPoint(body.TransformPoint(hand))-V.up*.05f:
-                        V.Lerp(new V(.4f,.91f,-1.32f),new V(.006f,1.297f,-.71f),up*(1-sip));
-                cups[i].localRotation=Quaternion.Euler(i==0?27*sip:0,0,s*up*(1-sip)*8);
-            }
-            Draw(face.position+V.up*.58f,t);
+            float up=Mathf.SmoothStep(0,1,(t-.26f)/1.22f)*(1-Mathf.SmoothStep(0,1,(t-3.05f)/1.28f));
+            float sip=Mathf.SmoothStep(0,1,(t-1.68f)/.83f)*(1-Mathf.SmoothStep(0,1,(t-2.8f)/.69f));
+            if(t>=1.48f && !clink){clink=true;SoundManager.Ensure().PlayImpact("metal1",.42f);}
+            var room=dancer.Root.parent;
+            room.localRotation=Quaternion.Euler(-3,0,0);
+            room.localPosition=room.localRotation*new V(0,-1.47f,3.2f);
+            float look=Mathf.SmoothStep(0,1,(t-2.85f)/1.25f);
+            eye.fieldOfView=22-3*up-(3+2*closeness)*look;
+            var hand=dancer.Toast(t,up,sip,look);
+            silk.SetFloat("_Collar",dancer.Head.position.y-.025f);
+            var grip=room.InverseTransformPoint(hand);
+            cups[0].localRotation=Quaternion.Euler(34*sip,0,-5*up);
+            cups[0].localPosition=grip-cups[0].localRotation*V.up*.054f;
+            float meet=up*(1-Mathf.SmoothStep(0,1,(t-1.5f)/.67f));
+            cups[1].localPosition=V.Lerp(new V(.38f,.91f,-1.29f),
+                grip+new V(.107f,-.066f,-.057f),meet);
+            cups[1].localRotation=Quaternion.Euler(0,0,9*meet);
+            Draw(dancer.Head.position+V.up*.425f,t);
         }
 
         void Draw(V above,float t)
@@ -359,8 +331,8 @@ namespace ThreeDragons.UI
             if(hearts!=null){
                 var rect=((RectTransform)transform).rect;
                 V head=eye.WorldToViewportPoint(above);
-                hearts.Row.anchoredPosition=new Vector2((head.x-.5f)*rect.width,
-                    Mathf.Min(rect.height*.5f-22,(head.y-.5f)*rect.height));
+                hearts.Row.anchoredPosition=new Vector2(Mathf.Clamp((head.x-.5f)*rect.width,rect.xMin+85,rect.xMax-85),
+                    Mathf.Clamp((head.y-.5f)*rect.height,rect.yMin+88,rect.yMax-27));
                 hearts.Change(initialScore,finalScore,t);
             }
             eye.Render();

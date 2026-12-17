@@ -427,8 +427,6 @@ namespace ThreeDragons.UI
                 shadow.effectColor = new Color(0f, 0f, 0f, 0.35f);
                 shadow.effectDistance = new Vector2(0.75f, -1f);
             }
-            // 호버 확대/글로우/샤인은 UiPolish.UiHoverFx가 부드럽게
-            // 처리합니다(즉시 스케일 변경은 끊겨 보여 제거).
         }
 
         /// <summary>탭/필터처럼 색이 바뀌는 버튼의 상태색을 함께 갱신합니다.</summary>
@@ -439,8 +437,8 @@ namespace ThreeDragons.UI
             if (img != null) img.color = bgColor;
             ColorBlock colors = button.colors;
             colors.normalColor = bgColor;
-            colors.highlightedColor = Color.Lerp(bgColor, Color.white, 0.28f);
-            colors.pressedColor = Color.Lerp(bgColor, Gold, 0.55f);
+            colors.highlightedColor = Color.Lerp(bgColor, Color.white, 0.12f);
+            colors.pressedColor = Color.Lerp(bgColor, Color.black, .27f);
             colors.selectedColor = colors.highlightedColor;
             colors.disabledColor = new Color(bgColor.r * 0.55f,
                 bgColor.g * 0.55f, bgColor.b * 0.55f, 0.75f);

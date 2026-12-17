@@ -180,14 +180,6 @@ namespace ThreeDragons.UI
             RectTransform rt = CreatePanel(parent, name, bgColor);
             Button button = rt.gameObject.AddComponent<Button>();
             button.targetGraphic = rt.GetComponent<Image>();
-            // 음원 파일이 없으면 무음 (SoundManager 참고)
-            button.onClick.AddListener(() =>
-            {
-                if (SoundManager.Instance != null)
-                    SoundManager.Instance.PlaySfx("click");
-                // 눌림 펀치: 상업용 게임식 버튼 피드백
-                UiTransitions.Punch(rt);
-            });
             if (onClick != null) button.onClick.AddListener(onClick);
 
             Text text = CreateText(rt, "Label", label, fontSize, TextMain, TextAnchor.MiddleCenter);
@@ -204,7 +196,6 @@ namespace ThreeDragons.UI
             text.resizeTextMaxSize = text.fontSize;
             text.raycastTarget = false;
             UiTheme.StyleButton(button, bgColor);
-            // 프리미엄 피드백: 호버 글로우/샤인/리플/툴팁 (UiPolish)
             UiPolish.Attach(button);
             return button;
         }

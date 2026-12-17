@@ -47,7 +47,7 @@ namespace ThreeDragons.UI
             return t;
         }
 
-        public static TavernInterlude Prompt(RectTransform parent,TavernStaffMember member,TavernAccount account,GameState state,string id,Action refresh,Action onClose)
+        public static TavernInterlude Prompt(RectTransform parent,TavernStaffMember member,TavernAccount account,GameState state,string id,Action refresh,Action onClose,bool direct=false)
         {
             var dim=UiFactory.CreateFullPanel(parent,"JackpotInvitation",new Color(.035f,.013f,.031f,.66f));
             var view=dim.gameObject.AddComponent<TavernInterlude>();
@@ -67,6 +67,7 @@ namespace ThreeDragons.UI
                 refresh();
                 return true;
             };
+            if(direct)view.Choose(true);
             return view;
         }
 
@@ -108,6 +109,7 @@ namespace ThreeDragons.UI
         {
             var rt=Place(UiFactory.CreatePanel(card,label,Lacquer),x,-67,149,52);
             var b=rt.gameObject.AddComponent<Button>();
+            UiPolish.Attach(b);
             b.targetGraphic=rt.GetComponent<Image>();
             b.transition=Selectable.Transition.None;
             b.navigation=new Navigation{mode=Navigation.Mode.None};
