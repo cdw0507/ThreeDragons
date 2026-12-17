@@ -1376,7 +1376,7 @@ namespace ThreeDragons.UI
             ShowCity(c);
             if (!_state.Cities.TryGetValue(c.id, out var cs)) return;
             if (_cityView) _cityView.CloseView();
-            var parent = transform.parent as RectTransform;
+            var parent = _viewport;
             bool own = cs.OwnerFactionId == _state.PlayerFactionId;
             Officer visitor = null;
             if (own)
@@ -1389,8 +1389,11 @@ namespace ThreeDragons.UI
             }
             _cityView = LuoyangView.Open(_viewport, _state, cs, visitor, kind =>
             {
+                var street = _cityView.transform.parent.gameObject;
+                street.SetActive(false);
                 Action<string> refresh = msg =>
                 {
+                    if(street)street.SetActive(true);
                     RefreshColors();
                     _onStateChanged?.Invoke();
                     ShowCity(c);

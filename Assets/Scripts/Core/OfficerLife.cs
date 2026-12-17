@@ -809,57 +809,6 @@ namespace ThreeDragons.Core
             return msg;
         }
 
-        /// <summary>술집 구경꾼 수: 도시 규모·상업·민심 비례,
-        /// 턴마다 조금씩 달라집니다(80~700명).</summary>
-        public static int TavernCrowdSize(GameState s, CityState cs)
-        {
-            if (s == null || cs == null) return 0;
-            int h = Math.Abs((cs.Id + "|crowd|" + s.TurnCount)
-                .GetHashCode()) % 101;
-            int crowd = 80 + cs.Def.importance * 60 +
-                cs.Commerce + cs.Morale + h;
-            return Math.Max(80, Math.Min(700, crowd));
-        }
-
-        public static int TavernCrowdDrinkCost(int recruits)
-        {
-            return 20 + Math.Max(0, recruits) / 4;
-        }
-
-        /// <summary>술집에서 술을 사 구경꾼을 사병으로 모집합니다.
-        /// 모인 구경꾼 수만큼 모집하되 사병 상한(최대 10,000)과
-        /// 인원 비례 유지비 규칙을 그대로 따릅니다. 단체 술과 쿨다운을
-        /// 공유해 한 달에 한 번만 주최할 수 있습니다.</summary>
-        public static string RecruitTavernCrowd(GameState s,
-            string hostId, string cityId)
-        {
-            Officer host; CityState cs;
-            if (s == null || string.IsNullOrEmpty(hostId) ||
-                s.Data == null ||
-                !s.Data.OfficerById.TryGetValue(hostId, out host) ||
-                !s.Cities.TryGetValue(cityId ?? "", out cs) ||
-                GroupDrinkCooldownLeft(s, hostId) > 0)
-                return null;
-            int crowd = TavernCrowdSize(s, cs);
-            int room = PrivateTroopCap(s, host) -
-                PrivateTroopsOf(s, hostId);
-            int gain = Math.Min(crowd, room);
-            if (gain <= 0) return null;
-            int cost = TavernCrowdDrinkCost(gain);
-            if (!s.SpendPersonalGold(hostId, cost)) return null;
-            s.OfficerPrivateTroops[hostId] =
-                PrivateTroopsOf(s, hostId) + gain;
-            s.OfficerLastGroupDrinkTurn[hostId] = s.TurnCount;
-            s.OfficerLastActiveTurn[hostId] = s.TurnCount;
-            AddDrunk(s, hostId, 1);
-            s.AddExp(hostId, "charm", 2);
-            string msg = L.F("log_tavern_crowd_recruit",
-                L.Name(host), crowd, gain,
-                PrivateTroopsOf(s, hostId), cost);
-            s.AddLog(msg);
-            return msg;
-        }
-
         /// <summary>개인돈 초과분을 사병/책에 자동 지출합니다.</summary>
         public static void AutoSpendPersonalGold(GameState s,
             string officerId)
@@ -1039,75 +988,6 @@ namespace ThreeDragons.Core
             return AddDrunk(s, targetId, 1);
         }
 
-        /// <summary>단체 술 대접 비용(대상 수 비례, 최소 20).</summary>
-        public static int GroupDrinkCost(int targetCount)
-        {
-            return Math.Max(20, Math.Max(0, targetCount) * 8);
-        }
-
-        public static int GroupDrinkCooldownLeft(GameState s,
-            string hostId)
-        {
-            int last;
-            if (s == null || string.IsNullOrEmpty(hostId) ||
-                !s.OfficerLastGroupDrinkTurn.TryGetValue(hostId, out last))
-                return 0;
-            return Math.Max(0, last + 1 - s.TurnCount);
-        }
-
-        /// <summary>
-        /// 술집에서 복수 장수에게 한 번에 술을 삽니다. 대상은 그 도시에
-        /// 실제로 있는 장수(아군·방문객·재야 목격자는 호출측이 추림)이며
-        /// 최대 8명까지 친밀도 +4(무장과 함께 마시면 +10, 쌍별 월 1회), 같은 세력이면 충성도 +1입니다.
-        /// 같은 장수는 한 달에 한 번만 주최할 수 있습니다.
-        /// </summary>
-        public static string BuyGroupDrinks(GameState s, string hostId,
-            string cityId, List<string> targetIds)
-        {
-            Officer host;
-            if (s == null || string.IsNullOrEmpty(hostId) ||
-                s.Data == null ||
-                !s.Data.OfficerById.TryGetValue(hostId, out host) ||
-                targetIds == null || targetIds.Count == 0 ||
-                GroupDrinkCooldownLeft(s, hostId) > 0)
-                return null;
-            var targets = new List<Officer>();
-            var seen = new HashSet<string>();
-            foreach (string id in targetIds)
-            {
-                Officer o;
-                if (string.IsNullOrEmpty(id) || id == hostId ||
-                    !seen.Add(id) ||
-                    !s.Data.OfficerById.TryGetValue(id, out o))
-                    continue;
-                targets.Add(o);
-                if (targets.Count >= 8) break;
-            }
-            if (targets.Count == 0) return null;
-            int cost = GroupDrinkCost(targets.Count);
-            if (!s.SpendPersonalGold(hostId, cost)) return null;
-            string hostFaction;
-            s.OfficerFaction.TryGetValue(hostId, out hostFaction);
-            foreach (Officer target in targets)
-            {
-                AddDrinkAffinity(s, hostId, target.id, 4);
-                AddDrunk(s, target.id, 1);
-                string targetFaction;
-                if (!string.IsNullOrEmpty(hostFaction) &&
-                    s.OfficerFaction.TryGetValue(target.id,
-                        out targetFaction) &&
-                    targetFaction == hostFaction)
-                    s.AddLoyalty(target.id, 1);
-            }
-            s.AddExp(hostId, "charm", 2);
-            s.OfficerLastGroupDrinkTurn[hostId] = s.TurnCount;
-            s.OfficerLastActiveTurn[hostId] = s.TurnCount;
-            string msg = L.F("log_group_drinks", L.Name(host),
-                targets.Count, cost);
-            s.AddLog(msg);
-            return msg;
-        }
-
         /// <summary>연회 비용(규모 0~2, 손님 수 비례).</summary>
         public static int BanquetCost(int tier, int guestCount)
         {
@@ -1194,7 +1074,7 @@ namespace ThreeDragons.Core
 
         /// <summary>
         /// 월말 개인돈 지출 수치 처리: 사병 유지비(인원 비례,
-        /// 못 내면 부족분 비례 이탈)와 AI 장수의 사병 모집/연회/단체 술 대접.
+        /// 못 내면 부족분 비례 이탈)와 AI 장수의 사병 모집/연회.
         /// 명품 구입은 ProcessVisits의 기존 수치 처리를 따릅니다.
         /// </summary>
         public static void ProcessPersonalSpending(GameState s, Random rng)
@@ -1245,18 +1125,6 @@ namespace ThreeDragons.Core
                 {
                     // 연회로 같은 세력 장수 호감작 (손님 없으면 무효)
                     HoldBanquet(s, kv.Key, cityId, gold >= 500 ? 1 : 0);
-                }
-                else if (gold >= 60 && roll < 0.05)
-                {
-                    var targets = new List<string>();
-                    foreach (Officer guest in
-                             OfficersPresent(s, cityId, kv.Value, kv.Key))
-                    {
-                        targets.Add(guest.id);
-                        if (targets.Count >= 8) break;
-                    }
-                    if (targets.Count > 0)
-                        BuyGroupDrinks(s, kv.Key, cityId, targets);
                 }
             }
         }

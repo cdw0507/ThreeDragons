@@ -25,7 +25,7 @@ namespace ThreeDragons.UI
             TavernAccount account, List<Officer> guests, Action refresh)
         {
             var root = UiFactory.CreateFullPanel(parent,"TavernHall",new Color(.10f,.05f,.065f,.99f));
-            UiFactory.FitModal(root,.9f);
+            UiFactory.RegisterModal(root);
             var view = root.gameObject.AddComponent<TavernHall>();
             view._state = state;
             view._host = host;
@@ -126,12 +126,6 @@ namespace ThreeDragons.UI
                         });
                 }
                 Button("기계 이용",-465,-296,213,OpenGame);
-                if (owner)
-                {
-                    int room = OfficerLife.PrivateTroopCap(_state,_host)-OfficerLife.PrivateTroopsOf(_state,id);
-                    int cost = OfficerLife.TavernCrowdDrinkCost(Math.Min(room,OfficerLife.TavernCrowdSize(_state,city)));
-                    Button("사병 모집 · "+cost+"금화",-214,-296,212,Recruit);
-                }
                 bool free = _account.FreeFeast(_state,id);
                 int wait = OfficerLife.BanquetCooldownLeft(_state,id);
                 Label("연회   ·   초대 장수 "+_guests.Count+"명   ·   "
@@ -189,17 +183,6 @@ namespace ThreeDragons.UI
             }
             TavernGamblingView.Show((RectTransform)transform.parent,_state,
                 _state.Cities[_account.CityId].Def,_host,msg=>Draw(),true);
-        }
-
-        private void Recruit()
-        {
-            if (_account.Owner != _host.id) { _status.text="내 주점에서 이용할 수 있습니다."; return; }
-            int before = OfficerLife.PrivateTroopsOf(_state,_host.id);
-            string msg = OfficerLife.RecruitTavernCrowd(_state,_host.id,_account.CityId);
-            int after = OfficerLife.PrivateTroopsOf(_state,_host.id);
-            Draw(msg == null ? "개인금, 모집 대기 기간과 사병 상한을 확인하세요."
-                : "사병 "+(after-before)+"명 합류 · 총 "+after+"명 · 월 유지비 "
-                    +OfficerLife.MonthlyPrivateCost(_state,_host.id).ToString("0.###"));
         }
 
         private List<Officer> Guests(string cityId)

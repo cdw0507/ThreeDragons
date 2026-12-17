@@ -102,7 +102,8 @@ namespace ThreeDragons.UI
 
             RectTransform root = GetComponent<RectTransform>();
             UiFactory.Stretch(root);
-            UiFactory.FitModal(root, 0.92f, CommandKind.Residence);
+            UiFactory.RegisterModal(root);
+            root=TavernRoom.Facility(root,3,Close);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.09f, 0.10f, 0.99f);
 
@@ -111,7 +112,7 @@ namespace ThreeDragons.UI
             UiFactory.Stretch(_content);
             _content.GetComponent<Image>().raycastTarget = false;
 
-            UiFactory.CreateBackButton(root, Close);
+
             Refresh();
         }
 

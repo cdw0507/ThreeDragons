@@ -18,8 +18,38 @@ public static class TavernSlotChecks
     [UnityEditor.MenuItem("ThreeDragons/Check tavern slots")]
     static void Run()=>Play(DistrictChecks.Fixture());
 
+    static void CheckRoom(GameState state)
+    {
+        var host=new GameObject("Room test",typeof(RectTransform)).GetComponent<RectTransform>();
+        host.sizeDelta=new Vector2(1280,720);
+        try{
+            var officer=state.RulerOf(state.PlayerFactionId);
+            var town=state.Cities[state.OfficerCity[officer.id]];
+            var view=CityLifeView.ShowVenue(host,state,town.Def,1,null);
+            var room=host.GetComponentInChildren<TavernRoom>();
+            Check(room && room.TableCount==4+2*TavernAccount.Tier(town),"room size");
+            Check(room.Opponent(0)!=null && room.Opponent(1)==null,"fixture seats");
+            foreach(int index in new[]{1,0}){
+                var rival=room.Opponent(index);
+                room.transform.Find("Machine"+index).GetComponent<Button>().onClick.Invoke();
+                var game=host.GetComponentInChildren<TavernGamblingView>();
+                Check(game && (game.transform.Find("GuestSeat")!=null)==(rival!=null),"match seats");
+                var scroll=host.GetComponentInChildren<DialogueScroll>();
+                if(scroll)UnityEngine.Object.DestroyImmediate(scroll.gameObject);
+                typeof(TavernGamblingView).GetMethod("FinishRound",Private).Invoke(game,
+                    new object[]{0,10,10,null,null,false});
+                UnityEngine.Object.DestroyImmediate(game.gameObject);
+                typeof(CityLifeView).GetMethod("ResumeInn",Private).Invoke(view,null);
+            }
+            var tick=typeof(TavernRoom).GetMethod("Tick",Private);
+            for(int i=0;i<1800;i++)tick.Invoke(room,new object[]{.05f});
+            Check(room.Served>0 && room.Cleared>0,"table service");
+        }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
+    }
+
     public static void Play(GameState state)
     {
+        CheckRoom(state);
         var host=new GameObject("Slot test",typeof(RectTransform)).GetComponent<RectTransform>();
         host.sizeDelta=new Vector2(1280,720);
         try{
