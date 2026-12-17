@@ -10,7 +10,7 @@ namespace ThreeDragons.UI
     /// 상업 룰렛 미니게임. 실물 룰렛처럼 휠(로터)이 한 방향으로 돌고
     /// 구슬은 반대 방향으로 외곽 트랙을 돌다가 속도가 줄면 안쪽으로
     /// 나선형으로 떨어져 칸막이에 부딪히며 튀다가 포켓에 안착합니다.
-    /// 기본 포켓은 지력 미리보기에 사용하고 가감속 입력에 따라 구슬의 최종
+    /// 기본 포켓은 지력 미리보기에 사용하고 감속 입력에 따라 구슬의 최종
     /// 각도가 그 포켓과 정확히 일치하도록 회전량을 계산해 애니메이션
     /// 으로 착지시킵니다. 배당/베팅/자금 출처/패스 규칙은 기존과 동일.
     ///
@@ -70,10 +70,6 @@ namespace ThreeDragons.UI
         private float _spinBallFrom, _spinBallTravel;
         private float _spinBallRadiusFrom;
         private float _zoom = 1f;
-        private int _lastRelCell;
-        private float _lastTickAt;
-        private bool _clatterAlt;
-
         private RectTransform _table;
         private Text _status;
         private Text _info;
@@ -347,11 +343,7 @@ namespace ThreeDragons.UI
             float residue = Mod(_spinBallFrom - targetWorld, 360f);
             _spinBallTravel = 360f * (7 + _rng.Next(2)) + residue;
             _spinBallRadiusFrom = _ballRadius;
-            _lastRelCell = RelCell();
-            _lastTickAt = 0f;
-
-            SoundManager.Ensure().PlaySfx("whoosh");
-            SoundManager.Ensure().PlaySfx("ballroll");
+            SoundManager.Ensure().PlayImpact("launch",.65f);
             RefreshInfo();
         }
 
@@ -359,12 +351,6 @@ namespace ThreeDragons.UI
         {
             float r = a % m;
             return r < 0f ? r + m : r;
-        }
-
-        private int RelCell()
-        {
-            return Mathf.FloorToInt(
-                (_ballAngle - _rotorAngle) / PocketDeg);
         }
 
         private void Update()
@@ -437,20 +423,7 @@ namespace ThreeDragons.UI
             _ballAngle += jitter;
             _ballAngle-=PocketDeg*_machine.Motion(0,(_spinTime-ControlEnd)/(SpinDuration-ControlEnd));
 
-            // 칸막이 통과 소리: 상대 각도가 칸 경계를 넘을 때마다
-            int cell = RelCell();
-            if (cell != _lastRelCell)
-            {
-                _lastRelCell = cell;
-                if (t > 0.45f &&
-                    _spinTime - _lastTickAt > 0.07f)
-                {
-                    _lastTickAt = _spinTime;
-                    _clatterAlt = !_clatterAlt;
-                    SoundManager.Ensure().PlaySfx(
-                        t > 0.80f ? "clatter" : "tick");
-                }
-            }
+            _machine.WheelAudio(_rotorAngle,_ballAngle,t);
 
             // 마지막 구간 줌인 (슬로모 체감은 감속 곡선이 만듭니다)
             _zoom = 1f + 0.11f * Smooth(
@@ -459,6 +432,7 @@ namespace ThreeDragons.UI
 
             if (t >= 1f)
             {
+                SoundManager.Ensure().Motor(true,0,0);
                 _spinning = false;
                 _nextPocket=_machine.WheelResult(_nextPocket);
                 _machine.ClearControl();
@@ -467,7 +441,6 @@ namespace ThreeDragons.UI
                     _settledPocket * PocketDeg;
                 _ballRadius = PocketRadius;
                 ApplyTransforms();
-                SoundManager.Ensure().PlaySfx("pocket");
                 SettleSpin();
             }
         }
@@ -578,6 +551,7 @@ namespace ThreeDragons.UI
             if (_spinning)
             {
                 // 회전 중 종료: 최종 착지 상태로 스냅하고 정산합니다.
+                SoundManager.Ensure().Motor(true,0,0);
                 _spinning = false;
                 _rotorAngle = _spinRotorFrom + _spinRotorTravel;
                 _nextPocket=_machine.WheelResult(_nextPocket);

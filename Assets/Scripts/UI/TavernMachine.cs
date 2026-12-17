@@ -68,6 +68,7 @@ namespace ThreeDragons.UI
         {
             _tier=tier;
             _play = play;
+            OpenAudio();
             BuildCamera();
             _slot = Node(_stage, "Cabinet");
             BuildSlot();
@@ -89,6 +90,7 @@ namespace ThreeDragons.UI
             _colors=colors;
             _tier=1;
             _roulette=true;
+            OpenAudio();
             BuildCamera();
             BuildWheel();
         }
@@ -362,7 +364,10 @@ namespace ThreeDragons.UI
             {
                 Vector3 p = TavernMesh.Polar(angle+i*30)*238;
                 _numbers[i].rectTransform.anchoredPosition = (_wheel.localRotation * p-pan)*(1+.32f*zoom);
-                _numbers[i].color=i==_selected?Gold:Color.white;
+                bool target=_selected<0 && i==predictedPocket;
+                _numbers[i].color=i==_selected || target?Gold:
+                    _selected<0 && i==originalPocket?Color.cyan:Color.white;
+                _numbers[i].rectTransform.localScale=Vector3.one*(target?1.42f:1);
             }
         }
 
@@ -529,6 +534,8 @@ namespace ThreeDragons.UI
             _pocket=pocket;
             _time = 0;
             _sounded=0;
+            soundedCoins=0;
+            SoundManager.Ensure().PlayImpact(_roulette?"launch":"handle",.65f);
             Array.Clear(prepared,0,3);
             _grid = grid;
             _rates = rates;
@@ -567,7 +574,7 @@ namespace ThreeDragons.UI
         SpinControl control;
         readonly int[] shifts=new int[3];
         readonly float[] offsets=new float[3], velocities=new float[3];
-        int activeColumn=-1;
+        int activeColumn=-1, predictedPocket=-1, originalPocket=-1;
         float zoom;
         int focus;
         const float WheelEnd=2.22f, ReelCoast=.54f;
@@ -589,6 +596,7 @@ namespace ThreeDragons.UI
         internal void ClearControl()
         {
             control?.Hide();
+            originalPocket=predictedPocket=-1;
             used=0;
             request=false;
             if(cue)cue.gameObject.SetActive(false);
@@ -663,11 +671,15 @@ namespace ThreeDragons.UI
             offsets[col]=control.Offset;
             velocities[col]=control.Velocity;
             if(_roulette){
-                control.Pocket(_numbers[pocket].text,_numbers[(12+pocket-shifts[col])%12].text);
+                originalPocket=pocket;
+                predictedPocket=WheelResult(pocket);
+                control.Pocket(_numbers[pocket].text,_numbers[predictedPocket].text);
             }else{
                 for(int row=0;row<3;row++){
+                    int original=strip[col,(13-row)%12];
                     int symbol=strip[col,(13-row+shifts[col])%12];
-                    control.Symbol(row,art[symbol],_paints[symbol].color);
+                    control.Symbol(row,art[original],_paints[original].color);
+                    control.Symbol(3+row,art[symbol],_paints[symbol].color);
                 }
             }
             if(fraction*controlTime-tick<.0001f){
@@ -732,8 +744,21 @@ namespace ThreeDragons.UI
             float lockIn = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,t));
             orbit += Mathf.DeltaAngle(orbit,270+angle-_finish)*lockIn;
             orbit-=30*Motion(0,(_time-WheelEnd)/(3.2f-WheelEnd));
+            WheelAudio(angle,orbit,t);
             if(t>=1)_selected=WheelResult(_pocket);
             PositionWheel(angle,orbit,Mathf.Lerp(282,180,drop));
+        }
+
+        internal void WheelAudio(float angle,float orbit,float t)
+        {
+            var sound=SoundManager.Ensure();
+            float previous=_orbit-_angle, current=orbit-angle;
+            // Use actual relative travel per real second, including parry slow motion.
+            float speed=Mathf.Clamp01(Mathf.Abs(current-previous)/Mathf.Max(.001f,Time.unscaledDeltaTime)/1300);
+            sound.Motor(true,speed,t>=1?0:Mathf.Sqrt(speed));
+            if(t>=1)sound.PlayImpact("socket",.68f);
+            else if(t>.52f && Mathf.RoundToInt(previous/30)!=Mathf.RoundToInt(current/30))
+                sound.PlayImpact("rail",Mathf.Lerp(.14f,.42f,t));
         }
 
         private void TurnReels()
@@ -757,13 +782,14 @@ namespace ThreeDragons.UI
                 }
                 if (left <= 0 && _sounded == col)
                 {
-                    SoundManager.Ensure().PlaySfx("clunk");
+                    SoundManager.Ensure().PlayImpact("brake",.64f);
                     _sounded++;
                 }
             }
         }
 
-        private int _sounded;
+        private int _sounded, soundedCoins;
+        static readonly string[] metals={"metal0","metal1","metal2"};
 
         private void Pour(float elapsed)
         {
@@ -794,6 +820,15 @@ namespace ThreeDragons.UI
             }
             _visible=_baseCount+count;
             int landed=Mathf.Clamp(1+Mathf.FloorToInt((elapsed-.38f)*85),0,_pieces);
+            // The cascade contains 104 sample-spaced impacts at 85 Hz, including
+            // a heavier ingot every eleventh piece. Never quantize them to frames.
+            if(_jackpot){
+                if(soundedCoins==0 && landed>0)SoundManager.Ensure().PlayImpact("cascade",.82f);
+            }else{
+                for(int n=soundedCoins;n<landed;n++)
+                    SoundManager.Ensure().PlayImpact(metals[_kind],.35f/Mathf.Sqrt(landed-soundedCoins));
+            }
+            soundedCoins=landed;
             long shown=(long)_paid*landed/_pieces;
             _meter.text=(_jackpot?(L.IsEnglish?"JACKPOT   ":"잭팟   "):"")+
                 (landed==_pieces?_receipt:"+"+shown.ToString("N0"));
@@ -812,7 +847,13 @@ namespace ThreeDragons.UI
         {
             if (Busy)
             {
-                _time+=Advance(Time.unscaledDeltaTime);
+                float dt=Time.unscaledDeltaTime;
+                float step=Advance(dt);
+                _time+=step;
+                if(!_roulette && !_revealed){
+                    float speed=Mathf.Clamp01((Stop(2)-_time)/Coast)*Mathf.Clamp01(step/Mathf.Max(.001f,dt));
+                    SoundManager.Ensure().Motor(false,speed,_time<Lead?0:speed*(3-_sounded)/3f);
+                }
                 if(_settle!=null){
                     if(activeColumn>=0 || zoom>0)_meter.text="";
                     else if(!_roulette && _sounded<3)_meter.text=(_sounded+1)+"열 · "+
@@ -838,7 +879,8 @@ namespace ThreeDragons.UI
                         _meter.text = _receipt;
                         if (!_roulette)
                             for (int r=0; r<3; r++) _lines[r].gameObject.SetActive(_rates[r]>0);
-                        SoundManager.Ensure().PlaySfx(_paid > 0 ? "coin" : "clunk");
+                        if(_jackpot)SoundManager.Ensure().PlaySfx("win");
+                        else if(_roulette && _paid>0)SoundManager.Ensure().PlayImpact("metal1",.42f);
                     }
                 }
                 if (_revealed)
@@ -904,7 +946,9 @@ namespace ThreeDragons.UI
         public void OnDrag(PointerEventData e)
         {
             if (!_dragging) return;
+            int before=Turns(_pull);
             _pull = Mathf.Clamp01((Local(e,e.pressPosition).y-Local(e,e.position).y)/310);
+            if(before!=Turns(_pull))SoundManager.Ensure().PlayImpact("ratchet",.38f);
             _meter.text=_pull<PullThreshold?"조금 더 당기세요":$"회전 수   {Turns(_pull)} · {Turns(_pull)+3} · {Turns(_pull)+6}";
             _dirty = true;
         }
@@ -917,7 +961,25 @@ namespace ThreeDragons.UI
             if(!Busy)_meter.text="가로 3줄 균등 베팅   ·   레버를 당기세요";
         }
 
-        private void OnEnable() { _dirty = true; }
+        bool audioReady, tableOpen;
+        void OpenAudio()
+        {
+            audioReady=true;
+            if(!isActiveAndEnabled || tableOpen)return;
+            SoundManager.Ensure().TableMusic(true);
+            tableOpen=true;
+        }
+
+        private void OnEnable() { _dirty = true; if(audioReady)OpenAudio(); }
+
+        private void OnDisable()
+        {
+            if(!tableOpen)return;
+            tableOpen=false;
+            if(!SoundManager.Instance)return;
+            SoundManager.Instance.Motor(false,0,0);
+            SoundManager.Instance.TableMusic(false);
+        }
 
         private void OnDestroy()
         {

@@ -2,6 +2,7 @@ using System;
 using ThreeDragons.Core;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace ThreeDragons.UI
 {
@@ -64,6 +65,10 @@ namespace ThreeDragons.UI
                     GameSettings.Save();
                 });
             PlaceControl(sfx.GetComponent<RectTransform>(), y);
+            // Preview once on release instead of playing a sound at every slider step.
+            var preview = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            preview.callback.AddListener(_ => SoundManager.Ensure().PlayImpact("metal1", .42f));
+            sfx.gameObject.AddComponent<EventTrigger>().triggers.Add(preview);
             y -= 64f;
 
             // 음소거

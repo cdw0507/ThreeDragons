@@ -1018,6 +1018,7 @@ namespace ThreeDragons.UI
                 float slow = Time.time < _slowmoUntil
                     ? _slowmoFactor : 1f;
                 elapsed += Time.deltaTime * slow;
+                float rolling=0;
                 for (int i = 0; i < 3; i++)
                 {
                     float p = Mathf.Clamp01(elapsed / durations[i]);
@@ -1029,6 +1030,7 @@ namespace ThreeDragons.UI
                     prevY[i] = y;
                     // 고속 구간: 세로 잔상 + 블러 오버레이
                     float blurK = Mathf.Clamp01(speed / 2400f);
+                    rolling+=blurK;
                     _strips[i].localScale = new Vector3(1f,
                         1f + blurK * 0.38f, 1f);
                     if (_blurOverlays[i] != null)
@@ -1039,7 +1041,7 @@ namespace ThreeDragons.UI
                     if (cell != prevCell[i] && p < 0.97f)
                     {
                         prevCell[i] = cell;
-                        if (speed > 500f) PlaySfx("tick");
+                        if (speed > 500f) SoundManager.Ensure().PlayImpact("ratchet",.13f);
                     }
                     // 니어미스 기대: 앞 릴은 어둡게, 마지막 릴만
                     // 스포트라이트 + 프레임 발광 + 심장 박동 소리.
@@ -1078,7 +1080,7 @@ namespace ThreeDragons.UI
                                 new Color(0.98f, 0.95f, 0.88f, 0f);
                         // 쿵 — 캐비닛 흔들림 + 심볼 팝 + 링 충격파
                         // + 릴 전체 라이트 플래시
-                        PlaySfx("thud");
+                        SoundManager.Ensure().PlayImpact("brake",.61f);
                         _shakeAmp = i == 2 ? 6f : 3.5f;
                         _shakeDuration = 0.24f;
                         _shakeUntil = Time.time + _shakeDuration;
@@ -1096,8 +1098,10 @@ namespace ThreeDragons.UI
                         if (i == 2) SetNearMissDim(false);
                     }
                 }
+                SoundManager.Ensure().Motor(false,slow,rolling/3f);
                 yield return null;
             }
+            SoundManager.Ensure().Motor(false,0,0);
             if (_spinCancelled) yield break;
             SnapReelsToResult();
             _spinRoutine = null;
@@ -1426,7 +1430,6 @@ namespace ThreeDragons.UI
                 Place(coin, startX, 300f, size, size);
                 pile.Add(coin.gameObject);
                 StartCoroutine(CoinFall(coin, startX, endX, endY));
-                if (i % 4 == 3) PlaySfx("coin");
                 yield return new WaitForSeconds(0.035f);
             }
             yield return new WaitForSeconds(2.6f);
@@ -1454,6 +1457,7 @@ namespace ThreeDragons.UI
             }
             if (coin != null)
             {
+                SoundManager.Ensure().PlayImpact("metal1",.25f);
                 coin.anchoredPosition = new Vector2(endX, endY);
                 coin.localRotation = Quaternion.identity;
             }
@@ -1653,6 +1657,14 @@ namespace ThreeDragons.UI
         {
             if (_onComplete != null) _onComplete(msg);
             UiTransitions.PopOutAndDestroy(gameObject);
+        }
+
+        void OnEnable() => SoundManager.Ensure().TableMusic(true);
+        void OnDisable()
+        {
+            if(!SoundManager.Instance)return;
+            SoundManager.Instance.Motor(false,0,0);
+            SoundManager.Instance.TableMusic(false);
         }
 
         private void Update()
@@ -1868,7 +1880,7 @@ namespace ThreeDragons.UI
             _leverVel = 0f;
             _leverLastProgress = _leverProgress;
             _leverLastTime = Time.time;
-            PlaySfx("lever");
+            SoundManager.Ensure().PlayImpact("handle",.56f);
         }
 
         private static float PointerToProgress(float pointerY)
@@ -1926,7 +1938,7 @@ namespace ThreeDragons.UI
             _leverBusy = true;
             float from = _leverProgress;
             float t = 0f;
-            PlaySfx("lever");
+            SoundManager.Ensure().PlayImpact("handle",.56f);
             while (t < 1f)
             {
                 t += Time.deltaTime / 0.14f;

@@ -560,7 +560,6 @@ namespace ThreeDragons.UI
                 RefreshInfo();
                 return;
             }
-            SoundManager.Ensure().PlaySfx("whoosh");
             if (_playButton != null)
             {
                 RectTransform playRt =

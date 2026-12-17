@@ -62,7 +62,7 @@ public static class TavernSlotChecks
                         var symbols=(int[,])typeof(TavernMachine).GetField("_grid",Private).GetValue(machine);
                         for(int col=0;col<3;col++){
                             int mid=symbols[1,col],bottom=symbols[2,col];
-                            HoldPad(machine,col,1.22f+col*1.2f,"Slow",.40f);
+                            HoldPad(machine,col,1.22f+col*1.2f,.40f);
                             Check(symbols[0,col]==mid && symbols[1,col]==bottom,"one step per reel");
                         }
                         typeof(TavernMachine).GetField("_time",Private).SetValue(machine,8f);
@@ -391,7 +391,7 @@ public static class TavernSlotChecks
         Debug.Log("Pledge checks OK");
     }
 
-    static void HoldPad(TavernMachine machine,int col,float end,string pad,float seconds)
+    static void HoldPad(TavernMachine machine,int col,float end,float seconds)
     {
         var advance=typeof(TavernMachine).GetMethod("Advance",Private);
         var time=typeof(TavernMachine).GetField("_time",Private);
@@ -403,12 +403,20 @@ public static class TavernSlotChecks
         }
         machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
         Step();
-        var button=machine.transform.Find("SpinControl/"+pad).gameObject;
+        Check(!machine.transform.Find("SpinControl/Fast"),"brake only");
+        var button=machine.transform.Find("SpinControl/Slow").gameObject;
         var pointer=new UnityEngine.EventSystems.PointerEventData(null);
         UnityEngine.EventSystems.ExecuteEvents.Execute(button,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
         for(int i=0;i<Mathf.RoundToInt(seconds*100);i++)Step();
         UnityEngine.EventSystems.ExecuteEvents.Execute(button,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+        int Preview()=>(int)typeof(TavernMachine).GetField("predictedPocket",Private).GetValue(machine);
+        int expected=Preview();
+        if(wheel){
+            int start=(int)typeof(TavernMachine).GetField("_pocket",Private).GetValue(machine);
+            Check(expected==(start+Mathf.RoundToInt(2*seconds))%12,"stop preview follows hold");
+        }
         for(int i=0;i<260 && button.activeInHierarchy;i++)Step();
+        if(wheel)Check(Preview()==expected,"stop preview retained after release");
         Check(!button.activeInHierarchy,"control ends "+t+" / "+end);
     }
 
@@ -456,21 +464,21 @@ public static class TavernSlotChecks
             machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
             Check(StepAt(.5f)==.01f && StepAt(1.52f)==.01f,"early input not buffered");
             Check(!machine.transform.Find("SpinControl"),"no automatic parry");
-            HoldPad(machine,0,2.22f,"Fast",.85f);
+            HoldPad(machine,0,2.22f,.85f);
             typeof(TavernMachine).GetField("_time",Private).SetValue(machine,4f);
             typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
             int result=(int)type.GetField("_pocket",Private).GetValue(game);
-            Check(result==(initial+10)%12 && s.PersonalGoldOf(player.id)==100,"acceleration and payout");
+            Check(result==(initial+2)%12 && s.PersonalGoldOf(player.id)==100,"long brake and payout");
             Check(!machine.Busy && result==(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine),"wheel result");
             Check(game.transform.Find("Info").GetComponent<Text>().text.Contains("100"),"updated balance");
-            foreach(var pad in new[]{"Slow","Fast"}){
+            foreach(float hold in new[]{.4f,0f}){
                 Tap("Play");
                 int pocket=(int)type.GetField("_pocket",Private).GetValue(game);
-                HoldPad(machine,0,2.22f,pad,pad=="Slow"?.40f:0f);
+                HoldPad(machine,0,2.22f,hold);
                 typeof(TavernMachine).GetField("_time",Private).SetValue(machine,4f);
                 typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
                 int landed=(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine);
-                Check(landed==(pocket+(pad=="Slow"?1:0))%12,"slow or coast unchanged");
+                Check(landed==(pocket+(hold>0?1:0))%12,"slow or coast unchanged");
             }
             Check(MoneyArt.Count(237,0)==7 && MoneyArt.Count(237,1)==3 && MoneyArt.Count(237,2)==2,"denominations");
         }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}

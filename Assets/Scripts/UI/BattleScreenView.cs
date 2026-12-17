@@ -4,6 +4,7 @@ using ThreeDragons.Core;
 using ThreeDragons.Data;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace ThreeDragons.UI
 {
@@ -293,8 +294,7 @@ namespace ThreeDragons.UI
         private Text _comboText;
         private float _arrowTimer;
         private float _subordinateTimer;
-        private float _touchMoveTimer;
-        private int _touchMoveDir;
+        private CityStick _duelStick;
         private int _playerMoveDir; // 잡기 입력(이동 방향+손) 판정용
         private bool _retreatPlayerSide; // 후퇴하는 쪽이 플레이어인지
         private bool _retreatEscaped;
@@ -342,13 +342,13 @@ namespace ThreeDragons.UI
 
             _atkInfo = UiFactory.CreateText(root, "AtkInfo", "", 17,
                 UiFactory.TextMain);
-            Place(_atkInfo.rectTransform, -430, 292, 400, 26);
+            Place(_atkInfo.rectTransform, -365, 292, 436, 26);
             _defInfo = UiFactory.CreateText(root, "DefInfo", "", 17,
                 UiFactory.TextMain, TextAnchor.MiddleRight);
-            Place(_defInfo.rectTransform, 430, 292, 400, 26);
-            _atkHpFill = MakeHpBar(root, -430, 268, setup.AttackerColor,
+            Place(_defInfo.rectTransform, 365, 292, 436, 26);
+            _atkHpFill = MakeHpBar(root, -388, 268, setup.AttackerColor,
                 setup.Attacker);
-            _defHpFill = MakeHpBar(root, 430, 268, setup.DefenderColor,
+            _defHpFill = MakeHpBar(root, 388, 268, setup.DefenderColor,
                 setup.Defender);
 
             _field = UiFactory.CreatePanel(root, "Field",
@@ -489,41 +489,107 @@ namespace ThreeDragons.UI
 
         private void BuildDuelBar(RectTransform root)
         {
-            _duelBar = UiFactory.CreatePanel(root, "DuelBar",
-                new Color(0f, 0f, 0f, 0f));
-            _duelBar.GetComponent<Image>().raycastTarget = false;
-            Place(_duelBar, 0, -305, 1200, 52);
-            BarButton(_duelBar, "Left", "◀", -555, 70,
-                () => TouchMove(-1));
-            BarButton(_duelBar, "Right", "▶", -480, 70,
-                () => TouchMove(1));
-            BarButton(_duelBar, "Hand", L.Get("bs_hand"), -395, 90,
-                () => PlayerAttack(false));
-            BarButton(_duelBar, "Foot", L.Get("bs_foot"), -300, 90,
-                () => PlayerAttack(true));
-            BarButton(_duelBar, "Jump", L.Get("bs_jump"), -205, 90,
-                () => PlayerJump());
-            BarButton(_duelBar, "Upper", L.Get("bs_uppercut"), -105, 100,
-                () => PlayerUppercut());
-            BarButton(_duelBar, "Rising", L.Get("bs_rising"), 5, 110,
-                () => PlayerRising());
-            BarButton(_duelBar, "Special", L.Get("bs_special"), 125, 110,
-                () => PlayerSpecial());
-            BarButton(_duelBar, "AutoToggle", L.Get("bs_auto_toggle"), 225,
-                90, () => { _duelAuto = !_duelAuto; });
-            // 터치 기모으기: 눌러서 켜고, 이동/공격하면 꺼집니다
-            BarButton(_duelBar, "ChargeKi", L.Get("bs_charge_ki"), 320,
-                90, () => { _touchCharging = !_touchCharging; });
-            // 일기토/후퇴전 도중에도 패스해 자동 판정으로 넘길 수 있음
-            BarButton(_duelBar, "PassAuto",
-                L.Get("minigame_pass_auto"), 465, 160,
-                () => FinishByAuto());
+            _duelBar = UiFactory.CreatePanel(root,"DuelBar",new Color(.05f,.07f,.09f,.92f));
+            _duelBar.GetComponent<Image>().raycastTarget=false;
+            Place(_duelBar,0,0,1280,184);
+            _duelBar.anchorMin=_duelBar.anchorMax=_duelBar.pivot=new Vector2(.5f,0);
+            _duelStick=CityStick.Create(_duelBar);
+            var pad=(RectTransform)_duelStick.transform;
+            pad.anchoredPosition=new Vector2(123,94);
+            pad.GetComponent<Image>().color=new Color(.13f,.23f,.27f,.94f);
+
+            void Key(string name,string caption,float x,float y,float width,Color tint,Action press)
+            {
+                var key=UiFactory.CreatePanel(_duelBar,name,tint);
+                Place(key,x,y-92,width,76);
+                var label=UiFactory.CreateText(key,"Label",caption,23,Color.white,TextAnchor.MiddleCenter);
+                UiFactory.Stretch(label.rectTransform);
+                label.resizeTextForBestFit=true;
+                label.resizeTextMinSize=13;
+                label.resizeTextMaxSize=23;
+                label.raycastTarget=false;
+                var down=new EventTrigger.Entry{eventID=EventTriggerType.PointerDown};
+                down.callback.AddListener(e=>{
+                    if(_duelAuto || (_mode!=Mode.Duel && _mode!=Mode.Retreat))return;
+                    if(name!="ChargeKi"){
+                        _touchCharging=false;
+                        if(_playerFighter!=null && _playerFighter.ChargingKi)SetCharging(_playerFighter,false);
+                    }
+                    press();
+                    UiTransitions.Punch(key);
+                });
+                key.gameObject.AddComponent<EventTrigger>().triggers.Add(down);
+            }
+            Color skill=new Color(.12f,.26f,.33f,.95f);
+            Color attack=new Color(.60f,.19f,.10f,.96f);
+            Key("Hand",L.Get("bs_hand"),438,51,111,attack,()=>{
+                if(_duelStick.Axis.y>.55f)PlayerUppercut();
+                else PlayerAttack(false);
+            });
+            Key("Foot",L.Get("bs_foot"),558,51,111,attack,()=>PlayerAttack(true));
+            Key("Jump",L.Get("bs_jump"),318,51,111,skill,PlayerJump);
+            Key("Upper",L.Get("bs_uppercut"),318,134,111,skill,PlayerUppercut);
+            Key("Rising",L.Get("bs_rising"),438,134,111,skill,PlayerRising);
+            Key("Special",L.Get("bs_special"),558,134,111,new Color(.56f,.36f,.08f,.96f),PlayerSpecial);
+            Key("ChargeKi",L.Get("bs_charge_ki"),-337,49,134,skill,()=>_touchCharging=!_touchCharging);
+            var auto=BarButton(_duelBar,"AutoToggle",L.Get("bs_auto_toggle"),-192,126,()=>{
+                _duelAuto=!_duelAuto;
+                _touchCharging=false;
+                UpdateAutoLabel();
+            });
+            Place((RectTransform)auto.transform,-192,-43,126,64);
+            var pass=BarButton(_duelBar,"PassAuto",L.Get("minigame_pass_auto"),-29,178,FinishByAuto);
+            Place((RectTransform)pass.transform,-29,-43,178,64);
         }
 
-        private void TouchMove(int dir)
+        void UpdateAutoLabel()
         {
-            _touchMoveDir = dir;
-            _touchMoveTimer = 0.4f;
+            _duelBar.Find("AutoToggle").GetComponentInChildren<Text>().text=
+                L.Get("bs_auto_toggle")+(_duelAuto?" ON":" OFF");
+        }
+
+        void ShowDuelControls(bool retreat)
+        {
+            foreach(var squad in _squads)squad.Root.gameObject.SetActive(false);
+            _duelBar.gameObject.SetActive(true);
+            _duelBar.Find("Special").gameObject.SetActive(!retreat);
+            _status.raycastTarget=_controlsHint.raycastTarget=false;
+            _touchCharging=false;
+            _bothHoldTimer=-1f;
+            UpdateAutoLabel();
+            _status.rectTransform.SetParent(_duelBar,false);
+            Place(_status.rectTransform,-78,45,632,48);
+            _status.resizeTextForBestFit=true;
+            _status.resizeTextMinSize=12;
+            _status.resizeTextMaxSize=18;
+            _controlsHint.rectTransform.SetParent(_duelBar,false);
+            Place(_controlsHint.rectTransform,-78,5,632,30);
+            _controlsHint.resizeTextForBestFit=true;
+            _controlsHint.resizeTextMinSize=11;
+            _controlsHint.resizeTextMaxSize=16;
+            _controlsHint.text=retreat ? L.Get("bs_retreat_controls") :
+                (L.IsEnglish?"Move stick · Match Hand / Foot to parry · Hand counters specials":
+                "조이스틱 이동  ·  손(J) / 발(K)로 같은 공격 흘리기  ·  필살기는 손으로 방어");
+            FitDuelControls();
+        }
+
+        void FitDuelControls()
+        {
+            // Fit the whole combat area, including the HUD, on wide phones and tablets.
+            var root=(RectTransform)transform;
+            Vector2 size=((RectTransform)root.parent).rect.size;
+            if(size.x<=0 || size.y<=0)return;
+            float scale=Mathf.Min(1f,Mathf.Min(size.x/1280f,size.y/720f));
+            root.localScale=Vector3.one*scale;
+            root.sizeDelta=size/scale-size;
+            float inset=Screen.safeArea.yMin*size.y/(scale*Mathf.Max(1,Screen.height));
+            _duelBar.anchoredPosition=Vector2.up*inset;
+        }
+
+        int StickMove(int keyboard)
+        {
+            float x=_duelStick.Axis.x;
+            return Mathf.Abs(x)>.18f ? (x>0?1:-1) : keyboard;
         }
 
         private void OrderSelected(bool charge)
@@ -715,6 +781,7 @@ namespace ThreeDragons.UI
 
         private void Update()
         {
+            if(_duelBar.gameObject.activeSelf)FitDuelControls();
             float dt = Time.deltaTime * _speed;
             if (_cutInTimer > 0f)
             {
@@ -1630,6 +1697,7 @@ namespace ThreeDragons.UI
             }
             if (deflected > 0)
             {
+                SoundManager.Ensure().PlayImpact("guard",.54f);
                 self.IdleTimer = 0f;
                 SetStatus(L.Get("bs_arrow_deflect"));
             }
@@ -1642,9 +1710,7 @@ namespace ThreeDragons.UI
             if (_mode == Mode.Duel && !_duelAuto)
                 FighterUppercut(_playerFighter, _enemyFighter);
             else if (_mode == Mode.Retreat)
-                FighterUppercut(
-                    _retreatPlayerSide ? _playerFighter : _enemyFighter,
-                    _retreatPlayerSide ? _enemyFighter : _playerFighter);
+                FighterUppercut(_playerFighter,_enemyFighter);
         }
 
         private void FighterUppercut(Fighter self, Fighter foe)
@@ -1677,6 +1743,7 @@ namespace ThreeDragons.UI
                 InterruptCharge(foe);
                 foe.Hp -= (16f + might * 0.5f) *
                     (foeCharging ? 1.3f : 1f);
+                SoundManager.Ensure().PlayImpact("kick",.77f);
                 foe.Vy = 560f; // 공중으로 띄움
                 foe.Stagger = Math.Max(foe.Stagger, 0.7f);
                 foe.PendingActive = false;
@@ -1692,9 +1759,7 @@ namespace ThreeDragons.UI
             if (_mode == Mode.Duel && !_duelAuto)
                 FighterRising(_playerFighter, _enemyFighter);
             else if (_mode == Mode.Retreat)
-                FighterRising(
-                    _retreatPlayerSide ? _playerFighter : _enemyFighter,
-                    _retreatPlayerSide ? _enemyFighter : _playerFighter);
+                FighterRising(_playerFighter,_enemyFighter);
         }
 
         private void FighterRising(Fighter self, Fighter foe)
@@ -1733,6 +1798,7 @@ namespace ThreeDragons.UI
             {
                 bool foeCharging2 = foe.ChargingKi;
                 InterruptCharge(foe);
+                SoundManager.Ensure().PlayImpact("kick",.77f);
                 foe.Hp -= (20f + might * 0.65f) *
                     (foeCharging2 ? 1.3f : 1f);
                 foe.Vy = 620f;
@@ -1896,10 +1962,7 @@ namespace ThreeDragons.UI
             _mode = Mode.Duel;
             _duelFought = true;
             _squadBar.gameObject.SetActive(false);
-            _duelBar.gameObject.SetActive(true);
-            _controlsHint.text = _setup.StreetRaid && !L.IsEnglish
-                ? "이동 ← → / A D     ·     손 J     ·     발 K     ·     점프 Space     ·     필살기 J + K     ·     적중 직전 같은 공격으로 패링"
-                : L.Get("bs_duel_controls");
+            ShowDuelControls(false);
             SetStatus(L.F("bs_duel_start", L.Name(_setup.Attacker),
                 L.Name(_setup.Defender)));
             _playerFighter = MakeFighter(_setup.Attacker, true,
@@ -2030,6 +2093,7 @@ namespace ThreeDragons.UI
 
         private void ExecuteParry(Fighter self, Fighter foe, bool foot)
         {
+            SoundManager.Ensure().PlayImpact("parry",.78f);
             // 상대 공격을 흘리고 경직시킨 뒤 반격 확정 타격
             foe.PendingActive = false;
             foe.Stagger = Math.Max(foe.Stagger, 0.8f);
@@ -2267,13 +2331,16 @@ namespace ThreeDragons.UI
 
         private void PlayerJump()
         {
-            if (_mode != Mode.Duel || _playerFighter == null ||
+            if ((_mode != Mode.Duel && _mode != Mode.Retreat) || _playerFighter == null ||
                 _playerFighter.Thrown || _playerFighter.HeldBy != null ||
                 _playerFighter.ChargingKi ||
                 _playerFighter.SpecialPending ||
                 _playerFighter.Bisected ||
                 _playerFighter.Holding != null) return;
-            if (_playerFighter.Pos.y <= -119f) _playerFighter.Vy = 420f;
+            if (_playerFighter.Pos.y <= -119f){
+                _playerFighter.Vy = 420f;
+                SoundManager.Ensure().PlayImpact("leap",.38f);
+            }
         }
 
         private void PlayerSpecial()
@@ -2427,6 +2494,7 @@ namespace ThreeDragons.UI
         // 필살기 흘리기 성공: 기술을 흘려내고 상대 경직 + 반격
         private void ExecuteSpecialParry(Fighter self, Fighter foe)
         {
+            SoundManager.Ensure().PlayImpact("parry",.78f);
             foe.SpecialPending = false;
             foe.AiSpecialParryPlanned = false;
             if (foe.ChargeAura != null && !foe.ChargingKi)
@@ -2515,6 +2583,7 @@ namespace ThreeDragons.UI
                 foe.ChargeAura.gameObject.SetActive(false);
             FlashFighter(foe);
             RegisterComboHit(self);
+            SoundManager.Ensure().PlayImpact("kick",.77f);
             if (wasHalfOrBelow)
             {
                 // 반 이하 체력에서 맞으면 반갈죽 장면 후 쓰러짐
@@ -2691,6 +2760,7 @@ namespace ThreeDragons.UI
             if (self.PendingTimer > 0f) return;
             self.PendingActive = false;
             bool foot = self.PendingFoot;
+            SoundManager.Ensure().PlayImpact("swing",foot?.32f:.42f);
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
             if (self.Weapon != null)
                 self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
@@ -2716,7 +2786,7 @@ namespace ThreeDragons.UI
                     foot ? 230f : 200f);
                 HitStopOnce(0.15f, 0.05f);
                 _shakeTimer = Math.Max(_shakeTimer, 0.08f);
-                SoundManager.Ensure().PlaySfx("thud");
+                SoundManager.Ensure().PlayImpact(foot?"kick":"punch",.72f);
                 RegisterComboHit(self);
                 foe.Pos.x = Mathf.Clamp(foe.Pos.x +
                     self.Facing * (12f + might * 0.25f), -540f, 540f);
@@ -2729,6 +2799,7 @@ namespace ThreeDragons.UI
 
         private void DealFighterDamage(Fighter foe, float dmg, Fighter from)
         {
+            SoundManager.Ensure().PlayImpact("punch",.5f);
             // 필살기/부하 화살 등 흘리기 대상이 아닌 피해
             foe.Hp -= dmg;
         }
@@ -2771,11 +2842,7 @@ namespace ThreeDragons.UI
                     Input.GetKey(KeyCode.A)) move = -1;
                 if (Input.GetKey(KeyCode.RightArrow) ||
                     Input.GetKey(KeyCode.D)) move = 1;
-                if (_touchMoveTimer > 0f)
-                {
-                    _touchMoveTimer -= dt;
-                    move = _touchMoveDir;
-                }
+                move = StickMove(move);
                 _playerMoveDir = move;
                 if (move != 0) _touchCharging = false;
                 bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
@@ -3081,6 +3148,7 @@ namespace ThreeDragons.UI
                         // 낙하 피해 + 경직
                         f.Thrown = false;
                         f.ThrowVx = 0f;
+                        SoundManager.Ensure().PlayImpact("kick",.77f);
                         f.Hp -= 16f + f.ThrowerMight * 0.25f;
                         f.Stagger = Math.Max(f.Stagger, 1.0f);
                         if (f.Root != null)
@@ -3229,7 +3297,13 @@ namespace ThreeDragons.UI
             _touchCharging = false;
             _mode = Mode.Squad;
             _duelBar.gameObject.SetActive(false);
+            ((RectTransform)transform).sizeDelta=Vector2.zero;
+            transform.localScale=Vector3.one;
             _squadBar.gameObject.SetActive(true);
+            _status.rectTransform.SetParent(transform,false);
+            _controlsHint.rectTransform.SetParent(transform,false);
+            Place(_status.rectTransform,0,-222,1100,30);
+            Place(_controlsHint.rectTransform,0,-248,1100,26);
             _controlsHint.text = L.Get("bs_squad_controls");
             SetStatus(L.F("manual_duel_detail",
                 _duelPlayerWon ? L.Name(_setup.Attacker)
@@ -3242,8 +3316,7 @@ namespace ThreeDragons.UI
             _mode = Mode.Retreat;
             _retreatPlayerSide = playerSideRetreating;
             _squadBar.gameObject.SetActive(false);
-            _duelBar.gameObject.SetActive(true);
-            _controlsHint.text = L.Get("bs_retreat_controls");
+            ShowDuelControls(true);
             Officer retreating = playerSideRetreating
                 ? _setup.Attacker : _setup.Defender;
             SetStatus(L.F("bs_retreat_start", L.Name(retreating)));
@@ -3262,9 +3335,9 @@ namespace ThreeDragons.UI
         private void RetreatAttack()
         {
             // 방향 반대로 칼 휘두르기: 날아오는 화살 튕겨내기
-            Fighter self = _retreatPlayerSide ? _playerFighter : _enemyFighter;
+            Fighter self = _playerFighter;
             if (self == null || self.ChargingKi) return;
-            self.Facing = 1; // 뒤(우측)를 향해 휘두름
+            self.Facing = _retreatPlayerSide ? 1 : -1;
             self.IdleTimer = 0f;
             TryDeflectArrows(self);
             // 쫓아오는 병졸도 함께 벰
@@ -3315,11 +3388,7 @@ namespace ThreeDragons.UI
                     Input.GetKey(KeyCode.A)) move = -1;
                 if (Input.GetKey(KeyCode.RightArrow) ||
                     Input.GetKey(KeyCode.D)) move = 1;
-                if (_touchMoveTimer > 0f)
-                {
-                    _touchMoveTimer -= dt;
-                    move = _touchMoveDir;
-                }
+                move = StickMove(move);
                 if (move != 0) _touchCharging = false;
                 bool upHeld = Input.GetKey(KeyCode.UpArrow) ||
                               Input.GetKey(KeyCode.W);
@@ -3354,11 +3423,7 @@ namespace ThreeDragons.UI
                     Input.GetKey(KeyCode.A)) pursueMove = -1;
                 if (Input.GetKey(KeyCode.RightArrow) ||
                     Input.GetKey(KeyCode.D)) pursueMove = 1;
-                if (_touchMoveTimer > 0f)
-                {
-                    _touchMoveTimer -= dt;
-                    pursueMove = _touchMoveDir;
-                }
+                pursueMove = StickMove(pursueMove);
                 if (pursueMove != 0) _touchCharging = false;
                 bool upHeld2 = Input.GetKey(KeyCode.UpArrow) ||
                                Input.GetKey(KeyCode.W);
