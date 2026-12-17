@@ -230,6 +230,7 @@ namespace ThreeDragons.UI
             Place(_table,TableCenter.x,TableCenter.y,720,660);
             _machine=surface.AddComponent<TavernMachine>();
             _machine.InitializeCommerce(_pockets,_pocketColors);
+            _machine.AimSkill=Math.Max(_intel,_executor==null?0:_state.ManualStat(_executor,"might"));
         }
 
         /// <summary>

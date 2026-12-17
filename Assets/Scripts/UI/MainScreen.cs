@@ -698,6 +698,7 @@ namespace ThreeDragons.UI
         private void FinishMonth()
         {
             _state.Day=Math.Max(1,_state.Day);
+            _mapView?.MonthlyCouncil();
             if (_mapView != null) _mapView.RefreshColors();
             RefreshStatus();
             // 턴 종료: 먹 붓질 월 배너 (이벤트 팝업 위에 떠도 입력 무방해)

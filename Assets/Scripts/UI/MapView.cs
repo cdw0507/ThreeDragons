@@ -1371,6 +1371,32 @@ namespace ThreeDragons.UI
             return _planet.Locator(_districtTexture,main);
         }
 
+        public void MonthlyCouncil()
+        {
+            var s=_state;
+            var player=s?.PlayerOfficer;
+            if(player==null || s.GameOver || s.InCustody || s.TurnCount<1 ||
+                !s.OfficerCity.TryGetValue(player.id,out var id) || !s.Cities.TryGetValue(id,out var c) ||
+                c.OwnerFactionId!=s.PlayerFactionId || !CouncilBook.Eligible(s,c.OwnerFactionId,player.id))return;
+
+            // A distant ruler sends the decree before the provincial meeting.
+            var ruler=s.PlayerFaction.RulerOfficerId;
+            if(player.id!=ruler && s.OfficerCity.TryGetValue(ruler,out var seat) && seat!=id &&
+                s.Cities.TryGetValue(seat,out var capital)){
+                var royal=s.Council.Open(s,capital,ruler);
+                if(royal!=null){
+                    var proposal=CouncilBook.Proposals(s,royal).FirstOrDefault();
+                    if(proposal!=null)s.Council.Seal(s,royal,proposal);
+                    s.Council.Review(s,royal);
+                    royal.closed=true;
+                }
+            }
+            var roster=CouncilBook.Roster(s,c);
+            if(roster.Count<2 || roster[0].id==player.id || s.Council.Current(s,c)?.closed==true)return;
+            SelectCity3D(c.Def);
+            if(_cityView)_cityView.Summon();
+        }
+
         private void SelectCity3D(City c)
         {
             if (_state!=null && _state.InCustody) return;
@@ -1388,7 +1414,7 @@ namespace ThreeDragons.UI
                 var ruler = _state.RulerOf(_state.PlayerFactionId);
                 if (_state.PlayerOfficer != null && officers.Contains(_state.PlayerOfficer))
                     visitor = _state.PlayerOfficer;
-                else if (ruler != null && officers.Contains(ruler)) visitor = ruler;
+                else if (_state.PlayerOfficer == null && ruler != null && officers.Contains(ruler)) visitor = ruler;
             }
             _cityView = LuoyangView.Open(_viewport, _state, cs, visitor, kind =>
             {

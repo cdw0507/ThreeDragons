@@ -18,17 +18,17 @@ namespace ThreeDragons.UI
         static V Street(float x,float z) => new V(x,.13f,z);
         static readonly V[] Roads={
             Street(0,-20),Street(0,-10),Street(0,0),Street(0,2),
-            Street(-16,0),Street(-38,0),Street(16,0),Street(16,2),
+            Street(-16,0),Street(-44,9),Street(19,0),Street(19,9),
             Street(10,0),Street(6,0),Street(10,-2.5f),
             Street(-11,-10),Street(-11,-8.5f),Street(-11,-20),Street(-11,-18.6f),
             Street(11,-20),Street(11,-19),Street(-21,-10),Street(-21,-15),
             Street(-21,0),Street(21,0),Street(21,-10),Street(21,-20),Street(-21,-20),
-            Street(11,-10),Street(-10,0)
+            Street(11,-10),Street(-10,0),Street(-44,0),Street(-21,-15)
         };
         static readonly int[,] Links={
-            {0,1},{1,2},{2,3},{2,25},{25,4},{19,5},{4,19},{2,9},{9,8},{8,10},{8,6},{6,7},{6,20},
+            {0,1},{1,2},{2,3},{2,25},{25,4},{19,26},{26,5},{4,19},{2,9},{9,8},{8,10},{8,6},{6,7},{6,20},
             {1,11},{11,12},{11,17},{1,24},{24,21},{0,13},{13,14},{13,23},{0,15},{15,16},
-            {15,22},{19,17},{17,18},{18,23},{20,21},{21,22}
+            {15,22},{19,17},{17,27},{27,23},{27,18},{20,21},{21,22}
         };
         static readonly int[] Stops={Farm,Market,Office,Barracks,Inn,HomeLot,Homes,School,Gate};
         static readonly District[] Bits={District.Farm,District.Market,District.Office,District.Barracks};
@@ -44,6 +44,18 @@ namespace ThreeDragons.UI
         Officer agent;
         RectTransform panel;
         Transform pawn;
+        readonly TavernDancer[] marching=new TavernDancer[9];
+        TavernDancer playerModel;
+        V lastPlayer;
+        float march;
+
+        TavernDancer Equip(Transform parent,int index)
+        {
+            parent.GetComponent<MeshRenderer>().enabled=false;
+            var model=new TavernDancer(parent,false,Own(TavernDancer.Uniform(index)),true,Layer);
+            model.Root.localRotation=Quaternion.Euler(0,180,0);
+            return model;
+        }
         Text status;
         Button action;
         Action<string> complete;
@@ -52,6 +64,22 @@ namespace ThreeDragons.UI
         bool spy,finished,started,follow;
         float exposure,progress,clock;
         int here=Gate;
+        int homeNode=Gate;
+        int StartingNode()
+        {
+            if(state==null || city==null || spy || spectator ||
+                city.OwnerFactionId!=state.PlayerFactionId)return Gate;
+            var player=state.PlayerOfficer??state.RulerOf(state.PlayerFactionId);
+            if(player==null || !state.OfficerCity.TryGetValue(player.id,out var stationed) ||
+                stationed!=city.Id || state.PrisonerOf.ContainsKey(player.id))return Gate;
+            if(player.id==state.PlayerFaction?.RulerOfficerId ||
+                player.id==EconomyUnits.DesignatedAutoOfficer(state,city)?.id ||
+                CouncilBook.Roster(state,city).FindIndex(o=>o.id==player.id)==0)return Office;
+            return HomeLot;
+        }
+
+        bool Palace=>homeNode==Office?agent?.id==state.PlayerFaction?.RulerOfficerId:Capital;
+
         bool fleeing;
         District found;
         bool Capital => city==null || DistrictIntel.IsCapital(state,city);
@@ -61,7 +89,8 @@ namespace ThreeDragons.UI
             switch(i){
                 case 0:return T("농지","Farm");
                 case 1:return T("시장","Market");
-                case 2:return Capital?T("궁전","Palace"):T("관청","Office");
+                case 2:return (Palace?T("궁전","Palace"):T("관청","Office"))+
+                    (homeNode==Office?T(" · 자택"," · Home"):"");
                 case 3:return T("병영","Barracks");
                 case 4:return T("주점","Inn");
                 case 5:return T("자택","Home");
@@ -115,6 +144,7 @@ namespace ThreeDragons.UI
             var tint=Own(new Material(Resources.Load<Shader>("LuoyangSight")));
             for(int i=0;i<walkers.Length;i++){
                 int kind;
+                bool armored=false;
                 if(i<4){
                     origins[i]=new[]{19,20,17,0}[i]; ends[i]=new[]{2,9,21,3}[i];
                     kind=0; names[i]=T("순찰병","Guard");
@@ -124,6 +154,7 @@ namespace ThreeDragons.UI
                     if(i<9 && officerIndex<officers.Count){
                         var o=officers[officerIndex++];
                         names[i]=L.Name(o); kind=1;
+                        armored=!MarriageSystem.IsFemaleOfficer(o.id);
                         origins[i]=i%2==0?Barracks:Office;
                         ends[i]=i%3==0?HomeLot:Inn;
                     } else {
@@ -138,16 +169,25 @@ namespace ThreeDragons.UI
                 }
                 walks[i]=Path(origins[i],ends[i]);
                 walkers[i]=Place(names[i],meshes[kind],costume);
+                if(armored)marching[i]=Equip(walkers[i],i);
             }
             if(state!=null && !spectator) {
                 pawn=Place("Player",meshes[spy?1:0],costume);
-                pawn.localPosition=Roads[Gate];
+                pawn.localPosition=lastPlayer=Roads[here];
+                if(here!=Gate)pawn.localRotation=Quaternion.LookRotation(V.back);
+                if(!spy && agent!=null && !MarriageSystem.IsFemaleOfficer(agent.id))playerModel=Equip(pawn,0);
                 pawn.localScale=V.one*1.12f;
             }
         }
 
         void DrawPeople(float time)
         {
+            if(playerModel!=null){
+                float distance=V.Distance(lastPlayer,pawn.localPosition);
+                march+=distance*4;
+                playerModel.OfficerPose(time,distance>.0001f?Mathf.Sin(march):0);
+                lastPlayer=pawn.localPosition;
+            }
             for(int i=0;i<walkers.Length;i++){
                 var path=walks[i];
                 float length=0;
@@ -174,11 +214,13 @@ namespace ThreeDragons.UI
                     p+=V.Cross(V.up,dir)*Mathf.Min(1,Mathf.Min(d,span-d))*(i%3-1)*.65f;
                     if(pause>0){
                         int stop=back?origins[i]:ends[i];
-                        V door=stop==Gate || stop==Market?V.back:V.forward;
+                        int venue=Array.IndexOf(Stops,stop);
+                        V door=stop==Gate?V.back:venue>=0?CityPlan.Halls[venue].inward:V.forward;
                         p+=door*(Mathf.Min(pause,wait-pause)*1.45f);
                         dir=pause<wait*.5f?door:-door;
                     }
                     walkers[i].localPosition=p;
+                    if(i<marching.Length)marching[i]?.OfficerPose(time,Mathf.Sin(time*8+i));
                     walkers[i].localRotation=Quaternion.LookRotation(dir);
                     walkers[i].localScale=V.one*(i<4?1:.88f+.035f*(i%4));
                     shadows[i].localPosition=p+new V(.49f,.015f,.34f);
@@ -209,7 +251,7 @@ namespace ThreeDragons.UI
         void BuildControls()
         {
             for(int i=0;i<Stops.Length;i++){
-                if(spy && i>=4 && i<8) continue;
+                if(spy && i>=4 && i<8 || homeNode==Office && i==5) continue;
                 int index=i;
                 var sign=UiFactory.CreateText(panel,"BuildingSign",PlaceName(i),13,Color.white,TextAnchor.MiddleCenter);
                 sign.rectTransform.anchorMin=sign.rectTransform.anchorMax=Vector2.one*.5f;
@@ -273,11 +315,19 @@ namespace ThreeDragons.UI
         }
 
         // Project the sign from each roof or gate, independent of camera rotation.
-        static readonly V[] Signs={
-            new V(-38,2,5),new V(10,3,-4.4f),new V(0,4,5),new V(16,3,8),
-            new V(-11,4,-5.3f),new V(-11,4,-15),new V(11,4,-15.2f),
-            new V(-25,4,-15),new V(0,6,-23)
-        };
+        static readonly V[] Signs=BuildSigns();
+        static V[] BuildSigns()
+        {
+            var signs=new V[Stops.Length];
+            for(int i=0;i<CityPlan.Halls.Length;i++){
+                var hall=CityPlan.Halls[i];
+                Roads[Stops[i]]=hall.Approach;
+                signs[i]=hall.Front+V.up*4.1f;
+            }
+            signs[8]=new V(0,6,-23);
+            return signs;
+        }
+
         void RefreshOverlay()
         {
             for(int i=0;i<Stops.Length;i++){
@@ -290,7 +340,7 @@ namespace ThreeDragons.UI
                 t.anchoredPosition=p;
             }
             if(spectator)return;
-            indicator.rectTransform.anchoredPosition=ScreenPoint(pawn.localPosition+V.up*2.4f)+Vector2.down*38;
+            indicator.rectTransform.anchoredPosition=ScreenPoint(pawn.localPosition)+Vector2.down*19;
             int place=Nearby();
             bool arrived=route.Count==0 && place>=0;
             string info=route.Count>0?T("이동 중","Walking"):arrived?PlaceName(place):T("거리","Street");
@@ -314,7 +364,7 @@ namespace ThreeDragons.UI
         string notice="";
         void Go(int node)
         {
-            if(finished || fleeing || spectator) return;
+            if(finished || fleeing || spectator || summoned) return;
             progress=0;notice="";follow=true;started=true;
             int first=freeWalk?ClosestRoad():here;
             freeWalk=false;
@@ -399,14 +449,30 @@ namespace ThreeDragons.UI
 
         void Act()
         {
-            if(finished || route.Count>0) return;
+            if(finished || summoned || route.Count>0) return;
             int i=Nearby();
             if(i<0) return;
             if(i==8){Finish(false);return;}
             if(spy) return;
             CityFacility kind=new[]{CityFacility.Farm,CityFacility.Market,CityFacility.Office,
                 CityFacility.Barracks,CityFacility.Tavern,CityFacility.Residence,CityFacility.Houses,CityFacility.Academy}[i];
-            if(i==0 || i==2 || i==3){
+            if(i==2 && city!=null && city.OwnerFactionId==state.PlayerFactionId){
+                var options=new List<(string,Action)>();
+                if(homeNode==Office && visit!=null)
+                    options.Add((T("자택으로","Enter home"),()=>visit(CityFacility.Residence)));
+                options.Add((T("행정 보고서","Administration"),()=>DistrictPanel.Show(panel,city,
+                    DistrictIntel.Capture(state,city,state.PlayerFactionId,District.Office,0))));
+                var roster=CouncilBook.Roster(state,city);
+                var current=state.Council.Current(state,city);
+                if(roster.Count>0 && agent!=null && agent.id==roster[0].id && current?.closed!=true)
+                    options.Add((T("회의 소집","Convene council"),()=>Convene(false)));
+                var order=state.Council.Order(city.OwnerFactionId);
+                string info=T("군주 지시사항","Royal order")+"   "+CouncilBook.Topic(order?.field??-1);
+                if(current?.closed==true)info+=T("  ·  이달 회의 종료","  ·  Adjourned");
+                ChoiceSheet.Show(panel,PlaceName(2),info,options);
+            }else if(i==5 && homeNode==Office){
+                notice=T("자택은 "+PlaceName(2)+"에 있습니다.","Your home is at the "+PlaceName(2));
+            }else if(i==0 || i==2 || i==3){
                 DistrictPanel.Show(panel,city,DistrictIntel.Capture(state,city,state.PlayerFactionId,Bits[i],0));
             } else if(i==6){
                 notice=string.Join(" · ",names,9,5);
@@ -443,26 +509,14 @@ namespace ThreeDragons.UI
             if(door>=0)return door;
             for(int j=0;j<Stops.Length;j++){
                 if((p-Roads[Stops[j]]).sqrMagnitude<4)return j;
-                if(j<4 && Mathf.Abs(p.x-Signs[j].x)<(j==2?3:4)){
-                    if(j==1 && p.z>=-7 && p.z<=-2)return j;
-                    if(j!=1 && p.z>=2 && p.z<=(j==2?10:12))return j;
-                }
+                if(spy && j<4 && (p-Roads[Stops[j]]).sqrMagnitude<9)return j;
             }
             return -1;
         }
 
-        static bool Clear(V p)
-        {
-            if(p.x<-29)return p.x>=-43 && (p.x<-31?p.z>=-4 && p.z<=13:Mathf.Abs(p.z)<1.65f);
-            if(p.x<-24)return Mathf.Abs(p.z)<1.65f;
-            if(Inside(-26,-15,3.6f,2.1f))return false;
-            if(Mathf.Abs(p.x)>24 || p.z < -21 || p.z>18)return false;
-            bool Inside(float x,float z,float w,float d)=>Mathf.Abs(p.x-x)<w && Mathf.Abs(p.z-z)<d;
-            return !Inside(0,13.4f,6.7f,3.7f) && !Inside(0,5,3,1.35f)
-                && !Inside(-11,-5.3f,3.9f,2.15f) && !Inside(-11,-15,4,2.2f)
-                && !Inside(11,-15.2f,3.8f,2.2f) && !Inside(-16,16,3.5f,2.2f)
-                && !Inside(16,13,3.5f,2.4f) && !Inside(10,-4.4f,6,1.15f);
-        }
+        CityPlan plan;
+        V approach;
+        bool Clear(V p)=>plan.Clear(p);
 
         void Walk(Vector2 input,float dt)
         {
@@ -477,56 +531,75 @@ namespace ThreeDragons.UI
             if(Clear(p+dz))p+=dz;
             pawn.localPosition=p;
             pawn.localRotation=Quaternion.LookRotation(dir);
+            approach=dir.normalized;
         }
 
-        // Doorways extend from the route endpoint to the facade. The academy
-        // faces east and the market faces north. Streets remain outside.
-        int Entrance(V p, float margin=0f)
+        int Entrance(V p,float margin=0f)
         {
-            bool Door(float x,float zMin,float zMax) =>
-                Mathf.Abs(p.x-x)<=1.45f+margin && p.z>=zMin-margin && p.z<=zMax+margin;
-            if(Door(-38,-1,2.8f))return 0;
-            if(Door(0,1.6f,3.7f))return 2;
-            if(Door(16,1.6f,3.3f))return 3;
-            if(Door(11,-19.35f,-17.3f))return 6;
-            if(Door(-11,-8.95f,-7.4f))return 4;
-            if(Door(-11,-19.1f,-17.1f))return 5;
-            if(Door(10,-3.3f,-2))return 1;
-            // The school route ends on a through street. Walk farther west by hand.
-            if(p.x<=(freeWalk?-21.35f:-21f)+margin && Mathf.Abs(p.z+15)<=1.25f+margin)return 7;
+            for(int i=0;i<CityPlan.Halls.Length;i++)
+                if(CityPlan.Halls[i].InDoor(p,margin))return i;
             return -1;
         }
 
         int entered=-1;
         void CheckEntrance()
         {
+            V direction=approach;
+            approach=V.zero;
             if(spy || spectator || !started)return;
-            int place=Entrance(pawn.localPosition);
-            if(entered>=0){
-                if(place==entered)return;
-                // Re-arm on the street even when the manual button is still in range.
-                if(place<0 && Entrance(pawn.localPosition,.35f)==entered)return;
-                entered=-1;
-            }
-            if(route.Count!=0 || place<0)return;
+            V position=pawn.localPosition;
+            if(entered>=0 && !CityPlan.Halls[entered].InDoor(position,.35f))entered=-1;
+            if(route.Count!=0 || entered>=0)return;
+            int place=Entrance(position);
+            if(place<0 || V.Dot(direction,CityPlan.Halls[place].inward)<.6f)return;
             entered=place;
             Act();
+        }
+
+        bool summoned;
+        RectTransform escort;
+        public void Summon()
+        {
+            Go(Office);
+            summoned=true;
+            escort=UiFactory.CreateFullPanel(panel,"Summons",Color.clear);
+            escort.GetComponent<Image>().raycastTarget=true;
+            notice=T("회의 소집 · 관청으로 이동","Council called");
+        }
+
+        void Convene(bool ai)
+        {
+            var roster=CouncilBook.Roster(state,city);
+            if(roster.Count==0)return;
+            var meeting=state.Council.Open(state,city,ai?roster[0].id:agent.id);
+            if(meeting==null)return;
+            entered=2;
+            approach=V.zero;
+            CouncilHall.Show(panel,state,meeting,ai,()=>{dirty=true;RaidResolved?.Invoke();});
         }
 
         int surveying=-1;
         void Tick(float dt)
         {
             if(!pawn || finished) return;
-            if(panel.GetChild(panel.childCount-1).name=="DistrictReport")return;
+            string top=panel.GetChild(panel.childCount-1).name;
+            if(top=="Council" || top=="DistrictReport" || top=="Choices")return;
             if(EventSystem.current && EventSystem.current.currentSelectedGameObject &&
                 EventSystem.current.currentSelectedGameObject.GetComponent<InputField>())return;
-            Walk(Movement(),dt);
+            if(!summoned)Walk(Movement(),dt);
             if(route.Count>0){
                 V next=Roads[route.Peek()];
                 V dir=next-pawn.localPosition;
                 if(dir.sqrMagnitude>.0001f) pawn.localRotation=Quaternion.LookRotation(dir);
                 pawn.localPosition=V.MoveTowards(pawn.localPosition,next,dt*5.8f);
-                if(pawn.localPosition==next) here=route.Dequeue();
+                if(pawn.localPosition==next){
+                    here=route.Dequeue();
+                    int destination=Array.IndexOf(Stops,here);
+                    if(route.Count==0 && destination>=0 && destination<CityPlan.Halls.Length){
+                        approach=CityPlan.Halls[destination].inward;
+                        pawn.localRotation=Quaternion.LookRotation(approach);
+                    }
+                }
             }
             if(follow){
                 var rot=Quaternion.Euler(39,yaw,0);
@@ -535,6 +608,13 @@ namespace ThreeDragons.UI
                 offset.y-=Mathf.Clamp(offset.y,-size*.23f,size*.23f);
                 offset.z=0;
                 center+=rot*offset*(1-Mathf.Exp(-9*dt));
+            }
+            if(summoned && route.Count==0){
+                summoned=false;
+                Destroy(escort.gameObject);
+                notice="";
+                Convene(true);
+                return;
             }
             if(!spy){CheckEntrance();return;}
             if(!started)return;

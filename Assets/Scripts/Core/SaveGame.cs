@@ -271,6 +271,7 @@ namespace ThreeDragons.Core
         public string captive;
         public bool offer;
         public List<string> prison_talks;
+        public CouncilBook council;
         public List<DistrictIntel> district_reports = new List<DistrictIntel>();
         public List<SpyTrip> spy_trips = new List<SpyTrip>();
         public List<SaveRelation> troop_meals = new List<SaveRelation>();
@@ -1002,6 +1003,7 @@ namespace ThreeDragons.Core
                     officer = v.OfficerId, city = v.CityId,
                     reason = v.Reason, expire_turn = v.ExpireTurn,
                 });
+            d.council = state.Council.Copy();
             d.district_reports.AddRange(state.DistrictReports);
             d.day=state.Day;
             foreach(var j in state.Journeys)d.journeys.Add(j.Copy());
@@ -1167,6 +1169,7 @@ namespace ThreeDragons.Core
             state.Year = d.year > 0 ? d.year : scenario.year;
             state.Month = Math.Max(1, Math.Min(12, d.month));
             state.TurnCount = d.turn_count;
+            state.Council = d.council?.Copy() ?? new CouncilBook();
 
             if (d.factions != null)
             foreach (SaveFaction sf in d.factions)

@@ -28,12 +28,13 @@ namespace ThreeDragons.UI
         readonly Joint[] thigh=new Joint[2],shin=new Joint[2],foot=new Joint[2];
         readonly Vector3 restHip;
         readonly Joint[] arm=new Joint[2],elbow=new Joint[2],wrist=new Joint[2],hem=new Joint[2];
+        readonly Quaternion[] relaxed=new Quaternion[2];
         readonly float[] side=new float[2];
 
-        public TavernDancer(Transform parent,bool close,Material silk)
+        public TavernDancer(Transform parent,bool close,Material silk,bool officer=false,int layer=30)
         {
-            string resource="SilkDance/"+(close?"Close":"Room");
-            Root=new GameObject("Silk dancer").transform;
+            string resource="SilkDance/"+(officer?"Officer":close?"Close":"Room");
+            Root=new GameObject(officer?"Armored officer":"Silk dancer").transform;
             Root.SetParent(parent,false);
             var model=Object.Instantiate(Resources.Load<GameObject>(resource),Root,false);
             var skin=model.GetComponentInChildren<SkinnedMeshRenderer>();
@@ -42,10 +43,10 @@ namespace ThreeDragons.UI
             skin.updateWhenOffscreen=true;
             skin.quality=SkinQuality.Bone4;
             var bones=model.GetComponentsInChildren<Transform>();
-            foreach(var t in bones)t.gameObject.layer=30;
+            foreach(var t in bones)t.gameObject.layer=layer;
             Transform Find(string name)=>System.Array.Find(bones,b=>b.name==name);
             // Both wrists are in front of the hips in the source A-pose.
-            if(Root.InverseTransformPoint(Find("WristA").position).z>0)
+            if(Root.InverseTransformPoint(Find(officer?"FootA":"WristA").position).z*(officer?-1:1)>0)
                 model.transform.localRotation=Quaternion.Euler(0,180,0)*model.transform.localRotation;
             Joint Bind(string name)=>new Joint(Root,Find(name));
             hips=Bind("Hips"); restHip=hips.Bone.localPosition;
@@ -58,7 +59,8 @@ namespace ThreeDragons.UI
                 arm[i]=Bind("Arm"+suffix);
                 elbow[i]=Bind("Elbow"+suffix);
                 wrist[i]=Bind("Wrist"+suffix);
-                hem[i]=Bind("Hem"+suffix);
+                relaxed[i]=wrist[i].Bone.localRotation;
+                if(!officer)hem[i]=Bind("Hem"+suffix);
                 side[i]=Mathf.Sign(Root.InverseTransformPoint(elbow[i].Bone.position).x);
             }
         }
@@ -90,6 +92,45 @@ namespace ThreeDragons.UI
             Vector3 palm=Root.TransformDirection(new Vector3(-side[i]*.68f,.17f,-.58f));
             hand.rotation=Quaternion.FromToRotation(hand.TransformDirection(fingers),palm)*hand.rotation;
             return Root.InverseTransformPoint(hand.position);
+        }
+
+        // The room and city share one skinned mesh, with cloth colours per uniform.
+        public static Material Uniform(int index)
+        {
+            var mat=new Material(Resources.Load<Shader>("SilkDance/Silk"));
+            Color[] colors={Color.clear,new Color(.19f,.67f,.93f),new Color(.1f,.75f,.54f),
+                new Color(.7f,.45f,.85f),new Color(.99f,.69f,.23f)};
+            mat.SetColor("_Sash",colors[index%colors.Length]);
+            return mat;
+        }
+
+        public void OfficerPose(float t,float step,float seat=0,float sip=0,bool play=false,bool read=false,Transform cup=null)
+        {
+            hips.Bone.localPosition=restHip+hips.Bone.parent.InverseTransformVector(
+                Root.TransformVector(new Vector3(0,-.425f*seat+.022f*Mathf.Abs(step),.06f*seat)));
+            waist.Bend(-4*seat-3*step,0,step*2);
+            chest.Bend(1.3f*Mathf.Sin(t*2),step*6,0);
+            head.Bend(read?-21:7*sip-2,-step*5,0);
+            for(int i=0;i<2;i++){
+                float s=side[i],stride=step*s;
+                float lift=Mathf.Max(0,-stride)*15;
+                thigh[i].Bend(86*seat+stride*22,0,-s*4);
+                shin[i].Bend(-86*seat-lift,0,0);
+                foot[i].Bend(lift*.4f,0,0);
+                var hand=new Vector3(.34f*s,1.01f,-.105f+.21f*stride);
+                if(play)hand=new Vector3(.245f*s,1.29f,-.43f+.055f*Mathf.Sin(t*6+s));
+                else if(read)hand=new Vector3(.213f*s,1.13f-.16f*seat,-.402f);
+                else hand=Vector3.Lerp(hand,new Vector3(.275f*s,.85f,-.398f),seat);
+                if(s>0)hand=Vector3.Lerp(hand,new Vector3(.126f,1.177f,-.29f),sip);
+                var wristPoint=Reach(i,hand);
+                if(!play && !read)
+                    wrist[i].Bone.localRotation=Quaternion.Slerp(wrist[i].Bone.localRotation,relaxed[i],(1-seat)*(1-sip));
+                if(s>0 && cup){
+                    cup.localScale=Vector3.one*.63f;
+                    cup.localPosition=wristPoint+new Vector3(-.052f,-.024f,-.056f);
+                    cup.localRotation=Quaternion.Euler(sip*36,0,0);
+                }
+            }
         }
 
         public Vector3 Toast(float t,float lift,float sip,float look)

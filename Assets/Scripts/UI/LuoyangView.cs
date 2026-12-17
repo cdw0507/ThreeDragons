@@ -38,7 +38,7 @@ namespace ThreeDragons.UI
             var view=viewport.AddComponent<LuoyangView>();
             view.spectator=spectator; view.state=state; view.city=city; view.agent=officer;
             view.spy=mission!=null; view.complete=mission; view.visit=visit; view.panel=panel;
-            UiFactory.CreateBackButton(panel,()=>view.Finish(false));
+            UiFactory.CreateBackButton(panel,()=>{if(!view.summoned)view.Finish(false);});
             void Control(string text,int slot,UnityEngine.Events.UnityAction action) {
                 var b=UiFactory.CreateButton(panel,"ViewControl",text,17,
                     new Color(.08f,.15f,.19f,.91f),action);
@@ -81,10 +81,13 @@ namespace ThreeDragons.UI
 
         public RenderTexture Build(int width,int height)
         {
+            here=homeNode=StartingNode();
+            if(homeNode!=Gate)agent=state.PlayerOfficer??state.RulerOf(state.PlayerFactionId);
+            plan=new CityPlan(city?.Development??70);
             stage=new GameObject("Luoyang Stage");
             stage.transform.position=Origin;
             var paint=Own(new Material(Resources.Load<Shader>("Luoyang")));
-            Place("City",Own(new LuoyangGeometry().City(Capital,city?.Cultivation??70,city?.Commerce??75,(int)(city?.Training??60),city?.Development??70)),paint);
+            Place("City",Own(new LuoyangGeometry().City(Palace,city?.Cultivation??70,city?.Commerce??75,(int)(city?.Training??60),city?.Development??70)),paint);
             eye=new GameObject("City camera",typeof(Camera)).GetComponent<Camera>();
             eye.transform.SetParent(stage.transform,false);
             eye.enabled=false;
@@ -100,7 +103,8 @@ namespace ThreeDragons.UI
             heights.wrapMode=TextureWrapMode.Clamp;
             eye.targetTexture=heights;
             eye.aspect=1;
-            eye.orthographicSize=48;
+            eye.orthographicSize=CityPlan.ShadowRadius;
+            paint.SetFloat("_ShadowExtent",CityPlan.ShadowRadius*2);
             eye.transform.SetPositionAndRotation(Origin+V.up*60,Quaternion.Euler(90,0,0));
             eye.RenderWithShader(Resources.Load<Shader>("LuoyangSun"),"");
             paint.SetTexture("_Heights",heights);
@@ -123,12 +127,17 @@ namespace ThreeDragons.UI
             eye.targetTexture=overscan;
             eye.aspect=(float)w/h;
             Home();
+            if(state!=null){
+                center=Roads[here]+V.up;
+                size=here==Gate?15f:11f;
+                follow=pawn!=null;
+            }
             Draw(0);
             return target;
         }
 
         void Home(){ follow=false;center=new V(0,1,-1); yaw=-29; size=18.5f; dirty=true; }
-        void Zoom(float factor){ size=Mathf.Clamp(size*factor,6,32); dirty=true; }
+        void Zoom(float factor){ size=Mathf.Clamp(size*factor,6,39+plan.tier*2); dirty=true; }
         public void OnScroll(PointerEventData e){ Zoom(Mathf.Pow(.9f,e.scrollDelta.y)); }
         public void OnDrag(PointerEventData e)
         {
@@ -136,8 +145,8 @@ namespace ThreeDragons.UI
             follow=false;
             float scale=2*size/Mathf.Max(Screen.height,1);
             center-=Quaternion.Euler(0,yaw,0)*new V(e.delta.x,0,e.delta.y/.64f)*scale;
-            center.x=Mathf.Clamp(center.x,-41,26);
-            center.z=Mathf.Clamp(center.z,-21,15);
+            center.x=Mathf.Clamp(center.x,-54,plan.east);
+            center.z=Mathf.Clamp(center.z,-36,plan.north);
             dirty=true;
         }
         void Update()

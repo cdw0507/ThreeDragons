@@ -594,7 +594,7 @@ namespace ThreeDragons.UI
             int net=0,payout=0;
             string crowdMsg="",urge="";
             _machine.Spin(_grid,_rates,_pocket,stake,0,0,afterStake,
-                ()=>FinishRound(net,stake,payout,crowdMsg,urge,casualAtPull),intel,Settle);
+                ()=>FinishRound(net,stake,payout,crowdMsg,urge,casualAtPull),intel,Settle,_state.ManualStat(_gambler,"might"));
             if(_machineSeat)RefreshInfo();
 
             void Settle(int pocket)

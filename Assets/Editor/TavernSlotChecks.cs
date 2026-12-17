@@ -30,6 +30,14 @@ public static class TavernSlotChecks
             var room=host.GetComponentInChildren<TavernRoom>();
             Check(room && room.TableCount==4+2*TavernAccount.Tier(town),"room size");
             Check(room.Opponent(2)!=null && room.Opponent(3)==null && room.Opponent(0)!=null && room.Opponent(1)==null,"fixture seats");
+            foreach(string role in new[]{"Dancer","Hostess"}){
+                room.transform.Find(role).GetComponent<Button>().onClick.Invoke();
+                var labels=view.GetComponentsInChildren<Text>();
+                bool Has(string part)=>Array.Exists(labels,t=>t.text.Contains(part));
+                Check(Has("무희 공연")== (role=="Dancer") && Has("주모와 한잔")== (role=="Hostess"),"staff menu "+role);
+                Check(Array.Exists(labels,t=>t.name=="Title" && t.text.StartsWith(role=="Dancer"?"무희":"주모")),"staff title");
+                typeof(CityLifeView).GetMethod("Dismiss",Private).Invoke(view,null);
+            }
             foreach(int index in new[]{3,2,1,0}){
                 var rival=room.Opponent(index);
                 room.transform.Find("Machine"+index).GetComponent<Button>().onClick.Invoke();
@@ -415,6 +423,23 @@ public static class TavernSlotChecks
         var time=typeof(TavernMachine).GetField("_time",Private);
         bool wheel=(bool)typeof(TavernMachine).GetField("_roulette",Private).GetValue(machine);
         float t=end-(wheel?.79f:.49f);
+        if(col==0 && !machine.transform.Find("SpinControl")){
+            var aim=typeof(TavernMachine).GetProperty("AimSkill",Private);
+            int prior=(int)aim.GetValue(machine);
+            var perfect=typeof(TavernMachine).GetField("perfect",Private);
+            foreach(int skill in new[]{0,50,100,120}){
+                aim.SetValue(machine,skill);
+                float half=wheel?.19f:.145f;
+                float gold=0;
+                for(float now=t-half+.00001f;now<t+half;){
+                    time.SetValue(machine,now);
+                    now+=(float)advance.Invoke(machine,new object[]{.01f});
+                    if((bool)perfect.GetValue(machine))gold+=.01f;
+                }
+                Check(Mathf.Abs(gold-(.4f+.006f*Math.Min(100,skill)))<.016f,"gold band seconds "+gold);
+            }
+            aim.SetValue(machine,prior);
+        }
         void Step(){
             time.SetValue(machine,t);
             t+=(float)advance.Invoke(machine,new object[]{.01f});

@@ -78,8 +78,10 @@ public static class DistrictChecks
         try {
             int count=0;
             CityFacility last=default;
-            var city=s.CitiesOf(s.PlayerFactionId).First();
-            var view=LuoyangView.Open(panel,s,city,null,k=>{count++;last=k;});
+            var city=s.Cities[s.OfficerCity[s.PlayerFaction.RulerOfficerId]];
+            var resident=s.OfficersIn(city.Id).First(o=>o.id!=s.PlayerFaction.RulerOfficerId);
+            Check(s.SetPlayerOfficer(resident.id),"select private resident");
+            var view=LuoyangView.Open(panel,s,city,resident,k=>{count++;last=k;});
             var type=typeof(LuoyangView);
             var pawn=(Transform)type.GetField("pawn",flags).GetValue(view);
             void Call(string name,params object[] args)=>type.GetMethod(name,flags).Invoke(view,args);
@@ -92,6 +94,10 @@ public static class DistrictChecks
                 }
             }
             type.GetField("yaw",flags).SetValue(view,0f);
+            Walk(-40,0,Vector2.right);
+            Check(!view.transform.parent.Find("DistrictReport"),"walk past field without entering");
+            Walk(-12,-8.3f,Vector2.right);
+            Check(count==0,"walk across tavern threshold");
             Walk(-12,-10,Vector2.right);
             Check(count==0,"pass inn on street");
             pawn.localPosition=new Vector3(-10,.13f,-10);
@@ -121,7 +127,41 @@ public static class DistrictChecks
             Call("Go",12);
             for(int i=0;i<150;i++)Call("Tick",.05f);
             Check(count==6 && last==CityFacility.Tavern,"route to inn");
+            Walk(-44,6.4f,Vector2.up);
+            Check(view.transform.parent.Find("DistrictReport"),"enter farm at granary door");
+            Object.DestroyImmediate(view.transform.parent.Find("DistrictReport").gameObject);
+            Walk(19,6.4f,Vector2.up);
+            Check(view.transform.parent.Find("DistrictReport"),"enter barracks at main hall");
+            Object.DestroyImmediate(view.transform.parent.Find("DistrictReport").gameObject);
             view.CloseView();
+            s=Fixture();
+            var ruler=s.RulerOf(s.PlayerFactionId);
+            var local=s.Cities[s.OfficerCity[ruler.id]];
+            var other=s.OfficersIn(local.Id).First(o=>o.id!=ruler.id);
+            void Location(CityState target,Officer who,int expected,string label){
+                var scene=LuoyangView.Open(panel,s,target,who,k=>{count++;last=k;});
+                int node=(int)type.GetField("here",flags).GetValue(scene);
+                var body=(Transform)type.GetField("pawn",flags).GetValue(scene);
+                var roads=(Vector3[])type.GetField("Roads",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null);
+                Check(node==expected && body.localPosition==roads[node],label);
+                if(node==3){
+                    type.GetMethod("Act",flags).Invoke(scene,null);
+                    var go=scene.transform.parent.GetComponentsInChildren<UnityEngine.UI.Button>()
+                        .FirstOrDefault(b=>b.name=="자택으로" || b.name=="Enter home");
+                    Check(go,label+" home choice");
+                    go.onClick.Invoke();
+                    Check(last==CityFacility.Residence,label+" residence");
+                }
+                scene.CloseView();
+            }
+            Location(local,ruler,3,"ruler office");
+            Check(s.SetPlayerOfficer(other.id),"select local");
+            local.AutoOfficerId="";
+            Location(local,other,14,"officer home");
+            local.AutoOfficerId=other.id;
+            Location(local,other,3,"designated city officer");
+            Location(s.Cities.Values.First(c=>c.Id!=local.Id),null,0,"visitor gate");
+            Location(s.Cities.Values.First(c=>c.OwnerFactionId=="Neutral"),null,0,"neutral gate");
             var screen=host.AddComponent<MainScreen>();
             var title=UiFactory.CreateFullPanel(panel,"TitleScreen",Color.black);
             foreach(string field in new[]{"_titleRoot","_selectRoot"})
@@ -157,8 +197,8 @@ public static class DistrictChecks
             var cones=(Transform[])typeof(LuoyangView).GetField("cones",flags).GetValue(view);
             foreach(var cone in cones) cone.position=Vector3.one*10000;
             Call("Go",7);
-            for(int i=0;i<74;i++) Call("Tick",.1f);
             var progress=typeof(LuoyangView).GetField("progress",flags);
+            for(int i=0;i<150 && (float)progress.GetValue(view)==0;i++)Call("Tick",.1f);
             Check((float)progress.GetValue(view)>0 && (float)progress.GetValue(view)<1,"survey in progress");
             Call("Go",3);
             Check((float)progress.GetValue(view)==0,"interrupted survey");

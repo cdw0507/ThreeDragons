@@ -15,7 +15,7 @@ namespace ThreeDragons.UI
         sealed class Actor
         {
             public Officer person;
-            public TavernDancer server;
+            public TavernDancer server,officer;
             public Actor order;
             public float serving;
             public bool clearing;
@@ -57,6 +57,7 @@ namespace ThreeDragons.UI
         RectTransform panel;
         Actor hostess,attendant;
         Material jade,crimson;
+        readonly Material[] uniforms=new Material[5];
         Func<bool> paused;
         public int TableCount {get;private set;}
         public int Served {get;private set;}
@@ -79,27 +80,42 @@ namespace ThreeDragons.UI
             return go.transform;
         }
 
-        Actor Person(int index,V position)
+        Actor Person(int index,V position,Officer person=null)
         {
-            bool lady=index<0;
-            var a=new Actor{root=new GameObject(lady?"Hostess":"Officer").transform};
+            var a=new Actor{root=new GameObject("Officer").transform,person=person};
             a.root.SetParent(stage,false);
             a.root.localPosition=position;
-            int robe=lady?0x9b2035:Coats[index%Coats.Length];
-            if(lady){
-                a.body=Part("Coat",a.root,V.up,g=>g.InterludePart("Coat",true));
-                Part("Face",a.body,V.up*.49f,g=>g.InterludePart("Face",true));
-                Part("Skirt",a.body,V.zero,g=>g.InterludePart("Skirt",true));
-                a.body.localScale=new V(1.23f,1.08f,1.23f);
-            }else{
-                a.body=Part("Robe"+index,a.root,V.up,g=>g.InnOfficer(robe,index));
-                a.cup=Part("Cup",a.root,V.zero,g=>g.InterludePart("Cup",false));
-            }
-            for(int i=0;i<2;i++){
-                a.arm[i]=Part("Sleeve"+robe,a.root,V.zero,g=>g.InnLimb(robe,false));
-                if(!lady)a.leg[i]=Part("Boot"+robe,a.root,V.zero,g=>g.InnLimb(robe,true));
-            }
+            a.cup=Part("Cup",a.root,V.zero,g=>g.InterludePart("Cup",false));
+            Dress(a,index);
             return a;
+        }
+
+        void Dress(Actor a,int index)
+        {
+            bool armor=a.person!=null && !MarriageSystem.IsFemaleOfficer(a.person.id);
+            if(armor && a.officer==null){
+                int k=index%uniforms.Length;
+                if(!uniforms[k])uniforms[k]=TavernDancer.Uniform(k);
+                a.officer=new TavernDancer(a.root,false,uniforms[k],true);
+            }
+            if(!armor && !a.body){
+                int robe=Coats[index%Coats.Length];
+                a.body=Part("Robe"+index,a.root,V.up,g=>g.InnOfficer(robe,index));
+                for(int i=0;i<2;i++){
+                    a.arm[i]=Part("Sleeve"+robe,a.root,V.zero,g=>g.InnLimb(robe,false));
+                    a.leg[i]=Part("Boot"+robe,a.root,V.zero,g=>g.InnLimb(robe,true));
+                    shins.Add(a.leg[i],Part("Shin",a.root,V.zero,g=>g.InnLimb(0x372635,true)));
+                }
+            }
+            if(a.officer!=null)a.officer.Root.gameObject.SetActive(armor);
+            if(a.body){
+                a.body.gameObject.SetActive(!armor);
+                for(int i=0;i<2;i++){
+                    a.arm[i].gameObject.SetActive(!armor);
+                    a.leg[i].gameObject.SetActive(!armor);
+                    shins[a.leg[i]].gameObject.SetActive(!armor);
+                }
+            }
         }
 
         static void Limb(Transform t,V from,V to)
@@ -118,9 +134,16 @@ namespace ThreeDragons.UI
             float step=walking?Mathf.Sin(a.stride):0;
             float lean=lady && a.serving>0?Mathf.Sin(a.serving*Mathf.PI/.65f):0;
             float y=(lady?1.08f:.86f)-a.seat*.34f+.045f*Mathf.Abs(step);
+            float sip=!school && a.phase==Phase.Eating?Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Sin((toast>0?toast:a.time)*1.9f)*1.7f)):0;
+            if(a.officer!=null && a.officer.Root.gameObject.activeSelf){
+                a.cup.gameObject.SetActive(!school && a.phase==Phase.Eating);
+                a.officer.OfficerPose(clock,step,a.seat,sip,a.phase==Phase.Playing,
+                    a.book && a.book.gameObject.activeSelf,a.cup);
+                return;
+            }
+            a.cup.localScale=V.one;
             a.body.localPosition=new V(0,y,0);
             a.body.localRotation=Quaternion.Euler(-lean*18,0,0);
-            float sip=!school && a.phase==Phase.Eating?Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Sin((toast>0?toast:a.time)*1.9f)*1.7f)):0;
             for(int i=0;i<2;i++){
                 int side=i==0?-1:1;
                 var shoulder=new V(.255f*side,y+(lady?.39f:.59f),-.02f);
@@ -191,7 +214,6 @@ namespace ThreeDragons.UI
             UiFactory.Stretch(room.panel);
             room.Shell(1,venue);
             var keeper=room.Person(venue,new V(0,0,2.1f));
-            for(int i=0;i<2;i++)room.shins.Add(keeper.leg[i],room.Part("Shin",keeper.root,V.zero,g=>g.InnLimb(0x372635,true)));
             room.Pose(keeper,0);
             var menu=UiFactory.CreateFullPanel(root,"Details",new Color(.055f,.03f,.025f,.88f));
             menu.gameObject.SetActive(false);
@@ -210,7 +232,7 @@ namespace ThreeDragons.UI
         }
 
         public void Build(GameState game,Officer owner,CityState city,List<Officer> guests,string name,Func<bool> block,
-            Action speak,Action<Officer> talk,Action<int> play,Action<int> purchase)
+            Action speak,Action dance,Action<Officer> talk,Action<int> play,Action<int> purchase)
         {
             paused=block;
             panel=(RectTransform)transform;
@@ -235,13 +257,8 @@ namespace ThreeDragons.UI
                 tables.Add(table);
                 if(school)Part("Inkstone",stage,table+V.up*.83f,g=>g.Writing());
                 if(i>=guests.Count)continue;
-                var a=Person(i,table+V.forward);
-                for(int j=0;j<2;j++){
-                    var shin=Part("Shin",a.root,V.zero,g=>g.InnLimb(0x372635,true));
-                    a.leg[j].gameObject.name="Thigh";
-                    shins.Add(a.leg[j],shin);
-                }
-                a.table=table;a.person=guests[i];a.seat=1;
+                var a=Person(i,table+V.forward,guests[i]);
+                a.table=table;a.seat=1;
                 if(school){
                     a.book=Part("Reading",a.root,V.zero,g=>g.Volume(0,true));
                     a.book.gameObject.SetActive(false);
@@ -277,7 +294,7 @@ namespace ThreeDragons.UI
             hostess.hit=Hit("Hostess","주모 · "+name,122,144,speak,out hostess.label);
             Decorate(hostess);
             var dancer=OfficerLife.TavernStaffFor(state,city.Id)[1];
-            attendant.hit=Hit("Dancer","무희 · "+dancer.Name,119,144,speak,out attendant.label);
+            attendant.hit=Hit("Dancer","무희 · "+dancer.Name,119,144,dance,out attendant.label);
             Decorate(attendant);
             var gambler=visitors.FindLast(a=>state.PersonalGoldOf(a.person.id)>=5);
             if(visitors.Count>1 && gambler!=null)StartPlaying(gambler,0);
@@ -331,7 +348,7 @@ namespace ThreeDragons.UI
             if(a.phase==Phase.Playing && a.time>7 && !a.food.gameObject.activeSelf){
                 slots[a.slot]=null;a.slot=-1;a.phase=Phase.Returning;
                 if(waiting.Count>0){
-                    waiting.Add(a.person);a.person=waiting[0];waiting.RemoveAt(0);
+                    waiting.Add(a.person);a.person=waiting[0];waiting.RemoveAt(0);Dress(a,visitors.IndexOf(a));
                     a.label.text=L.Name(a.person);a.bond=a.goal=Bond(a);a.elapsed=3;a.meter.Show(a.bond,3);
                 }
                 var side=a.Chair+V.right*1.22f;
@@ -479,6 +496,7 @@ namespace ThreeDragons.UI
             if(output){output.Release();Destroy(output);}
             foreach(var mesh in meshes.Values)Destroy(mesh);
             if(paint)Destroy(paint);
+            foreach(var uniform in uniforms)if(uniform)Destroy(uniform);
             if(jade)Destroy(jade);
             if(crimson)Destroy(crimson);
         }
@@ -495,10 +513,8 @@ namespace ThreeDragons.UI
         void Spawn(Officer owner)
         {
             if(owner==null)return;
-            hero=Person(9,new V(.35f,0,Aisle));
-            hero.person=owner;
+            hero=Person(0,new V(.35f,0,Aisle),owner);
             hero.phase=Phase.Returning;
-            for(int i=0;i<2;i++)shins.Add(hero.leg[i],Part("Shin",hero.root,V.zero,g=>g.InnLimb(0x372635,true)));
             hero.hit=Hit("Player","◆ "+L.Name(owner),98,31,()=>{},out hero.label);
             hero.hit.gameObject.AddComponent<CanvasGroup>().blocksRaycasts=false;
             if(school){

@@ -517,7 +517,7 @@ namespace ThreeDragons.UI
         }
 
         public void Spin(int[,] grid, int[] rates, int pocket, int bet, int paid,
-            int repaid,int balanceAfterStake, Action reveal, int intel=0, Action<int> settle=null)
+            int repaid,int balanceAfterStake, Action reveal, int intel=0, Action<int> settle=null,int might=0)
         {
             if(Busy)return;
             ClearLines();
@@ -529,6 +529,7 @@ namespace ThreeDragons.UI
             _reveal = reveal;
             _settle=settle;
             _window=SpinControl.Duration(intel);
+            AimSkill=Math.Max(intel,might);
             ClearControl();
             if(!_roulette)for(int col=0;col<3;col++){
                 for(int face=0;face<12;face++)strip[col,face]=reelRandom.Next(_paints.Length);
@@ -571,6 +572,10 @@ namespace ThreeDragons.UI
         Action<int> _settle;
         int _pocket;
         float _window;
+        internal int AimSkill {get;set;}
+        // Real seconds across the gold band, independent of reel speed and brake duration.
+        internal static float AimSeconds(int stat)=>.4f+.006f*Mathf.Clamp(stat,0,100);
+
         Sprite[] art;
         readonly int[,] strip=new int[3,12];
         readonly System.Random reelRandom=new System.Random();
@@ -585,6 +590,7 @@ namespace ThreeDragons.UI
         bool request;
         int used;
         float controlSpan,controlTime;
+        RectTransform aimZone;
         bool perfect;
         Text cue;
         RectTransform cursor;
@@ -624,12 +630,16 @@ namespace ThreeDragons.UI
         {
             float left=end-time;
             float ideal=_multipliers!=null?2.05f:_roulette?.79f:SpinControl.Span;
-            float error=(left-ideal)/(_multipliers!=null?.38f:_roulette?.19f:.145f);
+            float halfSpan=_multipliers!=null?.38f:_roulette?.19f:.145f;
+            float error=(left-ideal)/halfSpan;
             bool pressed=request || Input.GetKeyDown(KeyCode.Space);
             request=false;
             if(activeColumn<0){
                 bool ready=(used&(1<<col))==0 && Mathf.Abs(error)<=1;
                 if(ready){
+                    float sweep=(_roulette?1.5f:1.2f)+1.2f*Mathf.Clamp01(AimSkill/100f);
+                    float band=AimSeconds(AimSkill)/sweep;
+                    perfect=Mathf.Abs(error)<=band;
                     if(!cue){
                         cue=Label("",26,610,52);
                         cue.gameObject.AddComponent<Outline>().effectDistance=new Vector2(2,-2);
@@ -641,14 +651,17 @@ namespace ThreeDragons.UI
                         }
                         var track=Mark(cue.transform,"Timing",new Color(.07f,.03f,.03f,.96f),418,14);
                         track.anchoredPosition=Vector2.down*28;
-                        Mark(track,"Perfect",Gold,124,10);
+                        aimZone=Mark(track,"Perfect",Gold,124,10);
                         cursor=Mark(track,"Needle",Color.white,6,24);
                     }
+                    aimZone.sizeDelta=new Vector2(410*band,10);
                     cue.rectTransform.anchoredPosition=Vector2.down*184;
                     cue.gameObject.SetActive(true);
                     cursor.anchoredPosition=Vector2.left*(error*205);
-                    cue.color=Mathf.Abs(error)<.3f?Gold:Color.white;
+                    cue.color=perfect?Gold:Color.white;
                     cue.text=(_roulette?"룰렛":(col+1)+"열")+" 패링  ·  터치 / SPACE";
+                    // Travel through the same final arc, but give the player real time to aim.
+                    if(!pressed)return dt*(2*halfSpan/sweep);
                 }else if(cue)cue.gameObject.SetActive(false);
                 if(!ready || !pressed){
                     if(zoom>0)Zoom(Mathf.MoveTowards(zoom,0,dt*4));
@@ -657,7 +670,7 @@ namespace ThreeDragons.UI
                 cue.gameObject.SetActive(false);
                 used|=1<<col;
                 controlSpan=left;
-                perfect=Mathf.Abs(error)<.3f;
+
                 controlTime=duration*(1-.36f*Mathf.Abs(error));
             }
             if(left<=0){

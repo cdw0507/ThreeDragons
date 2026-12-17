@@ -1,6 +1,7 @@
 Shader "ThreeDragons/Luoyang"
 {
-    Properties { _Heights ("Sun", 2D) = "black" {} }
+    Properties { _Heights ("Sun", 2D) = "black" {}
+        _ShadowExtent ("Shadow extent", Float) = 96 }
     SubShader {
         Tags { "DisableBatching"="True" }
         Pass {
@@ -12,6 +13,7 @@ Shader "ThreeDragons/Luoyang"
             #pragma multi_compile_local __ CITY_WALK
             #include "UnityCG.cginc"
             sampler2D _Heights;
+            float _ShadowExtent;
             struct v2f { float4 pos:SV_POSITION; float3 p:TEXCOORD0; float3 c:COLOR; float3 n:TEXCOORD1; };
             v2f vert(appdata_full v) {
                 v2f o;
@@ -40,7 +42,7 @@ Shader "ThreeDragons/Luoyang"
                 float3 p=i.p;
                 float3 normal=normalize(i.n);
                 normal*=dot(normal,UNITY_MATRIX_V[2].xyz)<0?-1:1;
-                float2 uv=(p.xz+p.y*float2(.62,.47))/96+.5;
+                float2 uv=(p.xz+p.y*float2(.62,.47))/_ShadowExtent+.5;
                 float2 e=float2(.00056,0);
                 float sun=(lightAt(uv+e.xy,p.y)+lightAt(uv-e.xy,p.y)
                     +lightAt(uv+e.yx,p.y)+lightAt(uv-e.yx,p.y))*.25;

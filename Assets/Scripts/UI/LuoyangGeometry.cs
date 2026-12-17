@@ -5,6 +5,91 @@ using Random = System.Random;
 
 namespace ThreeDragons.UI
 {
+    // Geometry, collision and navigation all measure from the same front wall.
+    internal readonly struct CityHall
+    {
+        public readonly V center,inward;
+        public readonly float width,depth;
+        public CityHall(float x,float z,float w,float d,int facing=0){
+            center=new V(x,0,z);width=w;depth=d;
+            inward=facing==1?V.back:facing==2?V.left:V.forward;
+        }
+        public V Front=>center-inward*(depth*.5f);
+        public V Approach=>Front-inward*1.25f+V.up*.13f;
+        public bool InDoor(V p,float margin){
+            V delta=Front-p;
+            float ahead=V.Dot(delta,inward);
+            return ahead>=-margin && ahead<=1.65f+margin &&
+                Mathf.Abs(delta.x*inward.z-delta.z*inward.x)<=1.22f+margin;
+        }
+        public bool Contains(V p){
+            V delta=center-p;
+            return Mathf.Abs(V.Dot(delta,inward))<depth*.5f+.48f &&
+                Mathf.Abs(delta.x*inward.z-delta.z*inward.x)<width*.5f+.48f;
+        }
+    }
+
+    internal sealed class CityPlan
+    {
+        public const float West=-32, South=-23, ShadowRadius=64;
+        public static readonly CityHall[] Halls={
+            new CityHall(-44,13.4f,12.6f,6.6f), new CityHall(10,-5.6f,7,3.6f,1),
+            new CityHall(0,4.95f,5.1f,2.1f), new CityHall(19,13.4f,12.6f,6.6f),
+            new CityHall(-11,-5.3f,7,3.6f), new CityHall(-11,-15,7,3.6f),
+            new CityHall(11,-15.2f,6.8f,3.8f), new CityHall(-26,-15,6,3,2)
+        };
+        public readonly int tier;
+        public readonly float east,north;
+        public readonly List<V> houses=new List<V>(),shops=new List<V>();
+        public CityPlan(int development){
+            tier=development>=80?3:development>=65?2:development>=45?1:0;
+            east=34+6*tier;north=21+5*tier;
+            foreach(int side in new[]{-1,1}){
+                for(int i=0;i<2+tier;i++)houses.Add(new V(side*(7+6*i),0,-27));
+                for(int i=0;i<=tier;i++)houses.Add(new V(side*(8+6*i),0,-33));
+            }
+            for(int i=0;i<3;i++)houses.Add(new V(-27,0,6+5*i));
+            for(int col=0;col<=tier;col++){
+                float x=29+6*col;
+                for(int row=-3;row<=3;row++){
+                    if(row==0)continue;
+                    if(row==-1 || row==1)shops.Add(new V(x,0,row*6));
+                    else houses.Add(new V(x,0,row*5.55f));
+                }
+            }
+            for(int row=0;row<tier;row++)
+                for(int j=0;j<9;j++){
+                    float x=-26+6*j;
+                    if(j==4)continue;
+                    houses.Add(new V(x,0,21+row*5));
+                }
+            // The northern extension has an open market square and a tree-lined lane.
+            for(int i=0;i<tier;i++){
+                shops.Add(new V(29+6*i,0,22));
+                if(tier>=2)shops.Add(new V(29+6*i,0,27));
+            }
+            shops.Add(new V(5,0,-5.8f));shops.Add(new V(15,0,-5.8f));
+        }
+
+        public bool Clear(V p){
+            if(p.x<West-1){
+                if(p.x< -55 || p.z< -7 || p.z>19)return false;
+                if(p.z>2 && p.z<10 && Mathf.Abs(p.x+44)>2 && Mathf.Abs(p.x+44)<9)return false;
+            }else if(p.x<West+1.2f){
+                if(Mathf.Abs(p.z)>1.55f)return false;
+            }else if(p.x>east-1 || p.z>north-1.85f || p.z< -36)return false;
+            if(Mathf.Abs(p.z-South)<1.45f && Mathf.Abs(p.x)>1.45f)return false;
+            if(Mathf.Abs(p.x)<6.9f && Mathf.Abs(p.z-13.4f)<3.85f)return false;
+            if(Mathf.Abs(Mathf.Abs(p.x)-11)<.48f && p.z>3.55f && p.z<18.3f)return false;
+            if(Mathf.Abs(p.z-4)<.48f && Mathf.Abs(p.x)>2.6f && Mathf.Abs(p.x)<11)return false;
+            if(Mathf.Abs(p.z+15)<3.9f && (Mathf.Abs(p.x+16)<.48f || Mathf.Abs(p.x+6)<.48f))return false;
+            foreach(var hall in Halls)if(hall.Contains(p))return false;
+            foreach(var h in houses)if(Mathf.Abs(p.x-h.x)<2.6f && Mathf.Abs(p.z-h.z)<1.95f)return false;
+            foreach(var h in shops)if(Mathf.Abs(p.x-h.x)<1.86f && Mathf.Abs(p.z-h.z+.55f)<1.37f)return false;
+            return true;
+        }
+    }
+
     // One static mesh for the quarter. Units are metres, south faces -Z.
     internal sealed partial class LuoyangGeometry
     {
@@ -165,10 +250,40 @@ namespace ThreeDragons.UI
             Box(x,0,z,w+.12f,.32f,d+.12f,Stone);
         }
 
+        void Facility(int id,int roof)
+        {
+            CityHall hall=CityPlan.Halls[id];
+            int start=vertices.Count;
+            Hall(0,0,hall.width,hall.depth,roof);
+            // A pair of bright lamps flanks every usable door.
+            float z=-hall.depth*.5f-.56f;
+            for(int sign=-1;sign<=1;sign+=2){
+                float x=sign*(hall.width*.165f+.16f);
+                Box(x,.1f,z,.115f,1.63f,.115f,Dark);
+                Orb(x,1.67f,z,.21f,.29f,0xf44723);
+                Box(x,1.96f,z,.39f,.08f,.39f,Gold);
+            }
+            var rotation=Quaternion.LookRotation(hall.inward);
+            for(int i=start;i<vertices.Count;i++)vertices[i]=hall.center+rotation*vertices[i];
+        }
+
         public Mesh City(bool capital=true, int cultivation=70, int commerce=75, int training=60, int development=70)
         {
-            Box(0,-1,0,148,1,148,0xb4ad69);
-            Box(0,-.16f,0,66,.18f,49,0xe0be8c);
+            var plan=new CityPlan(development);
+            float east=plan.east,north=plan.north;
+            Box(0,-1,0,208,1,208,0xb4ad69);
+            Box((east-32)/2,-.16f,(north-23)/2,east+33,.18f,north+24,0xe0be8c);
+            Box((east-32)/2,.021f,0,east+32,.015f,3.65f,0xccaa77);
+            if(plan.tier>0){
+                Box((east+23)*.5f,.021f,19,east-23,.022f,2.45f,0xcda776);
+                for(float z=21;z<north-2;z+=3.7f)Tree(east-3,z,4.3f,0x658338);
+            }
+            Box(0,.021f,-28,3.6f,.015f,15,0xccaa77);
+            foreach(var h in plan.houses)Hall(h.x,h.z,4.15f,2.86f,R(0,1)<.32f?0x965037:Slate);
+            for(int i=0;i<plan.shops.Count;i++){
+                var pos=plan.shops[i];
+                Stall(pos.x,pos.z,i%2==0?Teal:Red);
+            }
             // Broad avenues, edging stones and a paved palace forecourt.
             for(int i=-24;i<=24;i++) foreach(int k in new[]{-1,1}) {
                 Box(k*3.1f,.02f,i,.36f,.07f,.97f,Stone,R(.84f,1.12f));
@@ -180,68 +295,64 @@ namespace ThreeDragons.UI
                 Wall(11*s,11,.38f,14);
                 Wall(7*s,4,8,.38f);
                 for(int i=0;i<5;i++) Tree(s*9.4f,6+i*2.75f,R(2.7f,4.2f));
-                for(int i=0;i<7;i++){
-                    float z=-18+i*6;
-                    if(i==3 || s<0 && i<=2)continue;
-                    Hall(s*27,z,6.2f,3.7f,i%2==0?Slate:0x965037);
-                    if(i!=3) Tree(s*31,z+1,R(3,5),i%3==0?0xd07d32:0x658338);
-                }
                 for(int j=0;j<15;j++){
                     Box(s*(j*1.4f+.7f),.018f,-10,1.38f,.035f,2.7f,0xc9ae81,R(.95f,1.04f));
                     Box(s*21,.018f,j*2-20,2.5f,.035f,1.97f,0xc9ae81,R(.95f,1.04f));
                 }
             }
-            Hall(0,13.4f,capital?12.6f:10,6.6f,capital?Teal:Slate,capital);
-            Hall(0,4.95f,5.1f,2.1f,Teal);
+            Hall(0,13.4f,12.6f,6.6f,capital?Teal:Slate,capital);
+            Facility(2,Teal);
 
-            // West fields with irrigation ditches, grain stores and harvest rows.
-            for(int i=0;i<3;i++) {
-                float x=-40.6f+i*2.57f;
-                Box(x,0,8,2.52f,.11f,10,0x578b8a);
-                for(int j=0;j<5;j++) {
-                    Box(x,0,4+j*2,2.32f,.15f,1.87f,0x91633a);
-                    for(int k=0;k<5;k++)
-                        Box(x-.91f+.45f*k,.15f,4+j*2,.34f,.08f+cultivation*.004f,1.64f,
+            // Irrigated plots leave a straight path from the western road to the granary.
+            Box(-44,.03f,5,3.5f,.04f,12,0xd6b686);
+            foreach(int side in new[]{-1,1})for(int i=0;i<3;i++){
+                float x=-44+side*(3.14f+i*2.22f);
+                Box(x,0,6,2.2f,.11f,8,0x578b8a);
+                for(int j=0;j<4;j++){
+                    Box(x,0,3+j*2,2,.15f,1.86f,0x91633a);
+                    for(int k=0;k<4;k++)
+                        Box(x-.74f+.49f*k,.15f,3+j*2,.36f,.08f+cultivation*.004f,1.65f,
                             j%2==0?0xbac549:0x80a240,R(.88f,1.09f));
                 }
             }
-            Hall(-38.4f,16,6,3.6f,0x956538);
-            // East drill yard, command hall, drum stand and standards.
-            Hall(16,13,6,4,Slate);
-            Box(16,0,6.5f,7,.12f,7,0xbd8f5f);
-            for(int j=0;j<2+Mathf.Clamp(training/25,0,4);j++) {
-                float z=4+j;
-                Box(18.8f,0,z,.16f,3,.16f,Wood);
-                Box(18.35f,2,z,.83f,.92f,.1f,Red);
-                Box(18.35f,2.32f,z-.06f,.27f,.26f,.04f,Gold);
+            Facility(0,0x956538);
+            Facility(3,Slate);
+            Box(19,0,5.95f,14,.115f,8,0xbd8f5f);
+            foreach(int side in new[]{-1,1}){
+                float x=19+side*6;
+                for(int j=0;j<2+Mathf.Clamp(training/25,0,4);j++){
+                    float z=3+j*1.14f;
+                    Box(x,0,z,.16f,3,.16f,Wood);
+                    Box(x-side*.45f,2,z,.83f,.92f,.1f,Red);
+                    Box(x-side*.45f,2.32f,z-.06f,.27f,.26f,.04f,Gold);
+                }
+                for(int j=0;j<3;j++){
+                    x=19+side*3.75f;
+                    Box(x,.1f,3+j*2,.33f,1.3f,.3f,Wood);
+                    Box(x,1,3+j*2,1.3f,.2f,.2f,Dark);
+                    Orb(x,1.55f,3+j*2,.28f,.32f,0xc3995a);
+                }
             }
-            foreach(int i in new[]{-1,1}) {
-                Box(16+i*2,.1f,4,.33f,1.3f,.3f,Wood);
-                Box(16+i*2,1,4,1.3f,.2f,.2f,Dark);
-                Orb(16+i*2,1.55f,4,.28f,.32f,0xc3995a);
-            }
-            Hall(-11,-5.3f,7,3.6f,0x894433);
-            for(int i=0;i<2+Mathf.Clamp(commerce/35,0,2);i++)
-                Stall(5.6f+4*i,-4.4f,i%2==0?Red:Teal);
-            Hall(11,-15.2f,6.8f,3.8f,Slate);
-            Hall(-11,-15,7,3.6f,Teal);
+            Facility(4,0x894433);
+            Facility(1,Teal);
+            Facility(6,Slate);
+            Facility(5,Teal);
             Wall(-16,-15,.35f,7); Wall(-6,-15,.35f,7);
 
             // The academy has a clear forecourt. Keep the west gate on the farm road.
             Box(-25,.01f,-15,8,.06f,8,0xdeb987);
-            Hall(-26,-15,6,3,Teal);
+            Facility(7,Teal);
             Tree(-28,-11.7f,3.4f,0xba552a);
             Tree(-28,-18.3f,3.4f,0xba552a);
-            Box(-31,0,0,23,.06f,3.4f,0xc9ae81);
-            foreach(int side in new[]{-1,1}){
-                Wall(side*32,11.5f,.85f,19);
-                Wall(side*32,-12.5f,.85f,21);
-                Wall(side*17.8f,-23,28.4f,.85f);
-                for(int i=0;i<1+Mathf.Clamp(development/40,0,2);i++)Hall(side*(7+i*6),-26,4.3f,3.4f,Slate);
-            }
+            Box(-37,0,0,17,.06f,3.4f,0xc9ae81);
+            Wall(-32,(north+2)/2,.85f,north-2);
+            Wall(-32,-12.5f,.85f,21);
+            Wall(east,(north-23)/2,.85f,north+23);
+            Wall(-17.8f,-23,28.4f,.85f);
+            Wall((east+3.6f)/2,-23,east-3.6f,.85f);
             foreach(int side in new[]{-1,1})Box(-32,0,side*2.55f,2,3,1.1f,Stone);
             Hall(-32,0,3,6,Slate,false,3);
-            for(int i=0;i<6;i++) {
+            for(int i=0;i<2+Mathf.Clamp(commerce/25,0,4);i++) {
                 Box(6+i*1.18f,0,-8,1,.66f,.68f,0xb37842);
                 Box(6+i*1.18f,.65f,-8,1.06f,.06f,.74f,0x80512e);
             }
@@ -250,12 +361,12 @@ namespace ThreeDragons.UI
             // South gate. Leave the passage through the middle open.
             for(int s=-1;s<=1;s+=2) Box(3*s,0,-23,2.2f,3.6f,2.6f,Stone);
             Hall(0,-23,7,2.7f,Slate,false,3.6f);
-            for(int i=-5;i<=5;i++) {
-                Box(i*6,0,21,6,4,2.4f,0x958779);
-                for(int j=0;j<5;j++) Box(i*6+j*1.2f-2.4f,4,20.1f,.78f,.64f,.61f,Stone);
-                if(i%3==0) Hall(i*6,21,4,3,Slate,false,4);
+            for(int i=-5;i<=5+plan.tier;i++) {
+                Box(i*6,0,north,6,4,2.4f,0x958779);
+                for(int j=0;j<5;j++) Box(i*6+j*1.2f-2.4f,4,north-.9f,.78f,.64f,.61f,Stone);
+                if(i%3==0) Hall(i*6,north,4,3,Slate,false,4);
             }
-            for(int i=0;i<64;i++) Tree(R(-52,52),R(24,42),R(4,9));
+            for(int i=0;i<64;i++) Tree(R(-52,58),R(north+4,north+21),R(4,9));
             for(int i=0;i<8;i++) {
                 float x=(i%2==0?-1:1)*(4.1f+i/2*2.41f);
                 Box(x,0,3,.19f,2.67f,.19f,Red);

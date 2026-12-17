@@ -64,6 +64,7 @@ namespace ThreeDragons.Core
             state.DistrictReports.RemoveAll(r => r.Expires <= state.TurnCount);
             state.Day=0;
             state.TurnCount++;
+            state.Council.Prune(state.TurnCount);
             SpyDispatch.Resolve(state,state.TurnCount*SpyDispatch.MonthDays+1,rng);
             state.LaunchMarches();
             SpyDispatch.Schedule(state,rng,true);

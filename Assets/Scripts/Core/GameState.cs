@@ -6029,7 +6029,7 @@ namespace ThreeDragons.Core
                 }
             }
             if (executor != null)
-                AddMerit(executor.id,
+                MissionMerit(executor.id, command,
                     command == CityCommand.Cultivate ? 6 : 4);
             AddLog(msg);
             // 내정 수행 중 드물게 적국 첩자 조우 (플레이어만)
@@ -6118,7 +6118,7 @@ namespace ThreeDragons.Core
             if (executor != null)
             {
                 meritGain = (int)Math.Round(score * 35f);
-                AddMerit(executor.id, meritGain);
+                MissionMerit(executor.id, CityCommand.Train, meritGain);
                 expGain = AddGradeExp(executor.id, "leadership", score);
             }
             if (score >= 0.9f)
@@ -6185,7 +6185,7 @@ namespace ThreeDragons.Core
             {
                 // 수확 보너스 일부는 장수 개인돈으로, 성과는 공적으로 누적
                 AddPersonalGold(executor.id, harvest / 5);
-                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                MissionMerit(executor.id, CityCommand.Cultivate, (int)Math.Round(score * 30f));
                 AddGradeExp(executor.id, "politics", score);
             }
             cs.Morale = Math.Min(100, cs.Morale + (score >= 0.8f ? 3 : 1));
@@ -6260,7 +6260,7 @@ namespace ThreeDragons.Core
             cs.WaterDamage = Math.Max(0, cs.WaterDamage - repair);
             if (executor != null)
             {
-                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                MissionMerit(executor.id, CityCommand.Develop, (int)Math.Round(score * 30f));
                 AddGradeExp(executor.id, "politics", score);
                 if (hadDamage) AddExp(executor.id, "might", 2);
             }
@@ -6335,7 +6335,7 @@ namespace ThreeDragons.Core
             cs.Training = Math.Min(90f, cs.Training + 6f);
             if (executor != null)
             {
-                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                MissionMerit(executor.id, CityCommand.Conscript, (int)Math.Round(score * 30f));
                 AddGradeExp(executor.id, "leadership", score);
             }
             string msg = L.F("log_gem_result", L.Name(cs.Def), who,
@@ -6408,7 +6408,7 @@ namespace ThreeDragons.Core
                 (score >= 0.9f ? 3 : score < 0.3f ? -3 : 0)));
             if (executor != null)
             {
-                AddMerit(executor.id, (int)Math.Round(score * 30f));
+                MissionMerit(executor.id, CityCommand.Commerce, (int)Math.Round(score * 30f));
                 AddGradeExp(executor.id, "intelligence", score);
             }
             string msg = L.F("log_roulette_result", L.Name(cs.Def), who,
@@ -6473,7 +6473,7 @@ namespace ThreeDragons.Core
             {
                 meritGain = Math.Max(0,
                     (int)Math.Round(score * 40f - damage * 12f));
-                AddMerit(executor.id, meritGain);
+                MissionMerit(executor.id, CityCommand.Pacify, meritGain);
                 // 치안 경험치: 통솔 + 무력 (퍼펙트급에서 크게)
                 int gradeExp = AddGradeExp(executor.id, "leadership", score);
                 AddExp(executor.id, "might", gradeExp / 2);
@@ -6525,7 +6525,7 @@ namespace ThreeDragons.Core
                 AddLoyalty(executor.id, 1);
                 EconomyUnits.SpendStamina(this, executor,
                     EconomyUnits.CommandStaminaCost, rng);
-                AddMerit(executor.id,
+                MissionMerit(executor.id, CityCommand.Search,
                     (int)Math.Round(Math.Max(0f, Math.Min(1f, score01)) *
                         30f));
                 AddGradeExp(executor.id, "intelligence", score01);
@@ -6876,7 +6876,7 @@ namespace ThreeDragons.Core
             GrantIntel(factionId, targetFactionId, cityId, level);
             if (executor != null)
             {
-                AddMerit(executor.id, level * 12 +
+                MissionMerit(executor.id, null, level * 12 +
                     (int)Math.Round(score * 20f));
                 AddGradeExp(executor.id, "intelligence", score);
                 AddLoyalty(executor.id, 1);
@@ -7014,7 +7014,7 @@ namespace ThreeDragons.Core
             GrantIntel(factionId, targetFactionId, cityId, level,true);
             float score = Math.Max(0f, Math.Min(1f,
                 level / 4f + kills * 0.03f));
-            AddMerit(executor.id, level * 14 +
+            MissionMerit(executor.id, null, level * 14 +
                 (int)Math.Round(score * 20f) + kills * 4);
             AddGradeExp(executor.id, "intelligence", score);
             AddLoyalty(executor.id, 1);

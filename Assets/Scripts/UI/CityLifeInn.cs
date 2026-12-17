@@ -35,7 +35,7 @@ namespace ThreeDragons.UI
             UiFactory.Stretch((RectTransform)scene.transform);
             room=scene.AddComponent<TavernRoom>();
             room.Build(_state,player,_cs,guests,_tavern?Hostess.Name:null,()=>away || choices || DialogueScroll.IsOpen,
-                Services,Meet,Machine,Purchase);
+                Services,DancerServices,Meet,Machine,Purchase);
             var top=UiFactory.CreatePanel(root,"Header",new Color(.085f,.032f,.027f,.85f));
             top.anchorMin=new Vector2(0,1);top.anchorMax=Vector2.one;top.pivot=new Vector2(.5f,1);
             top.sizeDelta=new Vector2(0,68);
@@ -101,7 +101,7 @@ namespace ThreeDragons.UI
             return false;
         }
 
-        void Card(string title,string subtitle,Officer visitor=null)
+        void Card(string title,string subtitle,Officer visitor=null,TavernStaffMember staff=null)
         {
             Dismiss();
             choices=UiFactory.CreateFullPanel(transform,"Choices",new Color(.03f,.012f,.01f,.42f));
@@ -109,18 +109,24 @@ namespace ThreeDragons.UI
             outside.transition=Selectable.Transition.None;
             outside.onClick.AddListener(Dismiss);
             _listRoot=UiFactory.CreatePanel(choices,"Order",new Color(.13f,.055f,.035f,.98f));
-            _listRoot.sizeDelta=new Vector2(390,510);
+            _listRoot.sizeDelta=new Vector2(390,staff==null?510:306);
             _listRoot.anchoredPosition=new Vector2(-Mathf.Min(328,choices.rect.width*.24f),0);
             _listRoot.localScale=Vector3.one*Mathf.Min(1f,(choices.rect.height-120)/_listRoot.sizeDelta.y);
             var edge=UiFactory.CreateFullPanel(_listRoot,"Trim",Color.white).GetComponent<Image>();
             edge.sprite=UiTheme.FrameSprite();edge.type=Image.Type.Sliced;edge.raycastTarget=false;
+            if(staff!=null){
+                var content=UiFactory.CreateFullPanel(_listRoot,"DancerMenu",Color.clear);
+                content.anchoredPosition=Vector2.down*102;
+                content.GetComponent<Image>().raycastTarget=false;
+                _listRoot=content;
+            }
             if(visitor!=null){
                 var portrait=OfficerPortraits.Create(_listRoot,visitor,76);
                 Place((RectTransform)portrait.transform,-133,177,76,76);
             }else{
-                var portrait=UiFactory.CreatePanel(_listRoot,"Hostess",Color.white);
+                var portrait=UiFactory.CreatePanel(_listRoot,staff==null?"Hostess":"Dancer",Color.white);
                 Place(portrait,-133,177,76,76);
-                portrait.GetComponent<Image>().sprite=ArtLoader.LoadSprite("Commercial/VirtualPortraits/"+Hostess.PortraitId);
+                portrait.GetComponent<Image>().sprite=ArtLoader.LoadSprite("Commercial/VirtualPortraits/"+(staff??Hostess).PortraitId);
             }
             var heading=UiFactory.CreateText(_listRoot,"Title",title,21,UiFactory.Accent);
             Place(heading.rectTransform,32,199,224,36);
@@ -142,6 +148,33 @@ namespace ThreeDragons.UI
         void Option(string label,int index,Action action)
         {
             AddActionButton(label,94-52*index,()=>{Dismiss();action();});
+        }
+
+        void DancerServices()
+        {
+            var dancer=OfficerLife.TavernStaffFor(_state,_city.id)[1];
+            if(player==null){
+                _status.text="공연을 신청하려면 이 도시에 장수가 있어야 합니다.";
+                return;
+            }
+            bool mine=ledger.Owner==player.id;
+            var bond=ledger.Bond(player.id);
+            Card("무희 · "+dancer.Name,ledger.Address(player.id,"한 곡 추어 볼까요?")+"\n친밀도 "+bond.DancerAffinity,staff:dancer);
+            Option("무희 공연 · "+(mine?"무료":"20금화")+" · 기력 +100",0,()=>{
+                away=true;
+                TavernInterlude.Prompt((RectTransform)transform,dancer,ledger,_state,player.id,RefreshInn,ResumeInn);
+            });
+            Option("이야기 나누기",1,()=>{
+                string[] lines={"비단 소매가 바람을 타는 순간이 제일 좋아요.","다음엔 북소리에 맞춰 검무를 춰 보고 싶어요.",
+                    "오늘은 어느 고을에서 오셨어요? 먼 길을 오셨다면 잠시 쉬어 가세요."};
+                string line=ledger.Address(player.id,lines[UnityEngine.Random.Range(0,lines.Length)]);
+                DialogueScroll.Show((RectTransform)transform,new List<DialogueLine>{
+                    new DialogueLine("무희 "+dancer.Name,line,dancer.PortraitId)});
+            });
+            Option("인연 살펴보기",2,()=>{
+                away=true;
+                TavernHall.Show(transform.parent,_state,player,ledger,guests,ResumeInn);
+            });
         }
 
         void Services()
@@ -169,19 +202,14 @@ namespace ThreeDragons.UI
                 away=true;
                 TavernHall.Show(transform.parent,_state,player,ledger,guests,ResumeInn);
             });
-            Option("무희 공연 · "+(mine?"무료":"20금화")+" · 기력 +100",5,()=>{
-                away=true;
-                TavernInterlude.Prompt((RectTransform)transform,OfficerLife.TavernStaffFor(_state,_city.id)[1],
-                    ledger,_state,player.id,RefreshInn,ResumeInn);
-            });
-            Option("주모와 한잔 · "+(mine?"무료":"10금화")+" · 기력 +50",6,()=>{
+            Option("주모와 한잔 · "+(mine?"무료":"10금화")+" · 기력 +50",4,()=>{
                 if(!mine && _state.PersonalGoldOf(player.id)<TavernAccount.VisitPrice(Hostess)){Say("건배에는 10금화가 필요해요.");return;}
                 away=true;
                 TavernInterlude.Prompt((RectTransform)transform,Hostess,ledger,_state,player.id,RefreshInn,ResumeInn,true);
             });
             if(ledger.ManagerRival==player.id || ledger.Eligible(_cs,player.id))
-                Option(ledger.Challenged?"주모와 대결 계속":"주모의 대결 제안",4,()=>Machine(1,true));
-            else if(ledger.Pledged && ledger.Challenger==player.id)Option("기존 담보전 계속",4,()=>{
+                Option(ledger.Challenged?"주모와 대결 계속":"주모의 대결 제안",5,()=>Machine(1,true));
+            else if(ledger.Pledged && ledger.Challenger==player.id)Option("기존 담보전 계속",5,()=>{
                 away=true;
                 TavernGamblingView.Show((RectTransform)transform.parent,_state,_city,player,msg=>ResumeInn(),true);
             });
