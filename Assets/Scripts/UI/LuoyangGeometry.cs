@@ -10,9 +10,9 @@ namespace ThreeDragons.UI
     {
         public readonly V center,inward;
         public readonly float width,depth;
-        public CityHall(float x,float z,float w,float d,int facing=0){
+        public CityHall(float x,float z,float w,float d){
             center=new V(x,0,z);width=w;depth=d;
-            inward=facing==1?V.back:facing==2?V.left:V.forward;
+            inward=V.forward; // All public doors open south, toward the main gate.
         }
         public V Front=>center-inward*(depth*.5f);
         public V Approach=>Front-inward*1.25f+V.up*.13f;
@@ -253,11 +253,44 @@ namespace ThreeDragons.UI
             Box(x,0,z,w+.12f,.32f,d+.12f,Stone);
         }
 
+        // The displays sit on the raised porch, outside the central staircase.
+        void ShopFront(CityHall hall,bool books)
+        {
+            float z=-hall.depth*.5f-.24f;
+            foreach(int side in new[]{-1,1}){
+                float x=side*hall.width*.326f;
+                if(books){
+                    Box(x,.34f,z,2.14f,1.56f,.34f,Dark);
+                    for(int row=0;row<3;row++){
+                        float y=.39f+row*.49f;
+                        Box(x,y,z-.1f,2.18f,.06f,.48f,Wood);
+                        for(int i=0;i<9;i++){
+                            float spine=x+(i-4)*.21f;
+                            int dye=(i/3+row)%3;
+                            Box(spine,y+.06f,z-.21f,.19f,.39f,.22f,dye==0?Teal:dye==1?Red:0x354471);
+                            Box(spine,y+.25f,z-.33f,.076f,.16f,.025f,Ivory);
+                        }
+                    }
+                    Box(x,1.9f,z,2.28f,.1f,.72f,Wood);
+                }else{
+                    Box(x,.34f,z,1.57f,.61f,.68f,Wood);
+                    Box(x,.95f,z,1.64f,.08f,.74f,Gold);
+                    for(int i=0;i<3;i++)
+                        Box(x,1.03f+.16f*i,z,1.26f-i*.14f,.155f,.51f,i==0?Teal:i==1?Ivory:Red);
+                    Box(x,2.21f,z-.2f,1.68f,.09f,.94f,Dark);
+                    for(int i=-2;i<=2;i++)
+                        Box(x+i*.32f,1.9f,z-.64f,.31f,.31f,.06f,i%2==0?Red:Gold);
+                }
+            }
+        }
+
         void Facility(int id,int roof)
         {
             CityHall hall=CityPlan.Halls[id];
             int start=vertices.Count;
             Hall(0,0,hall.width,hall.depth,roof);
+            if(id==(int)CityFacility.Market || id==(int)CityFacility.Academy)
+                ShopFront(hall,id==(int)CityFacility.Academy);
             // A pair of bright lamps flanks every usable door.
             float z=-hall.depth*.5f-.56f;
             for(int sign=-1;sign<=1;sign+=2){
@@ -343,7 +376,10 @@ namespace ThreeDragons.UI
             Wall(-16,-15,.35f,7); Wall(-6,-15,.35f,7);
 
             // The academy has a clear forecourt. Keep the west gate on the farm road.
-            Box(-19,.01f,10,11,.06f,10,0xdeb987);
+            var books=CityPlan.Halls[(int)CityFacility.Academy];
+            Box(books.center.x,.01f,10,11,.06f,10,0xdeb987);
+            for(int j=0;j<10;j++)
+                Box(books.center.x,.035f,2.98f+j*.67f,3.4f,.045f,.64f,Stone,j%2==0?1.07f:1);
             Facility(7,Teal);
             Tree(-25,8,3.4f,0xba552a);
             Tree(-13,8,3.4f,0xba552a);
@@ -444,21 +480,6 @@ namespace ThreeDragons.UI
             }
             if(kind==3) Box(0,.89f,-.29f,.55f,.43f,.3f,Wood);
             if(kind==0) Box(0,.57f,-.23f,.56f,.81f,.09f,Red);
-            return Finish();
-        }
-
-        public Mesh GuardKit()
-        {
-            Orb(0,1.91f,.03f,.18f,.14f,0x293b52);
-            Orb(0,1.88f,.03f,.205f,.034f,Gold);
-            Orb(0,2.05f,.03f,.058f,.048f,Gold);
-            Orb(0,2.13f,.065f,.062f,.12f,Red);
-            Orb(0,2.19f,.14f,.055f,.065f,Red);
-            // A common lance strapped behind the right shoulder.
-            Box(.26f,.26f,.22f,.043f,2.07f,.043f,Wood);
-            for(int i=0;i<3;i++)Box(.26f,2.15f+.06f*i,.22f,.058f,.03f,.058f,Gold);
-            Orb(.26f,2.16f,.22f,.072f,.14f,Red);
-            Orb(.26f,2.46f,.22f,.065f,.19f,0xc6e1e8);
             return Finish();
         }
 

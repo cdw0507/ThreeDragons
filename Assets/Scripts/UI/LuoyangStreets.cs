@@ -16,19 +16,20 @@ namespace ThreeDragons.UI
     {
         const int Gate=0, Office=3, Farm=5, Barracks=7, Market=10, Inn=12, HomeLot=14, Homes=16, School=18;
         static V Street(float x,float z) => new V(x,.13f,z);
+        static V Doorstep(CityFacility facility)=>CityPlan.Halls[(int)facility].Approach;
         static readonly V[] Roads={
-            Street(0,-20),Street(0,-10),Street(0,0),Street(0,2),
-            Street(-16,0),Street(-44,9),Street(19,0),Street(19,9),
-            Street(10,0),Street(6,0),Street(10,-2.5f),
-            Street(-11,-10),Street(-11,-8.5f),Street(-11,-20),Street(-11,-18.6f),
-            Street(11,-20),Street(11,-19),Street(-21,-10),Street(-21,-15),
+            Street(0,-20),Street(0,-10),Street(0,0),Doorstep(CityFacility.Office),
+            Street(-19,0),Doorstep(CityFacility.Farm),Street(19,0),Doorstep(CityFacility.Barracks),
+            Street(10,0),Street(6,0),Doorstep(CityFacility.Market),
+            Street(-11,-10),Doorstep(CityFacility.Tavern),Street(-11,-20),Doorstep(CityFacility.Residence),
+            Street(11,-20),Doorstep(CityFacility.Houses),Street(-21,-10),Doorstep(CityFacility.Academy),
             Street(-21,0),Street(21,0),Street(21,-10),Street(21,-20),Street(-21,-20),
             Street(11,-10),Street(-10,0),Street(-44,0),Street(-21,-15),Street(-44,-6.6f)
         };
         static readonly int[,] Links={
             {0,1},{1,2},{2,3},{2,25},{25,4},{19,26},{26,5},{4,19},{2,9},{9,8},{24,10},{8,6},{6,7},{6,20},
             {1,11},{11,12},{11,17},{1,24},{24,21},{0,13},{13,14},{13,23},{0,15},{26,28},{28,16},
-            {15,22},{19,17},{17,27},{27,23},{19,18},{20,21},{21,22}
+            {15,22},{19,17},{17,27},{27,23},{4,18},{20,21},{21,22}
         };
         static readonly int[] Stops={Farm,Market,Office,Barracks,Inn,HomeLot,Homes,School,Gate};
         static readonly District[] Bits={District.Farm,District.Market,District.Office,District.Barracks};
@@ -108,14 +109,14 @@ namespace ThreeDragons.UI
         {
             switch(i){
                 case 0:return T("농지","Farm");
-                case 1:return T("시장","Market");
+                case 1:return T("상점","Shop");
                 case 2:return (Palace?T("궁전","Palace"):T("관청","Office"))+
                     (homeNode==Office?T(" · 자택"," · Home"):"");
                 case 3:return T("병영","Barracks");
                 case 4:return T("주점","Inn");
                 case 5:return T("자택","Home");
                 case 6:return T("민가","Houses");
-                case 7:return T("서원","School");
+                case 7:return T("서점","Bookshop");
                 default:return T("성문","Gate");
             }
         }
@@ -161,7 +162,6 @@ namespace ThreeDragons.UI
                 if(i>0) triangles.AddRange(new[]{0,i,i+1});
             }
             fan.SetVertices(v);fan.SetTriangles(triangles,0);
-            var guardKit=Own(new LuoyangGeometry().GuardKit());
             var tint=Own(new Material(Resources.Load<Shader>("LuoyangSight")));
             for(int i=0;i<walkers.Length;i++){
                 int kind;
@@ -169,7 +169,7 @@ namespace ThreeDragons.UI
                 TavernDancer.Costume? outfit=null;
                 if(i<4){
                     origins[i]=new[]{19,20,17,0}[i]; ends[i]=new[]{2,9,21,3}[i];
-                    outfit=TavernDancer.Costume.Officer;
+                    outfit=TavernDancer.Costume.Patrol;
                     kind=0; names[i]=T("순찰병","Guard");
                     if(spy) cones[i]=Place("Sight",fan,tint);
                 } else {
@@ -195,7 +195,6 @@ namespace ThreeDragons.UI
                 walks[i]=Path(origins[i],ends[i]);
                 walkers[i]=Place(names[i],meshes[kind],costume);
                 if(outfit.HasValue)marching[i]=Equip(walkers[i],i,outfit.Value);
-                if(i<4)Place("Patrol helm and lance",guardKit,costume).SetParent(marching[i].Root,false);
                 if(walkerOfficer!=null)marching[i].CarryItem(state,walkerOfficer);
             }
             if(state!=null && !spectator) {
@@ -336,7 +335,6 @@ namespace ThreeDragons.UI
             var signs=new V[Stops.Length];
             for(int i=0;i<CityPlan.Halls.Length;i++){
                 var hall=CityPlan.Halls[i];
-                Roads[Stops[i]]=hall.Approach;
                 signs[i]=hall.Front+V.up*4.1f;
             }
             signs[8]=new V(0,6,-23);
@@ -477,8 +475,8 @@ namespace ThreeDragons.UI
                     return;
                 }
                 if(i==1){
-                    ChoiceSheet.Show(panel,L.Name(city.Def)+" 시장","원정 구매는 한 달에 한 도시만 가능합니다.",
-                        new List<(string,Action)>{("시장 방문",()=>{
+                    ChoiceSheet.Show(panel,L.Name(city.Def)+" 상점","원정 구매는 한 달에 한 도시만 가능합니다.",
+                        new List<(string,Action)>{("상점 방문",()=>{
                             if(OfficerLife.VisitMarket(state,city.Id))visit?.Invoke(CityFacility.Market);
                             else ChoiceSheet.Show(panel,"방문 불가","이미 다른 도시를 방문했거나 이동 중입니다.",new List<(string,Action)>());
                         })});

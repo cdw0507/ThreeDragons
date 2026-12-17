@@ -168,7 +168,7 @@ namespace ThreeDragons.UI
             room.Pose(keeper,0);
             var menu=UiFactory.CreateFullPanel(root,"Details",new Color(.055f,.03f,.025f,.88f));
             menu.gameObject.SetActive(false);
-            string label=venue==2?"서원 · 서적과 문관":venue==3?"자택 · 가솔 관리":"시장 · 물품 구입";
+            string label=venue==2?"서점 · 서적과 문관":venue==3?"자택 · 가솔 관리":"상점 · 물품 구입";
             Button open=null;
             open=UiFactory.CreateButton(room.panel,"Counter",label,22,UiFactory.PanelLight,
                 ()=>{open.gameObject.SetActive(false);menu.gameObject.SetActive(true);});

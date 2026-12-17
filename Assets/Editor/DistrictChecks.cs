@@ -376,7 +376,14 @@ public static class DistrictChecks
             var view=LuoyangView.Open(panel,s,city,resident,k=>{count++;last=k;});
             var type=typeof(LuoyangView);
             var localModels=(TavernDancer[])type.GetField("marching",flags).GetValue(view);
-            for(int g=0;g<4;g++)Check(localModels[g]?.Root.Find("Patrol helm and lance"),"patrol");
+            Mesh patrolMesh=null;
+            for(int g=0;g<4;g++){
+                Check(localModels[g]?.Outfit==TavernDancer.Costume.Patrol,"patrol uniform");
+                var skin=localModels[g].Root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                Check(skin && skin.sharedMesh && skin.sharedMaterial.mainTexture,"patrol skin");
+                if(g==0)patrolMesh=skin.sharedMesh;
+                Check(skin.sharedMesh==patrolMesh,"shared patrol mesh");
+            }
             var people=(CityCommoner[])type.GetField("residents",flags).GetValue(view);
             var costumes=new System.Collections.Generic.HashSet<TavernDancer.Costume>();
             for(int i=0;i<people.Length;i++){
@@ -429,6 +436,8 @@ public static class DistrictChecks
             Walk(-10,-7.6f,Vector2.down);
             Walk(-11,-10,Vector2.up);
             Check(count==2,"inn re-entry");
+            Walk(10,-2,Vector2.down);
+            Check(count==2,"shop rear wall faces palace");
             Walk(10,-10,Vector2.up);
             Check(count==3 && last==CityFacility.Market,"market");
             Walk(-12,-20,Vector2.up);

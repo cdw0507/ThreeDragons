@@ -33,7 +33,7 @@ namespace ThreeDragons.UI
         readonly Quaternion[] relaxed=new Quaternion[2];
         readonly float[] side=new float[2];
 
-        public enum Costume { Officer, GuardF, Scholar, ScholarF, Merchant, MerchantF, Citizen, CitizenF }
+        public enum Costume { Officer, GuardF, Scholar, ScholarF, Merchant, MerchantF, Citizen, CitizenF, Patrol }
         public readonly Costume Outfit;
         public static Costume ForOfficer(GameState state,Officer officer)
         {
@@ -58,7 +58,7 @@ namespace ThreeDragons.UI
             int slot=outfit==Costume.Officer?index%5:5;
             if(!pool[slot])pool[slot]=Uniform(slot);
             var figure=new TavernDancer(parent,false,pool[slot],true,layer,outfit);
-            if(slot==5 && index%RobeDyes.Length!=0){
+            if(slot==5 && outfit!=Costume.Patrol && index%RobeDyes.Length!=0){
                 var dye=new MaterialPropertyBlock();
                 dye.SetVector("_RobeDye",RobeDyes[index%RobeDyes.Length]);
                 figure.Root.GetComponentInChildren<SkinnedMeshRenderer>().SetPropertyBlock(dye);
