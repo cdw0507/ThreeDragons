@@ -186,7 +186,7 @@ namespace ThreeDragons.Core
             foreach(var item in Catalog)
             {
                 string owner=item.OriginalOwner;
-                if(owner==null || OwnerOf(s,item.Id)!=null)continue;
+                if(owner==null || s.MarketSales.ContainsKey(item.Id) || OwnerOf(s,item.Id)!=null)continue;
                 int start=s.Scenario.year;
                 if(item.Id=="chitu" && start>=200)owner="guan_yu";
                 if(item.Id=="qinggang" && start>=208)owner="zhao_yun";
@@ -201,10 +201,22 @@ namespace ThreeDragons.Core
 
         // The imperial seal is already tracked by the faction. No estate sale
         // exists yet, so a missing owner is never evidence of a consignment.
-        internal static bool AvailableForTrade(GameState s,ItemDef item)
+        internal static bool AvailableForTrade(GameState s,ItemDef item,string city=null)
         {
-            return item!=null && item.OriginalOwner==null && item.Id!="chuanguo_yuxi"
-                && OwnerOf(s,item.Id)==null;
+            if(item==null || item.Id=="chuanguo_yuxi" || OwnerOf(s,item.Id)!=null)return false;
+            return s.MarketSales.TryGetValue(item.Id,out var shop) ? shop==city : item.OriginalOwner==null;
+        }
+
+        public static bool SellItem(GameState s,string id,string city,string item)
+        {
+            if(string.IsNullOrEmpty(id) || id!=(s.IsOfficerMode?s.PlayerOfficerId:s.RulerOf(s.PlayerFactionId)?.id)
+                || !s.OfficerCity.TryGetValue(id,out var here) || here!=city || !s.Cities.ContainsKey(city)
+                || s.DeadOfficers.Contains(id) || s.PrisonerOf.ContainsKey(id) || item=="chuanguo_yuxi"
+                || ItemById(item)==null || !Owns(s,id,item) || s.MarketSales.ContainsKey(item))return false;
+            s.OfficerItems[id].Remove(item);
+            s.MarketSales[item]=city;
+            s.AddPersonalGold(id,ItemById(item).Price/2);
+            return true;
         }
 
         public static ItemDef ItemById(string id)
@@ -272,7 +284,8 @@ namespace ThreeDragons.Core
         public static bool BuyItem(GameState s, string officerId, string itemId)
         {
             ItemDef d = ItemById(itemId);
-            if (!AvailableForTrade(s,d)) return false;
+            s.OfficerCity.TryGetValue(officerId,out var here);
+            if (!AvailableForTrade(s,d,here)) return false;
             if (!s.SpendPersonalGold(officerId, d.Price)) return false;
             HashSet<string> set;
             if (!s.OfficerItems.TryGetValue(officerId, out set))
@@ -280,6 +293,7 @@ namespace ThreeDragons.Core
                 set = new HashSet<string>();
                 s.OfficerItems[officerId] = set;
             }
+            s.MarketSales.Remove(itemId);
             set.Add(itemId);
             return true;
         }
@@ -295,7 +309,7 @@ namespace ThreeDragons.Core
             ItemDef d = ItemById(itemId);
             if (d == null || string.IsNullOrEmpty(buyerId) ||
                 string.IsNullOrEmpty(recipientId) ||
-                buyerId == recipientId || !AvailableForTrade(s,d))
+                buyerId == recipientId || !AvailableForTrade(s,d,s.OfficerCity.TryGetValue(buyerId,out var city)?city:null))
                 return false;
             if (!s.SpendPersonalGold(buyerId, d.Price)) return false;
             HashSet<string> set;
@@ -304,6 +318,7 @@ namespace ThreeDragons.Core
                 set = new HashSet<string>();
                 s.OfficerItems[recipientId] = set;
             }
+            s.MarketSales.Remove(itemId);
             set.Add(itemId);
             AddAffinity(s, buyerId, recipientId, 5 + d.Price / 150);
             string buyerFaction, recipientFaction;
@@ -349,7 +364,9 @@ namespace ThreeDragons.Core
         public static List<ItemDef> MarketStock(GameState s, CityState city)
         {
             var list = new List<ItemDef>();
-            int slots = 2 + (city != null ? city.Def.importance : 1);
+            if(city!=null)foreach(var item in Catalog)
+                if(s.MarketSales.ContainsKey(item.Id) && AvailableForTrade(s,item,city.Id)) list.Add(item);
+            int slots = list.Count + 2 + (city != null ? city.Def.importance : 1);
             int seed = (city != null ? city.Id.GetHashCode() : 0) +
                        s.TurnCount * 31;
             var rng = new Random(seed);

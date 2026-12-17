@@ -142,7 +142,7 @@ namespace ThreeDragons.UI
         }
         void Update()
         {
-            if(!eye) return;
+            if(!eye || raidOpen) return;
             if(inCell){CellFrame();return;}
             if(Input.touchCount==2 && !(stick && stick.Held)){
                 float span=Vector2.Distance(Input.GetTouch(0).position,Input.GetTouch(1).position);

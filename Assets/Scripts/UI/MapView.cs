@@ -1404,6 +1404,7 @@ namespace ThreeDragons.UI
                     CityLifeView.ShowVenue(parent, _state, c,
                         kind == CityFacility.Tavern ? 1 : kind == CityFacility.Academy ? 2 : 0, refresh);
             }, spectator: !own);
+            _cityView.RaidResolved=()=>{RefreshColors();_onStateChanged?.Invoke();};
             _viewport.SetAsLastSibling();
             _mapRoot.gameObject.SetActive(false);
             if(_mainLocator)_mainLocator.transform.parent.parent.gameObject.SetActive(false);

@@ -449,7 +449,7 @@ namespace ThreeDragons.UI
             UiFactory.SetRect(sub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(164f, y), new Vector2(-16f, subHeight), true);
             y -= subHeight + 14f;
-            if (y > -164f) y = -164f;
+            y=Mathf.Min(y,MarriageSystem.CanCommand(_state,o.id)?-240f:-164f);
             UiTheme.AddDivider(_detailPanel, y + 8f);
 
             OfficerStats stats = o.stats ?? new OfficerStats();
@@ -480,7 +480,7 @@ namespace ThreeDragons.UI
             y -= skillHeight + 10f;
             y = ShowHeirTargets(o, y);
             y = ShowServantMarriageProposals(o, y);
-            ShowForcedDivorce(o, y);
+            ShowCommands(o);
         }
 
         /// <summary>
@@ -849,67 +849,54 @@ namespace ThreeDragons.UI
             return y - 32f;
         }
 
-        /// <summary>
-        /// 군주 이혼 강요: 플레이어 세력 장수의 부인(정실/측실)을
-        /// 이혼 강요해 군주의 측실로 삼는 선택지입니다. 대가로 해당
-        /// 장수는 모멸감으로 충성도가 급락하고 높은 확률로 적대
-        /// 세력으로 이반하며, 평판과 다른 장수 충성도가 떨어집니다.
-        /// 성적 묘사 없이 선택 버튼과 경고 문구만 제공합니다.
-        /// </summary>
-        private void ShowForcedDivorce(Officer officer, float y)
+        private void ShowCommands(Officer o)
         {
-            if (_state == null || officer == null) return;
-            var spouses = new List<SpouseRecord>();
-            foreach (SpouseRecord sp in MarriageSystem.SpousesOf(
-                         _state, officer.id))
-                if (MarriageSystem.CanForceDivorce(_state, sp))
-                    spouses.Add(sp);
-            if (spouses.Count == 0) return;
-
-            Text title = UiFactory.CreateText(_detailPanel,
-                "ForcedDivorceTitle",
-                L.Get("forced_divorce_title"), 17,
-                UiFactory.TextMain);
-            UiFactory.SetRect(title.rectTransform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 24f), true);
-            y -= 28f;
-            Text warning = UiFactory.CreateText(_detailPanel,
-                "ForcedDivorceWarning",
-                L.Get("forced_divorce_warning"), 14,
-                UiFactory.TextSub);
-            UiFactory.SetRect(warning.rectTransform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(16f, y), new Vector2(-16f, 40f), true);
-            y -= 44f;
-            int index = 0;
-            foreach (SpouseRecord sp in spouses)
+            if(!MarriageSystem.CanCommand(_state,o.id))return;
+            var root=_detailPanel.parent;
+            void Command(string label,int row,Action run)
             {
-                SpouseRecord captured = sp;
-                string name = MarriageSystem.SpouseDisplayName(
-                    _state, sp);
-                if (string.IsNullOrEmpty(name))
-                    name = MarriageSystem.RankName(sp.Rank);
-                Button button = UiFactory.CreateButton(_detailPanel,
-                    "ForcedDivorce_" + index,
-                    L.F("forced_divorce_button", name,
-                        MarriageSystem.RankName(sp.Rank),
-                        MarriageSystem.ForceDivorceDefectChance(
-                            _state, sp)),
-                    15, UiFactory.PanelLight, () =>
-                    {
-                        MarriageSystem.TryForceDivorce(_state,
-                            captured, new System.Random());
-                        ShowDetail(officer);
-                    });
-                UiFactory.SetRect(
-                    button.GetComponent<RectTransform>(),
-                    new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(16f, y), new Vector2(-16f, 32f),
-                    true);
-                y -= 36f;
-                index++;
+                var b=UiFactory.CreateButton(_detailPanel,label,label,16,UiFactory.PanelLight,run.Invoke);
+                var rt=(RectTransform)b.transform;
+                rt.anchorMin=rt.anchorMax=rt.pivot=Vector2.up;
+                rt.anchoredPosition=new Vector2(16,-151-row*38);
+                rt.sizeDelta=new Vector2(132,35);
             }
+            void Result(string message)
+            {
+                ShowDetail(o);
+                ChoiceSheet.Show(root,L.Name(o),string.IsNullOrEmpty(message)?"대상이나 자택 정원을 확인하세요.":message,
+                    new List<(string,Action)>());
+            }
+            var items=new List<(string,Action)>();
+            foreach(var item in OfficerLife.ItemsOf(_state,o.id))
+                if(item.Id!="chuanguo_yuxi")items.Add((item.Name,()=>
+                    ChoiceSheet.Show(root,item.Name,L.Name(o)+"의 명품을 군주에게 옮깁니다. 친밀도가 0이 되고 원한이 생깁니다.",
+                        new List<(string,Action)>{("몰수 확정",()=>Result(MarriageSystem.Confiscate(_state,o.id,item.Id)?
+                            item.Name+" 몰수 · 친밀도 0 · 원한":""))})));
+            if(items.Count>0)Command("명품 몰수",0,()=>ChoiceSheet.Show(root,L.Name(o),"몰수할 명품을 선택하세요.",items));
+            var relatives=new List<(string,Action)>();
+            void Add(SpouseRecord sp,bool daughter)
+            {
+                string name=daughter?"성인 딸 · "+MarriageSystem.DaughterDisplayName(_state,o):
+                    MarriageSystem.RankName(sp.Rank)+" · "+MarriageSystem.SpouseDisplayName(_state,sp);
+                relatives.Add((name,()=>{
+                    var roles=new List<(string,Action)>();
+                    foreach(string rank in new[]{"primary","secondary","servant"})
+                    {
+                        string label=rank=="servant"?"하인":MarriageSystem.RankName(rank);
+                        roles.Add((label,()=>ChoiceSheet.Show(root,name+" → "+label,
+                            "친밀도 0 · 원한 · 충성도 하락 · 이반 위험 "+MarriageSystem.ForceDivorceDefectChance(_state,sp)+"%"+
+                            (rank=="primary"?"\n기존 정실은 측실이 됩니다.":""),
+                            new List<(string,Action)>{("확정",()=>Result(MarriageSystem.CommandFamily(_state,sp,rank,daughter,null)))})));
+                    }
+                    ChoiceSheet.Show(root,name,L.Name(o)+"의 친밀도가 0이 되고 원한이 생깁니다. 충성도와 세력 평판도 내려갑니다.",roles);
+                }));
+            }
+            foreach(var sp in MarriageSystem.SpousesOf(_state,o.id))
+                if(MarriageSystem.CanForceDivorce(_state,sp))Add(sp,false);
+            var child=MarriageSystem.CommandDaughter(_state,o.id);
+            if(child!=null)Add(child,true);
+            if(relatives.Count>0)Command("혼인 관계",items.Count>0?1:0,()=>ChoiceSheet.Show(root,L.Name(o)+" · 혼인 관계","대상을 선택하세요.",relatives));
         }
 
         private static string ServantKey(

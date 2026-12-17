@@ -262,7 +262,8 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 52;
+        public int version = 53;
+        public List<string> marketSales = new List<string>();
         public int day=1;
         public List<Journey> journeys=new List<Journey>();
         public string captive;
@@ -691,6 +692,7 @@ namespace ThreeDragons.Core
                         since_turn = 0,
                         bond = kv.Value,
                     });
+            foreach(var sale in state.MarketSales) d.marketSales.Add(sale.Key+"|"+sale.Value);
             var assetIds = new HashSet<string>();
             foreach (string id in state.OfficerPersonalGold.Keys)
                 assetIds.Add(id);
@@ -2206,6 +2208,13 @@ namespace ThreeDragons.Core
                     state.Journeys.Add(j.Copy());
                     if(!string.IsNullOrEmpty(j.Officer))state.OfficerCity.Remove(j.Officer);
                 }
+            }
+            if(d.marketSales!=null) foreach(string entry in d.marketSales)
+            {
+                var pair=(entry??"").Split('|');
+                if(pair.Length==2 && pair[0]!="chuanguo_yuxi" && OfficerLife.ItemById(pair[0])!=null &&
+                    state.Cities.ContainsKey(pair[1]) && OfficerLife.OwnerOf(state,pair[0])==null)
+                    state.MarketSales[pair[0]]=pair[1];
             }
             OfficerLife.AssignSignatureItems(state);
             return state;

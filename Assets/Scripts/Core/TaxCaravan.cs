@@ -240,8 +240,9 @@ namespace ThreeDragons.Core
                 string.IsNullOrEmpty(actorFactionId))
                 return null;
             int privates = OfficerLife.PrivateTroopsOf(state, actor.id);
-            if (privates <= 0) return null;
-            state.RaidedTaxCaravans.Add(caravan.Id);
+            bool street=commoner && presetBattle.HasValue;
+            if (privates <= 0 && !street) return null;
+            if(!state.RaidedTaxCaravans.Add(caravan.Id) && street)return null;
 
             CityState origin;
             state.Cities.TryGetValue(caravan.OriginCityId, out origin);
@@ -283,7 +284,7 @@ namespace ThreeDragons.Core
                 Battle = battle,
                 Won = battle.AttackerWon,
                 PrivateBefore = privates,
-                PrivateAfter = presetBattle != null &&
+                PrivateAfter = street && participatingPrivate==0 ? privates : presetBattle != null &&
                         participatingPrivate > 0
                     ? Math.Max(0, privates - Math.Max(0,
                         participatingPrivate -
@@ -298,6 +299,8 @@ namespace ThreeDragons.Core
                 DiplomacyAdvisor.AtWar(state,
                     actorFactionId, caravan.FactionId);
             bool peaceful = !own && !enemy;
+            bool witnessed=street && caravan.EscortTroops>0;
+            bool penalize=own || (street?witnessed:peaceful);
             result.KillAll = killAll;
             result.Peaceful = peaceful;
             FactionState owner;
@@ -326,12 +329,12 @@ namespace ThreeDragons.Core
                     owner.Gold = Math.Max(0, owner.Gold - caravan.Gold);
                     owner.RiceDelta -= caravan.Rice / 10;
                 }
-                if (own || peaceful)
+                if (own || peaceful || witnessed)
                 {
                     // 자국·평화상태 타국 약탈: 신뢰도 하락.
                     // 단, 목격자를 모두 죽이면 목격자가 없어
                     // 신뢰도는 떨어지지 않습니다(원한·관계는 별도).
-                    if (!killAll)
+                    if (!killAll && penalize)
                     {
                         result.TrustDelta = -8;
                         state.AddTrust(actor.id, -8);
@@ -347,6 +350,7 @@ namespace ThreeDragons.Core
                         origin.Morale = Math.Max(0, origin.Morale - 8);
                     if (commoner && !own && origin != null)
                         origin.Morale = Math.Max(0, origin.Morale - 6);
+                    if(enemy)state.AddRelation(actorFactionId,caravan.FactionId,-10);
                     if (peaceful &&
                         caravan.FactionId != "Neutral")
                         state.AddRelation(actorFactionId,
@@ -395,7 +399,7 @@ namespace ThreeDragons.Core
                     : L.F("log_tax_raid_lose",
                     L.Name(actor), state.FactionName(caravan.FactionId),
                     result.PrivateBefore - result.PrivateAfter);
-                if (commoner)
+                if (commoner && (!street || witnessed))
                 {
                     // 순찰에게 지면 약탈 실패 + 소지금 전액 몰수.
                     // 소지금이 벌금(50)에 못 미치면 부족분 대신
@@ -463,7 +467,8 @@ namespace ThreeDragons.Core
                             actorFactionId, caravan.FactionId, rng);
                     }
                 }
-                if ((own || peaceful) && !result.ArrestedOwn)
+                if(street && !witnessed)result.Message=L.Name(actor)+" · 약탈 실패";
+                if (penalize && !result.ArrestedOwn)
                 {
                     // 실패하면 목격자가 남아 모두 죽이기 선택이어도
                     // 신뢰도가 떨어집니다.
@@ -557,7 +562,7 @@ namespace ThreeDragons.Core
         /// 1명 + 시민 남자 3명·여자 3명, 결정적 생성). 이미
         /// 약탈한 민간인은 제외합니다.</summary>
         public static List<CityCommoner> CityCommoners(
-            GameState state, string cityId)
+            GameState state, string cityId,int count=8)
         {
             var list = new List<CityCommoner>();
             if (state == null || string.IsNullOrEmpty(cityId))
@@ -565,7 +570,7 @@ namespace ThreeDragons.Core
             CityState cs;
             if (!state.Cities.TryGetValue(cityId, out cs) ||
                 cs == null || cs.Def == null) return list;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < count; i++)
             {
                 string id = "commoner|" + cityId + "|" +
                     state.TurnCount + "|" + i;

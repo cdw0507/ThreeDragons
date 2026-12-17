@@ -3462,27 +3462,68 @@ namespace ThreeDragons.Core
         // 관계)이 떨어지고 다른 장수 충성도도 소폭 하락합니다.
         // 성적 묘사 없이 혼인관계 수치로만 반영합니다.
 
-        public static bool CanForceDivorce(GameState state,
-            SpouseRecord spouse)
+        public static bool CanCommand(GameState s,string id)
         {
-            if (state == null || state.Data == null ||
-                spouse == null || spouse.HeirDueTurn >= 0 ||
-                string.IsNullOrEmpty(spouse.HolderOfficerId) ||
-                !state.OfficerSpouses.Contains(spouse))
-                return false;
-            Officer ruler = state.RulerOf(state.PlayerFactionId);
-            if (ruler == null ||
-                ruler.id == spouse.HolderOfficerId ||
-                ruler.id == spouse.SpouseOfficerId ||
-                state.DeadOfficers.Contains(ruler.id) ||
-                state.PrisonerOf.ContainsKey(ruler.id) ||
-                state.DeadOfficers.Contains(spouse.HolderOfficerId) ||
-                state.PrisonerOf.ContainsKey(spouse.HolderOfficerId))
-                return false;
-            string holderFaction;
-            return state.OfficerFaction.TryGetValue(
-                       spouse.HolderOfficerId, out holderFaction) &&
-                   holderFaction == state.PlayerFactionId;
+            if(s?.Data==null || string.IsNullOrEmpty(id))return false;
+            var ruler=s.RulerOf(s.PlayerFactionId);
+            return ruler!=null && (!s.IsOfficerMode || s.PlayerOfficerId==ruler.id) &&
+                id!=ruler.id && s.Data.OfficerById.ContainsKey(id) &&
+                s.OfficerFaction.TryGetValue(id,out var faction) && faction==s.PlayerFactionId &&
+                !s.DeadOfficers.Contains(ruler.id) && !s.DeadOfficers.Contains(id) &&
+                !s.PrisonerOf.ContainsKey(ruler.id) && !s.PrisonerOf.ContainsKey(id);
+        }
+
+        static void ResentCommand(GameState s,string id,string ruler)
+        {
+            OfficerLife.AddAffinity(s,ruler,id,-OfficerLife.Affinity(s,ruler,id));
+            s.AddPairGrudge(id,ruler,35);
+            s.OfficerGrudgeFaction[id]=s.PlayerFactionId;
+            s.OfficerGrudge.TryGetValue(id,out int prior);
+            s.OfficerGrudge[id]=Math.Max(60,prior);
+        }
+
+        public static bool Confiscate(GameState s,string id,string item)
+        {
+            if(!CanCommand(s,id) || item=="chuanguo_yuxi")return false;
+            var ruler=s.RulerOf(s.PlayerFactionId);
+            if(!OfficerLife.TransferItem(s,id,ruler.id,item))return false;
+            ResentCommand(s,id,ruler.id);
+            s.AddLog(L.Name(ruler)+" · "+L.Name(s.Data.OfficerById[id])+"의 "+OfficerLife.ItemById(item).Name+" 몰수 · 원한");
+            return true;
+        }
+
+        static bool EligibleRelative(GameState s,string id)
+        {
+            if(string.IsNullOrEmpty(id))return true;
+            return id!=s.RulerOf(s.PlayerFactionId).id && !s.DeadOfficers.Contains(id) &&
+                (!s.Data.OfficerById.TryGetValue(id,out var person) || s.AgeOf(person)>=18);
+        }
+
+        public static bool CanForceDivorce(GameState state, SpouseRecord spouse)
+        {
+            return spouse!=null && CanCommand(state,spouse.HolderOfficerId) &&
+                state.OfficerSpouses.Contains(spouse) && spouse.HeirDueTurn<0 &&
+                EligibleRelative(state,spouse.SpouseOfficerId);
+        }
+
+        public static SpouseRecord CommandDaughter(GameState s,string id)
+        {
+            if(!CanCommand(s,id))return null;
+            var father=s.Data.OfficerById[id];
+            if(!HasAdultDaughter(s,father))return null;
+            var child=AdultDaughterChild(s,id);
+            if(child!=null && s.TurnCount-child.BirthTurn<216)return null;
+            if(child==null && s.OfficerChildren.Exists(c=>c!=null && c.FatherOfficerId==id && c.Gender=="female"))return null;
+            string person=child!=null?child.OfficerId:FamousSpouseFor(id,"daughter")?.SpouseOfficerId;
+            if(!EligibleRelative(s,person))return null;
+            foreach(var servant in s.OfficerServants)
+                if(servant!=null && ((servant.OriginId==id && servant.Kind=="daughter") ||
+                    (!string.IsNullOrEmpty(person) && servant.OfficerId==person)))return null;
+            foreach(var sp in s.OfficerSpouses)
+                if(sp!=null && !string.IsNullOrEmpty(person) && sp.SpouseOfficerId==person)return null;
+            return new SpouseRecord{HolderOfficerId=id,OriginOfficerId=id,OriginFactionId=s.PlayerFactionId,
+                Kind="daughter",Rank="secondary",SpouseOfficerId=person??"",SinceTurn=s.TurnCount,
+                SpouseNameKo=child?.NameKo??DaughterDisplayName(s,father),SpouseNameEn=child?.NameEn??""};
         }
 
         /// <summary>이혼 강요 시 해당 장수가 이반할 확률(%).</summary>
@@ -3521,16 +3562,21 @@ namespace ThreeDragons.Core
             return best;
         }
 
-        /// <summary>
-        /// 군주 이혼 강요 실행. 부인은 군주의 측실이 되고(자녀 기록
-        /// 유지), 원래 장수는 충성도 급락·원한 기록 후 높은 확률로
-        /// 적대 세력으로 이반합니다(적대 세력이 없으면 재야로).
-        /// </summary>
-        public static string TryForceDivorce(GameState state,
-            SpouseRecord spouse, Random rng)
+        public static string TryForceDivorce(GameState state,SpouseRecord spouse,Random rng)
+            => CommandFamily(state,spouse,"secondary",false,rng);
+
+        public static string CommandFamily(GameState state,SpouseRecord spouse,string role,bool daughter,Random rng)
         {
-            if (rng == null) rng = new Random();
-            if (!CanForceDivorce(state, spouse)) return "";
+            if(spouse==null || (role!="primary" && role!="secondary" && role!="servant"))return "";
+            if(daughter)
+            {
+                var current=CommandDaughter(state,spouse.HolderOfficerId);
+                if(current==null || current.SpouseOfficerId!=spouse.SpouseOfficerId ||
+                    current.SpouseNameKo!=spouse.SpouseNameKo)return "";
+                spouse=current;
+            }
+            else if(!CanForceDivorce(state,spouse))return "";
+            if(rng==null)rng=new Random();
             Officer ruler = state.RulerOf(state.PlayerFactionId);
             string victimId = spouse.HolderOfficerId;
             Officer victim = state.Data.OfficerById[victimId];
@@ -3541,20 +3587,20 @@ namespace ThreeDragons.Core
             int defectChance = ForceDivorceDefectChance(state,
                 spouse);
 
-            // 부인을 군주의 측실로 옮깁니다(자녀 기록 유지).
-            spouse.HolderOfficerId = ruler.id;
-            spouse.Rank = "secondary";
-            spouse.ArrangedByOfficerId = ruler.id;
+            if(role=="servant" && !OfficerLife.HasRoom(state,ruler.id))return "";
+            if(role=="primary")ReplacePrimaryIfNeeded(state,ruler.id,role);
+            if(daughter)state.OfficerSpouses.Add(spouse);
+            spouse.HolderOfficerId=ruler.id;
+            spouse.Rank=role=="primary"?"primary":"secondary";
+            spouse.ArrangedByOfficerId=ruler.id;
+            if(role=="servant")ChooseHouseholdRole(state,ruler.id,null,spouse,role,rng);
 
             // 모멸감: 충성도 급락, 가문 관계·친밀도 하락, 원한 기록
             state.AddLoyalty(victimId, -45);
             state.OfficerFamilyBond[victimId] =
                 Math.Max(-100, Math.Min(100,
                     SpyStakeDuel.FamilyBondOf(state, victimId) - 40));
-            OfficerLife.AddAffinity(state, ruler.id, victimId, -50);
-            state.OfficerGrudgeFaction[victimId] =
-                state.PlayerFactionId;
-            state.OfficerGrudge[victimId] = 60;
+            ResentCommand(state,victimId,ruler.id);
 
             // 세력 내 평판: 다른 장수 충성도 소폭 하락, 타 세력
             // 관계 하락
@@ -3573,9 +3619,8 @@ namespace ThreeDragons.Core
                     state.AddRelation(state.PlayerFactionId, kv.Key,
                         -5);
 
-            string msg = L.F("forced_divorce_done",
-                L.Name(ruler), L.Name(victim), womanName,
-                RankName(oldRank));
+            string msg=L.Name(victim)+"의 "+(daughter?"성인 딸":RankName(oldRank))+" "+womanName+
+                " → "+L.Name(ruler)+"의 "+(role=="servant"?"하인":RankName(role))+" · 친밀도 0 · 원한";
             if (rng.Next(100) < defectChance)
             {
                 FactionState pf = state.PlayerFaction;

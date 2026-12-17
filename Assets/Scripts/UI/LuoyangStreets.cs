@@ -101,7 +101,7 @@ namespace ThreeDragons.UI
         void PreparePeople(Mesh[] meshes, Material costume)
         {
             var officers=state==null?new List<Officer>():state.OfficersIn(city.Id);
-            var locals=state==null?new List<CityCommoner>():TaxCaravanSystem.CityCommoners(state,city.Id);
+            var locals=state==null?new List<CityCommoner>():TaxCaravanSystem.CityCommoners(state,city.Id,20);
             int officerIndex=0, localIndex=0;
             var fan=Own(new Mesh());
             var v=new List<V>{V.zero};
@@ -128,6 +128,7 @@ namespace ThreeDragons.UI
                         ends[i]=i%3==0?HomeLot:Inn;
                     } else {
                         var person=localIndex<locals.Count?locals[localIndex++]:null;
+                        residents[i]=person;
                         kind=(person!=null?person.IsMerchant:i%3==0)?3:i%2==0?4:2;
                         names[i]=person!=null?(L.IsEnglish?person.NameEn:person.NameKo):
                             kind==3?T("상인","Trader"):T("주민","Resident");
@@ -313,14 +314,73 @@ namespace ThreeDragons.UI
         public void OnPointerClick(PointerEventData e)
         {
             if(inCell){CellTap(e);return;}
-            if(!pawn || e.dragging || Input.touchCount>1 || (e.position-e.pressPosition).sqrMagnitude>100) return;
+            if(raidOpen || e.dragging || Input.touchCount>1 || (e.position-e.pressPosition).sqrMagnitude>100) return;
             if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(panel,e.position,e.pressEventCamera,out var local))return;
+            if(!spy && state!=null && TryResident(local))return;
+            if(!pawn)return;
             float best=float.MaxValue;int node=0;
             for(int i=0;i<Roads.Length;i++){
                 float d=Vector2.Distance(ScreenPoint(Roads[i]),local);
                 if(d<best){best=d;node=i;}
             }
             Go(node);
+        }
+
+        readonly CityCommoner[] residents=new CityCommoner[24];
+        public Action RaidResolved;
+        bool raidOpen;
+
+        bool TryResident(Vector2 point)
+        {
+            int index=-1;
+            float best=24;
+            for(int i=4;i<residents.Length;i++)
+            {
+                if(residents[i]==null || !walkers[i].gameObject.activeSelf)continue;
+                var foot=ScreenPoint(walkers[i].localPosition);
+                var head=ScreenPoint(walkers[i].localPosition+V.up*1.7f);
+                float d=Vector2.Distance(point,new Vector2(foot.x,Mathf.Clamp(point.y,foot.y,head.y)));
+                if(d<best){index=i;best=d;}
+            }
+            if(index<0)return false;
+            var person=residents[index];
+            var actor=TaxCaravanSystem.RaidActor(state);
+            if(actor==null || state.PrisonerOf.ContainsKey(actor.id) || state.DeadOfficers.Contains(actor.id))return false;
+            int patrol=0;
+            for(int i=0;i<4;i++)
+                if(walkers[i].gameObject.activeSelf &&
+                    V.Distance(walkers[i].localPosition,walkers[index].localPosition)<4)patrol++;
+            bool own=city.OwnerFactionId==state.PlayerFactionId;
+            string warning=own?"자국 · 신뢰도와 민심이 내려갑니다.":patrol>0?"발각 시 신뢰도가 내려가며 패배하면 소지금을 잃습니다.":"발각되지 않아 신뢰도가 유지됩니다.";
+            var choices=new List<(string,Action)>();
+            if(state.RaidedTaxCaravans.Contains(person.Id))warning="이번 달에는 이미 약탈한 대상입니다.";
+            else if(patrol>=2)warning="경비가 삼엄합니다. 순찰병이 지나간 뒤 다시 시도하세요.";
+            else choices.Add(("약탈 · 일기토",()=>StreetDuel(actor,person,patrol)));
+            raidOpen=true;
+            ChoiceSheet.Show(panel,(person.IsMerchant?"상인":"시민")+" · "+names[index],
+                L.Name(actor)+"   /   대상 소지금 "+person.Gold+"   /   주변 순찰병 "+patrol+"명\n"+warning,choices,0,()=>raidOpen=false);
+            return true;
+        }
+
+        void StreetDuel(Officer actor,CityCommoner person,int patrol)
+        {
+            int troops=Math.Min(100,OfficerLife.PrivateTroopsOf(state,actor.id)/100);
+            var opponent=new Officer{id="tax_merchant_"+person.Id,name_ko=person.NameKo,name_en=person.NameEn,
+                stats=new OfficerStats{might=30+city.Security/4,leadership=35+city.Security/3,intelligence=55,politics=60,charm=50}};
+            BattleScreenView.Show(panel,new ManualBattleSetup{
+                State=state,CityName=L.Name(city.Def),Attacker=actor,Defender=opponent,DuelOnly=true,
+                AttackerTroops=1+troops,DefenderTroops=1+patrol,
+                DuelAttackerSoldiers=troops,DuelDefenderSoldiers=patrol,StreetRaid=true,
+                OnComplete=battle=>{
+                    int before=city.Morale;
+                    var result=TaxCaravanSystem.RaidCommonerManual(state,person,patrol,battle,troops,rng);
+                    if(result==null){raidOpen=false;return;}
+                    RaidResolved?.Invoke();
+                    ChoiceSheet.Show(panel,result.Won?"약탈 성공":"약탈 실패",
+                        result.Message+"\n신뢰도 "+result.TrustDelta+"   ·   민심 "+(city.Morale-before),
+                        new List<(string,Action)>(),0,()=>raidOpen=false);
+                }
+            });
         }
 
         void Act()

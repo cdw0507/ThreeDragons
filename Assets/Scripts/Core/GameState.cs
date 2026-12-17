@@ -252,6 +252,7 @@ namespace ThreeDragons.Core
         public Dictionary<string, string> OfficerMeritFaction =
             new Dictionary<string, string>();
         // 명품 보유 / 장수 간 친밀도 / 실제 방문 상태 / 능력치 경험치·성장
+        public readonly Dictionary<string,string> MarketSales = new Dictionary<string,string>();
         public Dictionary<string, HashSet<string>> OfficerItems =
             new Dictionary<string, HashSet<string>>();
         public Dictionary<string, int> OfficerAffinity =

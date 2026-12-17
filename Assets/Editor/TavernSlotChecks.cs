@@ -94,6 +94,72 @@ public static class TavernSlotChecks
         public override int Next(int maxValue)=>0;
     }
 
+    static void CheckOrdersAndRaids()
+    {
+        GameState Reload(GameState source)=>SaveGame.Restore(source.Data,
+            JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(source))));
+        var s=DistrictChecks.Fixture();
+        string ruler=s.RulerOf(s.PlayerFactionId).id;
+        string city=s.OfficerCity[ruler];
+        const string v="lu_bu", item="fangtian";
+        s.OfficerFaction[v]=s.PlayerFactionId;
+        s.PlayerOfficerId=v;
+        Check(!MarriageSystem.Confiscate(s,v,item),"non ruler");
+        s.PlayerOfficerId=ruler;
+        OfficerLife.AddAffinity(s,ruler,v,150);
+        Check(MarriageSystem.Confiscate(s,v,item) && OfficerLife.Owns(s,ruler,item),"confiscate");
+        int gold=s.PersonalGoldOf(ruler);
+        Check(OfficerLife.SellItem(s,ruler,city,item) && !OfficerLife.SellItem(s,ruler,city,item)
+            && s.PersonalGoldOf(ruler)==gold+OfficerLife.ItemById(item).Price/2,"sale once");
+        s=Reload(s);
+        Check(s.PairGrudgeOf(v,ruler)>=35 && OfficerLife.Affinity(s,ruler,v)==0,"saved resentment");
+        foreach(var c in s.Cities.Values)
+            Check(OfficerLife.MarketStock(s,c).Exists(i=>i.Id==item)==(city==c.Id),"local resale");
+        s.AddPersonalGold(ruler,5000);
+        Check(OfficerLife.BuyItem(s,ruler,item) && !s.MarketSales.ContainsKey(item) &&
+            OfficerLife.Owns(Reload(s),ruler,item),"buy back");
+        foreach(var role in new[]{"primary","secondary","servant"})
+        {
+            s=DistrictChecks.Fixture();
+            s.OfficerFaction[v]=s.PlayerFactionId;
+            var sp=new SpouseRecord{HolderOfficerId=v,Kind="wife",Rank="primary",SpouseNameKo="초선"};
+            s.OfficerSpouses.Add(sp);
+            Check(MarriageSystem.CommandFamily(s,sp,role,false,new System.Random(2))!="","family command");
+            s=Reload(s);
+            Check(s.PairGrudgeOf(v,ruler)>=35 && (role=="servant"?
+                s.OfficerServants.Exists(a=>a.HolderOfficerId==ruler && a.NameKo=="초선"):
+                s.OfficerSpouses.Exists(a=>a.HolderOfficerId==ruler && a.Rank==role && a.SpouseNameKo=="초선")),"saved "+role);
+        }
+        s=DistrictChecks.Fixture();
+        s.OfficerFaction[v]=s.PlayerFactionId;
+        var daughter=new ChildRecord{FatherOfficerId=v,NameKo="테스트",Gender="female",BirthTurn=s.TurnCount-215};
+        s.OfficerChildren.Add(daughter);
+        Check(MarriageSystem.CommandDaughter(s,v)==null,"age below eighteen");
+        daughter.BirthTurn--;
+        var adult=MarriageSystem.CommandDaughter(s,v);
+        Check(adult!=null && MarriageSystem.CommandFamily(s,adult,"secondary",true,new System.Random(1))!="" &&
+            MarriageSystem.CommandFamily(s,adult,"primary",true,null)=="","adult daughter only once");
+        foreach(string owner in new[]{s.PlayerFactionId,"Neutral","CaoCao"})
+        foreach(bool won in new[]{true,false})
+        foreach(int guards in new[]{0,1})
+        {
+            s=DistrictChecks.Fixture();
+            var town=s.Cities[city];
+            town.OwnerFactionId=owner;
+            town.Morale=80;
+            int trust=s.TrustOf(ruler);
+            s.AddPersonalGold(ruler,100);
+            int purse=s.PersonalGoldOf(ruler);
+            var person=TaxCaravanSystem.CityCommoners(s,city)[0];
+            var result=TaxCaravanSystem.RaidCommonerManual(s,person,guards,
+                new BattleResult{AttackerWon=won,AttackerHpRatio=1},0,new System.Random(1));
+            if(!won)Check(s.PersonalGoldOf(ruler)==(guards==0?purse:0),"patrol confiscation");
+            bool own=owner==s.PlayerFactionId;
+            Check(result!=null && (s.TrustOf(ruler)<trust)==(own||guards>0) && (!own || town.Morale<80),
+                "raid "+owner+" "+won+" "+guards);
+        }
+    }
+
     static void CheckSignatureItems()
     {
         var state=DistrictChecks.Fixture();
@@ -400,6 +466,7 @@ public static class TavernSlotChecks
             Check(Mathf.Approximately(Window("BattleScreenView","DuelWindow",stat),.2f+.002f*stat),"might window");
         }
         CheckSignatureItems();
+        CheckOrdersAndRaids();
         CheckReading();
         CheckManager();
         CheckPledge();

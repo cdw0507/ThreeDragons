@@ -191,6 +191,26 @@ namespace ThreeDragons.UI
                 }, 540f);
         }
 
+        int stockPage;
+
+        void SellMenu(string id)
+        {
+            var choices=new List<(string,Action)>();
+            foreach(var item in OfficerLife.ItemsOf(_state,id))
+            {
+                if(item.Id=="chuanguo_yuxi")continue;
+                choices.Add((item.Name+"   ·   금 "+item.Price/2,()=>
+                    ChoiceSheet.Show(transform,item.Name,"판매 후 이 도시에서 금 "+item.Price+"에 다시 살 수 있습니다.",
+                        new List<(string,Action)>{("금 "+item.Price/2+"에 판매",()=>{
+                            bool sold=OfficerLife.SellItem(_state,id,_cs.Id,item.Id);
+                            stockPage=0;
+                            Refresh();
+                            if(!sold)_status.text="소유자와 위치를 확인하세요.";
+                        })})));
+            }
+            ChoiceSheet.Show(transform,"명품 판매",choices.Count==0?"판매할 명품이 없습니다.":"매입가는 정가의 절반입니다.",choices);
+        }
+
         private void RefreshMarket()
         {
             var own = OwnOfficersHere();
@@ -249,7 +269,20 @@ namespace ThreeDragons.UI
                 _rows.Add(giftCycle.gameObject);
                 y -= 52f;
             }
-            foreach (ItemDef item in OfficerLife.MarketStock(_state, _cs))
+            string seller=_state.IsOfficerMode?_state.PlayerOfficerId:_state.RulerOf(_state.PlayerFactionId)?.id;
+            void Header(string label,int x,Action click)
+            {
+                var button=UiFactory.CreateButton(_listRoot,label,label,16,UiFactory.PanelLight,click.Invoke);
+                Place((RectTransform)button.transform,x,316,150,40);
+                _rows.Add(button.gameObject);
+            }
+            if(seller!=null && _state.OfficerCity.TryGetValue(seller,out var location) && location==_cs.Id)
+                Header("내 명품 판매",445,()=>SellMenu(seller));
+            var stock=OfficerLife.MarketStock(_state,_cs);
+            int pages=Math.Max(1,(stock.Count+4)/5);
+            stockPage=Math.Min(stockPage,pages-1);
+            if(pages>1) Header($"다음  {stockPage+1} / {pages}",275,()=>{ stockPage=(stockPage+1)%pages; Refresh(); });
+            foreach (ItemDef item in stock.GetRange(stockPage*5,Math.Min(5,stock.Count-stockPage*5)))
             {
                 ItemDef captured = item;
                 float capturedY = y;

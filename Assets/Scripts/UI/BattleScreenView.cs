@@ -27,6 +27,7 @@ namespace ThreeDragons.UI
         // 도시 백성 약탈 등: 부대 지휘 없이 일기토 화면으로
         // 바로 시작하고 일기토 승부로 곧장 정산합니다.
         public bool DuelOnly;
+        public bool StreetRaid;
         // 관전: 공격측도 AI가 조작(다른 장수 약탈 일기토 보기)
         public bool Spectate;
         // 일기토 병졸 풀 정확 규모(0이면 병력 비례 자동).
@@ -937,6 +938,11 @@ namespace ThreeDragons.UI
                 ? Math.Max(1, Math.Min(100,
                     _setup.DuelDefenderSoldiers))
                 : SoldierPoolSize(_setup.DefenderTroops);
+            if(_setup.StreetRaid)
+            {
+                _soldierPoolAtkTotal=_setup.DuelAttackerSoldiers;
+                _soldierPoolDefTotal=_setup.DuelDefenderSoldiers;
+            }
             if (retreat)
             {
                 // 후퇴전: 추격측 병졸이 대거 쫓아오고 후퇴측은 소수 호위
@@ -3517,6 +3523,8 @@ namespace ThreeDragons.UI
             if (attackerWon) defRemaining = 0;
             else atkRemaining = Math.Min(atkRemaining,
                 _setup.AttackerTroops);
+            if(_setup.StreetRaid)
+                atkRemaining=Math.Min(_setup.DuelAttackerSoldiers,_soldierPoolAtk+ActiveMobs(true));
             BattleResult r = new BattleResult
             {
                 AttackerWon = attackerWon,
