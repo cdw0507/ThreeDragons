@@ -85,8 +85,10 @@ namespace ThreeDragons.UI
             int robe=dance?Wine:Silk;
             switch(part){
                 case "Pavilion":
-                    Box(0,-.08f,0,12,.08f,10,0x461f22);
-                    for(int i=-10;i<=10;i++)Box(i*.49f,-.02f,0,.483f,.02f,7,0x784032,i%2==0?1:.87f);
+                    // Keep the backing below the planks to prevent depth fighting during zoom.
+                    const float plankThickness=.02f;
+                    Box(0,-.08f-plankThickness,0,12,.08f,10,0x461f22);
+                    for(int i=-10;i<=10;i++)Box(i*.49f,-plankThickness,0,.483f,plankThickness,7,0x784032,i%2==0?1:.87f);
                     Round(0,.002f,0,1.54f,0,0,0x9f432d,1,48);
                     foreach(float r in new[]{1.48f,1.41f,1.2f,.54f})Round(0,.006f,0,r,r-.019f,0,Gold,1,48);
                     Box(0,0,3.18f,12,5,.15f,0x132039);
