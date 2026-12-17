@@ -422,7 +422,7 @@ namespace ThreeDragons.Core
         {
             var available = new List<ItemDef>();
             foreach (ItemDef d in OfficerLife.Catalog)
-                if (OfficerLife.OwnerOf(s, d.Id) == null)
+                if (OfficerLife.AvailableForTrade(s,d))
                     available.Add(d);
             if (available.Count == 0) return null;
             ItemDef item = available[rng.Next(available.Count)];

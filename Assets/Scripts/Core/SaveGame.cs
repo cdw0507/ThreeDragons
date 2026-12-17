@@ -2207,6 +2207,7 @@ namespace ThreeDragons.Core
                     if(!string.IsNullOrEmpty(j.Officer))state.OfficerCity.Remove(j.Officer);
                 }
             }
+            OfficerLife.AssignSignatureItems(state);
             return state;
         }
     }

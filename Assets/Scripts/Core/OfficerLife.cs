@@ -15,6 +15,7 @@ namespace ThreeDragons.Core
         public string Id;
         public string NameKo;
         public string NameEn;
+        public string OriginalOwner; // 고유 장비는 미등장·사망 상태라도 일반 재고가 아니다.
         public string Kind; // weapon / horse / treasure / book(명품 서적)
         public int Price;
         public string Stat; // might/intelligence/politics/charm/leadership or ""
@@ -150,33 +151,61 @@ namespace ThreeDragons.Core
 
         public static readonly ItemDef[] Catalog =
         {
-            new ItemDef { Id="qinglong", NameKo="청룡언월도", NameEn="Green Dragon Crescent Blade", Kind="weapon", Price=900, Stat="might", Bonus=6 },
-            new ItemDef { Id="zhangba", NameKo="장팔사모", NameEn="Serpent Spear", Kind="weapon", Price=850, Stat="might", Bonus=5 },
-            new ItemDef { Id="fangtian", NameKo="방천화극", NameEn="Sky Piercer", Kind="weapon", Price=950, Stat="might", Bonus=7 },
-            new ItemDef { Id="shuanggu", NameKo="쌍고검", NameEn="Twin Swords", Kind="weapon", Price=700, Stat="might", Bonus=4 },
-            new ItemDef { Id="yitian", NameKo="의천검", NameEn="Sword of Heaven", Kind="weapon", Price=800, Stat="might", Bonus=5 },
-            new ItemDef { Id="qinggang", NameKo="청강검", NameEn="Qinggang Sword", Kind="weapon", Price=750, Stat="might", Bonus=5 },
-            new ItemDef { Id="longdan", NameKo="용담창", NameEn="Dragon Spear", Kind="weapon", Price=820, Stat="might", Bonus=5 },
-            new ItemDef { Id="tietai", NameKo="철태궁", NameEn="Iron Bow", Kind="weapon", Price=780, Stat="might", Bonus=5 },
-            new ItemDef { Id="hudou", NameKo="호두창", NameEn="Tiger Spear", Kind="weapon", Price=800, Stat="might", Bonus=5 },
-            new ItemDef { Id="chitu", NameKo="적토마", NameEn="Red Hare", Kind="horse", Price=1200, Stat="", Bonus=0 },
-            new ItemDef { Id="jueying", NameKo="절영", NameEn="Shadowless", Kind="horse", Price=900, Stat="", Bonus=0 },
-            new ItemDef { Id="dilu", NameKo="적로", NameEn="Dilu", Kind="horse", Price=850, Stat="", Bonus=0 },
-            new ItemDef { Id="zhaohuang", NameKo="조황비전", NameEn="Zhaohuang Feidian", Kind="horse", Price=880, Stat="", Bonus=0 },
+            new ItemDef { Id="qinglong", OriginalOwner="guan_yu", NameKo="청룡언월도", NameEn="Green Dragon Crescent Blade", Kind="weapon", Price=900, Stat="might", Bonus=6 },
+            new ItemDef { Id="zhangba", OriginalOwner="zhang_fei", NameKo="장팔사모", NameEn="Serpent Spear", Kind="weapon", Price=850, Stat="might", Bonus=5 },
+            new ItemDef { Id="fangtian", OriginalOwner="lu_bu", NameKo="방천화극", NameEn="Sky Piercer", Kind="weapon", Price=950, Stat="might", Bonus=7 },
+            new ItemDef { Id="shuanggu", OriginalOwner="liu_bei", NameKo="쌍고검", NameEn="Twin Swords", Kind="weapon", Price=700, Stat="might", Bonus=4 },
+            new ItemDef { Id="yitian", OriginalOwner="cao_cao", NameKo="의천검", NameEn="Sword of Heaven", Kind="weapon", Price=800, Stat="might", Bonus=5 },
+            new ItemDef { Id="qinggang", OriginalOwner="cao_cao", NameKo="청강검", NameEn="Qinggang Sword", Kind="weapon", Price=750, Stat="might", Bonus=5 },
+            new ItemDef { Id="longdan", OriginalOwner="zhao_yun", NameKo="용담창", NameEn="Dragon Spear", Kind="weapon", Price=820, Stat="might", Bonus=5 },
+            new ItemDef { Id="tietai", OriginalOwner="huang_zhong", NameKo="철태궁", NameEn="Iron Bow", Kind="weapon", Price=780, Stat="might", Bonus=5 },
+            new ItemDef { Id="hudou", OriginalOwner="ma_chao", NameKo="호두창", NameEn="Tiger Spear", Kind="weapon", Price=800, Stat="might", Bonus=5 },
+            new ItemDef { Id="chitu", OriginalOwner="lu_bu", NameKo="적토마", NameEn="Red Hare", Kind="horse", Price=1200, Stat="", Bonus=0 },
+            new ItemDef { Id="jueying", OriginalOwner="cao_cao", NameKo="절영", NameEn="Shadowless", Kind="horse", Price=900, Stat="", Bonus=0 },
+            new ItemDef { Id="dilu", OriginalOwner="liu_bei", NameKo="적로", NameEn="Dilu", Kind="horse", Price=850, Stat="", Bonus=0 },
+            new ItemDef { Id="zhaohuang", OriginalOwner="cao_cao", NameKo="조황비전", NameEn="Zhaohuang Feidian", Kind="horse", Price=880, Stat="", Bonus=0 },
             new ItemDef { Id="sunzi", NameKo="손자병법 진본", NameEn="Art of War (Authentic Manuscript)", Kind="book", Price=1800, Stat="intelligence", Bonus=5 },
             new ItemDef { Id="gushu", NameKo="춘추좌전 진본", NameEn="Zuo Tradition (Authentic Manuscript)", Kind="book", Price=1500, Stat="politics", Bonus=5 },
             new ItemDef { Id="baoyu", NameKo="보옥", NameEn="Precious Jade", Kind="treasure", Price=500, Stat="charm", Bonus=5 },
             new ItemDef { Id="mingjia", NameKo="명갑", NameEn="Famous Armor", Kind="treasure", Price=550, Stat="leadership", Bonus=5 },
-            new ItemDef { Id="guding", NameKo="고정도", NameEn="Guding Blade", Kind="weapon", Price=720, Stat="might", Bonus=5 },
-            new ItemDef { Id="sanjian", NameKo="삼첨양인창", NameEn="Three-Pointed Spear", Kind="weapon", Price=760, Stat="might", Bonus=5 },
-            new ItemDef { Id="wancheng", NameKo="완성마", NameEn="Wancheng Horse", Kind="horse", Price=820, Stat="", Bonus=0 },
-            new ItemDef { Id="baima", NameKo="백마", NameEn="White Horse", Kind="horse", Price=760, Stat="", Bonus=0 },
+            new ItemDef { Id="guding", OriginalOwner="sun_jian", NameKo="고정도", NameEn="Guding Blade", Kind="weapon", Price=720, Stat="might", Bonus=5 },
+            new ItemDef { Id="sanjian", OriginalOwner="ji_ling", NameKo="삼첨양인창", NameEn="Three-Pointed Spear", Kind="weapon", Price=760, Stat="might", Bonus=5 },
+            new ItemDef { Id="wancheng", OriginalOwner="zhang_xiu", NameKo="완성마", NameEn="Wancheng Horse", Kind="horse", Price=820, Stat="", Bonus=0 },
+            new ItemDef { Id="baima", OriginalOwner="gongsun_zan", NameKo="백마", NameEn="White Horse", Kind="horse", Price=760, Stat="", Bonus=0 },
             new ItemDef { Id="chuanguo_yuxi", NameKo="전구옥새", NameEn="Imperial Seal of Transmission", Kind="treasure", Price=99999, Stat="charm", Bonus=10 },
             new ItemDef { Id="yuxi", NameKo="옥새 모조품", NameEn="Imperial Seal Replica", Kind="treasure", Price=650, Stat="charm", Bonus=6 },
             new ItemDef { Id="bingfa", NameKo="육도삼략 진본", NameEn="Six Secret Teachings (Authentic Manuscript)", Kind="book", Price=1700, Stat="leadership", Bonus=6 },
             new ItemDef { Id="nongshu", NameKo="범승지서 진본", NameEn="Fan Shengzhi Shu (Authentic Manuscript)", Kind="book", Price=1400, Stat="politics", Bonus=4 },
             new ItemDef { Id="yinyang", NameKo="음양서 진본", NameEn="Book of Yin and Yang (Authentic Manuscript)", Kind="book", Price=1600, Stat="intelligence", Bonus=6 },
         };
+
+        // Run after scenario setup or after all saved inventories have loaded.
+        // A transfer, gift or collateral payment in an existing save takes priority.
+        internal static void AssignSignatureItems(GameState s)
+        {
+            foreach(var item in Catalog)
+            {
+                string owner=item.OriginalOwner;
+                if(owner==null || OwnerOf(s,item.Id)!=null)continue;
+                int start=s.Scenario.year;
+                if(item.Id=="chitu" && start>=200)owner="guan_yu";
+                if(item.Id=="qinggang" && start>=208)owner="zhao_yun";
+                if(item.Id=="guding" && start>=200)owner=start==200?"sun_ce":"sun_quan";
+                if(!s.Data.OfficerById.TryGetValue(owner,out var officer) ||
+                    !GameState.IsAliveIn(officer,start) || s.DeadOfficers.Contains(owner))continue;
+                if(!s.OfficerItems.TryGetValue(owner,out var items))
+                    s.OfficerItems[owner]=items=new HashSet<string>();
+                items.Add(item.Id);
+            }
+        }
+
+        // The imperial seal is already tracked by the faction. No estate sale
+        // exists yet, so a missing owner is never evidence of a consignment.
+        internal static bool AvailableForTrade(GameState s,ItemDef item)
+        {
+            return item!=null && item.OriginalOwner==null && item.Id!="chuanguo_yuxi"
+                && OwnerOf(s,item.Id)==null;
+        }
 
         public static ItemDef ItemById(string id)
         {
@@ -243,7 +272,7 @@ namespace ThreeDragons.Core
         public static bool BuyItem(GameState s, string officerId, string itemId)
         {
             ItemDef d = ItemById(itemId);
-            if (d == null || OwnerOf(s, itemId) != null) return false;
+            if (!AvailableForTrade(s,d)) return false;
             if (!s.SpendPersonalGold(officerId, d.Price)) return false;
             HashSet<string> set;
             if (!s.OfficerItems.TryGetValue(officerId, out set))
@@ -266,7 +295,7 @@ namespace ThreeDragons.Core
             ItemDef d = ItemById(itemId);
             if (d == null || string.IsNullOrEmpty(buyerId) ||
                 string.IsNullOrEmpty(recipientId) ||
-                buyerId == recipientId || OwnerOf(s, itemId) != null)
+                buyerId == recipientId || !AvailableForTrade(s,d))
                 return false;
             if (!s.SpendPersonalGold(buyerId, d.Price)) return false;
             HashSet<string> set;
@@ -331,7 +360,7 @@ namespace ThreeDragons.Core
             bool bookOnShelf = city != null &&
                 city.Def.importance >= 5 && rng.Next(4) == 0;
             foreach (ItemDef d in Catalog)
-                if (OwnerOf(s, d.Id) == null &&
+                if (AvailableForTrade(s,d) &&
                     (d.Kind != "book" || bookOnShelf)) pool.Add(d);
             bool bookListed = false;
             while (list.Count < slots && pool.Count > 0)
@@ -1306,7 +1335,7 @@ namespace ThreeDragons.Core
                 foreach (ItemDef d in Catalog)
                     // 명품 서적은 비싸고 희귀해 AI도 여유 자금이
                     // 크게 남을 때만 드물게 노립니다.
-                    if (OwnerOf(s, d.Id) == null && d.Price <= gold &&
+                    if (AvailableForTrade(s,d) && d.Price <= gold &&
                         (d.Kind != "book" ||
                          (gold >= d.Price + 500 &&
                           rng.NextDouble() < 0.1)))

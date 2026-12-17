@@ -94,6 +94,40 @@ public static class TavernSlotChecks
         public override int Next(int maxValue)=>0;
     }
 
+    static void CheckSignatureItems()
+    {
+        var state=DistrictChecks.Fixture();
+        foreach(var scenario in state.Data.Scenarios){
+            var branch=GameState.Create(state.Data,scenario,scenario.factions[0].id);
+            for(int month=0;month<12;month++){
+                branch.TurnCount=month;
+                foreach(var city in branch.Cities.Values)
+                    foreach(var item in OfficerLife.MarketStock(branch,city))
+                        Check(item.OriginalOwner==null && item.Id!="chuanguo_yuxi" &&
+                            OfficerLife.OwnerOf(branch,item.Id)==null,"reserved stock "+item.Id);
+            }
+        }
+        const string buyer="dong_zhuo";
+        state.OfficerPersonalGold[buyer]=200000;
+        Check(OfficerLife.Owns(state,"lu_bu","fangtian") &&
+            OfficerLife.Owns(state,"zhang_fei","zhangba") &&
+            OfficerLife.Owns(state,"guan_yu","qinglong"),"original weapons");
+        Check(OfficerLife.TransferItem(state,"lu_bu",buyer,"fangtian"),"legitimate transfer");
+        state.OfficerItems["zhang_fei"].Remove("zhangba");
+        state.OfficerItems["guan_yu"].Remove("qinglong");
+        state.DeadOfficers.Add("guan_yu");
+        var loaded=SaveGame.Restore(state.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(state))));
+        Check(OfficerLife.Owns(loaded,buyer,"fangtian") && !OfficerLife.Owns(loaded,"lu_bu","fangtian"),"keep saved owner");
+        Check(OfficerLife.Owns(loaded,"zhang_fei","zhangba"),"repair legacy inventory");
+        Check(OfficerLife.OwnerOf(loaded,"qinglong")==null,"no automatic estate transfer");
+        int gold=loaded.PersonalGoldOf(buyer);
+        foreach(string id in new[]{"fangtian","zhangba","qinglong","chuanguo_yuxi"}){
+            Check(!OfficerLife.BuyItem(loaded,buyer,id) && !OfficerLife.BuyGift(loaded,buyer,"lu_bu",id),"purchase blocked "+id);
+        }
+        Check(loaded.PersonalGoldOf(buyer)==gold && OfficerLife.BuyItem(loaded,buyer,"baoyu"),"ordinary sale");
+        Debug.Log("Signature item checks OK");
+    }
+
     static void CheckReading()
     {
         var s=DistrictChecks.Fixture();
@@ -365,6 +399,7 @@ public static class TavernSlotChecks
             Check(Mathf.Approximately(Window("SpinControl","Duration",stat),.9f+.012f*stat),"intelligence window");
             Check(Mathf.Approximately(Window("BattleScreenView","DuelWindow",stat),.2f+.002f*stat),"might window");
         }
+        CheckSignatureItems();
         CheckReading();
         CheckManager();
         CheckPledge();

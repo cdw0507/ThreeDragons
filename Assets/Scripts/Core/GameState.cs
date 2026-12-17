@@ -759,6 +759,7 @@ namespace ThreeDragons.Core
             if (s.Factions.TryGetValue("YuanShu", out yuanShu))
                 yuanShu.HasImperialSeal = true;
             s.AssignOfficers();
+            OfficerLife.AssignSignatureItems(s);
             // AI 세력은 군사/모사를 자동 등록합니다. 플레이어는 외교
             // 패널에서 직접 등록해야 보너스가 붙습니다.
             foreach (FactionState f in s.Factions.Values)

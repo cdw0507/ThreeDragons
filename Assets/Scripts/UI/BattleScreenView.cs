@@ -1867,31 +1867,21 @@ namespace ThreeDragons.UI
         /// </summary>
         private WeaponVisual WeaponVisualFor(Officer officer)
         {
-            string id = officer != null ? officer.id : "";
-            // 시장에서 산 명품 무기가 있으면 그 무기로 반영
-            if (_setup != null && _setup.State != null && officer != null)
+            var owned = officer!=null && _setup?.State!=null
+                ? OfficerLife.WeaponOf(_setup.State,officer.id) : null;
+            switch (owned?.Id)
             {
-                ItemDef owned = OfficerLife.WeaponOf(_setup.State,
-                    officer.id);
-                if (owned != null)
-                    return new WeaponVisual
-                    {
-                        Name = owned.Name,
-                        Color = new Color(0.95f, 0.80f, 0.30f),
-                        Length = 84f + owned.Bonus * 2f,
-                    };
-            }
-            switch (id)
-            {
-                case "guan_yu": return new WeaponVisual { Name = "청룡언월도", Color = new Color(0.2f, 0.8f, 0.4f), Length = 86f };
-                case "zhang_fei": return new WeaponVisual { Name = "장팔사모", Color = new Color(0.15f, 0.15f, 0.15f), Length = 92f };
-                case "lu_bu": return new WeaponVisual { Name = "방천화극", Color = new Color(0.9f, 0.25f, 0.2f), Length = 90f };
-                case "liu_bei": return new WeaponVisual { Name = "쌍고검", Color = new Color(0.9f, 0.9f, 0.95f), Length = 58f };
-                case "cao_cao": return new WeaponVisual { Name = "의천검", Color = new Color(0.85f, 0.75f, 0.3f), Length = 62f };
-                case "zhao_yun": return new WeaponVisual { Name = "용담창", Color = new Color(0.75f, 0.85f, 1f), Length = 88f };
-                case "huang_zhong": return new WeaponVisual { Name = "철태궁", Color = new Color(0.6f, 0.4f, 0.2f), Length = 70f };
-                case "ma_chao": return new WeaponVisual { Name = "호두창", Color = new Color(0.95f, 0.85f, 0.5f), Length = 86f };
-                default: return new WeaponVisual { Name = null, Color = new Color(0.8f, 0.8f, 0.85f), Length = 64f };
+                case "qinglong": return new WeaponVisual { Name = "청룡언월도", Color = new Color(0.2f, 0.8f, 0.4f), Length = 86f };
+                case "zhangba": return new WeaponVisual { Name = "장팔사모", Color = new Color(0.15f, 0.15f, 0.15f), Length = 92f };
+                case "fangtian": return new WeaponVisual { Name = "방천화극", Color = new Color(0.9f, 0.25f, 0.2f), Length = 90f };
+                case "shuanggu": return new WeaponVisual { Name = "쌍고검", Color = new Color(0.9f, 0.9f, 0.95f), Length = 58f };
+                case "yitian": return new WeaponVisual { Name = "의천검", Color = new Color(0.85f, 0.75f, 0.3f), Length = 62f };
+                case "longdan": return new WeaponVisual { Name = "용담창", Color = new Color(0.75f, 0.85f, 1f), Length = 88f };
+                case "tietai": return new WeaponVisual { Name = "철태궁", Color = new Color(0.6f, 0.4f, 0.2f), Length = 70f };
+                case "hudou": return new WeaponVisual { Name = "호두창", Color = new Color(0.95f, 0.85f, 0.5f), Length = 86f };
+                default: return owned==null
+                    ? new WeaponVisual { Name = null, Color = new Color(0.8f, 0.8f, 0.85f), Length = 64f }
+                    : new WeaponVisual { Name=owned.Name, Color=new Color(.95f,.80f,.30f), Length=84f+owned.Bonus*2f };
             }
         }
 
