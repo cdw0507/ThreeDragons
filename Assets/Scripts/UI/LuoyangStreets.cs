@@ -145,6 +145,7 @@ namespace ThreeDragons.UI
             var tint=Own(new Material(Resources.Load<Shader>("LuoyangSight")));
             for(int i=0;i<walkers.Length;i++){
                 int kind;
+                Officer walkerOfficer=null;
                 TavernDancer.Costume? outfit=null;
                 if(i<4){
                     origins[i]=new[]{19,20,17,0}[i]; ends[i]=new[]{2,9,21,3}[i];
@@ -155,6 +156,7 @@ namespace ThreeDragons.UI
                     if(i<9 && officerIndex<officers.Count){
                         var o=officers[officerIndex++];
                         names[i]=L.Name(o); kind=1;
+                        walkerOfficer=o;
                         outfit=TavernDancer.ForOfficer(state,o);
                         origins[i]=i%2==0?Barracks:Office;
                         ends[i]=i%3==0?HomeLot:Inn;
@@ -172,12 +174,14 @@ namespace ThreeDragons.UI
                 walks[i]=Path(origins[i],ends[i]);
                 walkers[i]=Place(names[i],meshes[kind],costume);
                 if(outfit.HasValue)marching[i]=Equip(walkers[i],i,outfit.Value);
+                if(walkerOfficer!=null)marching[i].CarryItem(state,walkerOfficer);
             }
             if(state!=null && !spectator) {
                 pawn=Place("Player",meshes[spy?1:0],costume);
                 pawn.localPosition=lastPlayer=Roads[here];
                 if(here!=Gate)pawn.localRotation=Quaternion.LookRotation(V.back);
                 if(!spy && agent!=null)playerModel=Equip(pawn,0,TavernDancer.ForOfficer(state,agent));
+                playerModel?.CarryItem(state,agent);
                 pawn.localScale=V.one*1.12f;
             }
         }
@@ -436,7 +440,7 @@ namespace ThreeDragons.UI
             BattleScreenView.Show(panel,new ManualBattleSetup{
                 State=state,CityName=L.Name(city.Def),Attacker=actor,Defender=opponent,DuelOnly=true,
                 AttackerTroops=1+troops,DefenderTroops=1+patrol,
-                DuelAttackerSoldiers=troops,DuelDefenderSoldiers=patrol,StreetRaid=true,
+                DuelAttackerSoldiers=troops,DuelDefenderSoldiers=patrol,StreetRaid=true,StreetPerson=person,
                 OnComplete=battle=>{
                     int before=city.Morale;
                     var result=TaxCaravanSystem.RaidCommonerManual(state,person,patrol,battle,troops,rng);

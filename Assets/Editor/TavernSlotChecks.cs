@@ -613,8 +613,34 @@ public static class TavernSlotChecks
         }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
     }
 
+    public static void CheckRelics()
+    {
+        var host=new GameObject("Relic checks",typeof(RectTransform));
+        try{
+            var art=new System.Collections.Generic.HashSet<(Texture,Rect)>();
+            foreach(var item in OfficerLife.Catalog){
+                var pic=RelicArt.Picture(host.transform,item.Id);
+                Check(pic.texture && art.Add((pic.texture,pic.uvRect)),"unique art "+item.Id);
+                if(item.Kind!="weapon")continue;
+                var model=RelicArt.Weapon(host.transform,item.Id);
+                var size=model.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.size;
+                Check(size.z>.005f && size.x>.025f && size.y>.85f,"solid weapon "+item.Id);
+            }
+            var s=DistrictChecks.Fixture();
+            string first="guan_yu",second=s.PlayerFaction.RulerOfficerId;
+            int before=host.GetComponentsInChildren<MeshRenderer>().Length;
+            var mount=host.AddComponent<CarriedWeapon>();
+            mount.Watch(s,first);
+            Check(host.GetComponentsInChildren<MeshRenderer>().Length==before+1,"carried weapon");
+            Check(OfficerLife.TransferItem(s,first,second,"qinglong"),"transfer blade");
+            Check(OfficerLife.WeaponOf(s,first)==null && OfficerLife.WeaponOf(s,second)?.Id=="qinglong","weapon owner");
+            Debug.Log("Relic checks OK");
+        }finally{UnityEngine.Object.DestroyImmediate(host);}
+    }
+
     public static void Play(GameState state)
     {
+        CheckRelics();
         float Window(string type,string method,int stat)=>(float)typeof(TavernMachine).Assembly
             .GetType("ThreeDragons.UI."+type).GetMethod(method,BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static)
             .Invoke(null,new object[]{stat});

@@ -29,6 +29,7 @@ namespace ThreeDragons.UI
         // 바로 시작하고 일기토 승부로 곧장 정산합니다.
         public bool DuelOnly;
         public bool StreetRaid;
+        public CityCommoner StreetPerson;
         // 관전: 공격측도 AI가 조작(다른 장수 약탈 일기토 보기)
         public bool Spectate;
         // 일기토 병졸 풀 정확 규모(0이면 병력 비례 자동).
@@ -86,10 +87,7 @@ namespace ThreeDragons.UI
     ///    추가 피해를 입습니다. 자기 진영 후방 엄폐 지대에서는
     ///    궁수가 화살을 쏘지 못해 안전하게 기를 모을 수 있습니다.
     ///
-    /// 장수 얼굴은 기존 초상화(ArtLoader)를 몸통 스프라이트 머리에
-    /// 얹고 체력바 옆 아이콘 + 필살기 컷인으로 반영합니다.
-    /// 유명 무기는 WeaponVisualFor의 교체 지점에서 무기 모양/색/길이가
-    /// 바뀌며, 전용 스프라이트가 생기면 그 지점에서 갈아 끼우면 됩니다.
+    /// 일기토의 3D 인물과 무기는 기존 전투 좌표와 공격 타이밍을 따릅니다.
     /// 피해 수치는 자동전투와 같은 병종 DPS·장수 체력 공식을 씁니다.
     /// </summary>
     public class BattleScreenView : MonoBehaviour
@@ -170,9 +168,7 @@ namespace ThreeDragons.UI
             public int ThrowerMight;
             public readonly List<Squad> ThrowHitSquads = new List<Squad>();
             public RectTransform Root;
-            public RectTransform Weapon;
-            public Image BodyImage;
-            public Color BodyColor;
+            public DuelFigure Model;
             public float FlashTimer;
             // 1:100 액션: 기력/방치/연속 타격
             public float Stamina = 100f;
@@ -196,8 +192,6 @@ namespace ThreeDragons.UI
             // 반갈죽 연출 (실루엣 두 조각 + 베기 궤적)
             public bool Bisected;
             public float BisectTimer;
-            public RectTransform BodyRoot;
-            public RectTransform PortraitRoot;
             public RectTransform SplitLeft;
             public RectTransform SplitRight;
             public RectTransform SlashLine;
@@ -1229,7 +1223,7 @@ namespace ThreeDragons.UI
         private void FlashFighter(Fighter f)
         {
             f.FlashTimer = 0.12f;
-            if (f.BodyImage != null) f.BodyImage.color = Color.white;
+
         }
 
         // 히트스톱은 겹치면 timeScale 복원이 꼬이므로 진행 중이면
@@ -1628,8 +1622,7 @@ namespace ThreeDragons.UI
             if (f.FlashTimer > 0f)
             {
                 f.FlashTimer -= dt;
-                if (f.FlashTimer <= 0f && f.BodyImage != null)
-                    f.BodyImage.color = f.BodyColor;
+
             }
             bool aiControlled = !f.PlayerSide || _duelAuto;
             if (f.ChargingKi)
@@ -1728,9 +1721,7 @@ namespace ThreeDragons.UI
             }
             self.AttackCooldown = 0.75f;
             self.AttackSwingTimer = Math.Max(self.AttackSwingTimer, 0.4f);
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * 85f); // 아래에서 위로 올려침
+            if(self.Model)self.Model.Swing(false);
             int might = MightOf(self.Officer);
             float range = 125f + might * 0.6f;
             HitMobsInArc(self, range, 22f + might * 0.55f,
@@ -1848,20 +1839,9 @@ namespace ThreeDragons.UI
             Place(root, x, -120f, 90, 170);
             Color bodyColor = playerSide
                 ? _setup.AttackerColor : _setup.DefenderColor;
-            RectTransform body = UiFactory.CreatePanel(root, "Body", bodyColor);
-            Place(body, 0, -30, 56, 100);
-            // 얼굴: 초상화를 몸통 머리 위치에 얹음
-            OfficerPortraitView portrait =
-                OfficerPortraits.Create(root, officer, 62f);
-            Place(portrait.GetComponent<RectTransform>(), 0, 48, 62, 62);
-            // 무기 (유명 무기 교체 지점)
-            WeaponVisual weapon = WeaponVisualFor(officer);
-            RectTransform weaponRt = UiFactory.CreatePanel(root, "Weapon",
-                weapon.Color);
-            Place(weaponRt, playerSide ? 48f : -48f, -10f,
-                weapon.Length, 8f);
-            weaponRt.localRotation = Quaternion.Euler(0f, 0f,
-                playerSide ? -25f : 25f);
+            var weapon=officer!=null && _setup.State!=null?OfficerLife.WeaponOf(_setup.State,officer.id):null;
+            var model=DuelFigure.Create(root,_setup.State,officer,playerSide?null:_setup.StreetPerson,
+                weapon?.Id,playerSide,x);
             // 반갈죽 연출용 실루엣 두 조각과 베기 궤적 (평소 숨김).
             // 과도하게 잔인하지 않게 어두운 실루엣이 갈라져 쓰러지는
             // 효과 중심으로 표현합니다.
@@ -1890,10 +1870,11 @@ namespace ThreeDragons.UI
             Place(aura, 0, -20, 115, 155);
             aura.gameObject.SetActive(false);
             Text name = UiFactory.CreateText(root, "Name",
-                L.Name(officer) + (weapon.Name != null
+                L.Name(officer) + (weapon != null
                     ? " · " + weapon.Name : ""),
                 15, Color.white, TextAnchor.MiddleCenter);
-            Place(name.rectTransform, 0, 92, 180, 24);
+            Place(name.rectTransform, 0, 145, 198, 26);
+            name.gameObject.AddComponent<Shadow>();
             int might = MightOf(officer);
             // 무력이 높을수록 기력 상한이 커서 1:100도 버틸 수 있음
             float maxStamina = 70f + might * 0.6f;
@@ -1912,50 +1893,29 @@ namespace ThreeDragons.UI
                 Pos = new Vector2(x, -120f),
                 Facing = playerSide ? 1 : -1,
                 Root = root,
-                Weapon = weaponRt,
-                BodyImage = body.GetComponent<Image>(),
-                BodyColor = bodyColor,
+                Model = model,
                 Stamina = startStamina,
                 MaxStamina = maxStamina,
                 ChargeAura = aura,
-                BodyRoot = body,
-                PortraitRoot =
-                    portrait.GetComponent<RectTransform>(),
                 SplitLeft = splitLeft,
                 SplitRight = splitRight,
                 SlashLine = slash,
             };
         }
 
-        private struct WeaponVisual
+        void LateUpdate()
         {
-            public string Name;
-            public Color Color;
-            public float Length;
+            if(_mode!=Mode.Duel && _mode!=Mode.Retreat)return;
+            Animate(_playerFighter);
+            Animate(_enemyFighter);
         }
 
-        /// <summary>
-        /// 유명 무기 화면 반영 교체 지점. 전용 무기 스프라이트가
-        /// 준비되면 여기서 Sprite를 반환하도록 확장하면 됩니다.
-        /// </summary>
-        private WeaponVisual WeaponVisualFor(Officer officer)
+        void Animate(Fighter f)
         {
-            var owned = officer!=null && _setup?.State!=null
-                ? OfficerLife.WeaponOf(_setup.State,officer.id) : null;
-            switch (owned?.Id)
-            {
-                case "qinglong": return new WeaponVisual { Name = "청룡언월도", Color = new Color(0.2f, 0.8f, 0.4f), Length = 86f };
-                case "zhangba": return new WeaponVisual { Name = "장팔사모", Color = new Color(0.15f, 0.15f, 0.15f), Length = 92f };
-                case "fangtian": return new WeaponVisual { Name = "방천화극", Color = new Color(0.9f, 0.25f, 0.2f), Length = 90f };
-                case "shuanggu": return new WeaponVisual { Name = "쌍고검", Color = new Color(0.9f, 0.9f, 0.95f), Length = 58f };
-                case "yitian": return new WeaponVisual { Name = "의천검", Color = new Color(0.85f, 0.75f, 0.3f), Length = 62f };
-                case "longdan": return new WeaponVisual { Name = "용담창", Color = new Color(0.75f, 0.85f, 1f), Length = 88f };
-                case "tietai": return new WeaponVisual { Name = "철태궁", Color = new Color(0.6f, 0.4f, 0.2f), Length = 70f };
-                case "hudou": return new WeaponVisual { Name = "호두창", Color = new Color(0.95f, 0.85f, 0.5f), Length = 86f };
-                default: return owned==null
-                    ? new WeaponVisual { Name = null, Color = new Color(0.8f, 0.8f, 0.85f), Length = 64f }
-                    : new WeaponVisual { Name=owned.Name, Color=new Color(.95f,.80f,.30f), Length=84f+owned.Bonus*2f };
-            }
+            if(f==null || !f.Model || f.Bisected)return;
+            float wind=f.SpecialPending || f.ChargingKi?1:f.PendingActive?
+                Mathf.Clamp01(1-f.PendingTimer/(f.PendingFoot?.48f:.38f)):0;
+            f.Model.Pose(f.Pos.x,f.Facing,wind,Mathf.Clamp01(f.Stagger*4),f.FlashTimer>0,Time.deltaTime*_speed);
         }
 
         private void StartDuel()
@@ -2084,9 +2044,7 @@ namespace ThreeDragons.UI
                     foot ? 0.55f : 0.38f);
                 self.Stagger = Math.Max(self.Stagger, 0.30f);
                 self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
-                if (self.Weapon != null)
-                    self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                        self.Facing * (foot ? 40f : -55f));
+                if(self.Model)self.Model.Swing(foot);
                 SetStatus(L.Get("bs_parry_wrong"));
             }
             return true;
@@ -2099,9 +2057,7 @@ namespace ThreeDragons.UI
             foe.PendingActive = false;
             foe.Stagger = Math.Max(foe.Stagger, 0.8f);
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * (foot ? 40f : -55f));
+            if(self.Model)self.Model.Swing(foot);
             float dmg = (foot ? 14f : 10f) +
                         MightOf(self.Officer) * (foot ? 0.35f : 0.28f);
             foe.Hp -= dmg; // 반격은 흘리기로 확정, 다시 흘릴 수 없음
@@ -2388,9 +2344,6 @@ namespace ThreeDragons.UI
             self.IdleTimer = 0f;
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
             // 기합 자세: 무기를 높이 들고 오라를 두름
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * 105f);
             if (self.ChargeAura != null)
                 self.ChargeAura.gameObject.SetActive(true);
             // 자기 체력 일정 소모 (기존 규칙 유지)
@@ -2502,9 +2455,7 @@ namespace ThreeDragons.UI
                 foe.ChargeAura.gameObject.SetActive(false);
             foe.Stagger = Math.Max(foe.Stagger, 1.2f);
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * -55f);
+            if(self.Model)self.Model.Swing(false);
             float dmg = 16f + MightOf(self.Officer) * 0.4f;
             foe.Hp -= dmg;
             FlashFighter(foe);
@@ -2552,9 +2503,7 @@ namespace ThreeDragons.UI
             float range = SpecialRange(self);
             self.Facing = foe != null && foe.Pos.x >= self.Pos.x
                 ? 1 : -1;
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * -70f); // 크게 휘둘러 내리침
+            if(self.Model)self.Model.Swing(false);
             HitMobsInArc(self, range, 45f + might * 1.1f,
                 420f, 520f);
             _shakeTimer = Math.Max(_shakeTimer, 0.30f);
@@ -2611,12 +2560,7 @@ namespace ThreeDragons.UI
             foe.Combo = 0;
             _generalDown = true;
             if (!foe.PlayerSide) _captureBonus = true;
-            if (foe.BodyRoot != null)
-                foe.BodyRoot.gameObject.SetActive(false);
-            if (foe.PortraitRoot != null)
-                foe.PortraitRoot.gameObject.SetActive(false);
-            if (foe.Weapon != null)
-                foe.Weapon.gameObject.SetActive(false);
+            if(foe.Model)foe.Model.gameObject.SetActive(false);
             if (foe.ChargeAura != null)
                 foe.ChargeAura.gameObject.SetActive(false);
             if (foe.SplitLeft != null)
@@ -2693,9 +2637,6 @@ namespace ThreeDragons.UI
             // 예고부터 휘두름이 끝날 때까지 공격 동작 중으로 취급
             self.AttackSwingTimer = windup + 0.18f;
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * (foot ? -35f : 55f)); // 예고 자세
             PlanAiParry(foe, self, foot, windup);
         }
 
@@ -2763,9 +2704,7 @@ namespace ThreeDragons.UI
             bool foot = self.PendingFoot;
             SoundManager.Ensure().PlayImpact("swing",foot?.32f:.42f);
             self.Facing = foe.Pos.x >= self.Pos.x ? 1 : -1;
-            if (self.Weapon != null)
-                self.Weapon.localRotation = Quaternion.Euler(0f, 0f,
-                    self.Facing * (foot ? 40f : -55f));
+            if(self.Model)self.Model.Swing(foot);
             int might = MightOf(self.Officer);
             // 무력이 높을수록 타격 범위가 넓어 병졸 여럿을 한 번에 벰
             float range = (foot ? 150f : 125f) + might * 0.55f;
@@ -3160,12 +3099,6 @@ namespace ThreeDragons.UI
                 }
             }
             f.Root.anchoredPosition = f.Pos;
-            if (f.Weapon != null)
-            {
-                Vector2 wp = f.Weapon.anchoredPosition;
-                wp.x = f.Facing * 48f;
-                f.Weapon.anchoredPosition = wp;
-            }
         }
 
         private void UpdateMantou(Fighter f, float dt)
@@ -3339,6 +3272,7 @@ namespace ThreeDragons.UI
             Fighter self = _playerFighter;
             if (self == null || self.ChargingKi) return;
             self.Facing = _retreatPlayerSide ? 1 : -1;
+            if(self.Model)self.Model.Swing(false);
             self.IdleTimer = 0f;
             TryDeflectArrows(self);
             // 쫓아오는 병졸도 함께 벰

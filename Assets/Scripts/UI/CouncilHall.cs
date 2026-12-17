@@ -122,6 +122,7 @@ namespace ThreeDragons.UI
         {
             var a=new Attendee{start=position};
             a.model=TavernDancer.Figure(stage,cloth,TavernDancer.ForOfficer(s,o),uniform);
+            a.model.CarryItem(s,o);
             a.root=a.model.Root;
             a.root.localPosition=position;
             a.root.localRotation=Quaternion.Euler(0,angle,0);

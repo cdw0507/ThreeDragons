@@ -55,6 +55,10 @@ namespace ThreeDragons.UI
             target=Own(new RenderTexture(1440,Mathf.RoundToInt(1440/eye.aspect),24));
             eye.targetTexture=target;
             GetComponent<RawImage>().texture=target;
+            var bar=UiFactory.CreatePanel(panel,"Prison heading",new Color(.04f,.036f,.03f,.91f));
+            bar.anchorMin=new Vector2(0,1);bar.anchorMax=Vector2.one;
+            bar.sizeDelta=new Vector2(0,94);bar.anchoredPosition=Vector2.down*47;
+            bar.GetComponent<Image>().raycastTarget=false;
             Text Caption(string value,float y,int size){
                 var label=UiFactory.CreateText(panel,"Caption",value,size,UiFactory.Accent,TextAnchor.MiddleCenter);
                 var t=label.rectTransform;
@@ -88,7 +92,7 @@ namespace ThreeDragons.UI
                 b.navigation=new Navigation{mode=Navigation.Mode.None};
                 var r=(RectTransform)b.transform;
                 meter=new AffinityHearts(r,38);
-                r.anchoredPosition=ScreenPoint(p+V.up*2.3f);
+                r.anchoredPosition=ScreenPoint(p+V.up*2.56f);
                 var hit=UiFactory.CreatePanel(r,"Talk",Color.clear);
                 hit.sizeDelta=new Vector2(78,100);hit.anchoredPosition=Vector2.down*60;
             }

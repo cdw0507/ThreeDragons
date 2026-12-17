@@ -259,8 +259,12 @@ namespace ThreeDragons.Core
 
         public static ItemDef WeaponOf(GameState s, string officerId)
         {
-            foreach (ItemDef d in ItemsOf(s, officerId))
-                if (d.Kind == "weapon") return d;
+            if(s==null || string.IsNullOrEmpty(officerId) ||
+                !s.OfficerItems.TryGetValue(officerId,out var items))return null;
+            foreach(string id in items){
+                var d=ItemById(id);
+                if(d?.Kind=="weapon")return d;
+            }
             return null;
         }
 

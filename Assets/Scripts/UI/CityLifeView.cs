@@ -114,8 +114,7 @@ namespace ThreeDragons.UI
             }
             UiFactory.RegisterModal(root);
             root=TavernRoom.Facility(root,_venue,Close,own.Count>0?own[0]:null,state);
-            Image bg = gameObject.AddComponent<Image>();
-            bg.color = new Color(0.10f, 0.09f, 0.07f, 0.98f);
+            root.GetComponent<Image>().color = new Color(0.10f, 0.09f, 0.07f, 1f);
 
             _title = UiFactory.CreateText(root, "Title", "", 28,
                 UiFactory.Accent, TextAnchor.MiddleCenter);
@@ -327,7 +326,9 @@ namespace ThreeDragons.UI
             int pages=Math.Max(1,(stock.Count+4)/5);
             stockPage=Math.Min(stockPage,pages-1);
             if(pages>1) Header($"다음  {stockPage+1} / {pages}",275,()=>{ stockPage=(stockPage+1)%pages; Refresh(); });
-            foreach (ItemDef item in stock.GetRange(stockPage*5,Math.Min(5,stock.Count-stockPage*5)))
+            int column=0;
+            var page=stock.GetRange(stockPage*5,Math.Min(5,stock.Count-stockPage*5));
+            foreach (ItemDef item in page)
             {
                 ItemDef captured = item;
                 float capturedY = y;
@@ -335,9 +336,7 @@ namespace ThreeDragons.UI
                     ? L.Get("life_item_horse")
                     : L.F("life_item_stat", L.Get("stat_" + item.Stat),
                         item.Bonus);
-                string label = L.F("life_item_row",
-                    L.Get("life_kind_" + item.Kind), item.Name,
-                    item.Price, effect);
+                string label=item.Name+"\n"+effect+"\n"+(L.IsEnglish?"Gold ":"금 ")+item.Price;
                 Button row = UiFactory.CreateButton(_listRoot,
                     "Item_" + item.Id, label, 17,
                     new Color(0.20f, 0.17f, 0.12f), () =>
@@ -371,10 +370,18 @@ namespace ThreeDragons.UI
                             ShakeStatus();
                         }
                     });
-                Place(row.GetComponent<RectTransform>(), 0, y, 980, 44);
+                Place(row.GetComponent<RectTransform>(), (column++-(page.Count-1)*.5f)*213, y-115, 203, 268);
+                var caption=row.GetComponentInChildren<Text>();
+                caption.rectTransform.anchorMin=caption.rectTransform.anchorMax=new Vector2(.5f,.5f);
+                Place(caption.rectTransform,0,-93,197,77);
+                caption.resizeTextForBestFit=true;
+                caption.resizeTextMinSize=11;
+                caption.resizeTextMaxSize=19;
+                var art=RelicArt.Picture(row.transform,item.Id);
+                art.rectTransform.anchoredPosition=Vector2.up*39;
                 _rows.Add(row.gameObject);
-                y -= 52f;
             }
+            if(stock.Count>0)y-=290;
             // 사병 모집: 개인돈으로 모아 전투·치안에 보탭니다.
             if (_buyerId != null && _state.OfficerCity.TryGetValue(_buyerId,out var baseCity) && baseCity==_cs.Id)
             {

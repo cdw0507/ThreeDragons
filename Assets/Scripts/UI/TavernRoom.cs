@@ -93,11 +93,15 @@ namespace ThreeDragons.UI
             var outfit=a.person!=null?TavernDancer.ForOfficer(state,a.person):
                 index==3?TavernDancer.Costume.Citizen:index==2?TavernDancer.Costume.Scholar:TavernDancer.Costume.Merchant;
             if(a.officer!=null){
-                if(a.officer.Outfit==outfit)return;
+                if(a.officer.Outfit==outfit){
+                    if(a.person!=null)a.officer.CarryItem(state,a.person);
+                    return;
+                }
                 a.officer.Root.gameObject.SetActive(false);
                 Destroy(a.officer.Root.gameObject);
             }
             a.officer=TavernDancer.Figure(a.root,uniforms,outfit,index);
+            if(a.person!=null)a.officer.CarryItem(state,a.person);
         }
 
         void Pose(Actor a,float dt)

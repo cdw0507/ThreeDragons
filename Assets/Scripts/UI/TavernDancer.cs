@@ -72,6 +72,7 @@ namespace ThreeDragons.UI
             string resource="SilkDance/"+(officer?outfit.ToString():close?"Close":"Room");
             Root=new GameObject(officer?outfit.ToString():"Silk dancer").transform;
             Root.SetParent(parent,false);
+            Root.gameObject.layer=layer;
             var model=Object.Instantiate(Resources.Load<GameObject>(resource),Root,false);
             var skin=model.GetComponentInChildren<SkinnedMeshRenderer>();
             if(!silk.mainTexture)silk.mainTexture=Resources.Load<Texture2D>(officer && outfit!=Costume.Officer?"SilkDance/Town":resource);
@@ -166,6 +167,39 @@ namespace ThreeDragons.UI
                     cup.localPosition=wristPoint+new Vector3(-.052f,-.024f,-.056f);
                     cup.localRotation=Quaternion.Euler(sip*36,0,0);
                 }
+            }
+        }
+
+        public void CarryItem(GameState state,Officer o)
+        {
+            var mount=Root.GetComponent<CarriedWeapon>()??Root.gameObject.AddComponent<CarriedWeapon>();
+            mount.Watch(state,o.id);
+        }
+
+        public void Combat(float time,float stride,float wind,float strike,float kick,float hit,
+            Transform weapon,Transform paired,bool bow)
+        {
+            OfficerPose(time,stride);
+            waist.Bend(6*strike-12*hit,wind*18-strike*19,-5*kick);
+            chest.Bend(5*strike-7*hit,12*wind-16*strike,0);
+            head.Bend(-4+hit*8,0,0);
+            for(int i=0;i<2;i++){
+                bool lead=side[i]>0;
+                if(lead && kick>0){
+                    thigh[i].Bend(92*kick,0,0);
+                    shin[i].Bend(-18*kick,0,0);
+                }
+                var p=new Vector3(side[i]*.255f,1.26f,-.28f);
+                if(lead || paired){
+                    p.y+=wind*.42f-.13f*strike+.05f*Mathf.Sin(time*3);
+                    p.z+=wind*.37f-strike*.34f;
+                }else if(bow)p.z+=wind*.24f;
+                var grip=Reach(i,p);
+                Transform hand=lead?weapon:paired;
+                if(!hand)continue;
+                hand.localPosition=grip+new Vector3(-side[i]*.045f,-.036f,-.058f);
+                hand.localRotation=Quaternion.AngleAxis(bow?-10:-29+wind*63-strike*68,Vector3.right)*
+                    Quaternion.AngleAxis(90,Vector3.up);
             }
         }
 
