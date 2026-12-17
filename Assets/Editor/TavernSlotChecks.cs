@@ -700,6 +700,14 @@ public static class TavernSlotChecks
                 popup.transform.Find("Invitation/Yes").GetComponent<Button>().onClick.Invoke();
                 var scene=popup.GetComponentInChildren<TavernPerformance>();
                 Check(scene && (scene.Duration>5)==(n==1),"matching performance");
+                if(n==1)
+                {
+                    var model=Resources.Load<GameObject>("SilkDance/Close");
+                    var skin=model.GetComponentInChildren<SkinnedMeshRenderer>();
+                    Check(skin && skin.bones.Length==18 && Resources.Load<Texture2D>("SilkDance/Close"),"solo costume");
+                    var troupe=Resources.Load<GameObject>("SilkDance/Room").GetComponentInChildren<SkinnedMeshRenderer>();
+                    Check(troupe && troupe.bones.Length==18 && troupe.sharedMesh.vertexCount<skin.sharedMesh.vertexCount,"banquet LOD");
+                }
                 scene.Sample(n==0?1.55f:1.28f);
                 var hearts=scene.transform.Find("Affinity");
                 Check(hearts && hearts.GetComponent<CanvasGroup>().alpha==1,"staff hearts visible");

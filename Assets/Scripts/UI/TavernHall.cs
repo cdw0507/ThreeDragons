@@ -255,7 +255,7 @@ namespace ThreeDragons.UI
             }
             Clear();
             Label("연회  ·  함께 잔을 들어 주오!",0,291,30,900);
-            for (int i=-1; i<=1; i++) Dancer(i*260,139,i+2,true);
+            BanquetDance.Show(_content);
             var party = new List<Officer> { _host };
             party.AddRange(_guests);
             int count = Math.Min(8,party.Count);
@@ -312,38 +312,5 @@ namespace ThreeDragons.UI
                     new Color(.82f,.27f,.13f)).GetComponent<Image>().sprite=UiFactory.CircleSprite();
         }
 
-        private void Dancer(float x,float y,int variant,bool animate)
-        {
-            var body=Prop(_content,x,y,84,106,Color.clear);
-            Color robe = variant%2==0 ? new Color(.65f,.12f,.17f) : new Color(.04f,.41f,.39f);
-            for (int j=-2; j<=2; j++)
-                Prop(body,j*18,-82,30,83,robe,j*10);
-            Prop(body,0,-24,78,76,robe);
-            for (int j=-1; j<=1; j+=2)
-            {
-                int side=j;
-                var sleeve=Prop(body,j*32,-4,40,97,robe,j*50);
-                sleeve.pivot=new Vector2(.5f,1);
-                Prop(sleeve,0,-83,44,17,UiFactory.Accent);
-                Prop(sleeve,0,-104,24,25,new Color(.98f,.79f,.61f));
-                Prop(body,j*10,-16,10,65,UiFactory.Accent,-j*31);
-                if (animate) RealFx.Tween(sleeve,4.5f,0,t=>{
-                    if (sleeve==null) return false;
-                    float beat=t*6*Mathf.PI+variant;
-                    sleeve.localRotation=Quaternion.Euler(0,0,side*94+48*Mathf.Sin(beat));
-                    return true;
-                });
-            }
-            Prop(body,0,-46,88,13,UiFactory.Accent);
-            var face=CommonWomanPortraitView.Create(body,106,_account.Profile(variant));
-            Place((RectTransform)face.transform,0,58,106,106);
-            if (animate) RealFx.Tween(body,4.5f,0,t=>{
-                if (body==null) return false;
-                float beat=t*6*Mathf.PI+variant;
-                body.anchoredPosition=new Vector2(x+31*Mathf.Sin(beat),y+8*Mathf.Sin(beat*2));
-                body.localRotation=Quaternion.Euler(0,0,9*Mathf.Sin(beat));
-                return true;
-            });
-        }
     }
 }
