@@ -225,7 +225,20 @@ namespace ThreeDragons.UI
                 sign.color=new Color(1,.91f,.67f);
                 sign.gameObject.AddComponent<Outline>().effectColor=new Color(.1f,.06f,.02f,.95f);
             }
-            if(spectator){ RefreshOverlay();return; }
+            if(spectator){
+                if(state!=null && visit!=null){
+                    var market=(RectTransform)Chip("시장 방문",()=>{
+                        ChoiceSheet.Show(panel,L.Name(city.Def)+" 시장","원정 구매는 한 달에 한 도시만 가능합니다.",
+                            new List<(string,Action)>{("시장 방문",()=>{
+                                if(OfficerLife.VisitMarket(state,city.Id))visit(CityFacility.Market);
+                                else ChoiceSheet.Show(panel,"방문 불가","이미 다른 도시를 방문했거나 이동 중입니다.",new List<(string,Action)>());
+                            })});
+                    },144).transform;
+                    market.anchorMin=market.anchorMax=Vector2.right;
+                    market.anchoredPosition=new Vector2(-94,42);
+                }
+                RefreshOverlay();return;
+            }
             stick=CityStick.Create(panel);
             indicator=UiFactory.CreateText(panel,"PlayerName","",17,UiFactory.Accent,TextAnchor.MiddleCenter);
             indicator.text="◆ "+(agent!=null?L.Name(agent):T("방문객","Visitor"));

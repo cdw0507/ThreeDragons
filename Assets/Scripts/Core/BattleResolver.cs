@@ -22,6 +22,7 @@ namespace ThreeDragons.Core
     public struct BattleResult
     {
         public bool AttackerWon;
+        public bool TimedOut;
         public int AttackerRemaining;
         public int DefenderRemaining;
         public int AttackerLosses;
@@ -398,7 +399,7 @@ namespace ThreeDragons.Core
             FireArrowMode fireArrowMode = FireArrowMode.Auto,
             FireArrowTiming fireArrowTiming = null,
             int attackerPrivateTroops = 0,
-            int defenderPrivateTroops = 0)
+            int defenderPrivateTroops = 0, int roundLimit = 45)
         {
             if (rng == null) rng = new Random();
             BattleResult r = new BattleResult();
@@ -513,7 +514,7 @@ namespace ThreeDragons.Core
 
             bool? won = null;
             int rounds = 0;
-            for (rounds = 1; rounds <= 45; rounds++)
+            for (rounds = 1; rounds <= roundLimit; rounds++)
             {
                 float jitter = 0.9f + (float)rng.NextDouble() * 0.2f;
                 float atkFormTaken = FormationTakenFactor(atkReadiness);
@@ -685,12 +686,13 @@ namespace ThreeDragons.Core
                 if (atkHp <= 0f || aTroops <= a0 * 0.15f) { won = false; break; }
             }
             if (r.AttackerFormationRounds == 0)
-                r.AttackerFormationRounds = Math.Min(rounds, 45);
+                r.AttackerFormationRounds = Math.Min(rounds, roundLimit);
             if (r.DefenderFormationRounds == 0)
-                r.DefenderFormationRounds = Math.Min(rounds, 45);
-            if (won == null) won = false; // 45라운드 내 못 깨면 공격측 퇴각
+                r.DefenderFormationRounds = Math.Min(rounds, roundLimit);
+            r.TimedOut = !won.HasValue;
+            if (r.TimedOut) won = false;
             r.AttackerWon = won.Value;
-            r.Rounds = Math.Min(rounds, 45);
+            r.Rounds = Math.Min(rounds, roundLimit);
             r.GateBroken = gateHp > 0f && gate <= 0f;
             r.LadderInstalled = r.LadderRound > 0;
             r.WallLosses = (int)Math.Min(attackerTroops, wallLosses);

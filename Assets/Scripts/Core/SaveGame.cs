@@ -254,6 +254,7 @@ namespace ThreeDragons.Core
     public class SaveOfficerAsset
     {
         public string id; public int personal_gold; public int merit;
+        public bool bannerAway;
         public string items;
         // v44: 공적이 쌓인 세력
         public string merit_faction;
@@ -264,6 +265,7 @@ namespace ThreeDragons.Core
     {
         public int version = 53;
         public List<string> marketSales = new List<string>();
+        public List<string> marketHubs = new List<string>();
         public int day=1;
         public List<Journey> journeys=new List<Journey>();
         public string captive;
@@ -692,7 +694,8 @@ namespace ThreeDragons.Core
                         since_turn = 0,
                         bond = kv.Value,
                     });
-            foreach(var sale in state.MarketSales) d.marketSales.Add(sale.Key+"|"+sale.Value);
+            d.marketHubs.AddRange(state.MarketHubs);
+            foreach(var sale in state.MarketSales) d.marketSales.Add(sale.Key+"|"+string.Join("|",sale.Value));
             var assetIds = new HashSet<string>();
             foreach (string id in state.OfficerPersonalGold.Keys)
                 assetIds.Add(id);
@@ -700,6 +703,8 @@ namespace ThreeDragons.Core
                 assetIds.Add(id);
             foreach (string id in state.OfficerMeritFaction.Keys)
                 assetIds.Add(id);
+            foreach(string id in state.OfficerAwayUntilTurn.Keys)
+                if(!state.OfficerFaction.ContainsKey(id))assetIds.Add(id);
             foreach (string id in state.OfficerItems.Keys)
                 assetIds.Add(id);
             foreach (string id in assetIds)
@@ -707,6 +712,7 @@ namespace ThreeDragons.Core
                 {
                     id = id,
                     personal_gold = state.PersonalGoldOf(id),
+                    bannerAway = !state.OfficerFaction.ContainsKey(id) && state.IsOfficerAway(id),
                     merit = state.MeritOf(id),
                     merit_faction = state.MeritFactionOf(id),
                     items = string.Join(",",
@@ -1321,6 +1327,11 @@ namespace ThreeDragons.Core
                                 sc.command_officers.GetRange(0, 7)
                                     .ToArray();
                     }
+                    if(cs.OwnerFactionId=="Neutral" && d.version<53 && cs.StoredRice==0)
+                    {
+                        cs.StoredRice=cs.Cultivation*cs.Def.importance*12+cs.Troops/10;
+                        cs.AccountOwner="Neutral";
+                    }
                     // 구버전: Create 시점 초기 비옥도/상업 유지
                 }
             }
@@ -1851,6 +1862,8 @@ namespace ThreeDragons.Core
                         if (asset == null ||
                             !data.OfficerById.ContainsKey(asset.id ?? ""))
                             continue;
+                        if(asset.bannerAway && !state.OfficerFaction.ContainsKey(asset.id))
+                            state.MarkOfficerAway(data.OfficerById[asset.id],"absence_battle");
                         state.OfficerPersonalGold[asset.id] =
                             Math.Max(0, asset.personal_gold);
                         state.OfficerMerit[asset.id] =
@@ -2209,12 +2222,21 @@ namespace ThreeDragons.Core
                     if(!string.IsNullOrEmpty(j.Officer))state.OfficerCity.Remove(j.Officer);
                 }
             }
+            state.MarketHubs.Clear();
+            if(d.marketHubs!=null)foreach(var id in d.marketHubs)
+                if(!string.IsNullOrEmpty(id) && state.Cities.ContainsKey(id) && !state.MarketHubs.Contains(id) && state.MarketHubs.Count<5)
+                    state.MarketHubs.Add(id);
             if(d.marketSales!=null) foreach(string entry in d.marketSales)
             {
                 var pair=(entry??"").Split('|');
-                if(pair.Length==2 && pair[0]!="chuanguo_yuxi" && OfficerLife.ItemById(pair[0])!=null &&
+                if(pair.Length>=2 && pair[0]!="chuanguo_yuxi" && OfficerLife.ItemById(pair[0])!=null &&
                     state.Cities.ContainsKey(pair[1]) && OfficerLife.OwnerOf(state,pair[0])==null)
-                    state.MarketSales[pair[0]]=pair[1];
+                {
+                    var path=new List<string>();
+                    for(int i=1;i<pair.Length && path.Count<6;i++)
+                        if(state.Cities.ContainsKey(pair[i]) && !path.Contains(pair[i]))path.Add(pair[i]);
+                    state.MarketSales[pair[0]]=path;
+                }
             }
             OfficerLife.AssignSignatureItems(state);
             return state;

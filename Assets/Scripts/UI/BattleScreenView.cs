@@ -1897,7 +1897,9 @@ namespace ThreeDragons.UI
             _duelFought = true;
             _squadBar.gameObject.SetActive(false);
             _duelBar.gameObject.SetActive(true);
-            _controlsHint.text = L.Get("bs_duel_controls");
+            _controlsHint.text = _setup.StreetRaid && !L.IsEnglish
+                ? "이동 ← → / A D     ·     손 J     ·     발 K     ·     점프 Space     ·     필살기 J + K     ·     적중 직전 같은 공격으로 패링"
+                : L.Get("bs_duel_controls");
             SetStatus(L.F("bs_duel_start", L.Name(_setup.Attacker),
                 L.Name(_setup.Defender)));
             _playerFighter = MakeFighter(_setup.Attacker, true,

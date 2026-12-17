@@ -69,6 +69,16 @@ namespace ThreeDragons.UI
                     _state.Data.OfficerById.TryGetValue(kv.Key, out o))
                     list.Add(o);
             }
+            if(_venue==0)
+            {
+                var actor=TaxCaravanSystem.RaidActor(_state);
+                if(actor!=null)
+                {
+                    list.Remove(actor);
+                    if(OfficerLife.MarketLocation(_state,actor.id)==_city.id &&
+                        !_state.PrisonerOf.ContainsKey(actor.id) && !_state.DeadOfficers.Contains(actor.id))list.Insert(0,actor);
+                }
+            }
             list.Sort((a, b) =>
                 GameState.TotalStats(b).CompareTo(GameState.TotalStats(a)));
             var ruler=_state.RulerOf(_state.PlayerFactionId);
@@ -193,6 +203,33 @@ namespace ThreeDragons.UI
 
         int stockPage;
 
+        void TradeDirectory()
+        {
+            var choices=new List<(string,Action)>();
+            foreach(var town in _state.Cities.Values)
+                foreach(var item in OfficerLife.MarketStock(_state,town))
+                {
+                    string title=L.Name(town.Def)+"   ·   "+item.Name+"   ·   금 "+item.Price;
+                    choices.Add((title,()=>ChoiceSheet.Show(transform,title,
+                        "원정 구매는 한 달에 한 도시만 가능합니다. 다음 달에는 판매처가 바뀔 수 있습니다.",
+                        new List<(string,Action)>{("시장 방문",()=>{
+                            if(!OfficerLife.VisitMarket(_state,town.Id))
+                            {
+                                _status.text="이달의 방문지를 바꿀 수 없거나 장수가 이동 중입니다.";
+                                return;
+                            }
+                            _city=town.Def;
+                            _cs=town;
+                            _buyerId=TaxCaravanSystem.RaidActor(_state).id;
+                            _giftRecipientId=null;
+                            stockPage=OfficerLife.MarketStock(_state,town).IndexOf(item)/5;
+                            Refresh();
+                        })})));
+                }
+            ChoiceSheet.Show(transform,"이달의 명품 장터",choices.Count==0?"현재 판매 중인 명품이 없습니다.":
+                "상업이 발달한 다섯 도시를 중심으로 매달 물건이 이동합니다. 방문할 품목을 선택하세요.",choices);
+        }
+
         void SellMenu(string id)
         {
             var choices=new List<(string,Action)>();
@@ -200,7 +237,7 @@ namespace ThreeDragons.UI
             {
                 if(item.Id=="chuanguo_yuxi")continue;
                 choices.Add((item.Name+"   ·   금 "+item.Price/2,()=>
-                    ChoiceSheet.Show(transform,item.Name,"판매 후 이 도시에서 금 "+item.Price+"에 다시 살 수 있습니다.",
+                    ChoiceSheet.Show(transform,item.Name,"이달에는 이곳에서 금 "+item.Price+"에 판매됩니다. 다음 달부터 상인들이 다른 도시로 옮깁니다.",
                         new List<(string,Action)>{("금 "+item.Price/2+"에 판매",()=>{
                             bool sold=OfficerLife.SellItem(_state,id,_cs.Id,item.Id);
                             stockPage=0;
@@ -276,9 +313,17 @@ namespace ThreeDragons.UI
                 Place((RectTransform)button.transform,x,316,150,40);
                 _rows.Add(button.gameObject);
             }
-            if(seller!=null && _state.OfficerCity.TryGetValue(seller,out var location) && location==_cs.Id)
+            Header("명품 장터",-305,TradeDirectory);
+            if(seller!=null && OfficerLife.MarketLocation(_state,seller)==_cs.Id)
                 Header("내 명품 판매",445,()=>SellMenu(seller));
             var stock=OfficerLife.MarketStock(_state,_cs);
+            if(stock.Count==0)
+            {
+                var empty=UiFactory.CreateButton(_listRoot,"FindGoods","진열된 명품이 없습니다. 다른 도시의 장터 보기",17,UiFactory.PanelLight,TradeDirectory);
+                Place((RectTransform)empty.transform,0,y,980,44);
+                _rows.Add(empty.gameObject);
+                y-=52;
+            }
             int pages=Math.Max(1,(stock.Count+4)/5);
             stockPage=Math.Min(stockPage,pages-1);
             if(pages>1) Header($"다음  {stockPage+1} / {pages}",275,()=>{ stockPage=(stockPage+1)%pages; Refresh(); });
@@ -331,7 +376,7 @@ namespace ThreeDragons.UI
                 y -= 52f;
             }
             // 사병 모집: 개인돈으로 모아 전투·치안에 보탭니다.
-            if (_buyerId != null)
+            if (_buyerId != null && _state.OfficerCity.TryGetValue(_buyerId,out var baseCity) && baseCity==_cs.Id)
             {
                 float recruitY = y;
                 for (int tier = 0; tier < 3; tier++)

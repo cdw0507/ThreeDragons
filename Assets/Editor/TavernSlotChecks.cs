@@ -94,6 +94,28 @@ public static class TavernSlotChecks
         public override int Next(int maxValue)=>0;
     }
 
+    static void CheckBanner()
+    {
+        var s=DistrictChecks.Fixture();
+        string id="lu_bu";
+        s.OfficerFaction.Remove(id);
+        s.OfficerCity.Remove(id);
+        s.OfficerPrivateTroops[id]=10000;
+        var town=s.BestRaiseBannerCity(id);
+        Check(town!=null && town.AccountOwner=="Neutral" && town.StoredRice>0,"neutral grain");
+        town.StoredRice=2379;
+        town.Troops=1;
+        s.RaiseBanner(id,town.Id,new System.Random(1));
+        Check(town.OwnerFactionId!="Neutral" && s.RiceStockOf(town.OwnerFactionId)==2379,"take exact grain");
+        CityAccounts.SyncAll(s);
+        var loaded=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        Check(loaded.Cities[town.Id].StoredRice==2379 && loaded.RiceStockOf(town.OwnerFactionId)==2379,"saved grain");
+        var siege=BattleResolver.ResolveSiege(s,null,100,EconomyUnits.PresetRatios("balanced"),50,
+            null,100,EconomyUnits.PresetRatios("balanced"),50,100000,5,100,new System.Random(4),roundLimit:1);
+        Check(siege.TimedOut && siege.Rounds==1 && !siege.AttackerWon,"siege cutoff");
+        Debug.Log("Banner checks OK");
+    }
+
     static void CheckOrdersAndRaids()
     {
         GameState Reload(GameState source)=>SaveGame.Restore(source.Data,
@@ -115,6 +137,41 @@ public static class TavernSlotChecks
         Check(s.PairGrudgeOf(v,ruler)>=35 && OfficerLife.Affinity(s,ruler,v)==0,"saved resentment");
         foreach(var c in s.Cities.Values)
             Check(OfficerLife.MarketStock(s,c).Exists(i=>i.Id==item)==(city==c.Id),"local resale");
+        var route=Reload(s);
+        var seen=new System.Collections.Generic.HashSet<string>{city};
+        Check(route.MarketHubs.Count==5,"five hubs");
+        var owners=new System.Collections.Generic.HashSet<string>();
+        foreach(string hub in route.MarketHubs)owners.Add(route.Cities[hub].OwnerFactionId);
+        Check(owners.Count==5,"distinct trading factions");
+        var promoted=new System.Collections.Generic.List<CityState>(route.Cities.Values).Find(c=>!route.MarketHubs.Contains(c.Id) && c.Id!=city);
+        foreach(var c in route.Cities.Values)c.Commerce=20;
+        promoted.Commerce=100;
+        string expected=promoted.Id;
+        for(int month=1;month<=6;month++)
+        {
+            route.TurnCount++;
+            OfficerLife.RotateMarkets(route);
+            route=Reload(route);
+            string at=null;
+            var stock=new System.Collections.Generic.HashSet<string>();
+            foreach(var c in route.Cities.Values)
+                foreach(var listed in OfficerLife.MarketStock(route,c))
+                {
+                    Check(stock.Add(listed.Id),"no duplicate listing");
+                    if(listed.Id==item)at=c.Id;
+                }
+            Check(at!=null && at!=city && (month!=1 || at==expected),"monthly sale and changed rank");
+            if(month<=4)Check(seen.Add(at),"no repeat in first circuit");
+            if(month==1){
+                var trip=Reload(route);
+                trip.AddPersonalGold(ruler,5000);
+                Check(!OfficerLife.BuyItem(trip,ruler,item) && OfficerLife.VisitMarket(trip,at),"must visit");
+                trip=Reload(trip);
+                Check(OfficerLife.MarketLocation(trip,ruler)==at && !OfficerLife.VisitMarket(trip,city)
+                    && OfficerLife.BuyGift(trip,ruler,v,item) && !trip.MarketSales.ContainsKey(item),"trip and gift");
+            }
+            city=at;
+        }
         s.AddPersonalGold(ruler,5000);
         Check(OfficerLife.BuyItem(s,ruler,item) && !s.MarketSales.ContainsKey(item) &&
             OfficerLife.Owns(Reload(s),ruler,item),"buy back");
@@ -190,7 +247,9 @@ public static class TavernSlotChecks
         foreach(string id in new[]{"fangtian","zhangba","qinglong","chuanguo_yuxi"}){
             Check(!OfficerLife.BuyItem(loaded,buyer,id) && !OfficerLife.BuyGift(loaded,buyer,"lu_bu",id),"purchase blocked "+id);
         }
-        Check(loaded.PersonalGoldOf(buyer)==gold && OfficerLife.BuyItem(loaded,buyer,"baoyu"),"ordinary sale");
+        string shop=loaded.MarketHubs[loaded.TurnCount%loaded.MarketHubs.Count];
+        Check(loaded.PersonalGoldOf(buyer)==gold && OfficerLife.VisitMarket(loaded,shop) &&
+            OfficerLife.BuyItem(loaded,buyer,"baoyu"),"ordinary sale at current shop");
         Debug.Log("Signature item checks OK");
     }
 
@@ -467,6 +526,7 @@ public static class TavernSlotChecks
         }
         CheckSignatureItems();
         CheckOrdersAndRaids();
+        CheckBanner();
         CheckReading();
         CheckManager();
         CheckPledge();

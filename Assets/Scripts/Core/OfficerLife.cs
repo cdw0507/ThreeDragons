@@ -183,6 +183,7 @@ namespace ThreeDragons.Core
         // A transfer, gift or collateral payment in an existing save takes priority.
         internal static void AssignSignatureItems(GameState s)
         {
+            if(s.MarketHubs.Count==0)RankMarkets(s);
             foreach(var item in Catalog)
             {
                 string owner=item.OriginalOwner;
@@ -204,17 +205,20 @@ namespace ThreeDragons.Core
         internal static bool AvailableForTrade(GameState s,ItemDef item,string city=null)
         {
             if(item==null || item.Id=="chuanguo_yuxi" || OwnerOf(s,item.Id)!=null)return false;
-            return s.MarketSales.TryGetValue(item.Id,out var shop) ? shop==city : item.OriginalOwner==null;
+            if(s.MarketSales.TryGetValue(item.Id,out var route))return route[route.Count-1]==city;
+            if(item.OriginalOwner!=null)return false;
+            // Travel rewards draw from unassigned items. Shops must match this month's listing.
+            return city==null || ListingCity(s,item)==city;
         }
 
         public static bool SellItem(GameState s,string id,string city,string item)
         {
             if(string.IsNullOrEmpty(id) || id!=(s.IsOfficerMode?s.PlayerOfficerId:s.RulerOf(s.PlayerFactionId)?.id)
-                || !s.OfficerCity.TryGetValue(id,out var here) || here!=city || !s.Cities.ContainsKey(city)
+                || MarketLocation(s,id)!=city || !s.Cities.ContainsKey(city)
                 || s.DeadOfficers.Contains(id) || s.PrisonerOf.ContainsKey(id) || item=="chuanguo_yuxi"
                 || ItemById(item)==null || !Owns(s,id,item) || s.MarketSales.ContainsKey(item))return false;
             s.OfficerItems[id].Remove(item);
-            s.MarketSales[item]=city;
+            s.MarketSales[item]=new List<string>{city};
             s.AddPersonalGold(id,ItemById(item).Price/2);
             return true;
         }
@@ -284,8 +288,8 @@ namespace ThreeDragons.Core
         public static bool BuyItem(GameState s, string officerId, string itemId)
         {
             ItemDef d = ItemById(itemId);
-            s.OfficerCity.TryGetValue(officerId,out var here);
-            if (!AvailableForTrade(s,d,here)) return false;
+            var here=MarketLocation(s,officerId);
+            if (here==null || !AvailableForTrade(s,d,here)) return false;
             if (!s.SpendPersonalGold(officerId, d.Price)) return false;
             HashSet<string> set;
             if (!s.OfficerItems.TryGetValue(officerId, out set))
@@ -309,7 +313,7 @@ namespace ThreeDragons.Core
             ItemDef d = ItemById(itemId);
             if (d == null || string.IsNullOrEmpty(buyerId) ||
                 string.IsNullOrEmpty(recipientId) ||
-                buyerId == recipientId || !AvailableForTrade(s,d,s.OfficerCity.TryGetValue(buyerId,out var city)?city:null))
+                buyerId == recipientId || MarketLocation(s,buyerId)==null || !AvailableForTrade(s,d,MarketLocation(s,buyerId)))
                 return false;
             if (!s.SpendPersonalGold(buyerId, d.Price)) return false;
             HashSet<string> set;
@@ -357,41 +361,91 @@ namespace ThreeDragons.Core
             return true;
         }
 
-        /// <summary>
-        /// 도시 시장 진열품: 미소유 명품 중 도시 중요도와 턴으로
-        /// 결정적으로 일부만 진열됩니다(큰 도시일수록 많음).
-        /// </summary>
-        public static List<ItemDef> MarketStock(GameState s, CityState city)
+        // Freeze the trade centres for a month. Give each faction one place
+        // before filling any vacancies in descending commerce order.
+        static void RankMarkets(GameState s)
         {
-            var list = new List<ItemDef>();
-            if(city!=null)foreach(var item in Catalog)
-                if(s.MarketSales.ContainsKey(item.Id) && AvailableForTrade(s,item,city.Id)) list.Add(item);
-            int slots = list.Count + 2 + (city != null ? city.Def.importance : 1);
-            int seed = (city != null ? city.Id.GetHashCode() : 0) +
-                       s.TurnCount * 31;
-            var rng = new Random(seed);
-            var pool = new List<ItemDef>();
-            // 명품 서적은 고유능력치를 올리는 진본이라 쉽게
-            // 구할 수 없습니다: 중요도 5 대도시에서만, 그마저도
-            // 진열 기회가 드물고 한 번에 최대 1권만 나옵니다.
-            bool bookOnShelf = city != null &&
-                city.Def.importance >= 5 && rng.Next(4) == 0;
-            foreach (ItemDef d in Catalog)
-                if (AvailableForTrade(s,d) &&
-                    (d.Kind != "book" || bookOnShelf)) pool.Add(d);
-            bool bookListed = false;
-            while (list.Count < slots && pool.Count > 0)
+            var cities=new List<CityState>(s.Cities.Values);
+            cities.Sort((a,b)=>{
+                int diff=b.Commerce.CompareTo(a.Commerce);
+                if(diff==0)diff=b.Def.importance.CompareTo(a.Def.importance);
+                return diff!=0?diff:string.CompareOrdinal(a.Id,b.Id);
+            });
+            s.MarketHubs.Clear();
+            var owners=new HashSet<string>();
+            foreach(var c in cities)
+                if(s.MarketHubs.Count<5 && owners.Add(c.OwnerFactionId))s.MarketHubs.Add(c.Id);
+            foreach(var c in cities)
+                if(s.MarketHubs.Count<5 && !s.MarketHubs.Contains(c.Id))s.MarketHubs.Add(c.Id);
+            s.MarketHubs.Sort((a,b)=>cities.IndexOf(s.Cities[a]).CompareTo(cities.IndexOf(s.Cities[b])));
+        }
+
+        public static void RotateMarkets(GameState s)
+        {
+            RankMarkets(s);
+            foreach(var path in s.MarketSales.Values)
             {
-                int i = rng.Next(pool.Count);
-                ItemDef picked = pool[i];
-                pool.RemoveAt(i);
-                if (picked.Kind == "book")
+                string current=path[path.Count-1];
+                // A sale outside the circuit does not consume one of its five stops.
+                if(path.Count>=6 || (path.Count==5 && s.MarketHubs.Contains(path[0])))path.Clear();
+                string next=s.MarketHubs.Find(id=>id!=current && !path.Contains(id));
+                if(next==null)
                 {
-                    if (bookListed) continue;
-                    bookListed = true;
+                    path.Clear();
+                    next=s.MarketHubs.Find(id=>id!=current);
                 }
-                list.Add(picked);
+                path.Add(next??current);
             }
+        }
+
+        static string ListingCity(GameState s,ItemDef item)
+        {
+            if(s.MarketHubs.Count==0)return null;
+            int offset=0;
+            foreach(var other in Catalog)
+            {
+                if(other==item)break;
+                if(other.Kind==item.Kind && other.Id!="chuanguo_yuxi")offset++;
+            }
+            // Rotate the five manuscripts, offering two per month nationally.
+            if(item.Kind=="book")
+            {
+                offset=(offset+2*s.TurnCount)%5;
+                if(offset>1)return null;
+                offset+=3;
+            }
+            return s.MarketHubs[(offset+s.TurnCount)%s.MarketHubs.Count];
+        }
+
+        public static string MarketLocation(GameState s,string id)
+        {
+            if(string.IsNullOrEmpty(id) || s.DeadOfficers.Contains(id) || s.PrisonerOf.ContainsKey(id))return null;
+            if(!s.OfficerCity.TryGetValue(id,out var home))
+            {
+                if(!IsFreeOfficer(s,id) || s.Travelling(id) || !s.Data.OfficerById.TryGetValue(id,out var officer))return null;
+                home=HomeCityOf(s,officer);
+            }
+            var trip=s.OfficerVisits.Find(v=>v.OfficerId==id && v.Reason=="marketTrip" && v.ExpireTurn==s.TurnCount);
+            return trip?.CityId??home;
+        }
+
+        public static bool VisitMarket(GameState s,string city)
+        {
+            var actor=TaxCaravanSystem.RaidActor(s);
+            if(actor==null || !s.Cities.ContainsKey(city) || s.InCustody || s.DeadOfficers.Contains(actor.id) ||
+                s.PrisonerOf.ContainsKey(actor.id) || MarketLocation(s,actor.id)==null)return false;
+            if(MarketLocation(s,actor.id)==city)return true;
+            if(s.OfficerVisits.Exists(v=>v.OfficerId==actor.id && v.Reason=="marketTrip" && v.ExpireTurn==s.TurnCount))return false;
+            s.OfficerVisits.Add(new OfficerVisit{OfficerId=actor.id,CityId=city,Reason="marketTrip",ExpireTurn=s.TurnCount});
+            return true;
+        }
+
+        public static List<ItemDef> MarketStock(GameState s,CityState city)
+        {
+            var list=new List<ItemDef>();
+            if(city==null)return list;
+            foreach(var item in Catalog)
+                if(AvailableForTrade(s,item,city.Id))list.Add(item);
             return list;
         }
 
@@ -1349,10 +1403,12 @@ namespace ThreeDragons.Core
                 if (rng.NextDouble() > 0.01) continue;
                 int gold = s.PersonalGoldOf(officerId);
                 var affordable = new List<ItemDef>();
-                foreach (ItemDef d in Catalog)
+                var shop=MarketLocation(s,officerId);
+                if(shop==null || !s.Cities.TryGetValue(shop,out var market))continue;
+                foreach (ItemDef d in MarketStock(s,market))
                     // 명품 서적은 비싸고 희귀해 AI도 여유 자금이
                     // 크게 남을 때만 드물게 노립니다.
-                    if (AvailableForTrade(s,d) && d.Price <= gold &&
+                    if (d.Price <= gold &&
                         (d.Kind != "book" ||
                          (gold >= d.Price + 500 &&
                           rng.NextDouble() < 0.1)))

@@ -69,6 +69,7 @@ namespace ThreeDragons.Core
             SpyDispatch.Schedule(state,rng,true);
             EventEngine.Check(state, rng); // 새 연월의 역사 이벤트
             state.UpdateFactionAlive();
+            OfficerLife.RotateMarkets(state);
             state.AddLog(L.F("log_turn_end",
                 L.YearMonthText(state.Year, state.Month)));
             state.CheckGameEnd();

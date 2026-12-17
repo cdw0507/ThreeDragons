@@ -2424,7 +2424,7 @@ namespace ThreeDragons.UI
                         L.StatLine(o), privates,
                         GameState.RaiseBannerRequiredPrivate(target),
                         L.Name(target.Def),
-                        GameState.MilitiaTroops(target))
+                        GameState.MilitiaTroops(target),target.StoredRice)
                     : L.F("raise_banner_unavailable_row", L.Name(o),
                         L.StatLine(o), privates,
                         minRequired == int.MaxValue ? 0 : minRequired);

@@ -252,7 +252,8 @@ namespace ThreeDragons.Core
         public Dictionary<string, string> OfficerMeritFaction =
             new Dictionary<string, string>();
         // 명품 보유 / 장수 간 친밀도 / 실제 방문 상태 / 능력치 경험치·성장
-        public readonly Dictionary<string,string> MarketSales = new Dictionary<string,string>();
+        public readonly Dictionary<string,List<string>> MarketSales = new Dictionary<string,List<string>>();
+        public readonly List<string> MarketHubs = new List<string>();
         public Dictionary<string, HashSet<string>> OfficerItems =
             new Dictionary<string, HashSet<string>>();
         public Dictionary<string, int> OfficerAffinity =
@@ -718,6 +719,11 @@ namespace ThreeDragons.Core
                 // 병력 상한의 6할이 아니라 민병대 규모로 시작합니다.
                 cs.Troops = owner == "Neutral"
                     ? MilitiaCap(cs) : cs.TroopCap * 6 / 10;
+                if(owner=="Neutral")
+                {
+                    cs.StoredRice=cs.Cultivation*c.importance*12+cs.Troops/10;
+                    cs.AccountOwner=owner;
+                }
                 s.Cities[c.id] = cs;
             }
 
@@ -1163,7 +1169,7 @@ namespace ThreeDragons.Core
                 !IsAliveIn(o, Year))
                 return false;
             if (AgeOf(o) >= 0 && AgeOf(o) < 15) return false;
-            if (cs.OwnerFactionId != "Neutral") return false;
+            if (cs.OwnerFactionId != "Neutral" || IsOfficerAway(officerId)) return false;
             return OfficerLife.PrivateTroopsOf(this, officerId) >=
                    RaiseBannerRequiredPrivate(cs);
         }
@@ -1194,7 +1200,7 @@ namespace ThreeDragons.Core
                 EconomyUnits.PresetRatios("infantry"),
                 Math.Min(cs.Training, 45f),
                 gateHp, cs.Def.importance, cs.Development, rng,
-                FireArrowMode.Auto, null, privateTroops, 0);
+                FireArrowMode.Auto, null, privateTroops, 0, SpyDispatch.MonthDays);
             int privateRemaining = r.PrivateRemainingKnown
                 ? Math.Max(0, Math.Min(privateTroops,
                     r.AttackerPrivateRemaining))
@@ -1207,6 +1213,7 @@ namespace ThreeDragons.Core
                 string fail = L.F("log_raise_banner_fail",
                     L.Name(o), L.Name(cs.Def), militia,
                     privateTroops - privateRemaining);
+                if(r.TimedOut)fail=(L.IsEnglish?"30 days elapsed. ":"30일 경과 · ")+fail;
                 AddLog(fail);
                 Alerts.Add(fail);
                 return fail;
@@ -1246,6 +1253,9 @@ namespace ThreeDragons.Core
             };
             Factions[factionId] = faction;
             cs.OwnerFactionId = factionId;
+            // Preserve the exact pre-siege grain, including an empty warehouse.
+            cs.AccountOwner = factionId;
+            cs.StoredGold = faction.Gold;
             // 접수한 도시 병력: 살아남은 사병 중 일부가 정규군으로
             // 편입되고, 나머지는 사병 풀로 남습니다.
             int regularized = privateRemaining / 2;
@@ -1264,7 +1274,8 @@ namespace ThreeDragons.Core
             AddMerit(officerId, 30);
             DiplomacyAdvisor.EnsureAiAppointments(this, faction);
             string msg = L.F("log_raise_banner", L.Name(o),
-                L.Name(cs.Def), militia, FactionName(factionId));
+                L.Name(cs.Def), militia, FactionName(factionId))+
+                (L.IsEnglish?$" · Day {r.Rounds} · Rice {cs.StoredRice}":$" · {r.Rounds}일 만에 승리 · 군량 {cs.StoredRice} 인수");
             AddLog(msg);
             Alerts.Add(msg);
             UpdateFactionAlive();
