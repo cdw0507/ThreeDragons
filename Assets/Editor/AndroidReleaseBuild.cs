@@ -9,12 +9,26 @@ namespace ThreeDragons.EditorTools
     /// <summary>Builds the sideloadable Android APK used by GitHub Releases.</summary>
     public static class AndroidReleaseBuild
     {
+        internal static void ApplyIcon()
+        {
+            var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Editor/DragonIcon.png");
+            if(!icon)throw new BuildFailedException("Missing DragonIcon.png");
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown,new[]{icon});
+            foreach(var kind in new[]{UnityEditor.Android.AndroidPlatformIconKind.Legacy,
+                UnityEditor.Android.AndroidPlatformIconKind.Round}){
+                var icons=PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android,kind);
+                foreach(var entry in icons)entry.SetTexture(icon);
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android,kind,icons);
+            }
+        }
+
         [MenuItem("ThreeDragons/Build Android APK")]
         public static void BuildApk()
         {
+            ApplyIcon();
             const string identifier = "com.cdw0507.threedragons";
-            PlayerSettings.bundleVersion = "1.1.13";
-            PlayerSettings.Android.bundleVersionCode = 15;
+            PlayerSettings.bundleVersion = "1.1.14";
+            PlayerSettings.Android.bundleVersionCode = 16;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;

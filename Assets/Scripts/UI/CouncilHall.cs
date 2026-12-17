@@ -270,7 +270,7 @@ namespace ThreeDragons.UI
         void Festival()
         {
             if(!m.royal || ai){Dismiss();return;}
-            Sheet(T("대회 개최   ·   국고  ","Tournament   ·   Treasury  ")+s.PlayerFaction.Gold);
+            Sheet(T("대회 개최   ·   수도 금  ","Tournament   ·   Capital gold  ")+s.PlayerFaction.Gold);
             foreach(bool poetry in new[]{true,false}){
                 int n=CouncilBook.Entrants(s,m,poetry).Count;
                 Card((poetry?T("문관 시짓기","Poetry"):T("무관 일기토","Duel"))+"   "+n+T("명"," entrants"),
@@ -288,11 +288,11 @@ namespace ThreeDragons.UI
                 Card(L.Name(o)+"   + "+m.prize,0,1,Dismiss,o);
             }
             foreach(int value in new[]{50,100,300})
-                if(s.PlayerFaction.Gold>=value)choices.Add((T("국고  ","Treasury  ")+value,()=>Run(value,null)));
+                if(s.PlayerFaction.Gold>=value)choices.Add((T("수도 금  ","Capital gold  ")+value,()=>Run(value,null)));
             foreach(var item in OfficerLife.ItemsOf(s,m.chair))
                 choices.Add((item.Name,()=>Run(0,item.Id)));
             choices.Add((T("대회 생략","Skip"),Dismiss));
-            ChoiceSheet.Show(transform,T("우승 상품","Prize"),T("국고   ","Treasury   ")+s.PlayerFaction.Gold,choices);
+            ChoiceSheet.Show(transform,T("우승 상품","Prize"),T("수도 금   ","Capital gold   ")+s.PlayerFaction.Gold,choices);
         }
         void Dismiss()
         {

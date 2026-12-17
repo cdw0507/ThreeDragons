@@ -8,53 +8,148 @@ namespace ThreeDragons.Core
     [Flags]
     public enum District { None=0, Farm=1, Market=2, Office=4, Barracks=8, All=15 }
 
-    // The national treasury remains authoritative for purchases. Distribute external
-    // changes by cumulative shares, so rounding never creates or destroys currency.
+    // National spending draws on the capital alone. Other warehouses stay local.
     public static class CityAccounts
     {
+        public const int GoldScale = 50;
         public static int GoldIncome(GameState s, CityState c) =>
-            c.OwnerFactionId=="Neutral" ? 0 : (int)(c.EffectiveIncome*s.CityIncomeMultiplier(c));
+            c.OwnerFactionId=="Neutral" ? 0 : (int)(c.EffectiveIncome*s.CityIncomeMultiplier(c))*GoldScale;
 
         public static int RiceIncome(CityState c) => c.OwnerFactionId=="Neutral" ? 0 :
             Math.Max(0,c.Cultivation*c.Def.importance*(200-c.WaterDamage)/200);
 
-        static void Balance(List<CityState> cities,int total,bool grain)
+        public static CityState Capital(GameState s,string owner)
         {
-            long sum=0,weights=0;
-            foreach(var c in cities)
-            {
-                sum+=grain?c.StoredRice:c.StoredGold;
-                weights+=Math.Max(1,c.Def.importance);
+            if(string.IsNullOrEmpty(owner) || owner=="Neutral" ||
+                !s.Factions.TryGetValue(owner,out var f) || f.Def==null)return null;
+            if(s.Cities.TryGetValue(f.Def.capital_city_id??"",out var city) &&
+                city.OwnerFactionId==owner)return city;
+            // After a conquest, use the most important surviving city.
+            CityState best=null;
+            foreach(var c in s.Cities.Values)
+                if(c.OwnerFactionId==owner && (best==null || c.Def.importance>best.Def.importance ||
+                    (c.Def.importance==best.Def.importance && string.CompareOrdinal(c.Id,best.Id)<0)))best=c;
+            return best;
+        }
+
+        public static int Tax(int income)=>Math.Max(0,income)/10;
+
+        public static void Collect(GameState s,CityState c)
+        {
+            var capital=Capital(s,c.OwnerFactionId);
+            if(capital==null)return;
+            int gold=GoldIncome(s,c),rice=RiceIncome(c);
+            if(c!=capital){
+                int g=Tax(gold),r=Tax(rice);
+                gold-=g;
+                rice-=r;
+                if(!s.RaidedTaxCaravans.Contains("lost|"+TaxCaravanSystem.TaxId(s,c))){
+                    capital.StoredGold+=g;
+                    capital.StoredRice+=r;
+                }
             }
-            if(sum==total) return;
-            long cumulative=0,assigned=0;
-            foreach(var c in cities)
-            {
-                int amount=grain?c.StoredRice:c.StoredGold;
-                cumulative+=sum>total?amount:Math.Max(1,c.Def.importance);
-                long next=sum>total?total*cumulative/sum:(total-sum)*cumulative/weights;
-                int value=(int)(next-assigned)+(sum>total?0:amount);
-                if(grain) c.StoredRice=value; else c.StoredGold=value;
-                assigned=next;
+            c.StoredGold=Math.Max(0,c.StoredGold+gold-c.MonthlyUpkeep);
+            c.StoredRice+=rice;
+        }
+
+        public static int Reserve(int months) =>
+            months==3 || months==12 || months==24 ? months : 6;
+
+        public static int GrainPrice(GameState s,CityState c)
+        {
+            int yield = RiceIncome(c)/Math.Max(1,c.Def.importance);
+            int war = DiplomacyAdvisor.WarCount(s,c.OwnerFactionId)>0 ? 3 : 0;
+            return Math.Max(5,Math.Min(20,10+(65-yield)/8+war));
+        }
+
+        static int SaleVolume(CityState c,int after)
+        {
+            int target=Reserve(c.ReserveMonths)*Math.Max(1,c.MonthlyRations);
+            int extra=Math.Max(0,after-target);
+            return (int)((Math.Min(extra,target)*3L+Math.Max(0,extra-target)*7L)/10);
+        }
+
+        // Provincial sales tax travels with the regular gold levy.
+        public static int ProvincialSaleTax(GameState s,CityState c)
+        {
+            int harvest=RiceIncome(c);
+            int sold=SaleVolume(c,c.StoredRice+harvest-Tax(harvest)-c.MonthlyRations);
+            return sold==0 ? 0 : Tax(sold*GrainPrice(s,c));
+        }
+
+        // All provincial remittances must arrive before the capital trades.
+        public static void TradeGrain(GameState s,CityState c)
+        {
+            c.GrainTrade=c.GrainGold=c.GrainTax=c.GrainShortage=c.GrainAid=0;
+            var capital=Capital(s,c.OwnerFactionId);
+            if(capital==null)return;
+            int need=c.MonthlyRations;
+            int price=GrainPrice(s,c);
+            int after=c.StoredRice-need;
+            if(after<3*need){
+                int buy=Math.Min(3*need-after,c.StoredGold/price);
+                c.GrainTrade=buy;
+                c.GrainGold=-buy*price;
+                after+=buy;
+            }else{
+                int sold=SaleVolume(c,after);
+                after-=sold;
+                c.GrainTrade=-sold;
+                c.GrainGold=sold*price;
+                if(c!=capital){
+                    c.GrainTax=Tax(c.GrainGold);
+                    if(!s.RaidedTaxCaravans.Contains("lost|"+TaxCaravanSystem.TaxId(s,c)))
+                        capital.StoredGold+=c.GrainTax;
+                }
             }
+            c.StoredGold+=c.GrainGold-c.GrainTax;
+            c.GrainShortage=Math.Max(0,-after);
+            c.StoredRice=Math.Max(0,after);
+        }
+
+        // Fund missing meals only, after all cities have traded and remitted sales tax.
+        public static void RelieveShortage(GameState s,CityState c)
+        {
+            if(c.GrainShortage<=0)return;
+            var cap=Capital(s,c.OwnerFactionId);
+            if(cap==null)return;
+            if(cap!=c){
+                int price=GrainPrice(s,c);
+                int buy=Math.Min(c.GrainShortage,(cap.StoredGold+c.StoredGold)/price);
+                int cost=buy*price;
+                c.GrainAid=Math.Max(0,cost-c.StoredGold);
+                cap.StoredGold-=c.GrainAid;
+                c.StoredGold+=c.GrainAid-cost;
+                c.GrainTrade+=buy;
+                c.GrainGold-=cost;
+                c.GrainShortage-=buy;
+            }
+            if(c.GrainShortage==0)return;
+            int need=Math.Max(1,c.MonthlyRations);
+            int lost=Math.Min(c.Troops,c.GrainShortage*6);
+            c.Troops-=lost;
+            c.Morale=Math.Max(0,c.Morale-(10*c.GrainShortage+need-1)/need);
+            if(c.OwnerFactionId==s.PlayerFactionId)
+                s.AddLog(L.Name(c.Def)+(L.IsEnglish?" · Grain shortage ":" · 군량 부족 ")+
+                    c.GrainShortage+(L.IsEnglish?" · Troops -":" · 병력 -")+lost);
         }
 
         public static void Sync(GameState s,string owner)
         {
-            if(owner=="Neutral" || !s.Factions.TryGetValue(owner,out var faction)) return;
-            var cities=s.CitiesOf(owner);
-            cities.Sort((a,b)=>string.CompareOrdinal(a.Id,b.Id));
-            int rice=s.RiceStockOf(owner);
-            foreach(var c in cities)
-            {
-                if(c.AccountOwner==owner) continue;
-                c.StoredGold=0;
-                if(c.AccountOwner==null) c.StoredRice=c.Cultivation*c.Def.importance*12+c.Troops/10;
+            var capital=Capital(s,owner);
+            if(capital==null)return;
+            var f=s.Factions[owner];
+            if(f.Def.capital_city_id!=capital.Id)f.Def=f.Def.WithCapital(capital.Id);
+            foreach(var c in s.CitiesOf(owner)){
+                if(c.AccountOwner==null){
+                    c.StoredRice=c.Cultivation*c.Def.importance*12+c.Troops/10;
+                    if(c==capital)c.StoredGold=Math.Max(0,f.Gold);
+                }
                 c.AccountOwner=owner;
             }
-            Balance(cities,Math.Max(0,faction.Gold),false);
-            Balance(cities,rice,true);
-            faction.RiceDelta=0;
+            f.Ledger=s;
+            capital.StoredRice=Math.Max(0,capital.StoredRice+f.RiceDelta);
+            f.RiceDelta=0;
         }
 
         public static void SyncAll(GameState s)
@@ -82,6 +177,7 @@ namespace ThreeDragons.Core
                     "Commercial/VirtualPortraits/"+o.portrait_id;
             }
         }
+        public int ReserveMonths,Rations,GrainTrade,GrainGold,GrainTax,GrainShortage,GrainAid;
         public int Format,Gold,Rice,GoldFlow,RiceFlow,Cultivation,Commerce,Development,Morale,Security,Troops;
         public bool Palace;
         public float Training;
@@ -89,8 +185,7 @@ namespace ThreeDragons.Core
         public List<Entry> Officers=new List<Entry>(),Free=new List<Entry>(),Prisoners=new List<Entry>();
 
         public static bool IsCapital(GameState s,CityState c) =>
-            s.Factions.TryGetValue(c.OwnerFactionId,out var f) && f.Def!=null &&
-            f.Def.capital_city_id==c.Id;
+            CityAccounts.Capital(s,c.OwnerFactionId)==c;
 
         public static int[] Formation(GameState s,CityState c)
         {
@@ -132,6 +227,13 @@ namespace ThreeDragons.Core
             {
                 CityAccounts.Sync(s,c.OwnerFactionId);
                 report.Palace=IsCapital(s,c);
+                report.ReserveMonths=c.ReserveMonths;
+                report.Rations=c.MonthlyRations;
+                report.GrainTrade=c.GrainTrade;
+                report.GrainGold=c.GrainGold;
+                report.GrainTax=c.GrainTax;
+                report.GrainShortage=c.GrainShortage;
+                report.GrainAid=c.GrainAid;
                 report.Gold=c.StoredGold;report.Rice=c.StoredRice;report.Security=c.Security;
                 report.Development=c.Development;report.Morale=c.Morale;
                 b.AppendLine(IsCapital(s,c)?(en?"Palace":"궁전 장부"):(en?"Office":"관청 장부"));

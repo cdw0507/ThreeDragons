@@ -202,15 +202,12 @@ namespace ThreeDragons.Core
                 }
             }
 
-            // 확장: 가장 유리한 공격을 세력 규모만큼 반복 (동맹 세력은 공격하지 않음)
-            // 큰 세력이 턴당 1회 공격 제한에 묶여 교착되는 것을 막기 위해
-            // 도시 20개당 1회씩 공격합니다 (tools/simulate.py와 동일 규칙).
+            OfferTerms(state,faction,rng);
             int cityCount = state.CitiesOf(faction.Id).Count;
-            int maxAttacks = goal == GameState.RulerGoal.ImperialAmbition
-                ? Math.Max(1, cityCount / 15)
-                : Math.Max(1, cityCount / 20);
+            int maxAttacks=Math.Min(5,1+cityCount/(faction.TitleRank==2?8:faction.TitleRank==1?12:18));
             for (int i = 0; i < maxAttacks; i++)
                 if (!AttackOnce(state, faction, rng)) break;
+            Reinforce(state,faction);
         }
 
         private static bool IsBorderCity(GameState state, CityState cs,
@@ -227,6 +224,130 @@ namespace ThreeDragons.Core
             return false;
         }
 
+        // Adjacent armies share a target and pay for the longest march.
+        static int Expedition(CityState c,int title)
+        {
+            int guard=Math.Max(900,c.TroopCap*(title==2?15:20)/100);
+            return Math.Max(0,Math.Min(c.Troops-guard,c.Troops*4/5));
+        }
+
+        static List<CityState> Support(GameState s,CityState lead,CityState dest,int rank)
+        {
+            var list=new List<CityState>();
+            foreach(var edge in dest.Def.connections){
+                if(!s.Cities.TryGetValue(edge.to,out var c) || c==lead ||
+                    c.OwnerFactionId!=lead.OwnerFactionId || !s.AreAdjacent(c.Id,dest.Id) ||
+                    Expedition(c,rank)<1500 || s.Journeys.Exists(j=>!j.Riding && j.From==c.Id))continue;
+                list.Add(c);
+            }
+            list.Sort((a,b)=>b.Troops.CompareTo(a.Troops));
+            if(list.Count>3)list.RemoveRange(3,list.Count-3);
+            return list;
+        }
+
+        // Push reserves one road at a time toward the nearest frontier.
+        public static void Reinforce(GameState s,FactionState f)
+        {
+            var mine=s.CitiesOf(f.Id);
+            if(mine.Count<2)return;
+            var depth=new Dictionary<string,int>();
+            var q=new Queue<CityState>();
+            foreach(var c in mine)
+                if(IsBorderCity(s,c,f.Id)){depth[c.Id]=0;q.Enqueue(c);}
+            while(q.Count>0){
+                var c=q.Dequeue();
+                foreach(var e in c.Def.connections)
+                    if(s.Cities.TryGetValue(e.to,out var near) && near.OwnerFactionId==f.Id && !depth.ContainsKey(near.Id)){
+                        depth[near.Id]=depth[c.Id]+1;
+                        q.Enqueue(near);
+                    }
+            }
+            var incoming=new Dictionary<string,int>();
+            foreach(var j in s.Journeys)
+                if(j.Owner==f.Id && j.Reinforcement){
+                    incoming.TryGetValue(j.To,out int n);
+                    incoming[j.To]=n+j.Troops;
+                }
+            int remaining=1+mine.Count/6;
+            mine.Sort((a,b)=>b.Troops.CompareTo(a.Troops));
+            foreach(var c in mine){
+                if(!depth.TryGetValue(c.Id,out int d) || d==0 || c.Def.connections==null ||
+                    s.Journeys.Exists(j=>!j.Riding && j.From==c.Id))continue;
+                int spare=c.Troops-Math.Max(1200,c.TroopCap/3);
+                if(spare<1200)continue;
+                CityState target=null;
+                int missing=0;
+                foreach(var e in c.Def.connections){
+                    if(!depth.TryGetValue(e.to,out int next) || next>=d)continue;
+                    var near=s.Cities[e.to];
+                    incoming.TryGetValue(near.Id,out int sent);
+                    int space=near.TroopCap*(next==0?2:1)-near.Troops-sent;
+                    if(space>missing){missing=space;target=near;}
+                }
+                if(target==null || missing<1000)continue;
+                int count=Math.Min(spare,missing);
+                if(!s.QueueColumn(c,target,count,0,true))continue;
+                incoming.TryGetValue(target.Id,out int already);
+                incoming[target.Id]=already+count;
+                if(--remaining==0)break;
+            }
+        }
+
+        // Capitulation is an AI choice. A human-controlled realm never yields automatically.
+        public static bool OfferTerms(GameState s,FactionState victor,Random rng)
+        {
+            var mine=s.CitiesOf(victor.Id);
+            if(mine.Count<5 || s.TurnCount<24)return false;
+            int power=0;
+            var borders=new HashSet<string>();
+            foreach(var c in mine){
+                power+=c.Troops;
+                if(c.Def.connections==null)continue;
+                foreach(var edge in c.Def.connections)
+                    if(s.Cities.TryGetValue(edge.to,out var next))borders.Add(next.OwnerFactionId);
+            }
+            foreach(var weak in s.Factions.Values){
+                if(!weak.Alive || weak.IsPlayer || weak==victor || weak.Id=="Neutral" ||
+                    !borders.Contains(weak.Id) || s.AreAllied(victor.Id,weak.Id) ||
+                    DiplomacyAdvisor.HasNonAggression(s,victor.Id,weak.Id))continue;
+                var land=s.CitiesOf(weak.Id);
+                if(land.Count==0 || mine.Count<land.Count*4)continue;
+                int guard=0;
+                foreach(var c in land)guard+=c.Troops;
+                if(power<guard*4 || s.Journeys.Exists(j=>j.Owner==weak.Id))continue;
+                bool war=DiplomacyAdvisor.AtWar(s,victor.Id,weak.Id);
+                // A larger realm will fight on until it has lost at least a third
+                // of its peak territory and the invader has an active war with it.
+                if(land.Count>3 && (!war || s.TurnCount<120 || land.Count*3>weak.PeakCities*2))
+                    continue;
+                int chance=(war?4:1)+victor.TitleRank+(land.Count==1?4:0);
+                if(rng.Next(100)>=chance)continue;
+                string message=s.FactionName(weak.Id)+(L.IsEnglish?" surrendered to ":" 항복 → ")+
+                    s.FactionName(victor.Id)+" ("+land.Count+(L.IsEnglish?" cities)":"개 도시)");
+                foreach(var c in land){
+                    c.OwnerFactionId=victor.Id;
+                    c.AccountOwner=victor.Id;
+                    c.AutoOfficerId="";
+                    s.ClearCommandOfficers(c.Id);
+                }
+                foreach(var id in new List<string>(s.OfficerFaction.Keys)){
+                    if(s.OfficerFaction[id]!=weak.Id || s.DeadOfficers.Contains(id) ||
+                        s.PrisonerOf.ContainsKey(id))continue;
+                    s.OfficerCity.TryGetValue(id,out var home);
+                    s.JoinFaction(id,victor.Id,60,true);
+                    if(home!=null && s.Cities.TryGetValue(home,out var c) && c.OwnerFactionId==victor.Id)
+                        s.OfficerCity[id]=home;
+                }
+                s.LastConquerorOf.Remove(weak.Id);
+                s.UpdateFactionAlive();
+                CityAccounts.Sync(s,victor.Id);
+                s.AddLog(message);
+                s.Alerts.Add(message);
+                return true;
+            }
+            return false;
+        }
+
         private static bool AttackOnce(GameState state, FactionState faction, Random rng)
         {
             string bestFrom = null, bestTo = null;
@@ -237,18 +358,25 @@ namespace ThreeDragons.Core
             // 장수 확보가 목표면 무리한 확장을 피하고(빈땅 위주),
             // 포화돼 확장이 목표면 조금 불리해도 나가며, 칭왕
             // 이후 황제 목표면 주변국 정복에 더 적극적입니다.
-            float goalThreshold = goal ==
-                    GameState.RulerGoal.RecruitOfficers ? 0.35f
-                : goal == GameState.RulerGoal.ImperialAmbition
-                    ? -0.18f : -0.08f;
-            float bestRatio = 1.2f + (nationalTrust - 60) * 0.004f +
-                              goalThreshold;
+            var rulerStats=state.RulerOf(faction.Id)?.stats;
+            float cautionBias=rulerStats==null ? 0f : (rulerStats.intelligence-rulerStats.might)*.002f;
+            float threshold=1.12f-faction.TitleRank*.10f+(nationalTrust-60)*.002f+cautionBias+
+                (goal==GameState.RulerGoal.RecruitOfficers?.08f:0f);
+            float bestRatio=0;
+            int bestDays=0;
+            List<CityState> bestSupport=null;
+            var sizes=new Dictionary<string,int>();
+            foreach(var c in state.Cities.Values){
+                sizes.TryGetValue(c.OwnerFactionId,out int count);
+                sizes[c.OwnerFactionId]=count+1;
+            }
             foreach (CityState from in state.CitiesOf(faction.Id))
             {
-                if (from.Troops < 2500) continue;
+                if (Expedition(from,faction.TitleRank)<1500 ||
+                    state.Journeys.Exists(j=>!j.Riding && j.Owner==faction.Id && j.From==from.Id))continue;
                 Officer atkOfficer = SpyDispatch.Commander(state, from.Id, faction.Id, true);
                 if (atkOfficer == null) continue;
-                int send = from.Troops * 2 / 3;
+                int send = Expedition(from,faction.TitleRank);
                 float atkPower = BattleResolver.EffectivePower(atkOfficer, send, false,
                     state.SkillPowerMultiplier(atkOfficer, false)) *
                     EconomyUnits.TrainingFactor(from.Training) *
@@ -266,8 +394,7 @@ namespace ThreeDragons.Core
                     if (!state.Cities.TryGetValue(conn.to, out to)) continue;
                     if (to.OwnerFactionId == faction.Id) continue;
                     if (state.AreAllied(faction.Id, to.OwnerFactionId)) continue;
-                    if (!state.Supplied(from,to,send))continue;
-                    if (state.Journeys.Exists(j=>!j.Riding && j.Owner==faction.Id && j.From==from.Id))continue;
+                    if(state.Journeys.Exists(j=>!j.Riding && j.Owner==faction.Id && j.To==to.Id))continue;
                     // 불가침 세력은 보통 공격하지 않지만, 신뢰도
                     // 낮은 군주는 약속을 깨고 칠 때가 있습니다.
                     // 동맹/불가침 유지 성향: 매력 높은 군주는
@@ -349,9 +476,31 @@ namespace ThreeDragons.Core
                     // Prefer shorter commitments when the expected outcomes are similar.
                     int travel=CampaignRoad.Get(from.Def,to.Def).ArmyDays;
                     ratio/=1f+Math.Min(.20f,travel*.004f);
-                    if (ratio > bestRatio * relationPenalty)
+                    var support=new List<CityState>();
+                    int strength=send;
+                    if(ratio<1.65f && to.Def.connections!=null){
+                        foreach(var c in Support(state,from,to,faction.TitleRank)){
+                            int days=Math.Max(travel,CampaignRoad.Get(c.Def,to.Def).ArmyDays);
+                            int column=Expedition(c,faction.TitleRank);
+                            if(!state.SupplyColumn(c,column,days,false) ||
+                                !state.SupplyColumn(from,send,days,false))continue;
+                            strength+=column;
+                            support.Add(c);
+                            travel=days;
+                            if(ratio*strength/send>=1.85f)break;
+                        }
+                    }
+                    if(!state.SupplyColumn(from,send,travel,false))continue;
+                    ratio*=strength/(float)send;
+                    int size=sizes[to.OwnerFactionId];
+                    float priority=to.OwnerFactionId=="Neutral"?1f:size==1?1.75f:size<=3?1.35f:1f;
+                    ratio/=relationPenalty;
+                    float score=Math.Min(3f,ratio)*priority;
+                    if(ratio>=threshold && score>bestRatio)
                     {
-                        bestRatio = ratio;
+                        bestSupport=support;
+                        bestDays=travel;
+                        bestRatio=score;
                         bestFrom = from.Id;
                         bestTo = to.Id;
                     }
@@ -361,7 +510,11 @@ namespace ThreeDragons.Core
             if (bestFrom != null)
             {
                 CityState from = state.Cities[bestFrom];
-                return state.PlanAttack(faction.Id,bestFrom,bestTo,from.Troops*2/3,false)!=null;
+                var dest=state.Cities[bestTo];
+                if(!state.QueueColumn(from,dest,Expedition(from,faction.TitleRank),bestDays,false))return false;
+                foreach(var c in bestSupport)
+                    state.QueueColumn(c,dest,Expedition(c,faction.TitleRank),bestDays,false);
+                return true;
             }
             return false;
         }

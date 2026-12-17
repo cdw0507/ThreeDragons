@@ -37,7 +37,7 @@ namespace ThreeDragons.Core
         public string name_ko; public string name_en;
         public string color; public string capital_city_id;
         // v30: 칭왕/칭제, 옥새/선양, 외교 신뢰도
-        public int title_rank; public bool has_imperial_seal;
+        public int peak_cities; public int title_rank; public bool has_imperial_seal;
         public bool abdication_granted; public int diplomatic_trust;
         // v34: 외교 쌀 조건 비축 증감
         public int rice_delta;
@@ -48,7 +48,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveCity
     {
-        public int stored_gold, stored_rice;
+        public int stored_gold, stored_rice, reserve_months, grain_trade, grain_gold, grain_tax, grain_shortage, grain_aid;
         public string id; public string owner; public int troops; public int development;
         public int morale; public int last_command_turn;
         // v3: 치안/훈련/재해 피해
@@ -68,7 +68,7 @@ namespace ThreeDragons.Core
     public class SaveOfficer
     {
         public string id; public string faction; public string city;
-        public int loyalty; public int last_active_turn;
+        public int loyalty, unpaid_months; public int last_active_turn;
         // v3: 기력/병/영구 능력치 하락
         public int stamina; public int illness; public int stat_penalty;
         public int last_command_turn;
@@ -263,7 +263,7 @@ namespace ThreeDragons.Core
     [Serializable]
     public class SaveData
     {
-        public int version = 53;
+        public int version = 56;
         public List<string> marketSales = new List<string>();
         public List<string> marketHubs = new List<string>();
         public int day=1;
@@ -477,7 +477,7 @@ namespace ThreeDragons.Core
                     color = f.Def != null ? f.Def.color ?? "" : "",
                     capital_city_id = f.Def != null
                         ? f.Def.capital_city_id ?? "" : "",
-                    title_rank = f.TitleRank,
+                    peak_cities = f.PeakCities, title_rank = f.TitleRank,
                     has_imperial_seal = f.HasImperialSeal,
                     abdication_granted = f.AbdicationGranted,
                     diplomatic_trust = f.DiplomaticTrust,
@@ -497,6 +497,8 @@ namespace ThreeDragons.Core
                 {
                     id = cs.Id, owner = cs.OwnerFactionId,
                     stored_gold = cs.StoredGold, stored_rice = cs.StoredRice,
+                    reserve_months=cs.ReserveMonths, grain_trade=cs.GrainTrade,
+                    grain_gold=cs.GrainGold, grain_tax=cs.GrainTax, grain_shortage=cs.GrainShortage, grain_aid=cs.GrainAid,
                     troops = cs.Troops, development = cs.Development,
                     morale = cs.Morale, last_command_turn = cs.LastCommandTurn,
                     security = cs.Security, training = cs.Training,
@@ -538,6 +540,7 @@ namespace ThreeDragons.Core
                 {
                     id = kv.Key, faction = kv.Value, city = city ?? "",
                     loyalty = state.LoyaltyOf(kv.Key),
+                    unpaid_months = state.UnpaidMonths.TryGetValue(kv.Key,out int unpaid)?unpaid:0,
                     last_active_turn = lastActive,
                     stamina = EconomyUnits.StaminaOf(state, kv.Key),
                     illness = EconomyUnits.IllnessOf(state, kv.Key),
@@ -1214,6 +1217,9 @@ namespace ThreeDragons.Core
                 if (sf != null && !string.IsNullOrEmpty(sf.id) &&
                     state.Factions.TryGetValue(sf.id, out f))
                 {
+                    // Restore the actual city balances below before reconnecting the ledger.
+                    f.Ledger=null;
+                    if(!string.IsNullOrEmpty(sf.capital_city_id))f.Def=f.Def.WithCapital(sf.capital_city_id);
                     f.Gold = sf.gold;
                     f.Alive = sf.alive;
                     if (!string.IsNullOrEmpty(sf.ruler_officer_id))
@@ -1267,6 +1273,7 @@ namespace ThreeDragons.Core
                     }
                     if (d.version >= 30)
                     {
+                        if(d.version>=56)f.PeakCities=Math.Max(0,sf.peak_cities);
                         f.TitleRank = Math.Max(0,
                             Math.Min(2, sf.title_rank));
                         f.HasImperialSeal = sf.has_imperial_seal;
@@ -1296,6 +1303,12 @@ namespace ThreeDragons.Core
                     cs.AccountOwner = d.version >= 48 ? cs.OwnerFactionId : null;
                     cs.StoredGold = Math.Max(0, sc.stored_gold);
                     cs.StoredRice = Math.Max(0, sc.stored_rice);
+                    cs.ReserveMonths=CityAccounts.Reserve(sc.reserve_months);
+                    cs.GrainTrade=sc.grain_trade;
+                    cs.GrainGold=sc.grain_gold;
+                    cs.GrainTax=sc.grain_tax;
+                    cs.GrainShortage=sc.grain_shortage;
+                    cs.GrainAid=sc.grain_aid;
                     cs.Troops = sc.troops;
                     cs.Development = sc.development;
                     cs.Morale = sc.morale > 0 ? sc.morale : 65; // 구버전 저장 호환
@@ -1379,7 +1392,8 @@ namespace ThreeDragons.Core
                 state.OfficerFaction[so.id] = so.faction;
                 if (!string.IsNullOrEmpty(so.city) && state.Cities.ContainsKey(so.city))
                     state.OfficerCity[so.id] = so.city;
-                state.OfficerLoyalty[so.id] = so.loyalty > 0 ? so.loyalty : 70;
+                state.OfficerLoyalty[so.id] = d.version>=55 || so.loyalty>0 ? so.loyalty : 70;
+                if(so.unpaid_months>0)state.UnpaidMonths[so.id]=Math.Min(12,so.unpaid_months);
                 state.OfficerLastActiveTurn[so.id] = so.last_active_turn;
                 if (d.version >= 3)
                 {

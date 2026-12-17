@@ -142,6 +142,16 @@ namespace ThreeDragons.UI
                 Number(row,1,MenuIcon.Cultivate,T("보유 쌀","Rice"),report.Rice.ToString("N0"));
                 Number(row,2,MenuIcon.Market,T("월 금 수입","Gold / month"),"+"+report.GoldFlow.ToString("N0"));
                 Number(row,3,MenuIcon.Develop,T("월 쌀 생산","Rice / month"),"+"+report.RiceFlow.ToString("N0"));
+                if(report.GrainAid>0)
+                    Label(Row(44),T("수도 군량 지원금 +","Capital grain aid +")+report.GrainAid.ToString("N0"),19,Gold,0,0,1,1);
+                if(report.ReserveMonths>0){
+                    Label(Row(44),T("비축 목표 ","Reserve ")+report.ReserveMonths+
+                        T("개월   ·   월 소비 "," mo   ·   Rations ")+report.Rations+
+                        T("   ·   미지급 군량 ","   ·   Shortfall ")+report.GrainShortage,19,UiFactory.TextMain,0,0,1,1);
+                    Label(Row(44),T("최근 거래   쌀 ","Last trade   Rice ")+report.GrainTrade.ToString("+#,0;-#,0;0")+
+                        T("   금 ","   Gold ")+report.GrainGold.ToString("+#,0;-#,0;0")+
+                        T("   ·   판매 상납금 ","   ·   Sales tax ")+report.GrainTax,19,Gold,0,0,1,1);
+                }
                 var indicators=Row(65);
                 void Stat(int i,string label,int value){
                     var box=Box(indicators,"Stat",Tile,i/3f,0,1f/3,1,3);

@@ -47,7 +47,7 @@ namespace ThreeDragons.UI
             new Dictionary<string, string>
         {
             { "TabOfficers", "장수 목록·상세 보기" },
-            { "TabMap", "천하 지도에서 도시 명령" },
+            { "TabMap", "천하 지도와 내 임무" },
             { "EndTurn", "이번 달을 마치고 다음 달로" },
             { "저장", "현재 진행을 슬롯에 저장" },
             { "불러오기", "저장한 진행 불러오기" },

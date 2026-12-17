@@ -454,7 +454,7 @@ namespace ThreeDragons.UI
             foreach (Text n in _numbers) n.enabled = wheel;
             _meter.rectTransform.anchoredPosition = wheel
                 ? new Vector2(0,-270) : new Vector2(-36,259);
-            _meter.text = wheel ? "1 – 12" : "가로 3줄 균등 베팅   ·   레버를 당기세요";
+            _meter.text = wheel ? "1 – 12" : "금색 패링 3회 성공 → 잭팟";
             _meter.color = Gold;
             _pull = 0;
             _dragging = false;
@@ -592,6 +592,7 @@ namespace ThreeDragons.UI
         float controlSpan,controlTime;
         RectTransform aimZone;
         bool perfect;
+        int precisionSymbol;
         Text cue;
         RectTransform cursor;
 
@@ -607,6 +608,7 @@ namespace ThreeDragons.UI
             control?.Hide();
             originalPocket=predictedPocket=-1;
             used=0;
+            precisionSymbol=-1;
             request=false;
             if(cue)cue.gameObject.SetActive(false);
             activeColumn=-1;
@@ -671,7 +673,9 @@ namespace ThreeDragons.UI
                 used|=1<<col;
                 controlSpan=left;
 
-                controlTime=duration*(1-.36f*Mathf.Abs(error));
+                // Slow the entire trajectory, including the unbraked coast.
+                controlTime=duration*(1-.36f*Mathf.Abs(error))*(_roulette && _multipliers==null?1.8f:1f);
+                if(!_roulette && perfect && precisionSymbol<0)precisionSymbol=strip[col,0];
             }
             if(left<=0){
                 FinishControl(col);
@@ -699,7 +703,7 @@ namespace ThreeDragons.UI
             }else{
                 for(int row=0;row<3;row++){
                     int original=strip[col,(13-row)%12];
-                    int symbol=strip[col,(13-row+shifts[col])%12];
+                    int symbol=PredictedSymbol(col,row);
                     control.Symbol(row,art[original],_paints[original].color);
                     control.Symbol(3+row,art[symbol],_paints[symbol].color);
                 }
@@ -711,12 +715,20 @@ namespace ThreeDragons.UI
             return tick*controlSpan/controlTime;
         }
 
+        int PredictedSymbol(int col,int row) =>
+            perfect && row==1 ? precisionSymbol : strip[col,(13-row+shifts[col])%12];
+
         void FinishControl(int col)
         {
             offsets[col]=shifts[col];
             HidePrediction();
             control.Hide();
             activeColumn=-1;
+            if(!_roulette && perfect){
+                int face=(12+shifts[col])%12;
+                strip[col,face]=precisionSymbol;
+                _faces[col,face].sharedMaterial=_paints[precisionSymbol];
+            }
             if(!_roulette)for(int row=0;row<3;row++)
                 _grid[row,col]=strip[col,(13-row+shifts[col])%12];
         }
@@ -822,7 +834,7 @@ namespace ThreeDragons.UI
                 degrees+=30*Motion(col);
                 if(activeColumn==col){
                     for(int row=0;row<3;row++){
-                        int id=strip[col,(13-row+shifts[col])%12];
+                        int id=PredictedSymbol(col,row);
                         Preview(row,_drums[col].position+new Vector3(0,(1-row)*97,-190),art[id],_paints[id].color,88+20*zoom);
                     }
                 }
@@ -1012,7 +1024,7 @@ namespace ThreeDragons.UI
             if (!_dragging) return;
             _dragging = false;
             if (_pull >= PullThreshold) _play();
-            if(!Busy)_meter.text="가로 3줄 균등 베팅   ·   레버를 당기세요";
+            if(!Busy)_meter.text="금색 패링 3회 성공 → 잭팟";
         }
 
         bool audioReady, tableOpen;

@@ -234,7 +234,6 @@ namespace ThreeDragons.UI
 
             report?.Invoke(95,L.IsEnglish?"Preparing title":"타이틀 준비 중");
             yield return null;
-            ShowTab(false);
             ShowTitleNow(bg);
         }
 
@@ -277,9 +276,12 @@ namespace ThreeDragons.UI
                 _personalChip.gameObject.SetActive(false);
             if (_selectRoot != null) Destroy(_selectRoot.gameObject);
             ClosePanel();
+            _mapRoot.gameObject.SetActive(false);
+            _officerRoot.gameObject.SetActive(false);
+            _lastPlayerRankTier=-1;
             SoundManager.Ensure().PlayBgm("title");
             _titleRoot = _selectRoot = UiFactory.CreateFullPanel(bg, "TitleScreen",
-                new Color(0.06f, 0.07f, 0.10f, 0.98f));
+                new Color(0.06f, 0.07f, 0.10f, 1f));
 
             // 타이틀 배경 그림 (있으면 표시, 없으면 기존 단색 배경)
             Sprite titleSprite = ArtLoader.LoadSprite("Commercial/Title/title");
@@ -726,16 +728,15 @@ namespace ThreeDragons.UI
                 _state.CitiesOf(me.Id).Count,
                 _state.OfficerCountOf(me.Id),
                 _state.TotalTroopsOf(me.Id),
-                me.Gold,
+                me.Gold, _state.RiceStockOf(me.Id),
             };
             // 숫자 변화는 카운트업으로 굴러가며 표시.
-            // 자금은 개인돈 칩과 구분되게 "국가"로 짧게 표기합니다.
             UiPolish.CountUp(_statusText, _statusNums ?? nums, nums,
                 values => statusPrefix +
                     " · " + L.Get("status_city_short") + " " + values[0] +
                     " · " + L.Get("status_officer_short") + " " + values[1] +
                     " · " + L.Get("status_troops_short") + " " + values[2] +
-                    " · " + L.Get("status_treasury") + " " + values[3]);
+                    " · " + L.Get("status_treasury")+" " + values[3] + (L.IsEnglish?" · Capital rice ":" · 수도 쌀 ") + values[4]);
             _statusNums = nums;
             _statusText.color = UiFactory.TextMain;
 
@@ -1088,7 +1089,8 @@ namespace ThreeDragons.UI
             FactionState f = _state.PlayerFaction;
             RectTransform content = OpenPanel(T("내정·병종 현황 (열람)",
                 "Management (view only)"), CommandKind.Management);
-            AddInfoRow(content, L.Get("gold") + " " + f.Gold + " · " +
+            AddInfoRow(content, L.Get("status_treasury") + " " + f.Gold +
+                T(" · 수도 쌀 "," · Capital rice ") + _state.RiceStockOf(f.Id) + " · " +
                 L.Get("city") + " " + _state.CitiesOf(f.Id).Count +
                 " · " + L.Get("officer") + " " +
                 _state.OfficerCountOf(f.Id) + " · " + L.Get("troops") +
@@ -1362,18 +1364,8 @@ namespace ThreeDragons.UI
                     (_state.PlayerFactionId=="DongZhuo"?
                         (L.IsEnglish?" The coalition targets your faction.":" 우리 세력이 연합의 토벌 대상입니다."):
                         (L.IsEnglish?" Your ruler decides whether to join.":" 연합 참가는 군주가 결정합니다."));
-            Officer eventSpeaker = null;
-            if (officerIds.Count > 0)
-                _state.Data.OfficerById.TryGetValue(officerIds[0],
-                    out eventSpeaker);
-            if (eventSpeaker != null)
-                DialogueScroll.Show(_bg,
-                    new List<DialogueLine>
-                    {
-                        new DialogueLine(eventSpeaker,
-                            EventEngine.Title(ev) + " — " +
-                            DialogueLines.Pick("event", eventSpeaker).Text),
-                    });
+            // The event card already contains the speakers and the story.
+            // A second modal underneath it would survive the player's choice.
             int choiceCount = EventEngine.CanChoose(_state,ev)
                 ? ev.choices.Count : 1;
             int descLines = Mathf.Clamp(
@@ -3112,7 +3104,7 @@ namespace ThreeDragons.UI
                     }, 40f);
                     int[] goldSteps = { 0, 200, 500, 1000, 2000, 3000 };
                     AddRow(content, "조건 자금: " + offer.Gold +
-                        " (보유 " + faction.Gold + ", 눌러서 변경)",
+                        " (수도 금 " + faction.Gold + ", 눌러서 변경)",
                         UiFactory.PanelLight, () =>
                     {
                         int idx = Array.IndexOf(goldSteps, offer.Gold);
@@ -3122,7 +3114,7 @@ namespace ThreeDragons.UI
                     }, 40f);
                     int[] riceSteps = { 0, 1000, 3000, 6000, 10000 };
                     AddRow(content, "조건 쌀: " + offer.Rice +
-                        "석 (비축 약 " +
+                        "석 (수도 쌀 " +
                         _state.RiceStockOf(faction.Id) +
                         ", 눌러서 변경)", UiFactory.PanelLight, () =>
                     {

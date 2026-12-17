@@ -759,10 +759,11 @@ namespace ThreeDragons.Core
         {
             if (state == null) return;
             if (rng == null) rng = new Random();
+            ProcessOfficerPay(state);
+            state.ResolveUnpaidOfficers(rng);
             ProcessSubscriptions(state);
             ProcessCityUpkeep(state, rng);
             ProcessStaminaRecovery(state, rng);
-            ProcessOfficerPay(state);
             OfficerLife.ProcessVisits(state, rng);
             OfficerLife.ProcessAutoSearch(state, rng);
             ProcessUnitUpkeep(state);
@@ -789,11 +790,14 @@ namespace ThreeDragons.Core
                     float cityCost = 0f;
                     for (int i = 0; i < 8; i++)
                         if (on[i]) cityCost += costs[i];
-                    bool active = cityCost <= 0f || budget >= cityCost;
+                    int local=cs==CityAccounts.Capital(state,faction.Id)?0:
+                        Math.Min(cs.StoredGold,(int)cityCost);
+                    bool active = cityCost <= 0f || budget >= cityCost-local;
                     if (active && cityCost > 0f)
                     {
-                        budget -= cityCost;
-                        paid += cityCost;
+                        cs.StoredGold-=local;
+                        budget -= cityCost-local;
+                        paid += cityCost-local;
                     }
                     cs.AutoScoutPaid = active && on[0] && costs[0] > 0f;
                     cs.AutoSecurityPaid = active && on[1];
@@ -969,34 +973,20 @@ namespace ThreeDragons.Core
         }
 
         /// <summary>장수 녹봉: 직급(계급 단계)과 직책(군주/군사/
-        /// 모사)에 따라 매월 개인돈으로 지급됩니다. 봉록은 세력
-        /// 수입에 포함된 것으로 보고 세력 자금에서 따로 차감하지
-        /// 않습니다. 자산 인플레이션 방지를 위해 지급 후 개인돈
+        /// 모사)에 따라 매월 개인돈으로 지급됩니다. 수도 금이 부족하면
+        /// 녹봉에 비례해 나누어 지급합니다. 자산 인플레이션 방지를 위해 지급 후 개인돈
         /// 초과분을 무관은 사병, 문관은 책에 자동 지출합니다.</summary>
+        static readonly int[] GradePay={60,500,400,330,270,220,180,150,120,100};
         public static int SalaryOf(GameState state, string officerId)
         {
-            // 구품관인법: 칭왕 이상 품계 안(1품 88~9품 24)은
-            // 녹봉이 많고 무품은 월 8로 적습니다. 칭왕 이하는
-            // 기존 계급 비례(12~62)입니다.
-            int grade = state.GradeOf(officerId);
-            string gradeFactionId;
-            FactionState gradeFaction;
-            bool kingCourt =
-                state.OfficerFaction.TryGetValue(officerId,
-                    out gradeFactionId) &&
-                state.Factions.TryGetValue(gradeFactionId,
-                    out gradeFaction) &&
-                gradeFaction.TitleRank >= 1;
-            int pay = grade > 0 ? 96 - grade * 8
-                : kingCourt ? 8
-                : 12 + state.RankTierOf(officerId) * 10;
+            int pay=GradePay[state.GradeOf(officerId)];
             string factionId;
             FactionState f;
             if (state.OfficerFaction.TryGetValue(officerId,
                     out factionId) &&
                 state.Factions.TryGetValue(factionId, out f))
             {
-                if (officerId == f.RulerOfficerId) pay += 30;
+                if (officerId == f.RulerOfficerId) return f.TitleRank>=2 ? 1500 : f.TitleRank==1 ? 1000 : 700;
                 else if (officerId == f.StrategistOfficerId)
                     pay += 20;
                 else if (f.AdvisorOfficerIds != null &&
@@ -1008,20 +998,41 @@ namespace ThreeDragons.Core
 
         private static void ProcessOfficerPay(GameState state)
         {
-            foreach (string id in
-                     new List<string>(state.OfficerFaction.Keys))
-            {
-                if (state.DeadOfficers.Contains(id) ||
-                    state.PrisonerOf.ContainsKey(id))
-                    continue;
-                int pay = SalaryOf(state, id);
-                // 도박 빚은 녹봉에서 먼저 상환됩니다.
-                int repay = Math.Min(state.GamblingDebtOf(id), pay);
-                if (repay > 0)
-                    state.OfficerGamblingDebt[id] =
-                        state.GamblingDebtOf(id) - repay;
-                state.AddPersonalGold(id, pay - repay);
-                OfficerLife.AutoSpendPersonalGold(state, id);
+            var payroll=new Dictionary<string,List<string>>();
+            foreach(var pair in state.OfficerFaction){
+                if(string.IsNullOrEmpty(pair.Value) || pair.Value=="Neutral" ||
+                   state.DeadOfficers.Contains(pair.Key) || state.PrisonerOf.ContainsKey(pair.Key) ||
+                   !state.Factions.TryGetValue(pair.Value,out var f) || !f.Alive)continue;
+                if(!payroll.TryGetValue(pair.Value,out var list))
+                    payroll[pair.Value]=list=new List<string>();
+                list.Add(pair.Key);
+            }
+            foreach(var group in payroll){
+                var faction=state.Factions[group.Key];
+                var staff=group.Value;
+                staff.Sort(StringComparer.Ordinal);
+                var salaries=staff.ConvertAll(id=>SalaryOf(state,id));
+                int due=0;
+                foreach(int salary in salaries)due+=salary;
+                if(due==0)continue;
+                int budget=Math.Min(due,Math.Max(0,faction.Gold));
+                faction.Gold-=budget;
+                if(budget<due && faction.IsPlayer)
+                    state.AddLog(L.IsEnglish?$"Payroll · {budget}/{due} · paid pro rata":$"수도 금 부족 · 녹봉 {budget}/{due} 비례 지급");
+                // Cumulative shares distribute rounding remainders exactly.
+                int cumulative=0,paid=0;
+                for(int i=0;i<staff.Count;i++){
+                    string id=staff[i];
+                    cumulative+=salaries[i];
+                    int next=(int)((long)budget*cumulative/due);
+                    int pay=next-paid;
+                    paid=next;
+                    state.RecordPay(id,salaries[i],pay);
+                    int repay=Math.Min(state.GamblingDebtOf(id),pay);
+                    if(repay>0)state.OfficerGamblingDebt[id]=state.GamblingDebtOf(id)-repay;
+                    state.AddPersonalGold(id,pay-repay);
+                    OfficerLife.AutoSpendPersonalGold(state,id);
+                }
             }
         }
 

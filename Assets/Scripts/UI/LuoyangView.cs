@@ -82,7 +82,7 @@ namespace ThreeDragons.UI
         public RenderTexture Build(int width,int height)
         {
             here=homeNode=StartingNode();
-            if(homeNode!=Gate)agent=state.PlayerOfficer??state.RulerOf(state.PlayerFactionId);
+            if(homeNode!=Gate || (!spy && !spectator && agent==null && state!=null))agent=state.PlayerOfficer??state.RulerOf(state.PlayerFactionId);
             plan=new CityPlan(city?.Development??70);
             stage=new GameObject("Luoyang Stage");
             stage.transform.position=Origin;
@@ -190,7 +190,7 @@ namespace ThreeDragons.UI
             RenderTexture.active=old;
         }
         public bool Matches(GameState current) => current==state && city!=null &&
-            spectator==(city.OwnerFactionId!=current.PlayerFactionId);
+            !spectator;
 
         public System.Action OnClosed;
         public void CloseView()

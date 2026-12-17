@@ -101,10 +101,7 @@ namespace ThreeDragons.Core
 
         public static bool Capital(GameState s, CityState city)
         {
-            FactionState f;
-            return !string.IsNullOrEmpty(city.OwnerFactionId) &&
-                s.Factions.TryGetValue(city.OwnerFactionId, out f) && f.Def != null &&
-                f.Def.capital_city_id == city.Id;
+            return CityAccounts.Capital(s,city.OwnerFactionId)==city;
         }
 
         public static int Limit(CityState city)

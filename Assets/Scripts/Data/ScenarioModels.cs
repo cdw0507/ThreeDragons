@@ -14,6 +14,12 @@ namespace ThreeDragons.Data
         public string ruler_officer_id; // 비어 있으면 군주 미지정
         public string color;            // "#rrggbb"
         public string capital_city_id;
+        public ScenarioFaction WithCapital(string city)
+        {
+            var copy=(ScenarioFaction)MemberwiseClone();
+            copy.capital_city_id=city;
+            return copy;
+        }
         public bool playable;
         // officers.json의 faction 값 중 이 세력으로 편입할 것들
         public List<string> officer_source_factions;

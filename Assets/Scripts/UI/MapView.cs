@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System;
 using ThreeDragons.Core;
+using Duty=ThreeDragons.Core.GameState.CityCommand;
 using ThreeDragons.Data;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -77,7 +78,6 @@ namespace ThreeDragons.UI
             new List<RectTransform>();
         private float _dotScale = 1f;
         private bool _spyEncounterShowing;
-        private CounselAdvice _cmdAdvice; // 도시 명령 자문 배지용
         private Image _territoryImg;
         private bool _territoryOn = true;
         private string _territorySig;
@@ -131,20 +131,31 @@ namespace ThreeDragons.UI
 
         string _trackedCity;
         Vector2 _playerFocus;
-        void TrackOfficer(bool force)
+        string FocusCity()
         {
-            if(!_planet || _state==null)return;
             string officer=_state.IsOfficerMode?_state.PlayerOfficerId:_state.PlayerFaction?.RulerOfficerId;
             string city=null;
             if(!string.IsNullOrEmpty(officer) && !_state.PrisonerCity.TryGetValue(officer,out city))
                 _state.OfficerCity.TryGetValue(officer,out city);
             if(string.IsNullOrEmpty(city) && !string.IsNullOrEmpty(officer))
                 city=_state.SpyTrips.Find(trip=>trip.OfficerId==officer && !trip.Returned)?.Home;
-            if(string.IsNullOrEmpty(city))city=_state.PlayerFaction?.Def?.capital_city_id;
+            return city??_state.PlayerFaction?.Def?.capital_city_id;
+        }
+        Vector2 OfficerFocus()
+        {
+            var id=FocusCity();
+            return id!=null && _data.CityById.TryGetValue(id,out var city)?
+                new Vector2(city.longitude,city.latitude):_focus;
+        }
+
+        void TrackOfficer(bool force)
+        {
+            if(InTransit && !force)return;
+            if(!_planet || _state==null)return;
+            string city=FocusCity();
             if(!force && _trackedCity==city && _playerFocus!=Vector2.zero)return;
             _trackedCity=city;
-            _playerFocus=city!=null && _data.CityById.TryGetValue(city,out var c)?
-                new Vector2(c.longitude,c.latitude):_focus;
+            _playerFocus=OfficerFocus();
             _zoom=_fit;
             RotateGlobe(_playerFocus);
             ApplyZoomScale();
@@ -156,12 +167,13 @@ namespace ThreeDragons.UI
         {
             if (_state == null) return;
             TrackOfficer(false);
+            RefreshMission();
             foreach (KeyValuePair<string, Image> kv in _cityDots)
             {
                 CityState cs;
                 if (_state.Cities.TryGetValue(kv.Key, out cs))
                     kv.Value.color = Color.Lerp(
-                        MapColor(cs.OwnerFactionId),
+                        MapColor(DisplayedOwner(cs)),
                         Color.white, 0.38f);
             }
             // 수도 표시: 시나리오 세력 수도만 ★
@@ -177,7 +189,7 @@ namespace ThreeDragons.UI
             {
                 CityState cs;
                 bool mine = _state.Cities.TryGetValue(kv.Key, out cs) &&
-                    cs.OwnerFactionId == _state.PlayerFactionId;
+                    DisplayedOwner(cs) == _state.PlayerFactionId;
                 kv.Value.SetActive(mine);
             }
             // 플레이어 장수 현재 도시 표시 (장수제)
@@ -204,7 +216,7 @@ namespace ThreeDragons.UI
         /// 도시에서 수도까지 연결 도시 경로를 따라 이동합니다.</summary>
         private void RefreshCaravans()
         {
-            if (_state == null || _mapRoot == null) return;
+            if (_state == null || _mapRoot == null || InTransit) return;
             List<TaxCaravan> caravans =
                 TaxCaravanSystem.ActiveCaravans(_state);
             string sig = _state.TurnCount + ":" + caravans.Count +
@@ -570,7 +582,7 @@ namespace ThreeDragons.UI
                 if (c == null) continue;
                 CityState cs;
                 string owner = _state.Cities.TryGetValue(c.id, out cs)
-                    ? cs.OwnerFactionId : "Neutral";
+                    ? DisplayedOwner(cs) : "Neutral";
                 sb.Append(owner).Append(';');
                 _districtIndex[c.id]=(ushort)(list.Count+1);
                 list.Add(new ProceduralMapBackgroundProvider.TerritoryCity
@@ -1230,7 +1242,7 @@ namespace ThreeDragons.UI
                         (1f + Mathf.Sin(Time.time * 3f + 1.5f) * 0.07f));
             // 조세 행렬 이동 애니메이션 (수도를 향해 천천히 전진)
             float caravanExtra = (Time.time * 0.006f) % 0.12f;
-            if(_zoom>=1.05f && _mapRoot && _mapRoot.gameObject.activeInHierarchy)
+            if(!InTransit && _zoom>=1.05f && _mapRoot && _mapRoot.gameObject.activeInHierarchy)
                 foreach (CaravanMark mark in _caravanMarks.Values)
                     PositionCaravan(mark, caravanExtra);
             if(!InTransit && !BattleMapOverlay.Showing)HandlePinchZoom();
@@ -1271,26 +1283,6 @@ namespace ThreeDragons.UI
             return label;
         }
 
-        /// <summary>도시 명령 버튼 라벨: 담당 장수 + 기대 효과 등급,
-        /// 완료/담당 없음이면 사유를 표시합니다.</summary>
-        private string CommandLabelFor(string name, int cost,
-            Officer executor, GameState.CityCommand command, bool done)
-        {
-            string label = name + " \u00b7 " + cost;
-            if (done)
-                label += "\n<size=12>" + L.Get("cmd_done") + "</size>";
-            else if (executor != null)
-                label += "\n<size=12>" + L.Name(executor) + " \u00b7 " +
-                    L.F("effect_grade", GameState.CommandEffectGrade(
-                        _state.CommandEffectScore(executor, command))) +
-                    "</size>";
-            else
-                label += "\n<size=12>" +
-                    L.Get("no_officer_available") + "</size>";
-            return label;
-        }
-
-
         private LuoyangView _cityView;
         private ushort[] _district;
         private Texture2D _districtTexture;
@@ -1305,15 +1297,134 @@ namespace ThreeDragons.UI
             if (_cityView) _cityView.CloseView();
             if (_detailPanel) _detailPanel.gameObject.SetActive(false);
         }
+        string streetCity;
+
+        void OpenDetail(City city)
+        {
+            ShowCity(city);
+            _detailPanel.gameObject.SetActive(true);
+            _detailPanel.SetAsLastSibling();
+        }
+
+        static string DutyName(Duty duty)=>GameState.CommandName(duty).Replace(" 자동","").Replace(" (auto)","");
+
+        void OfficeAssignments(City city)
+        {
+            if(streetCity!=city.id || !_cityView || !_state.Cities.TryGetValue(city.id,out var cs) ||
+                cs.OwnerFactionId!=_state.PlayerFactionId)return;
+            var plan=_state.OptimalCommandAssignments(city.id,cs.OwnerFactionId);
+            var options=new List<(string,Action)>();
+            var root=_cityView.transform.parent;
+            void Select(Duty? duty){
+                var candidates=new List<(string,Action)>();
+                void Set(string id){
+                    if(duty.HasValue)_state.SetCommandOfficer(city.id,duty.Value,id);
+                    else cs.AutoOfficerId=id;
+                    RefreshMission();
+                    OfficeAssignments(city);
+                }
+                candidates.Add(("자동 선정",()=>Set("")));
+                foreach(var o in _state.EligibleCommandOfficers(city.id,cs.OwnerFactionId)){
+                    string label=L.Name(o)+(duty.HasValue?"   ·   성공률 "+_state.AssignmentChance(o,duty.Value)+"%":"");
+                    candidates.Add((label,()=>Set(o.id)));
+                }
+                ChoiceSheet.Show(root,duty.HasValue?DutyName(duty.Value):"자동 담당관",L.Name(city),candidates);
+            }
+            foreach(Duty duty in Enum.GetValues(typeof(Duty))){
+                if(_state.CityCommandDoneThisTurn(cs,duty))continue;
+                string who=plan.TryGetValue(duty,out var actor)?L.Name(actor):"미배정";
+                options.Add((DutyName(duty)+"   ·   "+who,()=>Select(duty)));
+            }
+            var governor=EconomyUnits.DesignatedAutoOfficer(_state,cs);
+            options.Add(("자동 담당관   ·   "+(governor==null?"자동 선정":L.Name(governor)),()=>Select(null)));
+            options.Add(("전체 자동 배치",()=>{
+                _state.ClearCommandOfficers(city.id);
+                RefreshMission();
+                OfficeAssignments(city);
+            }));
+            ChoiceSheet.Show(root,L.Name(city)+" · 담당자 배치","임무를 선택해 담당 장수를 변경하세요.",options);
+        }
+
+        void RefreshMission()
+        {
+            if(!_viewport)return;
+            if(streetCity==null)UpdateMission(_viewport,null);
+            else if(_cityView)UpdateMission((RectTransform)_cityView.transform.parent,streetCity);
+        }
+
+        void UpdateMission(RectTransform root,string cityId)
+        {
+            var existing=root.Find("MyMission");
+            if(!_state.PlayerAssignment(out var city,out var duty) || cityId!=null && city.Id!=cityId){
+                if(existing)existing.gameObject.SetActive(false);
+                return;
+            }
+            var btn=existing?existing.GetComponent<Button>():
+                UiFactory.CreateButton(root,"MyMission","",16,UiFactory.PanelLight,ShowMission);
+            btn.gameObject.SetActive(true);
+            btn.GetComponentInChildren<Text>().text="내 임무 · "+DutyName(duty);
+            var rt=(RectTransform)btn.transform;
+            rt.anchorMin=rt.anchorMax=Vector2.up;
+            rt.anchoredPosition=cityId==null?new Vector2(115,-66):new Vector2(215,-36);
+            rt.sizeDelta=new Vector2(174,42);
+        }
+
+        void ShowMission()
+        {
+            if(InTransit || !_state.PlayerAssignment(out var city,out var duty)){RefreshMission();return;}
+            var actor=_state.PlayerOfficer??_state.RulerOf(_state.PlayerFactionId);
+            var parent=transform.parent as RectTransform;
+            int cost=GameState.CommandCost(duty);
+            void Done(string msg){
+                RefreshColors();
+                _onStateChanged?.Invoke();
+                if(!string.IsNullOrEmpty(msg))UiPolish.Toast(parent,msg);
+            }
+            void Run(bool auto,bool alternate=false){
+                if(!_state.PlayerAssignment(out var current,out var assigned) || current!=city || assigned!=duty){
+                    RefreshMission();return;
+                }
+                if(_state.PlayerFaction.Gold<cost){UiPolish.Toast(parent,"수도 금이 부족합니다.");return;}
+                if(auto){Done(_state.AutoAssignment(new System.Random()));return;}
+                switch(duty){
+                    case Duty.Develop: JuiceSortView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Conscript: GemConscriptView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Search: SearchSlotView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Pacify: SecurityDefenseView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Cultivate: FarmMinigameView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Commerce: CommerceRouletteView.Show(parent,_state,city.Def,Done);break;
+                    case Duty.Train:
+                        if(alternate)ShellGameView.Show(parent,_state,city.Def,Done);
+                        else TrainingMinigameView.Show(parent,_state,city.Def,Done);
+                        break;
+                }
+            }
+            var options=new List<(string,Action)>{
+                ("직접 수행",()=>Run(false)),
+                ("자동 수행   ·   성공률 "+_state.AssignmentChance(actor,duty)+"%   ·   공적 +"+GameState.AssignmentMerit(duty),()=>Run(true))
+            };
+            if(duty==Duty.Train)options.Add(("직접 수행 · 야바위",()=>Run(false,true)));
+            ChoiceSheet.Show(parent,L.Name(city.Def)+" · "+DutyName(duty),
+                L.Name(actor)+"   ·   수도 금 "+cost+"   ·   기력 "+EconomyUnits.CommandStaminaCost+
+                "\n선택하지 않으면 월말에 자동 수행합니다.",options);
+        }
+
         private void CityTools(City c)
         {
             var root=(RectTransform)_cityView.transform.parent;
-            var cmd=UiFactory.CreateButton(root,"CityCommands",L.IsEnglish?"Commands":"도시 명령",16,UiFactory.PanelLight,
-                ()=>{_detailPanel.gameObject.SetActive(!_detailPanel.gameObject.activeSelf);
-                     if(_detailPanel.gameObject.activeSelf)_detailPanel.SetAsLastSibling();});
-            var t=(RectTransform)cmd.transform;
-            t.anchorMin=t.anchorMax=Vector2.up;
-            t.anchoredPosition=new Vector2(208,-36); t.sizeDelta=new Vector2(112,42);
+            streetCity=c.id;
+            var mapMission=_viewport.Find("MyMission");
+            if(mapMission)mapMission.gameObject.SetActive(false);
+            if(_state.Cities[c.id].OwnerFactionId==_state.PlayerFactionId){
+                _cityView.ManageOffice=()=>OfficeAssignments(c);
+                _cityView.OfficeDetails=()=>OpenDetail(c);
+                UpdateMission(root,c.id);
+            }else if(_state.Cities[c.id].OwnerFactionId!="Neutral"){
+                var spy=UiFactory.CreateButton(root,"Intelligence","첩보",16,UiFactory.PanelLight,()=>OpenDetail(c));
+                var rt=(RectTransform)spy.transform;
+                rt.anchorMin=rt.anchorMax=Vector2.up;
+                rt.anchoredPosition=new Vector2(208,-36);rt.sizeDelta=new Vector2(112,42);
+            }
             var locator=CreateLocator(root,LeaveCity);
             locator.texture=DrawLocator(c.id,false);
         }
@@ -1407,15 +1518,7 @@ namespace ThreeDragons.UI
             if (_cityView) _cityView.CloseView();
             var parent = _viewport;
             bool own = cs.OwnerFactionId == _state.PlayerFactionId;
-            Officer visitor = null;
-            if (own)
-            {
-                var officers = _state.OfficersIn(c.id);
-                var ruler = _state.RulerOf(_state.PlayerFactionId);
-                if (_state.PlayerOfficer != null && officers.Contains(_state.PlayerOfficer))
-                    visitor = _state.PlayerOfficer;
-                else if (_state.PlayerOfficer == null && ruler != null && officers.Contains(ruler)) visitor = ruler;
-            }
+            var visitor=_state.PlayerOfficer??_state.RulerOf(_state.PlayerFactionId);
             _cityView = LuoyangView.Open(_viewport, _state, cs, visitor, kind =>
             {
                 var street = _cityView.transform.parent.gameObject;
@@ -1432,13 +1535,15 @@ namespace ThreeDragons.UI
                 else
                     CityLifeView.ShowVenue(parent, _state, c,
                         kind == CityFacility.Tavern ? 1 : kind == CityFacility.Academy ? 2 : 0, refresh);
-            }, spectator: !own);
+            });
             _cityView.RaidResolved=()=>{RefreshColors();_onStateChanged?.Invoke();};
             _viewport.SetAsLastSibling();
             _mapRoot.gameObject.SetActive(false);
             if(_mainLocator)_mainLocator.transform.parent.parent.gameObject.SetActive(false);
             _cityView.OnClosed=()=>{
+                streetCity=null;
                 _mapRoot.gameObject.SetActive(true);
+                RefreshMission();
                 if(_mainLocator)_mainLocator.transform.parent.parent.gameObject.SetActive(true);
                 Recenter();
                 _viewport.SetAsFirstSibling();
@@ -1544,7 +1649,7 @@ namespace ThreeDragons.UI
                         "\n" + L.Get("development") + " " + cs.Development +
                         " · " + L.Get("morale") + " " + cs.Morale +
                         " · " + L.Get("monthly_income") + " " +
-                        cs.EffectiveIncome +
+                        CityAccounts.GoldIncome(_state,cs) +
                         "\n" + L.Get("security") + " " + cs.Security +
                         " · " + L.Get("training") + " " + (int)cs.Training +
                         " · " + L.Get("cultivation") + " " + cs.Cultivation +
@@ -1599,62 +1704,6 @@ namespace ThreeDragons.UI
                         y -= 50;
                     }
                 }
-                // 자동 담당관과 능력치 비례 상한 표시/지정 (내 도시)
-                if (isMine)
-                {
-                    Officer designated =
-                        EconomyUnits.DesignatedAutoOfficer(_state, cs);
-                    string officerLabel = designated != null
-                        ? L.Name(designated) : L.Get("auto_officer_auto");
-                    Text autoInfo = UiFactory.CreateText(panel,
-                        "AutoOfficerInfo",
-                        L.F("auto_officer_row", officerLabel,
-                            EconomyUnits.SecurityAutoCapFor(_state, cs),
-                            (int)EconomyUnits.TrainingAutoCapFor(_state, cs),
-                            EconomyUnits.CultivationAutoCapFor(_state, cs),
-                            EconomyUnits.CommerceAutoCapFor(_state, cs),
-                            EconomyUnits.WaterRepairFor(_state, cs, true)),
-                        15, UiFactory.TextSub);
-                    UiFactory.SetRect(autoInfo.rectTransform,
-                        new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 60f), true);
-                    y -= 64f;
-                    City capturedCity2 = c;
-                    Button assignButton = UiFactory.CreateIconButton(
-                        panel, "Cmd_AutoOfficer", MenuIcon.Auto,
-                        L.F("auto_officer_button", officerLabel), 15,
-                        UiFactory.PanelLight, () =>
-                        {
-                            CityState cityState;
-                            if (!_state.Cities.TryGetValue(
-                                    capturedCity2.id, out cityState)) return;
-                            // 자동 선정 -> 도시 내 장수 순환 지정
-                            var candidates = new System.Collections.Generic.List<Officer>();
-                            foreach (Officer o in _state.OfficersIn(
-                                         capturedCity2.id))
-                            {
-                                string f;
-                                if (_state.OfficerFaction.TryGetValue(
-                                        o.id, out f) &&
-                                    f == cityState.OwnerFactionId)
-                                    candidates.Add(o);
-                            }
-                            int idx = -1;
-                            for (int i = 0; i < candidates.Count; i++)
-                                if (candidates[i].id ==
-                                    cityState.AutoOfficerId) idx = i;
-                            cityState.AutoOfficerId =
-                                idx + 1 < candidates.Count
-                                    ? candidates[idx + 1].id : "";
-                            ShowCity(capturedCity2);
-                        });
-                    UiFactory.SetRect(
-                        assignButton.GetComponent<RectTransform>(),
-                        new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 36f), true);
-                    y -= 42f;
-                }
-
                 // 첩자 미션: 적 도시에서 핀볼 미니게임으로 정보 획득
                 if (!isMine && cs.OwnerFactionId != "Neutral")
                 {
@@ -1767,338 +1816,8 @@ namespace ThreeDragons.UI
                     y -= 40f;
                 }
 
-                // 자기 도시 명령 버튼 (개발/징병/수색/민심/개간/상업 자동, 2열)
-                // 자동개간/자동상업 구독이 켜져 있으면 미니게임 없이 자동
-                // 유지되고, 직접 고를 때만 미니게임이 열립니다.
-                if (cs.OwnerFactionId == _state.PlayerFactionId)
+                if(isMine)
                 {
-                    string cmdAbsent;
-                    CounselAdvice cmdAdvice =
-                        AdvisorCounsel.CityCommand(_state, cs,
-                            out cmdAbsent);
-                    y -= AdvisorCounsel.AddChipAt(panel, cmdAdvice,
-                        cmdAbsent, y);
-                    AdvisorCounsel.Speak(
-                        transform.parent as RectTransform ??
-                            GetComponent<RectTransform>(),
-                        cmdAdvice, _state, "citycmd_" + c.id);
-                    _cmdAdvice = cmdAdvice;
-                    Text cmdTitle = UiFactory.CreateText(panel, "CmdTitle",
-                        L.Get("city_commands"), 17, UiFactory.TextMain);
-                    UiFactory.SetRect(cmdTitle.rectTransform, new Vector2(0f, 1f),
-                        new Vector2(1f, 1f), new Vector2(16f, y),
-                        new Vector2(-16f, 24f), true);
-                    y -= 30f;
-                    // 담당 배치 계획: 명령마다 서로 다른 장수, 효과 합 최대
-                    var cmdPlan = _state.OptimalCommandAssignments(
-                        c.id, _state.PlayerFactionId);
-                    {
-                        City capturedCity = c;
-                        Button optButton = UiFactory.CreateIconButton(
-                            panel, "Cmd_Optimize", MenuIcon.Auto,
-                            L.Get("optimize_assignment"), 15,
-                            UiFactory.PanelLight, () =>
-                            {
-                                _state.ClearCommandOfficers(
-                                    capturedCity.id);
-                                ShowCity(capturedCity);
-                            });
-                        UiFactory.SetRect(
-                            optButton.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 36f),
-                            true);
-                        y -= 42f;
-                    }
-                    GameState.CityCommand[] commands =
-                    {
-                        GameState.CityCommand.Develop,
-                        GameState.CityCommand.Conscript,
-                        GameState.CityCommand.Search,
-                        GameState.CityCommand.Pacify,
-                        GameState.CityCommand.Cultivate,
-                        GameState.CityCommand.Commerce,
-                        GameState.CityCommand.Train,
-                    };
-                    string[] cmdKeys =
-                        { "cmd_develop", "cmd_conscript", "cmd_search",
-                          "cmd_pacify", "cmd_cultivate_auto",
-                          "cmd_commerce_auto", "cmd_train_auto" };
-                    MenuIcon[] cmdIcons =
-                    {
-                        MenuIcon.Develop, MenuIcon.Conscript,
-                        MenuIcon.Search, MenuIcon.Pacify,
-                        MenuIcon.Cultivate, MenuIcon.Commerce,
-                        MenuIcon.Train,
-                    };
-                    for (int i = 0; i < commands.Length; i++)
-                    {
-                        GameState.CityCommand capturedCmd = commands[i];
-                        City capturedCity = c;
-                        Officer executor;
-                        cmdPlan.TryGetValue(capturedCmd, out executor);
-                        bool cmdDone = _state.CityCommandDoneThisTurn(
-                            cs, capturedCmd);
-                        string label = AdvisorCounsel.Badge(
-                            CommandLabelFor(L.Get(cmdKeys[i]),
-                            GameState.CommandCost(capturedCmd), executor,
-                            capturedCmd, cmdDone),
-                            _cmdAdvice, capturedCmd.ToString());
-                        Button cb = UiFactory.CreateIconButton(panel,
-                            "Cmd_" + capturedCmd, cmdIcons[i], label, 15,
-                            UiFactory.Accent,
-                            () =>
-                            {
-                                _state.ExecuteCityCommand(
-                                    _state.PlayerFactionId, capturedCity.id,
-                                    capturedCmd, new System.Random());
-                                RefreshColors();
-                                if (_onStateChanged != null) _onStateChanged();
-                                ShowCity(capturedCity);
-                            }, 40f);
-                        cb.interactable = !cmdDone && executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(capturedCmd);
-                        RectTransform crt = cb.GetComponent<RectTransform>();
-                        crt.anchorMin = new Vector2(i % 2 == 0 ? 0f : 0.5f, 1f);
-                        crt.anchorMax = new Vector2(i % 2 == 0 ? 0.5f : 1f, 1f);
-                        crt.pivot = new Vector2(0f, 1f);
-                        crt.offsetMin = new Vector2(i % 2 == 0 ? 16f : 4f, y - 46f);
-                        crt.offsetMax = new Vector2(i % 2 == 0 ? -4f : -16f, y);
-                        if (i % 2 == 1) y -= 52f;
-                    }
-                    if (commands.Length % 2 == 1) y -= 52f;
-                    // 직접 도시개발: 색깔 주스 옮겨담기
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            capturedCity.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Develop);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Develop);
-                        string label = CommandLabelFor(
-                            L.Get("cmd_develop_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Develop), executor,
-                            GameState.CityCommand.Develop, directDone);
-                        Button jb = UiFactory.CreateIconButton(panel,
-                            "Cmd_JuiceSort", MenuIcon.Develop, label, 16,
-                            new Color(0.45f, 0.32f, 0.58f),
-                            () =>
-                            {
-                                CityState juiceState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out juiceState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        juiceState,
-                                        GameState.CityCommand.Develop) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Develop))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                JuiceSortView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        jb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Develop);
-                        UiFactory.SetRect(jb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 징병: 보석 슈팅 (떨어진 보석이 병사로 행진)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-                            capturedCity.id, _state.PlayerFactionId,
-                            GameState.CityCommand.Conscript);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Conscript);
-                        string label = CommandLabelFor(
-                            L.Get("cmd_conscript_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Conscript), executor,
-                            GameState.CityCommand.Conscript, directDone);
-                        Button gb = UiFactory.CreateIconButton(panel,
-                            "Cmd_GemConscript", MenuIcon.Conscript, label,
-                            16, new Color(0.55f, 0.30f, 0.30f),
-                            () =>
-                            {
-                                CityState gemState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out gemState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        gemState,
-                                        GameState.CityCommand.Conscript) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Conscript))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                GemConscriptView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        gb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Conscript);
-                        UiFactory.SetRect(gb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 개간: 팜 미니게임 (담당 정치 비례 자동 상한을 넘어 95까지)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Cultivate);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Cultivate);
-                        string label = CommandLabelFor(L.Get("cmd_cultivate_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Cultivate), executor,
-                            GameState.CityCommand.Cultivate, directDone);
-                        Button fb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Farm", MenuIcon.Cultivate, label, 16,
-                            new Color(0.35f, 0.55f, 0.28f),
-                            () =>
-                            {
-                                CityState farmState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out farmState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        farmState,
-                                        GameState.CityCommand.Cultivate) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Cultivate))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                FarmMinigameView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        fb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Cultivate);
-                        UiFactory.SetRect(fb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 치안: 타워디펜스 (담당 능력 비례 자동 상한을 넘어 상승)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Pacify);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Pacify);
-                        string label = CommandLabelFor(L.Get("cmd_security_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Pacify), executor,
-                            GameState.CityCommand.Pacify, directDone);
-                        Button tb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Defense", MenuIcon.Security, label, 16,
-                            new Color(0.40f, 0.36f, 0.55f),
-                            () =>
-                            {
-                                CityState defenseState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out defenseState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        defenseState,
-                                        GameState.CityCommand.Pacify) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Pacify))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                SecurityDefenseView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        tb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Pacify);
-                        UiFactory.SetRect(tb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
                     // 생활 시설은 3D 도시에서 직접 방문한다.
                     {
                         City capturedCity = c;
@@ -2129,241 +1848,6 @@ namespace ThreeDragons.UI
                             new Vector2(16f, y), new Vector2(-16f, 40f),
                             true);
                         y -= 46f;
-                    }
-                    // 직접 탐색: 슬롯머신 (자동탐색 구독은 수치만)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Search);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Search);
-                        string label = CommandLabelFor(L.Get("cmd_search_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Search), executor,
-                            GameState.CityCommand.Search, directDone);
-                        Button sb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Slot", MenuIcon.Slot, label, 16,
-                            new Color(0.42f, 0.32f, 0.55f),
-                            () =>
-                            {
-                                CityState slotState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out slotState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        slotState,
-                                        GameState.CityCommand.Search) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Search))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                SearchSlotView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        sb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Search);
-                        UiFactory.SetRect(sb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 상업: 룰렛 (자동상업 구독은 성과 제한,
-                    // 지력 계열 도박이라 지력 높은 장수가 유리)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Commerce);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Commerce);
-                        string label = CommandLabelFor(L.Get("cmd_commerce_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Commerce), executor,
-                            GameState.CityCommand.Commerce, directDone);
-                        Button rb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Roulette", MenuIcon.Roulette, label, 16,
-                            new Color(0.55f, 0.30f, 0.20f),
-                            () =>
-                            {
-                                CityState rouletteState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out rouletteState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        rouletteState,
-                                        GameState.CityCommand.Commerce) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Commerce))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                CommerceRouletteView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        rb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Commerce);
-                        UiFactory.SetRect(rb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 훈련: 부대 지휘 타이밍 미니게임
-                    // (자동훈련은 담당 통솔 비례 상한만 유지)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Train);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Train);
-                        string label = CommandLabelFor(L.Get("cmd_train_manual"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Train), executor,
-                            GameState.CityCommand.Train, directDone);
-                        Button trb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Training", MenuIcon.Train, label, 16,
-                            new Color(0.28f, 0.42f, 0.50f),
-                            () =>
-                            {
-                                CityState trainState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out trainState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        trainState,
-                                        GameState.CityCommand.Train) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Train))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                TrainingMinigameView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        trb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Train);
-                        UiFactory.SetRect(trb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
-                    }
-                    // 직접 훈련 대안: 야바위 (통솔 성장용, 잔 속 주사위
-                    // 맞히기. 성과는 훈련 결과와 같은 규칙으로 적용)
-                    {
-                        City capturedCity = c;
-                        Officer executor = _state.BestOfficerForCommand(
-
-                            capturedCity.id, _state.PlayerFactionId,
-
-                            GameState.CityCommand.Train);
-                        bool directDone = _state.CityCommandDoneThisTurn(
-                            cs, GameState.CityCommand.Train);
-                        string label = CommandLabelFor(L.Get("cmd_train_yabawi"),
-                            GameState.CommandCost(
-                                GameState.CityCommand.Train), executor,
-                            GameState.CityCommand.Train, directDone);
-                        Button yb = UiFactory.CreateIconButton(panel,
-                            "Cmd_Yabawi", MenuIcon.Yabawi, label, 16,
-                            new Color(0.50f, 0.38f, 0.22f),
-                            () =>
-                            {
-                                CityState yabawiState;
-                                if (!_state.Cities.TryGetValue(
-                                        capturedCity.id, out yabawiState) ||
-                                    _state.CityCommandDoneThisTurn(
-                                        yabawiState,
-                                        GameState.CityCommand.Train) ||
-                                    executor == null ||
-                                    _state.PlayerFaction == null ||
-                                    _state.PlayerFaction.Gold <
-                                        GameState.CommandCost(
-                                            GameState.CityCommand.Train))
-                                {
-                                    ShowCity(capturedCity);
-                                    return;
-                                }
-                                RectTransform parent =
-                                    transform.parent as RectTransform ??
-                                    GetComponent<RectTransform>();
-                                ShellGameView.Show(parent, _state,
-                                    capturedCity, msg =>
-                                    {
-                                        RefreshColors();
-                                        if (_onStateChanged != null)
-                                            _onStateChanged();
-                                        ShowCity(capturedCity);
-                                    });
-                            });
-                        yb.interactable = !directDone &&
-                            executor != null &&
-                            _state.PlayerFaction != null &&
-                            _state.PlayerFaction.Gold >=
-                                GameState.CommandCost(
-                                    GameState.CityCommand.Train);
-                        UiFactory.SetRect(yb.GetComponent<RectTransform>(),
-                            new Vector2(0f, 1f), new Vector2(1f, 1f),
-                            new Vector2(16f, y), new Vector2(-16f, 46f),
-                            true);
-                        y -= 52f;
                     }
                 }
             }
@@ -2911,82 +2395,6 @@ namespace ThreeDragons.UI
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
                     new Vector2(16f, y), new Vector2(-16f, 36f), true);
                 y -= 44f;
-
-                // 명령 담당 지정: 이 장수를 특정 명령 담당으로 고정.
-                // 다른 명령에 지정돼 있으면 담당이 서로 교체됩니다.
-                CityState officerCityState;
-                if (cityId == backCity.id &&
-                    _state.Cities.TryGetValue(backCity.id,
-                        out officerCityState) &&
-                    officerCityState.OwnerFactionId ==
-                        _state.PlayerFactionId)
-                {
-                    Text assignTitle = UiFactory.CreateText(panel,
-                        "AssignTitle",
-                        L.Get("assign_command_title") + " · " +
-                        (!_state.ReadyForMission(o.id)
-                            ? L.Get("action_done")
-                            : L.Get("action_ready")),
-                        16, UiFactory.TextMain);
-                    UiFactory.SetRect(assignTitle.rectTransform,
-                        new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 40f),
-                        true);
-                    y -= 44f;
-                    var plan = _state.OptimalCommandAssignments(
-                        backCity.id, _state.PlayerFactionId);
-                    GameState.CityCommand[] assignCmds =
-                    {
-                        GameState.CityCommand.Develop,
-                        GameState.CityCommand.Conscript,
-                        GameState.CityCommand.Search,
-                        GameState.CityCommand.Pacify,
-                        GameState.CityCommand.Cultivate,
-                        GameState.CityCommand.Commerce,
-                        GameState.CityCommand.Train,
-                    };
-                    for (int i = 0; i < assignCmds.Length; i++)
-                    {
-                        GameState.CityCommand capturedCmd = assignCmds[i];
-                        Officer assignee;
-                        plan.TryGetValue(capturedCmd, out assignee);
-                        bool isMine = assignee != null &&
-                            assignee.id == o.id;
-                        bool done = _state.CityCommandDoneThisTurn(
-                            officerCityState, capturedCmd);
-                        string label = (isMine ? "✔ " : "") +
-                            GameState.CommandName(capturedCmd) +
-                            " · " + L.F("effect_grade",
-                                GameState.CommandEffectGrade(
-                                    _state.CommandEffectScore(o,
-                                        capturedCmd))) +
-                            (done ? " · " + L.Get("cmd_done") : "");
-                        Button ab = UiFactory.CreateButton(panel,
-                            "Assign_" + capturedCmd, label, 15,
-                            isMine ? UiFactory.Accent
-                                   : UiFactory.PanelLight, () =>
-                            {
-                                _state.SetCommandOfficer(backCity.id,
-                                    capturedCmd, o.id);
-                                ShowCity(backCity);
-                            });
-                        ab.interactable = !done &&
-                            _state.ReadyForMission(o.id);
-                        RectTransform art =
-                            ab.GetComponent<RectTransform>();
-                        art.anchorMin = new Vector2(
-                            i % 2 == 0 ? 0f : 0.5f, 1f);
-                        art.anchorMax = new Vector2(
-                            i % 2 == 0 ? 0.5f : 1f, 1f);
-                        art.pivot = new Vector2(0f, 1f);
-                        art.offsetMin = new Vector2(
-                            i % 2 == 0 ? 16f : 4f, y - 36f);
-                        art.offsetMax = new Vector2(
-                            i % 2 == 0 ? -4f : -16f, y);
-                        if (i % 2 == 1) y -= 42f;
-                    }
-                    if (assignCmds.Length % 2 == 1) y -= 42f;
-                }
 
                 Text moveTitle = UiFactory.CreateText(panel, "MoveTitle",
                     L.Get("move_officer"), 18, UiFactory.TextMain);

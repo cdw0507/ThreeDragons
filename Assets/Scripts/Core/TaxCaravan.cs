@@ -164,6 +164,9 @@ namespace ThreeDragons.Core
             caravan.FamilyHousekeeping = profile.Housekeeping;
         }
 
+        public static string TaxId(GameState state,CityState city) =>
+            city.Id+"|"+city.OwnerFactionId+"|"+state.TurnCount;
+
         /// <summary>이번 달 지도에 떠 있는 행렬 목록(결정적 생성).</summary>
         public static List<TaxCaravan> ActiveCaravans(GameState state)
         {
@@ -174,22 +177,14 @@ namespace ThreeDragons.Core
                 if (cs == null || cs.Def == null ||
                     string.IsNullOrEmpty(cs.OwnerFactionId) ||
                     cs.OwnerFactionId == "Neutral") continue;
-                FactionState f;
-                if (!state.Factions.TryGetValue(cs.OwnerFactionId, out f) ||
-                    !f.Alive || f.Def == null ||
-                    string.IsNullOrEmpty(f.Def.capital_city_id) ||
-                    f.Def.capital_city_id == cs.Id) continue;
-                CityState cap;
-                if (!state.Cities.TryGetValue(f.Def.capital_city_id, out cap) ||
-                    cap.OwnerFactionId != cs.OwnerFactionId) continue;
-                string id = cs.Id + "|" + cs.OwnerFactionId + "|" +
-                            state.TurnCount;
-                if (state.RaidedTaxCaravans.Contains(id)) continue;
-                int h = Hash(id);
-                int gold = Math.Max(20, cs.EffectiveIncome / 2 +
-                    cs.Def.importance * 15);
-                int rice = Math.Max(100, cs.Cultivation *
-                    cs.Def.importance * 6);
+                var cap=CityAccounts.Capital(state,cs.OwnerFactionId);
+                if(cap==null || cap==cs || !state.Factions[cs.OwnerFactionId].Alive)continue;
+                string id=TaxId(state,cs);
+                if(state.RaidedTaxCaravans.Contains(id))continue;
+                int h=Hash(id);
+                int gold=CityAccounts.Tax(CityAccounts.GoldIncome(state,cs))+CityAccounts.ProvincialSaleTax(state,cs);
+                int rice=CityAccounts.Tax(CityAccounts.RiceIncome(cs));
+                if(gold+rice==0)continue;
                 // 호위 병력은 운반하는 금·쌀 양에 비례
                 int escort = 200 + gold * 2 + rice / 8 +
                     cs.Security * 2;
@@ -197,7 +192,7 @@ namespace ThreeDragons.Core
                 {
                     Id = id,
                     OriginCityId = cs.Id,
-                    CapitalCityId = f.Def.capital_city_id,
+                    CapitalCityId = cap.Id,
                     FactionId = cs.OwnerFactionId,
                     Gold = gold,
                     Rice = rice,
@@ -242,7 +237,7 @@ namespace ThreeDragons.Core
             int privates = OfficerLife.PrivateTroopsOf(state, actor.id);
             bool street=commoner && presetBattle.HasValue;
             if (privates <= 0 && !street) return null;
-            if(!state.RaidedTaxCaravans.Add(caravan.Id) && street)return null;
+            if(!state.RaidedTaxCaravans.Add(caravan.Id))return null;
 
             CityState origin;
             state.Cities.TryGetValue(caravan.OriginCityId, out origin);
@@ -323,8 +318,10 @@ namespace ThreeDragons.Core
                 result.RiceLoot = caravan.Rice;
                 // 금은 약탈한 장수 개인돈으로, 쌀은 세력 비축으로
                 state.AddPersonalGold(actor.id, caravan.Gold);
-                if (pf != null) pf.RiceDelta += caravan.Rice / 10;
-                if (owner != null)
+                bool tax=!commoner && origin!=null && caravan.Id==TaxId(state,origin);
+                if(pf!=null)pf.RiceDelta+=tax?caravan.Rice:caravan.Rice/10;
+                if(tax)state.RaidedTaxCaravans.Add("lost|"+caravan.Id);
+                else if (owner != null)
                 {
                     owner.Gold = Math.Max(0, owner.Gold - caravan.Gold);
                     owner.RiceDelta -= caravan.Rice / 10;

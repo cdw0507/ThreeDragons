@@ -33,10 +33,10 @@ namespace ThreeDragons.UI
     {
         public const float West=-32, South=-23, ShadowRadius=64;
         public static readonly CityHall[] Halls={
-            new CityHall(-44,13.4f,12.6f,6.6f), new CityHall(10,-5.6f,7,3.6f,1),
+            new CityHall(-44,13.4f,12.6f,6.6f), new CityHall(10,-5.6f,7,3.6f),
             new CityHall(0,4.95f,5.1f,2.1f), new CityHall(19,13.4f,12.6f,6.6f),
             new CityHall(-11,-5.3f,7,3.6f), new CityHall(-11,-15,7,3.6f),
-            new CityHall(11,-15.2f,6.8f,3.8f), new CityHall(-26,-15,6,3,2)
+            new CityHall(-38.5f,-3.5f,6.8f,3.4f), new CityHall(-19,12.6f,9.4f,5.6f)
         };
         public readonly int tier;
         public readonly float east,north;
@@ -49,6 +49,9 @@ namespace ThreeDragons.UI
                 for(int i=0;i<=tier;i++)houses.Add(new V(side*(8+6*i),0,-33));
             }
             for(int i=0;i<3;i++)houses.Add(new V(-27,0,6+5*i));
+            houses.Add(new V(-27,0,-15));
+            houses.Add(new V(11,0,-15));
+            houses.Add(new V(-49,0,-3.5f));
             for(int col=0;col<=tier;col++){
                 float x=29+6*col;
                 for(int row=-3;row<=3;row++){
@@ -73,7 +76,7 @@ namespace ThreeDragons.UI
 
         public bool Clear(V p){
             if(p.x<West-1){
-                if(p.x< -55 || p.z< -7 || p.z>19)return false;
+                if(p.x< -55 || p.z< -10 || p.z>19)return false;
                 if(p.z>2 && p.z<10 && Mathf.Abs(p.x+44)>2 && Mathf.Abs(p.x+44)<9)return false;
             }else if(p.x<West+1.2f){
                 if(Mathf.Abs(p.z)>1.55f)return false;
@@ -340,10 +343,10 @@ namespace ThreeDragons.UI
             Wall(-16,-15,.35f,7); Wall(-6,-15,.35f,7);
 
             // The academy has a clear forecourt. Keep the west gate on the farm road.
-            Box(-25,.01f,-15,8,.06f,8,0xdeb987);
+            Box(-19,.01f,10,11,.06f,10,0xdeb987);
             Facility(7,Teal);
-            Tree(-28,-11.7f,3.4f,0xba552a);
-            Tree(-28,-18.3f,3.4f,0xba552a);
+            Tree(-25,8,3.4f,0xba552a);
+            Tree(-13,8,3.4f,0xba552a);
             Box(-37,0,0,17,.06f,3.4f,0xc9ae81);
             Wall(-32,(north+2)/2,.85f,north-2);
             Wall(-32,-12.5f,.85f,21);
@@ -353,8 +356,8 @@ namespace ThreeDragons.UI
             foreach(int side in new[]{-1,1})Box(-32,0,side*2.55f,2,3,1.1f,Stone);
             Hall(-32,0,3,6,Slate,false,3);
             for(int i=0;i<2+Mathf.Clamp(commerce/25,0,4);i++) {
-                Box(6+i*1.18f,0,-8,1,.66f,.68f,0xb37842);
-                Box(6+i*1.18f,.65f,-8,1.06f,.06f,.74f,0x80512e);
+                Box(6+i*1.18f,0,-3,1,.66f,.68f,0xb37842);
+                Box(6+i*1.18f,.65f,-3,1.06f,.06f,.74f,0x80512e);
             }
             foreach(V p in new[]{P(-5,0,-6),P(5,0,-14),P(17,0,-15),P(-17,0,-6),P(16,0,-8),P(-18,0,-17)})
                 Tree(p.x,p.z,4.2f,p.x<0?0xba552a:0x629544);
@@ -441,6 +444,21 @@ namespace ThreeDragons.UI
             }
             if(kind==3) Box(0,.89f,-.29f,.55f,.43f,.3f,Wood);
             if(kind==0) Box(0,.57f,-.23f,.56f,.81f,.09f,Red);
+            return Finish();
+        }
+
+        public Mesh GuardKit()
+        {
+            Orb(0,1.91f,.03f,.18f,.14f,0x293b52);
+            Orb(0,1.88f,.03f,.205f,.034f,Gold);
+            Orb(0,2.05f,.03f,.058f,.048f,Gold);
+            Orb(0,2.13f,.065f,.062f,.12f,Red);
+            Orb(0,2.19f,.14f,.055f,.065f,Red);
+            // A common lance strapped behind the right shoulder.
+            Box(.26f,.26f,.22f,.043f,2.07f,.043f,Wood);
+            for(int i=0;i<3;i++)Box(.26f,2.15f+.06f*i,.22f,.058f,.03f,.058f,Gold);
+            Orb(.26f,2.16f,.22f,.072f,.14f,Red);
+            Orb(.26f,2.46f,.22f,.065f,.19f,0xc6e1e8);
             return Finish();
         }
 

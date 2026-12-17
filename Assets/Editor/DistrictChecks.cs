@@ -31,9 +31,14 @@ public static class DistrictChecks
         string owner=s.PlayerFactionId;
         s.Factions[owner].Gold-=123;
         CityAccounts.Sync(s,owner);
-        var cities=s.CitiesOf(owner);
-        Check(cities.Sum(x=>x.StoredGold)==s.Factions[owner].Gold,"gold");
-        Check(cities.Sum(x=>x.StoredRice)==s.RiceStockOf(owner),"rice");
+        CheckTreasury();
+        CheckGrain();
+        CheckCampaigns();
+        CheckTitlesAndHardship();
+        CheckAssignments();
+        CheckScenarioService();
+        Check(CityAccounts.Capital(s,owner).StoredGold==s.Factions[owner].Gold,"gold");
+        Check(CityAccounts.Capital(s,owner).StoredRice==s.RiceStockOf(owner),"rice");
         var c=s.Cities.Values.First(x=>x.OwnerFactionId!=owner && x.OwnerFactionId!="Neutral");
         Check(DistrictIntel.Formation(s,c).Sum()==c.Troops,"formation");
         s.ApplySpyInfiltrationResult(owner,c.OwnerFactionId,c.Id,false,false,false,false,0,false,new System.Random(3),District.Barracks);
@@ -68,6 +73,293 @@ public static class DistrictChecks
         Debug.Log("Coalition checks OK");
     }
 
+    sealed class MissionRoll:System.Random
+    {
+        readonly int roll;
+        public MissionRoll(int value):base(12){roll=value;}
+        public override int Next(int maxValue)=>maxValue==100?roll:base.Next(maxValue);
+    }
+
+    static void CheckScenarioService()
+    {
+        var data=Fixture().Data;
+        for(int i=0;i<4;i++){
+            var scenario=data.Scenarios[i];
+            var s=GameState.Create(data,scenario,scenario.factions.First(f=>f.playable).id);
+            int count=0,slots=0;
+            foreach(var f in s.Factions.Values.Where(f=>f.Id!="Neutral" && f.Alive)){
+                bool kingdom=i==3 && (f.Id=="Wei" || f.Id=="Shu" || f.Id=="Wu");
+                Check(f.TitleRank==(kingdom?1:0),"starting title");
+                // Inspect the promotion results without changing merit, trust or diplomacy.
+                f.TitleRank=1;
+                slots+=s.RankSlotsOf(f.Id,1);
+                count+=s.OfficerFaction.Count(p=>p.Value==f.Id && p.Key!=f.RulerOfficerId && s.GradeOf(p.Key)>0);
+            }
+            int target=25+i*20;
+            Check(System.Math.Abs(100.0*count/slots-target)<=5,"starting ranks "+i);
+            if(i==2)
+                foreach(string id in new[]{"guan_yu","zhang_fei","cao_ren","xiahou_dun"})
+                    Check(s.MeritOf(id)>=50,"veteran "+id);
+        }
+        var game=Fixture();
+        var owner=game.PlayerFaction;
+        owner.TitleRank=1;
+        var candidates=game.OfficerFaction.Where(p=>p.Value==owner.Id && p.Key!=owner.RulerOfficerId)
+            .Select(p=>p.Key).ToList();
+        foreach(string candidate in candidates){
+            game.OfficerMerit[candidate]=100;
+            game.OfficerTrust[candidate]=100;
+        }
+        game.OfficerMerit[candidates[0]]=120;
+        game.OfficerTrust[candidates[0]]=0;
+        Check(candidates.Count(id=>game.GradeOf(id)>0)==game.RankSlotsOf(owner.Id,1)
+            && game.GradeOf(candidates[0])==0,"cumulative quota");
+        game=Fixture();
+        var ids=game.EligibleCommandOfficers(game.OfficerCity[game.PlayerFaction.RulerOfficerId],
+            game.PlayerFactionId).Select(o=>o.id).Where(id=>id!=game.PlayerFaction.RulerOfficerId).Take(5).ToArray();
+        Check(game.SetPlayerOfficer(ids[0]),"choose officer");
+        game.OfficerStamina[ids[1]]=49;
+        game.OfficerLastCommandTurn[ids[2]]=game.TurnCount;
+        game.OfficerIllness[ids[3]]=1;
+        var aide=ids[4];
+        int before=game.MeritOf(aide);
+        game.MonthlyOfficerDuties(new MissionRoll(0));
+        game.MonthlyOfficerDuties(new MissionRoll(0));
+        Check(ids.Take(4).All(id=>!game.Council.work.Any(w=>w.officer==id)),"duty exclusions");
+        Check(game.Council.work.Count(w=>w.officer==aide)==1 && game.MeritOf(aide)>before &&
+            EconomyUnits.StaminaOf(game,aide)==50,"one support duty");
+        game.OfficerMerit[aide]=0;
+        var restored=SaveGame.Restore(data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(game))));
+        Check(restored.MeritOf(aide)==0 && restored.MeritOf(ids[0])==game.MeritOf(ids[0]),"saved merit");
+        Debug.Log("Scenario service OK");
+    }
+
+    static void CheckAssignments()
+    {
+        foreach(int roll in new[]{0,99}){
+            var s=Fixture();
+            var city=s.Cities[s.OfficerCity[s.PlayerFaction.RulerOfficerId]];
+            var actor=s.EligibleCommandOfficers(city.Id,s.PlayerFactionId).First(o=>o.id!=s.PlayerFaction.RulerOfficerId);
+            var task=GameState.CityCommand.Develop;
+            Check(s.SetPlayerOfficer(actor.id) && s.SetCommandOfficer(city.Id,task,actor.id),"assign officer");
+            Check(s.PlayerAssignment(out var post,out var job) && post==city && job==task,"my task");
+            int gold=s.PlayerFaction.Gold,energy=EconomyUnits.StaminaOf(s,actor.id);
+            Check(s.AutoAssignment(new MissionRoll(roll))!=null && s.CityCommandDoneThisTurn(city,task),"resolve job");
+            Check(s.PlayerFaction.Gold==gold-GameState.CommandCost(task) &&
+                EconomyUnits.StaminaOf(s,actor.id)==energy-EconomyUnits.CommandStaminaCost,"mission cost");
+            Check(s.Council.work.Where(w=>w.officer==actor.id).Sum(w=>w.points)==(roll==0?4:0),"mission reward");
+            Check(s.AutoAssignment(new MissionRoll(roll))==null,"no second auto assignment");
+            Check(s.SetCommandOfficer(city.Id,GameState.CityCommand.Train,actor.id) &&
+                s.PlayerAssignment(out _,out job) && job==GameState.CityCommand.Train,"explicit second duty");
+        }
+        Debug.Log("Assignment checks OK");
+    }
+
+    sealed class DepartureRoll:System.Random
+    {
+        readonly int outcome;
+        public DepartureRoll(int value){outcome=value;}
+        public override int Next(int maxValue)=>maxValue==2?outcome:0;
+    }
+
+    static void CheckTitlesAndHardship()
+    {
+        var s=Fixture();
+        const string yuan="YuanShu";
+        var f=s.Factions[yuan];
+        Check(f.TitleRank==0 && s.CanClaimKing(yuan) && s.CanClaimEmperor(yuan),"Yuan Shu start");
+        f.HasImperialSeal=false;
+        Check(!s.CanClaimEmperor(yuan),"no mandate");
+        f.HasImperialSeal=true;
+        var province=s.CitiesOf(yuan).First(c=>c.Id!=f.Def.capital_city_id);
+        province.OwnerFactionId="Neutral";
+        Check(!s.CanClaimKing(yuan) && !s.CanClaimEmperor(yuan),"single city");
+        var same=s.Cities.Values.Where(c=>c.OwnerFactionId!=yuan &&
+            c.Def.province==s.CitiesOf(yuan)[0].Def.province).Take(2).ToArray();
+        var owners=same.Select(c=>c.OwnerFactionId).ToArray();
+        same[0].OwnerFactionId=yuan;
+        Check(!s.CanClaimKing(yuan) && s.CanClaimEmperor(yuan),"two cities in one province");
+        same[1].OwnerFactionId=yuan;
+        Check(s.CanClaimKing(yuan),"three cities in one province");
+        for(int i=0;i<2;i++)same[i].OwnerFactionId=owners[i];
+        province.OwnerFactionId=yuan;
+        s.ClaimEmperor(yuan);
+        Check(f.TitleRank==2 && EconomyUnits.SalaryOf(s,f.RulerOfficerId)==1500,"direct emperor");
+
+        var cap=CityAccounts.Capital(s,yuan);
+        province.Troops=6000;
+        province.StoredRice=0;
+        province.StoredGold=1;
+        int price=CityAccounts.GrainPrice(s,province);
+        cap.StoredGold=price*100;
+        CityAccounts.TradeGrain(s,province);
+        CityAccounts.RelieveShortage(s,province);
+        Check(cap.StoredGold==1 && province.GrainAid==price*100-1 &&
+            province.GrainShortage==0 && province.StoredGold==0,"emergency purchase");
+        int morale=province.Morale;
+        CityAccounts.TradeGrain(s,province);
+        CityAccounts.RelieveShortage(s,province);
+        Check(province.Troops==5400 && province.Morale==morale-10,"starvation");
+
+        string id=s.OfficerFaction.First(x=>x.Value==yuan && x.Key!=f.RulerOfficerId).Key;
+        s.OfficerLoyalty[id]=55;
+        s.RecordPay(id,60,30);
+        Check(s.LoyaltyOf(id)==50,"partial pay");
+        s.RecordPay(id,60,60);
+        Check(!s.UnpaidMonths.ContainsKey(id),"arrears reset");
+        s.RecordPay(id,60,0);
+        s.RecordPay(id,60,0);
+        s.ResolveUnpaidOfficers(new DepartureRoll(0));
+        Check(s.OfficerFaction[id]==yuan,"two months grace");
+        var save=JsonUtility.ToJson(SaveGame.Capture(s));
+        for(int roll=0;roll<=1;roll++){
+            var restored=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(save));
+            Check(restored.UnpaidMonths[id]==2,"arrears save");
+            restored.Cities[province.Id].AutoOfficerId=id;
+            restored.RecordPay(id,60,0);
+            restored.ResolveUnpaidOfficers(new DepartureRoll(roll));
+            Check(restored.Cities[province.Id].AutoOfficerId=="" && !restored.UnpaidMonths.ContainsKey(id) &&
+                (roll==0 ? restored.OfficerFaction[id]!=yuan : !restored.OfficerFaction.ContainsKey(id)),"arrears outcome");
+        }
+        Debug.Log("Hardship OK");
+    }
+
+    static void CheckCampaigns()
+    {
+        var s=Fixture();
+        var f=s.PlayerFaction;
+        var target=s.Cities.Values.First(c=>c.OwnerFactionId=="Neutral" && c.Def.connections.Count>=2);
+        var bases=target.Def.connections.Take(2).Select(e=>s.Cities[e.to]).ToArray();
+        int days=bases.Max(c=>CampaignRoad.Get(c.Def,target.Def).ArmyDays);
+        foreach(var c in bases){
+            c.OwnerFactionId=f.Id;
+            c.Troops=6000;
+            c.StoredRice=0;
+            c.StoredGold=100000;
+            Check(s.QueueColumn(c,target,3000,days,false),"joint attack order");
+            Check(!s.QueueColumn(c,target,3000,days,false),"duplicate source");
+        }
+        s.TurnCount++;
+        s.LaunchMarches();
+        foreach(var c in bases)
+            Check(c.Troops==3000 && c.StoredGold==100000-Journey.Rations(3000,days)*CityAccounts.GrainPrice(s,c),
+                "real troop and gold cost");
+        s=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        var rng=new System.Random(7);
+        for(int day=0;day<days;day++){
+            Check(s.Arrived==null,"rally timing");
+            s.TravelDay(rng);
+        }
+        var lead=s.Arrived;
+        Check(lead!=null && s.Journeys.All(j=>j.Coordinated && j.Grain==0),"saved rally");
+        s.Arrive(lead,rng);
+        Check(lead.Troops==6000 && s.Journeys.Count==0,"one joint siege");
+
+        s=Fixture();
+        var cap=CityAccounts.Capital(s,s.PlayerFactionId);
+        var ally=cap.Def.connections.Select(e=>s.Cities[e.to]).First(c=>c.OwnerFactionId==s.PlayerFactionId);
+        cap.StoredRice=50000;
+        int sum=cap.Troops+ally.Troops;
+        Check(s.QueueColumn(cap,ally,1000,0,true),"reinforcement");
+        s.TurnCount++;
+        s.LaunchMarches();
+        while(s.Arrived==null && s.Day<200)s.TravelDay(rng);
+        Check(s.Arrived!=null && !s.CanFight(s.Arrived),"friendly arrival");
+        s.Arrive(s.Arrived,rng);
+        Check(cap.Troops+ally.Troops==sum,"reinforcement conservation");
+
+        s=Fixture();
+        var victor=s.Factions["DongZhuo"];
+        var weak=s.Factions["CaoCao"];
+        s.TurnCount=36;
+        foreach(var c in s.Cities.Values)c.OwnerFactionId=victor.Id;
+        var last=s.Cities["chenliu"];
+        last.OwnerFactionId=weak.Id;
+        weak.IsPlayer=true;
+        Check(!FactionAi.OfferTerms(s,victor,new MissionRoll(0)),"player protected");
+        weak.IsPlayer=false;
+        Check(FactionAi.OfferTerms(s,victor,new MissionRoll(0)) && last.OwnerFactionId==victor.Id &&
+            !weak.Alive && s.OfficerFaction[weak.RulerOfficerId]==victor.Id,"capitulation");
+        Debug.Log("Campaign checks OK");
+    }
+
+    static void CheckGrain()
+    {
+        var s=Fixture();
+        var cap=CityAccounts.Capital(s,s.PlayerFactionId);
+        var c=s.CitiesOf(s.PlayerFactionId).First(x=>x!=cap);
+        c.Troops=6000;
+        c.StoredRice=1600;
+        c.StoredGold=0;
+        int before=cap.StoredGold;
+        int price=CityAccounts.GrainPrice(s,c);
+        CityAccounts.TradeGrain(s,c);
+        Check(c.StoredRice==1110 && c.GrainTrade==-390 && c.StoredGold==351*price &&
+            cap.StoredGold==before+39*price,"tiered sale");
+        c.StoredRice=0;
+        c.StoredGold=price*401;
+        CityAccounts.TradeGrain(s,c);
+        Check(c.StoredRice==300 && c.StoredGold==price && c.GrainTrade==400,"buy floor");
+        c.StoredRice=0;
+        CityAccounts.TradeGrain(s,c);
+        Check(c.StoredGold==0 && c.StoredRice==0 && c.GrainShortage==99,"limited funds");
+        c.StoredRice=2000;
+        int levy=CityAccounts.ProvincialSaleTax(s,c);
+        s.RaidedTaxCaravans.Add("lost|"+TaxCaravanSystem.TaxId(s,c));
+        before=cap.StoredGold;
+        CityAccounts.Collect(s,c);
+        CityAccounts.TradeGrain(s,c);
+        Check(levy>0 && levy==c.GrainTax && cap.StoredGold==before,"intercepted sales tax");
+        c.ReserveMonths=24;
+        c.StoredRice=2400;
+        CityAccounts.TradeGrain(s,c);
+        Check(c.StoredRice==2300 && c.GrainTrade==0,"long reserve");
+        var saved=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        Check(saved.Cities[c.Id].ReserveMonths==24 && CityAccounts.Reserve(0)==6,"reserve persistence");
+    }
+
+    static void CheckTreasury()
+    {
+        var s=Fixture();
+        var f=s.PlayerFaction;
+        var cap=CityAccounts.Capital(s,f.Id);
+        var city=s.CitiesOf(f.Id).First(x=>x!=cap);
+        city.StoredGold=4000;
+        city.StoredRice=2100;
+        int initial=f.Gold;
+        int rice=s.RiceStockOf(f.Id);
+        int goldFlow=CityAccounts.GoldIncome(s,city),riceFlow=CityAccounts.RiceIncome(city);
+        CityAccounts.Collect(s,city);
+        Check(f.Gold==initial+goldFlow/10 && s.RiceStockOf(f.Id)==rice+riceFlow/10,"capital tax");
+        Check(city.StoredGold==4000+goldFlow-goldFlow/10-city.MonthlyUpkeep &&
+            city.StoredRice==2100+riceFlow-riceFlow/10,"local accumulation");
+        f.Gold-=20;
+        f.RiceDelta=-10;
+        var saved=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        Check(saved.PlayerFaction.Gold==initial+goldFlow/10-20 &&
+            saved.RiceStockOf(f.Id)==rice+riceFlow/10-10 && saved.Cities[city.Id].StoredGold==city.StoredGold &&
+            saved.Cities[city.Id].StoredRice==city.StoredRice,"capital restore");
+        foreach(var other in s.CitiesOf(f.Id))if(other!=city)other.OwnerFactionId="Neutral";
+        CityAccounts.SyncAll(s);
+        int before=city.StoredGold;
+        CityAccounts.Collect(s,city);
+        Check(city==CityAccounts.Capital(s,f.Id) && f.Gold==before+goldFlow-city.MonthlyUpkeep,"single city capital");
+        f.TitleRank=1;
+        var staff=s.OfficerFaction.Where(pair=>pair.Value==f.Id && !s.DeadOfficers.Contains(pair.Key) &&
+            !s.PrisonerOf.ContainsKey(pair.Key)).Select(pair=>pair.Key).ToList();
+        int bill=staff.Sum(id=>EconomyUnits.SalaryOf(s,id));
+        f.Gold=bill+11;
+        // Isolate the salary credit from automatic book purchases and recruiting.
+        s.OfficerBooks[f.RulerOfficerId]=OfficerLife.BookCap;
+        s.OfficerPrivateTroops[f.RulerOfficerId]=OfficerLife.PrivateTroopCap(s,s.Data.OfficerById[f.RulerOfficerId]);
+        s.OfficerPersonalGold[f.RulerOfficerId]=0;
+        typeof(EconomyUnits).GetMethod("ProcessOfficerPay",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{s});
+        Check(s.PersonalGoldOf(f.RulerOfficerId)==1000 && f.Gold==11,"royal pay");
+        foreach(string id in staff)s.OfficerPersonalGold[id]=0;
+        typeof(EconomyUnits).GetMethod("ProcessOfficerPay",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{s});
+        Check(f.Gold==0 && staff.Sum(id=>s.PersonalGoldOf(id))==11,"payroll conservation");
+    }
+
     public static void CheckEntrances()
     {
         var s=Fixture();
@@ -84,6 +376,7 @@ public static class DistrictChecks
             var view=LuoyangView.Open(panel,s,city,resident,k=>{count++;last=k;});
             var type=typeof(LuoyangView);
             var localModels=(TavernDancer[])type.GetField("marching",flags).GetValue(view);
+            for(int g=0;g<4;g++)Check(localModels[g]?.Root.Find("Patrol helm and lance"),"patrol");
             var people=(CityCommoner[])type.GetField("residents",flags).GetValue(view);
             var costumes=new System.Collections.Generic.HashSet<TavernDancer.Costume>();
             for(int i=0;i<people.Length;i++){
@@ -136,13 +429,13 @@ public static class DistrictChecks
             Walk(-10,-7.6f,Vector2.down);
             Walk(-11,-10,Vector2.up);
             Check(count==2,"inn re-entry");
-            Walk(11,0,Vector2.down);
+            Walk(10,-10,Vector2.up);
             Check(count==3 && last==CityFacility.Market,"market");
             Walk(-12,-20,Vector2.up);
             Check(count==4 && last==CityFacility.Residence,"home");
             Walk(-21,-16,Vector2.up);
             Check(count==4,"pass academy on street");
-            Walk(-20,-14,Vector2.left);
+            Walk(-19,6.6f,Vector2.up);
             Check(count==5 && last==CityFacility.Academy,"academy");
             Call("Go",12);
             for(int i=0;i<150;i++)Call("Tick",.05f);
@@ -327,16 +620,28 @@ public static class DistrictChecks
             int tinted=pixels.Count(p=>p.a>0);
             Check(tinted>0 && tinted<pixels.Length/4 && !globe.Find("Earth/Here"),"single city territory");
             Debug.Log("Caravan and city area OK "+tinted);
-            visit.transform.parent.Find("CityCommands").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
-            Check(panel.Find("CityDetail").gameObject.activeInHierarchy,"city commands");
-            var commands=panel.Find("CityDetail").GetComponentsInChildren<UnityEngine.UI.Button>()
-                .Select(button=>button.name).ToArray();
-            Check(!commands.Intersect(new[]{"Cmd_Quarter","Cmd_Market","Cmd_Tavern","Cmd_Academy","Cmd_Residence"}).Any(),"no venue shortcuts");
+            Check(!visit.transform.parent.Find("CityCommands"),"no street commands");
+            Check(visit.ManageOffice!=null,"office assignments");
+            Check(s.SetCommandOfficer(home.Id,GameState.CityCommand.Develop,selected),"assign local post");
+            map.RefreshColors();
+            visit.transform.parent.Find("MyMission").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            var sheet=panel.GetComponentsInChildren<UnityEngine.UI.Button>().First(b=>b.name=="직접 수행");
+            sheet.onClick.Invoke();
+            var manual=panel.GetComponentInChildren<JuiceSortView>();
+            Check(manual,"start manual assignment");
+            var opening=panel.GetComponentInChildren<DialogueScroll>();
+            if(opening)Object.DestroyImmediate(opening.gameObject);
+            Object.DestroyImmediate(manual.gameObject);
+            s.ClearCommandOfficers(home.Id);
             Check(typeof(LuoyangView).GetField("pawn",flags).GetValue(visit)!=null,"visitor");
             visit.CloseView();
             Click(c.Id);
             var foreign=map.GetComponentInChildren<LuoyangView>();
-            Check(foreign && typeof(LuoyangView).GetField("pawn",flags).GetValue(foreign)==null,"foreign preview");
+            var visitorPawn=(Transform)typeof(LuoyangView).GetField("pawn",flags).GetValue(foreign);
+            Check(visitorPawn && typeof(LuoyangView).GetField("stick",flags).GetValue(foreign)!=null,"foreign controls");
+            var start=visitorPawn.localPosition;
+            typeof(LuoyangView).GetMethod("Walk",flags).Invoke(foreign,new object[]{Vector2.up,.1f});
+            Check(start.z==-20 && visitorPawn.localPosition!=start && s.OfficerCity[selected]==home.Id,"walk without relocation");
             Debug.Log("Map city OK");
             map.LeaveCity();
             Check(Centered(home.Def) && mini.gameObject.activeSelf,"leave foreign city");
@@ -369,6 +674,18 @@ public static class DistrictChecks
             s.PlayerFaction.StrategistOfficerId=beforeStrategist;
             var tick=typeof(MapView).GetMethod("TickTravel",flags);
             void Tick(float seconds)=>tick.Invoke(map,new object[]{seconds});
+            void Review(){
+                Tick(1);
+                Check(map.GetComponentInChildren<MarchingColumn>(),"review advance");
+                Tick(1.1f);
+                Check(map.GetComponentsInChildren<BattleMapOverlay>().Any(x=>x.name=="Swords"),"clash before banner");
+                Tick(1.6f);
+                Check(map.GetComponentInChildren<VictoryBanner>(),"victor flag");
+                Tick(2.5f);
+                Check(map.GetComponentInChildren<VictoryBanner>(),"hold result");
+                Tick(1);
+                if(map.InTransit)Tick(1.3f);
+            }
             int reports=0,months=0;
             map.OnBattleReport=(report,resume)=>{reports++;resume();};
             typeof(MapView).GetMethod("StartMarch",flags).Invoke(map,new object[]{pair.origin.Def,pair.dest.Def,true});
@@ -398,6 +715,7 @@ public static class DistrictChecks
             combat.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(combat.gameObject);
             Tick(1);
+            Review();
             Check(!map.InTransit && reports==1 && months==1,"manual arrival");
             Debug.Log("Battle map OK");
             s=Fixture();
@@ -410,6 +728,7 @@ public static class DistrictChecks
             Check(reports==1 && map.InTransit,"auto deferred");
             Tick(16);
             Tick(1);
+            Review();
             Check(reports==2 && !map.InTransit && months==2,"auto arrival once");
             s=Fixture();
             var officer=s.RulerOf(id).id;
@@ -468,9 +787,9 @@ public static class DistrictChecks
             var dry=Fixture();
             CityAccounts.SyncAll(dry);
             var aiAttack=typeof(FactionAi).GetMethod("AttackOnce",BindingFlags.Static|BindingFlags.NonPublic);
-            foreach(var city in dry.Cities.Values)city.StoredRice=0;
+            foreach(var city in dry.Cities.Values){city.StoredRice=0;city.StoredGold=0;}
             foreach(var faction in dry.Factions.Values.Where(f=>f.Alive && !f.IsPlayer && f.Id!="Neutral"))
-                Check(!(bool)aiAttack.Invoke(null,new object[]{dry,faction,new System.Random(7)}),"AI no grain");
+                Check(!(bool)aiAttack.Invoke(null,new object[]{dry,faction,new System.Random(7)}),"AI no grain or purchase funds");
             var baseCity=dry.Cities[pair.origin.Id];
             baseCity.StoredRice=1000;
             int beforeLaunch=baseCity.Troops;
@@ -491,7 +810,7 @@ public static class DistrictChecks
             Tick(Mathf.Max(.38f,1.8f/queued.Days)+.01f);
             Check(queued.Done>0 && queued.Done<=20 && s.Day==1,"20 km first day");
             Debug.Log("Concurrent march OK "+s.Journeys.Count);
-            for(int step=0;step<8 && map.InTransit;step++)Tick(20);
+            for(int step=0;step<100 && map.InTransit;step++)Tick(20);
             Check(!map.InTransit && !s.Journeys.Contains(queued),"month completion");
             map.OnBattleReport=null;
             map.LeaveCity();

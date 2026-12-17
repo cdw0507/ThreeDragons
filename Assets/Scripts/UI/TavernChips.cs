@@ -15,7 +15,81 @@ namespace ThreeDragons.UI
         readonly List<Image>[] towers=new List<Image>[15];
         RectTransform slotPot;
         Text potLabel;
-        int BaseStake=>SlotMatch ? (_placed==0?_bet:previousBet) : 0;
+        int reserved,selected=-1;
+        readonly Color[] feltColors=new Color[14];
+        readonly List<Drop> falling=new List<Drop>();
+        sealed class Drop
+        {
+            public int cell,kind,level;
+            public Image token;
+            public float height,speed;
+            public bool hit;
+        }
+
+        void DropChip(int cell,int kind)
+        {
+            bool slot=cell==Pot;
+            var parent=slot?slotPot:cells[cell];
+            var token=UiFactory.CreatePanel(parent,"Falling",Color.white).GetComponent<Image>();
+            token.sprite=MoneyArt.Stack(kind,1);
+            token.raycastTarget=false;
+            var drop=new Drop{cell=cell,kind=kind,level=pieces[cell,kind],token=token,height=slot?65:44};
+            falling.Add(drop);
+            Position(drop);
+        }
+
+        void Position(Drop d)
+        {
+            bool slot=d.cell==Pot;
+            float size=slot?32:20;
+            int column=Mathf.Min(1,(d.level-1)/5);
+            float x=(slot?0:11)+(d.kind-1)*(slot?45:22)+column*size*.38f-3;
+            float y=(slot?7:6)+column*4+Mathf.Min(4,d.level-1-column*5)*size*.094f;
+            Place(d.token.rectTransform,x,y+d.height,size,size);
+            d.token.rectTransform.localRotation=Quaternion.Euler(0,0,d.height*(d.kind==2?.18f:.65f));
+        }
+
+        void AnimateChips()
+        {
+            for(int i=falling.Count-1;i>=0;i--){
+                var d=falling[i];
+                float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
+                d.speed+=4000*dt;
+                d.height-=d.speed*dt;
+                if(d.height<=0){
+                    if(d.hit){
+                        falling.RemoveAt(i);
+                        Destroy(d.token.gameObject);
+                        continue;
+                    }
+                    d.hit=true;
+                    d.height=0;
+                    d.speed*=(d.kind==2?-.13f:-.26f);
+                    SoundManager.Ensure().PlaySfx(d.kind==0?"silverDrop":d.kind==1?"goldDrop":"barDrop");
+                    DrawStacks(d.cell,d.cell==Pot?slotPot:cells[d.cell]);
+                }
+                Position(d);
+            }
+        }
+
+        void CancelDrops(int cell=-1,int kind=-1)
+        {
+            for(int i=falling.Count-1;i>=0;i--){
+                var d=falling[i];
+                if(cell>=0 && (cell!=d.cell||kind!=d.kind||d.level<=pieces[cell,kind]))continue;
+                d.token.gameObject.SetActive(false);
+                Destroy(d.token.gameObject);
+                falling.RemoveAt(i);
+            }
+        }
+
+        void Refund()
+        {
+            if(reserved>0)_state.AddPersonalGold(_gambler.id,reserved);
+            reserved=0;
+        }
+
+        void OnDestroy()=>Refund();
 
         // Two columns per denomination. Keep the exact inventory even when the felt fills.
         void DrawStacks(int cell,RectTransform parent)
@@ -25,6 +99,7 @@ namespace ThreeDragons.UI
             int used=0;
             for(int k=0;k<3;k++){
                 int left=pieces[cell,k];
+                foreach(var d in falling)if(!d.hit && d.cell==cell && d.kind==k)left--;
                 for(int column=0;column<2 && left>0;column++,left-=5){
                     if(used==pool.Count){
                         var image=UiFactory.CreatePanel(parent,"Stack",Color.white).GetComponent<Image>();
@@ -42,69 +117,74 @@ namespace ThreeDragons.UI
             for(int j=used;j<pool.Count;j++)pool[j].enabled=false;
         }
         readonly RectTransform[] cells=new RectTransform[14];
-        readonly Text[] amounts=new Text[14], counts=new Text[3];
-        readonly Image[] reserves=new Image[3];
+        readonly Text[] amounts=new Text[14];
         readonly Stack<int> history=new Stack<int>();
-        RectTransform board, purse, floating;
+        RectTransform board, floating;
         Text summary;
-        int denomination=1, _placed, previousBet, pointer;
+        int _placed, pointer;
         static readonly Color Felt=new Color(.045f,.23f,.2f,.98f);
 
         long ChipPayout(int pocket)=>12L*stakes[pocket]+2L*stakes[12+pocket%2];
 
         void ClearChips()
         {
-            if(_placed>0)_bet=previousBet;
-            if(_placed>0)_resultText.text="";
+            Refund();
+            CancelDrops();
             _placed=0;
             history.Clear();
             System.Array.Clear(pieces,0,pieces.Length);
             System.Array.Clear(stakes,0,stakes.Length);
-            if(_stakeField)_stakeField.SetTextWithoutNotify(_bet.ToString());
         }
 
         void ChipAt(int cell,int kind)
         {
             if(_machine.Busy||_duelActive||matchFinished||(_roulette ? cell==Pot : cell!=Pot)||_gambler==null)return;
             int unit=MoneyArt.Units[kind];
-            int max=_state.PersonalGoldOf(_gambler.id);
+            if(cell<0){
+                _resultText.text="먼저 번호 또는 홀·짝을 선택하세요.";
+                return;
+            }
+            int max=_state.PersonalGoldOf(_gambler.id)+reserved;
             if(!SlotMatch&&!_capital)max=Mathf.Min(max,CityStakeCap());
             if(_opponent!=null)max=Mathf.Min(max,_state.PersonalGoldOf(_opponent.id));
             if(manager!=null)max=Mathf.Min(max,RivalCash);
             if(SlotMatch)max=Mathf.Min(max,int.MaxValue/2);
-            if(unit>max-_placed-BaseStake){
+            if(unit>max-_placed || !_state.SpendPersonalGold(_gambler.id,unit)){
                 _resultText.text="보유금 또는 판돈 상한을 확인하세요. 최대 "+max.ToString("N0");
                 return;
             }
-            if(_placed==0)previousBet=_bet;
-            denomination=kind;
+            reserved+=unit;
+            if(_roulette)selected=cell;
             history.Push(cell*3+kind);
             pieces[cell,kind]++;
             stakes[cell]+=unit;
             _placed+=unit;
-            _bet=BaseStake+_placed;
-            if(_stakeField)_stakeField.SetTextWithoutNotify(_bet.ToString());
-            ShowPieces(cell);
+            _bet=_placed;
+            DropChip(cell,kind);
+            _resultText.text="";
             RefreshInfo();
-            SoundManager.Ensure().PlaySfx(kind==0?"silverDrop":kind==1?"goldDrop":"barDrop");
         }
 
-        void ShowPieces(int cell)
+        void SelectPocket(int cell)
         {
-            string title=cell==Pot?"판돈":cell==12?"홀":cell==13?"짝":(cell+1)+"번";
-            _resultText.text=title+"   은화 ×"+pieces[cell,0]+"   금화 ×"+pieces[cell,1]+"   금괴 ×"+pieces[cell,2];
+            if(_machine.Busy)return;
+            selected=cell;
+            _resultText.text="";
+            RefreshInfo();
         }
 
         void UndoChip()
         {
-            if(_machine.Busy||history.Count==0)return;
+            if(_machine.Busy||reserved==0||history.Count==0)return;
             int entry=history.Pop(),unit=MoneyArt.Units[entry%3];
             pieces[entry/3,entry%3]--;
             stakes[entry/3]-=unit;
             _placed-=unit;
-            ShowPieces(entry/3);
-            _bet=_placed==0?previousBet:BaseStake+_placed;
-            if(_stakeField)_stakeField.SetTextWithoutNotify(_bet.ToString());
+            reserved-=unit;
+            _state.AddPersonalGold(_gambler.id,unit);
+            CancelDrops(entry/3,entry%3);
+            _resultText.text="";
+            _bet=_placed;
             RefreshInfo();
         }
 
@@ -119,7 +199,8 @@ namespace ThreeDragons.UI
                 string name=parity?(i==12?"홀":"짝"):(i+1).ToString();
                 var button=UiFactory.CreateButton(board,"Wager"+i,name,19,
                     parity?new Color(.08f,.31f,.26f):i==0?new Color(.05f,.35f,.28f):
-                    i%2==1?new Color(.51f,.095f,.08f):new Color(.09f,.07f,.09f),()=>ChipAt(n,denomination));
+                    i%2==1?new Color(.51f,.095f,.08f):new Color(.09f,.07f,.09f),()=>SelectPocket(n));
+                feltColors[i]=button.image.color;
                 var cell=cells[i]=(RectTransform)button.transform;
                 Place(cell,parity?294:-294+98*(i%6),66-59*(parity?i-12:i/6),92,54);
                 var label=button.GetComponentInChildren<Text>();
@@ -130,23 +211,24 @@ namespace ThreeDragons.UI
                 amounts[i].raycastTarget=false;
                 FitText(amounts[i]);
             }
-            var pot=UiFactory.CreateButton(board,"SlotPot","판돈 놓기",15,new Color(.09f,.36f,.25f),()=>ChipAt(Pot,denomination));
+            var pot=UiFactory.CreateButton(board,"SlotPot","판돈 놓기",15,new Color(.09f,.36f,.25f),null);
             slotPot=(RectTransform)pot.transform;
+            pot.transition=Selectable.Transition.None;
+            pot.interactable=false;
             Place(slotPot,132,0,146,74);
             potLabel=pot.GetComponentInChildren<Text>();
             potLabel.alignment=TextAnchor.LowerCenter;
             FitText(potLabel);
             for(int i=0;i<3;i++){
                 int k=i;
-                var chip=UiFactory.CreateButton(board,"Chip"+i,MoneyArt.Names[i]+" "+MoneyArt.Units[i],16,UiFactory.PanelLight,()=>{
-                    denomination=k;
-                    RefreshInfo();
+                var chip=UiFactory.CreateButton(board,"Chip"+i,MoneyArt.Units[i].ToString(),22,UiFactory.PanelLight,()=>{
+                    ChipAt(_roulette?selected:Pot,k);
                 });
                 Place((RectTransform)chip.transform,-278+136*i,-66,130,55);
                 var label=chip.GetComponentInChildren<Text>();
                 label.rectTransform.offsetMin=new Vector2(46,0);
                 var coin=UiFactory.CreatePanel(chip.transform,"Token",Color.white);
-                Place(coin,-40,0,47,47);
+                Place(coin,-31,0,47,47);
                 coin.GetComponent<Image>().sprite=MoneyArt.Stack(k,1);
                 coin.GetComponent<Image>().raycastTarget=false;
                 var trigger=chip.gameObject.AddComponent<EventTrigger>();
@@ -192,21 +274,9 @@ namespace ThreeDragons.UI
                 ClearChips();_resultText.text="";RefreshInfo();
             });
             Place((RectTransform)clear.transform,276,-86,125,30);
-            purse=UiFactory.CreatePanel(root,"Holdings",Color.clear);
-            Place(purse,364,-120,502,44);
-            _gamblingControls.Add(purse.gameObject);
-            for(int i=0;i<3;i++){
-                float x=(i-1)*166;
-                var r=UiFactory.CreatePanel(purse,"Denomination",Color.white);
-                Place(r,x-55,0,42,42);
-                reserves[i]=r.GetComponent<Image>();
-                counts[i]=UiFactory.CreateText(purse,"Count","",16,UiFactory.Accent,TextAnchor.MiddleCenter);
-                Place(counts[i].rectTransform,x+21,0,122,34);
-                FitText(counts[i]);
-            }
         }
 
-        void RefreshChips(int gold)
+        void RefreshChips()
         {
             if(!board||!_machine)return;
             bool visible=!_decisionCard||!_decisionCard.activeSelf;
@@ -220,28 +290,21 @@ namespace ThreeDragons.UI
             Place((RectTransform)board.Find("Undo"),276,slot?18:-51,125,32);
             Place((RectTransform)board.Find("Clear"),276,slot?-18:-86,125,30);
             if(slot){
-                potLabel.text=_placed==0?"판돈 놓기":"합계 "+_bet.ToString("N0");
+                potLabel.text=_placed==0?"판돈":"합계 "+_placed.ToString("N0");
                 DrawStacks(Pot,slotPot);
             }
-            purse.gameObject.SetActive(visible);
+
             var screen=(RectTransform)_machine.transform;
             screen.localScale=Vector3.one*(table?.82f:slot?.86f:1);
             screen.anchoredPosition=new Vector2(-262,table?125:slot?52:0);
-            Place(purse,364,table?-165:-120,502,44);
-            foreach(var b in _betButtons)b.gameObject.SetActive(visible&&!table);
-            Place(_resultText.rectTransform,364,-69,500,52);
-            for(int i=0;i<3;i++){
+            Place(_resultText.rectTransform,364,-107,500,124);
+            for(int i=0;i<3;i++)
                 Place((RectTransform)board.Find("Chip"+i),-278+136*i,slot?0:-66,130,55);
-                int count=MoneyArt.Count(gold,i);
-                counts[i].text=MoneyArt.Names[i]+" × "+count.ToString("N0");
-                reserves[i].sprite=MoneyArt.Stack(i,count);
-                reserves[i].color=count==0?new Color(1,1,1,.34f):Color.white;
-                board.Find("Chip"+i).GetComponentInChildren<Text>(true).color=i==denomination?UiFactory.Accent:UiFactory.TextMain;
-            }
             if(!table)return;
-            summary.text=_placed==0?new[]{"기본 배당","홀 ×2","짝 ×2"}[_parity]+"\n판돈 "+_bet.ToString("N0"):
-                "배치한 칩\n합계 "+_placed.ToString("N0");
+            string target=selected<0?"칸 선택":selected==12?"홀":selected==13?"짝":(selected+1)+"번";
+            summary.text=target+"\n합계 "+_placed.ToString("N0");
             for(int i=0;i<cells.Length;i++){
+                cells[i].GetComponent<Image>().color=i==selected?new Color(.74f,.46f,.08f):feltColors[i];
                 DrawStacks(i,cells[i]);
                 amounts[i].text=stakes[i]==0?"":stakes[i].ToString("N0");
             }

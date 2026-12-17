@@ -19,6 +19,15 @@ public static class TavernSlotChecks
     [UnityEditor.MenuItem("ThreeDragons/Check tavern slots")]
     static void Run()=>Play(DistrictChecks.Fixture());
 
+    static void Fund(TavernGamblingView game,int value)
+    {
+        for(int k=2;k>=0;k--)
+            while(value>=MoneyArt.Units[k]){
+                game.transform.Find("Felt/Chip"+k).GetComponent<Button>().onClick.Invoke();
+                value-=MoneyArt.Units[k];
+            }
+    }
+
     static void CheckRoom(GameState state)
     {
         var host=new GameObject("Room test",typeof(RectTransform)).GetComponent<RectTransform>();
@@ -52,6 +61,7 @@ public static class TavernSlotChecks
                 if(scroll)UnityEngine.Object.DestroyImmediate(scroll.gameObject);
                 if(index==2){
                     game.transform.Find("Felt/Wager12").GetComponent<Button>().onClick.Invoke();
+                    Fund(game,1);
                     game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
                     var wheel=game.GetComponentInChildren<TavernMachine>();
                     Check(wheel.Busy,"roulette duel starts");
@@ -66,6 +76,7 @@ public static class TavernSlotChecks
                     var machine=game.GetComponentInChildren<TavernMachine>();
                     int Bet()=>(int)typeof(TavernGamblingView).GetField("_bet",Private).GetValue(game);
                     void Round(){
+                        Fund(game,Bet());
                         game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
                         Check(machine.Busy,"paired spin");
                         var symbols=(int[,])typeof(TavernMachine).GetField("_grid",Private).GetValue(machine);
@@ -75,6 +86,7 @@ public static class TavernSlotChecks
                             for(int row=0;row<3;row++)
                                 Check(symbols[row,col]==strip[col,(13-row+shift)%12],"predicted reel");
                         }
+                        Check(symbols[1,0]==symbols[1,1] && symbols[1,1]==symbols[1,2],"three precise parries");
                         typeof(TavernMachine).GetField("_time",Private).SetValue(machine,8f);
                         typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
                         Check(state.PersonalGoldOf(who.id)+state.PersonalGoldOf(rival.id)==200,"conserved pot");
@@ -335,6 +347,7 @@ public static class TavernSlotChecks
             var intro=host.GetComponentInChildren<DialogueScroll>();
             if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
             Check(game.transform.Find("GuestSeat") && !game.transform.Find("RouletteTab").GetComponent<Button>().interactable,"owner challenge UI");
+            Fund(game,ledger.ManagerStake);
             game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
             Check(ledger.Cash==price/2-ledger.ManagerStake && s.PersonalGoldOf(id)==price-ledger.ManagerStake,"matched debit at spin");
             var machine=game.GetComponentInChildren<TavernMachine>();
@@ -347,8 +360,8 @@ public static class TavernSlotChecks
             intro=host.GetComponentInChildren<DialogueScroll>();
             if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
             Check(game.transform.Find("Felt").gameObject.activeSelf,"resume owner roulette");
-            game.transform.Find("Felt/Chip0").GetComponent<Button>().onClick.Invoke();
             game.transform.Find("Felt/Wager12").GetComponent<Button>().onClick.Invoke();
+            Fund(game,1);
             long prior=ledger.Cash;
             game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
             Check(ledger.Cash==prior-1,"manager wheel stake");
@@ -460,7 +473,7 @@ public static class TavernSlotChecks
         float released=Left(),previous=released,speed=float.MaxValue;
         if(seconds>0)Check(expected<0 && released+expected<1.001f,"short coast");
         else Check(expected==0,"unbraked");
-        for(int i=0;i<280 && button.activeInHierarchy;i++){
+        for(int i=0;i<480 && button.activeInHierarchy;i++){
             Step();
             if(seconds<=0 || !button.activeInHierarchy)continue;
             float distance=previous-Left();
@@ -485,16 +498,21 @@ public static class TavernSlotChecks
             var intro=host.GetComponentInChildren<DialogueScroll>();
             if(intro)UnityEngine.Object.DestroyImmediate(intro.gameObject);
             void Tap(string path)=>game.transform.Find(path).GetComponent<Button>().onClick.Invoke();
+            Tap("Felt/Chip2");
+            Check(s.PersonalGoldOf(player.id)==0,"bar debited immediately");
             Tap("Felt/Chip0");
-            for(int i=0;i<10;i++)Tap("Felt/SlotPot");
+            Tap("Felt/Undo");
+            Check(s.PersonalGoldOf(player.id)==100,"all-in refund");
+            for(int i=0;i<10;i++)Tap("Felt/Chip0");
             var pot=game.transform.Find("Felt/SlotPot");
-            Check(pot.GetComponentsInChildren<Image>().Count(x=>x.enabled && x.sprite==MoneyArt.Stack(0,5))==2,"ten silver stay silver");
-            Tap("Felt/Chip1");Tap("Felt/SlotPot");
+            Check(s.PersonalGoldOf(player.id)==90 && pot.GetComponentsInChildren<Image>().Count(x=>x.name=="Falling")==10,"ten silver drops");
+            Tap("Felt/Chip1");
+            Check(s.PersonalGoldOf(player.id)==80,"mixed cash");
             Check(pot.GetComponentInChildren<Text>().text=="합계 20","mixed stake");
             Tap("Felt/Undo");
             Check(pot.GetComponentInChildren<Text>().text=="합계 10","remove latest chip");
             Tap("Felt/Clear");
-            Tap("Felt/SlotPot");
+            Tap("Felt/Chip0");
             Tap("RouletteTab");
             Check((int)typeof(TavernGamblingView).GetField("_placed",Private).GetValue(game)==0,"reset on table change");
             Tap("Felt/Chip0");
@@ -511,11 +529,12 @@ public static class TavernSlotChecks
             var type=typeof(TavernGamblingView);
             long Award(int pocket)=>(long)type.GetMethod("ChipPayout",Private).Invoke(game,new object[]{pocket});
             Check(Award(3)==0 && s.PersonalGoldOf(player.id)==100,"uncommitted chips");
-            Tap("Felt/Wager3");
-            Tap("Felt/Wager13");
+            Tap("Felt/Wager3");Fund(game,1);
+            Tap("Felt/Wager13");Fund(game,1);
             Check(Award(3)==14 && Award(1)==2 && Award(0)==0,"split payout");
             Tap("Felt/Clear");
-            for(int i=0;i<14;i++)Tap("Felt/Wager"+i);
+            for(int i=0;i<14;i++){Tap("Felt/Wager"+i);Fund(game,1);}
+            Check(s.PersonalGoldOf(player.id)==86,"debit on placement");
             Tap("Play");
             var machine=game.GetComponentInChildren<TavernMachine>();
             Check(machine.Busy && s.PersonalGoldOf(player.id)==86,"debit before result");
@@ -533,8 +552,9 @@ public static class TavernSlotChecks
             int result=(int)type.GetField("_pocket",Private).GetValue(game);
             Check(result==(initial-shift)%12 && s.PersonalGoldOf(player.id)==100,"long brake and payout");
             Check(!machine.Busy && result==(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine),"wheel result");
-            Check(game.transform.Find("Info").GetComponent<Text>().text.Contains("100"),"updated balance");
+            Check(game.transform.Find("Title").GetComponent<Text>().text.EndsWith("100"),"updated balance");
             foreach(float hold in new[]{.4f,0f}){
+                for(int i=0;i<14;i++){Tap("Felt/Wager"+i);Fund(game,1);}
                 Tap("Play");
                 int pocket=(int)type.GetField("_pocket",Private).GetValue(game);
                 shift=HoldPad(machine,0,3.2f,hold);
@@ -748,15 +768,18 @@ public static class TavernSlotChecks
             Spin(22);
             Frame(8);
             state.OfficerPersonalGold[officer.id]=25;
-            var field=view.GetComponentInChildren<InputField>();
-            field.text="10";
+            Fund(view,10);
+            Check(state.PersonalGoldOf(officer.id)==15,"reserve mixed funds");
+            view.transform.Find("Felt/Clear").GetComponent<Button>().onClick.Invoke();
+            Check(state.PersonalGoldOf(officer.id)==25 && machine.TrayGold==22,"refund mixed funds");
+            Fund(view,10);
             play.Invoke(view,null);
             Check(machine.Busy && machine.TrayGold==15,"real split tender");
             Frame(8);
             Check(machine.TrayGold==state.PersonalGoldOf(officer.id),"no double credit");
             state.OfficerPersonalGold[officer.id]=1;
             machine.SyncBalance(1);
-            field.text="1";
+            Fund(view,1);
             int before=state.GamblingPlaysOf(officer.id);
             play.Invoke(view,null);
             Check(machine.Busy && state.GamblingPlaysOf(officer.id)==before,"one coin pending");
@@ -768,6 +791,7 @@ public static class TavernSlotChecks
             Check(!machine.Busy && state.GamblingPlaysOf(officer.id)==before+1,"empty");
             state.OfficerPersonalGold[officer.id]=100;
             for(int n=0;n<12;n++){
+                Fund(view,1);
                 play.Invoke(view,null);
                 Check(machine.Busy,"continue "+n);
                 Frame(8);

@@ -27,6 +27,32 @@ namespace ThreeDragons.UI
     /// </summary>
     public partial class TavernGamblingView : MonoBehaviour
     {
+        void LateUpdate(){FitTable();AnimateChips();}
+
+        void FitTable()
+        {
+            var root=(RectTransform)transform;
+            var parent=root.parent as RectTransform;
+            if(!parent)return;
+            Rect bounds=parent.rect;
+            var canvas=parent.GetComponentInParent<Canvas>();
+            if(canvas && canvas.renderMode==RenderMode.ScreenSpaceOverlay){
+                Rect safe=Screen.safeArea;
+                if(RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,safe.min,null,out var lo) &&
+                   RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,safe.max,null,out var hi)){
+                    bounds.min=Vector2.Max(bounds.min,lo);
+                    bounds.max=Vector2.Min(bounds.max,hi);
+                }
+            }
+            float scale=Mathf.Min(bounds.width/1280f,bounds.height/720f);
+            if(scale<=0)return;
+            var center=Vector2.one*.5f;
+            if(root.anchorMin!=center || root.anchorMax!=center)root.anchorMin=root.anchorMax=center;
+            if(root.sizeDelta!=bounds.size/scale)root.sizeDelta=bounds.size/scale;
+            if(root.anchoredPosition!=bounds.center-parent.rect.center)root.anchoredPosition=bounds.center-parent.rect.center;
+            if(root.localScale!=Vector3.one*scale)root.localScale=Vector3.one*scale;
+        }
+
         private static readonly string[] Symbols =
             { "용", "호", "봉", "귀", "금", "쌀" };
 
@@ -42,7 +68,6 @@ namespace ThreeDragons.UI
         private bool _capital;
         private bool _deedOffer;
         private int _equity;
-        private InputField _stakeField;
         private bool _houseInvite;
         private bool _acquired;
         private TavernMachine _machine;
@@ -58,7 +83,7 @@ namespace ThreeDragons.UI
         private bool ownerOffer;
         private bool SlotMatch=>(_opponent!=null || manager!=null) && !_roulette;
         private int RivalCash=>manager!=null?(int)Math.Min(manager.Cash,int.MaxValue):_state.PersonalGoldOf(_opponent.id);
-        private int MatchedLimit=>Math.Min(_state.PersonalGoldOf(_gambler.id),RivalCash);
+        private int MatchedLimit=>Math.Min(_state.PersonalGoldOf(_gambler.id)+reserved,RivalCash);
 
         private void MatchStake(int requested)
         {
@@ -126,8 +151,6 @@ namespace ThreeDragons.UI
         private readonly int[] _rates = new int[3];
         private int _pocket;
         private Text _balanceTitle;
-        private int _parity;
-        private readonly Button[] _modes = new Button[3];
         private int _bet = 10;
         private int _crowd = 5;
         private int _sessionPlays;
@@ -194,8 +217,6 @@ namespace ThreeDragons.UI
         private int _duelStake;
         private int _duelRounds;
         private int _duelNet;
-        private readonly System.Collections.Generic.List<Button>
-            _betButtons = new System.Collections.Generic.List<Button>();
         // 취기: 평소에는 오링/담보까지 잘 안 가고, 술을 먹어
         // 취했을 때(2단계+)만 대결·담보 단계에 들어갑니다.
         private int _guestDrunk;
@@ -273,7 +294,7 @@ namespace ThreeDragons.UI
             if(!_machineSeat)NewGuest();
 
             RectTransform root = GetComponent<RectTransform>();
-            UiFactory.Stretch(root);
+            FitTable();
             UiFactory.RegisterModal(root);
             Image bg = gameObject.AddComponent<Image>();
             bg.color = new Color(0.11f, 0.07f, 0.10f, 0.98f);
@@ -315,7 +336,7 @@ namespace ThreeDragons.UI
                     ClearChips();
                     _roulette = false;
                     _machine.SetWheel(_roulette);
-                    _resultText.text = "가로 한 줄에서 두 개 일치 시 ×2, 세 개 일치 시 ×8 이상";
+                    _resultText.text = "동전을 눌러 판돈을 놓으세요.";
                     RefreshInfo();
                 });
             Place(slotTab.GetComponent<RectTransform>(),
@@ -329,54 +350,14 @@ namespace ThreeDragons.UI
                     if(collateral!=null||matchFinished||manager!=null&&!manager.ManagerWheel)return;
                     if(!_roulette)ClearChips();
                     _roulette = true;
-                    if(_bet<=0)_bet=10;
+                    selected=-1;
                     _machine.SetWheel(_roulette);
-                    _resultText.text = "칩을 선택해 끌거나 칸을 누르세요. 번호 ×12 · 홀짝 ×2";
+                    _resultText.text = "번호·홀짝 선택 후 동전을 누르세요. 또는 칸에 직접 끌어 놓으세요.";
                     RefreshInfo();
                 });
             Place(rouletteTab.GetComponent<RectTransform>(),
                 492, 277, 246, 44);
             _gamblingControls.Add(rouletteTab.gameObject);
-
-            string[] modes = { "기본 배당", "홀 ×2", "짝 ×2" };
-            for (int i = 0; i < modes.Length; i++)
-            {
-                int mode = i;
-                Button b = UiFactory.CreateButton(root, "Mode" + i, modes[i],
-                    17, UiFactory.PanelLight, () =>
-                    {
-                        if (_machine.Busy) return;
-                        ClearChips();
-                        _parity = mode;
-                        RefreshInfo();
-                    });
-                Place(b.GetComponent<RectTransform>(), 194 + i * 170, -121, 162, 40);
-                _modes[i] = b;
-                _gamblingControls.Add(b.gameObject);
-            }
-
-            int[] bets = BetTiers();
-            for (int i = 0; i < bets.Length; i++)
-            {
-                int captured = bets[i];
-                Button betButton = UiFactory.CreateButton(root,
-                    "Bet_" + captured, L.F("gambling_bet", captured),
-                    16, UiFactory.PanelLight, () =>
-                    {
-                        if (_machine.Busy || _duelActive) return;
-                        ClearChips();
-                        if(SlotMatch){
-                            MatchStake(captured);
-                            _guestBubbleText.text="좋소. 나도 "+_bet+"을 걸겠소!";
-                        }else _bet = captured;
-                        if (_stakeField != null) _stakeField.text = _bet.ToString();
-                        RefreshInfo();
-                    });
-                Place(betButton.GetComponent<RectTransform>(),
-                    364 + (i - 2f) * 102f, -170, 96, 44);
-                _gamblingControls.Add(betButton.gameObject);
-                _betButtons.Add(betButton);
-            }
 
             _playButton = UiFactory.CreateButton(root, "Play",
                 L.Get("gambling_play"), 21, UiFactory.Accent, Play);
@@ -451,20 +432,6 @@ namespace ThreeDragons.UI
                 _drinkButton.gameObject.SetActive(false);
                 _gamblingControls.Remove(_drinkButton.gameObject);
             }
-            if (_house != null)
-            {
-                _stakeField = UiFactory.CreateInputField(root,"ExactBet","직접 입력");
-                _stakeField.contentType = InputField.ContentType.IntegerNumber;
-                _stakeField.characterLimit = 10;
-                _stakeField.text = _bet.ToString();
-                Place((RectTransform)_stakeField.transform,364,-290,162,54);
-                _gamblingControls.Add(_stakeField.gameObject);
-                _stakeField.onEndEdit.AddListener(value => {
-                    if (!_machine.Busy && int.TryParse(value,out int stake) && stake>0) _bet=stake;
-                    RefreshInfo();
-                });
-            }
-
             UiFactory.CreateBackButton(root, Quit);
             RefreshInfo();
             OfferDeed();
@@ -530,15 +497,18 @@ namespace ThreeDragons.UI
                     OfferDeed();
                     return;
                 }
-                if (!int.TryParse(_stakeField.text,out int bet) || bet<=0 ||
-                    (!_capital && bet>CityStakeCap()))
-                {
-                    _resultText.text = "판돈을 확인하세요. "+(_capital ? "수도는 보유금 내 자유 베팅" : "상한 "+CityStakeCap());
+            }
+            if(!_duelActive){
+                if(_placed==0){
+                    _resultText.text=_roulette?"칸을 선택한 뒤 동전을 누르세요.":"동전을 눌러 판돈을 놓으세요.";
                     return;
                 }
-                _bet = bet;
+                _bet=_placed;
+                if(SlotMatch && _bet<Math.Min(matchFloor,MatchedLimit)){
+                    _resultText.text="최소 판돈 "+Math.Min(matchFloor,MatchedLimit).ToString("N0");
+                    return;
+                }
             }
-            if(_roulette && _placed>0 && !_duelActive)_bet=_placed;
             if (_duelActive) _bet = _duelStake;
             if (_duelActive &&
                 _state.PersonalGoldOf(_gambler.id) < _duelStake &&
@@ -561,7 +531,7 @@ namespace ThreeDragons.UI
                 _resultText.text=L.Name(_opponent)+"의 소지금이 부족합니다. 판돈을 낮춰 주세요.";
                 return;
             }
-            if (!_state.SpendPersonalGold(_gambler.id, _bet))
+            if (!_state.SpendPersonalGold(_gambler.id, _bet-reserved))
             {
                 _resultText.text = L.Get("gambling_no_gold");
                 SoundManager.Ensure().PlaySfx("error");
@@ -574,13 +544,14 @@ namespace ThreeDragons.UI
             // Both sides fund the pot before the first frame of motion.
             if(manager!=null)manager.Cash-=stake;
             else if(_opponent!=null && !_state.SpendPersonalGold(_opponent.id,stake)){
-                _state.AddPersonalGold(_gambler.id,stake);
+                _state.AddPersonalGold(_gambler.id,stake-reserved);
                 RefreshInfo();
                 return;
             }
             if(manager!=null || _opponent!=null){
                 _guestBubbleText.text="각자 "+stake.ToString("N0")+"씩 걸었습니다.";
             }
+            reserved=0; // The stake now belongs to the active round.
             long trayUsed=Math.Max(0L,_machine.TrayGold-afterStake);
             _resultText.text=trayUsed==0?"":(L.IsEnglish
                 ? $"Stake {stake:N0}   ·   Wallet {stake-trayUsed:N0} + Tray {trayUsed:N0}"
@@ -590,7 +561,6 @@ namespace ThreeDragons.UI
             int intel=Intelligence();
             if(_roulette)_pocket=_rng.Next(12);
             else RollSlot(intel,_grid,_rates);
-            if(_stakeField)_stakeField.interactable=false;
             int net=0,payout=0;
             string crowdMsg="",urge="";
             _machine.Spin(_grid,_rates,_pocket,stake,0,0,afterStake,
@@ -599,10 +569,6 @@ namespace ThreeDragons.UI
 
             void Settle(int pocket)
             {
-                if(!_roulette && _placed>0){
-                    previousBet=stake;
-                    ClearChips();
-                }
                 _pocket=pocket;
                 long award=_roulette?WheelAward(intel,pocket):Score(stake,intel,_grid,_rates);
                 if(SlotMatch || manager!=null)payout=SettleMatch(award,stake);
@@ -614,11 +580,10 @@ namespace ThreeDragons.UI
                     payout = _house.Settle(_gambler.id,_bet,award);
                     _equity = before-_house.DeedLeft;
                     _acquired = _house.Owned;
-                    _stakeField.interactable = false;
                 }
                 else payout = (int)Math.Min(award,int.MaxValue-afterStake);
                 // 취한 상대는 판단 실수로 지급이 늘어납니다.
-                if (_house == null && payout > 0 && _guestDrunk > 0 && (!_roulette || _parity == 0 && _placed==0))
+                if (_house == null && payout > 0 && _guestDrunk > 0 && (!_roulette || _placed==0))
                     payout = (int)Math.Round(payout *
                         (1.0 + _guestDrunk * 0.08));
                 net = payout - _bet;
@@ -643,9 +608,12 @@ namespace ThreeDragons.UI
 
         private void FinishRound(int net, int stake, int payout, string crowdMsg, string urge,bool casualAtPull)
         {
+            long otherAward=0;
+            if(_machineSeat && _roulette && _opponent!=null)
+                otherAward=RollWheel(_state.ManualStat(_opponent,"intelligence"),out _);
+            ClearChips();
             if (_house != null)
             {
-                _stakeField.interactable = _placed==0;
                 _resultText.text = "판돈 "+stake+" · 현금 지급 "+payout+" · 순손익 "+net+
                     (_equity>0 ? " · 담보 차감 "+_equity : "");
                 if (_acquired)
@@ -668,8 +636,7 @@ namespace ThreeDragons.UI
                 if(SlotMatch || manager!=null)NextMatch(stake,net);
                 else if(_opponent!=null)
                 {
-                    int intel=_state.ManualStat(_opponent,"intelligence");
-                    long other=RollWheel(intel,out _);
+                    long other=otherAward;
                     _state.AddPersonalGold(_opponent.id,(int)Math.Min(other,int.MaxValue-_state.PersonalGoldOf(_opponent.id)));
                     if(payout>other)_wins++;
                     if(payout<other)_losses++;
@@ -861,8 +828,7 @@ namespace ThreeDragons.UI
         {
             int favorable = Math.Max(4, Math.Min(8, 4 + intel / 25));
             if(_placed>0 && !_duelActive)return ChipPayout(pocket);
-            if (_parity != 0)
-                return (pocket + 1) % 2 == _parity % 2 ? _bet * 2L : 0;
+
             float multiplier;
             if (pocket < favorable)
             {
@@ -1315,7 +1281,6 @@ namespace ThreeDragons.UI
                 _decisionCard.SetActive(false);
             foreach (GameObject go in _gamblingControls)
                 if (go != null) go.SetActive(true);
-            foreach (Button mode in _modes) mode.gameObject.SetActive(_roulette);
             if (_playButton != null) _playButton.interactable = true;
         }
 
@@ -1583,6 +1548,7 @@ namespace ThreeDragons.UI
             if (_machine.Busy || _interlude || _interludeClosed==Time.frameCount) return;
             if(ownerOffer){OnDecision(2);return;}
             if(offerList){OnDecision(3);return;}
+            if(reserved>0){ClearChips();RefreshInfo();}
             if(collateral!=null && !Redeem())return;
             if (_deedOffer) { OnDecision(1); return; }
             if (_duelOfferPending)
@@ -1647,26 +1613,13 @@ namespace ThreeDragons.UI
             int totalGold=_gambler==null?0:_state.PersonalGoldOf(_gambler.id);
             _balanceTitle.text=L.F("gambling_title",_city!=null?L.Name(_city):"")+"   ·   소지금 "+totalGold.ToString("N0");
             if(SlotMatch && _placed==0 && !_machine.Busy)MatchStake(matchFloor);
-            _machine.SyncBalance(totalGold);
-            long wallet=totalGold-_machine.TrayGold;
-            string split=L.IsEnglish?$"Wallet {wallet:N0} · Tray {_machine.TrayGold:N0}":
-                $"지갑 {wallet:N0} · 기계 {_machine.TrayGold:N0}";
-            // Show the affordable stake before the next pull. Never change a duel contract.
-            if(!_roulette && !_duelActive && _gambler!=null && !_machine.Busy){
-                int coins=_state.PersonalGoldOf(_gambler.id);
-                if(coins>0 && coins<_bet){
-                    _bet=coins;
-                    if(_stakeField!=null)_stakeField.SetTextWithoutNotify(coins.ToString());
-                }
-            }
-            for (int i = 0; i < _modes.Length; i++)
-            {
-                _modes[i].gameObject.SetActive(_roulette &&
-                    (_decisionCard == null || !_decisionCard.activeSelf));
-                _modes[i].interactable = _placed>0 || _parity != i;
-                _modes[i].GetComponentInChildren<Text>(true).color =
-                    _placed==0 && _parity == i ? UiFactory.Accent : UiFactory.TextMain;
-            }
+            // Keep the tray intact until the player commits or returns the chips.
+            _machine.SyncBalance(totalGold+reserved);
+            long tray=Math.Min(totalGold,_machine.TrayGold);
+            long wallet=totalGold-tray;
+            string split=L.IsEnglish?$"Wallet {wallet:N0} · Tray {tray:N0}":
+                $"지갑 {wallet:N0} · 기계 {tray:N0}";
+            if(!_duelActive && !SlotMatch && !_machine.Busy)_bet=_placed;
             Place(_resultText.rectTransform, 364, _roulette ? -71 : -93, 500, _roulette ? 56 : 100);
             _infoText.text = _gambler != null
                 ? L.F("gambling_info", L.Name(_gambler),
@@ -1701,32 +1654,27 @@ namespace ThreeDragons.UI
                     +" · 빚 "+_state.GamblingDebtOf(_gambler.id)
                     +" · "+(_house.Pledged ? "남은 담보 "+_house.DeedLeft+" / "+_house.DeedPrice :
                     "현금 순이익은 주인 잔액 한도");
-                _stakeField.interactable=_placed==0 && !_machine.Busy;
                 if (_house.Owned) _playButton.interactable=false;
             }
             else if(_machineSeat)
-                _infoText.text=Match+" · 판돈 "+_bet+" · 소지금 "+_state.PersonalGoldOf(_gambler.id)+
-                    " · 빚 "+_state.GamblingDebtOf(_gambler.id)+"\n"+split+" · 누적 "+_sessionNet;
+                _infoText.text=Match+" · 빚 "+_state.GamblingDebtOf(_gambler.id)+" · 누적 "+_sessionNet;
             else if(_gambler!=null && _machine.TrayGold>0)_infoText.text+="\n"+split;
             if (_borrowButton != null)
                 _borrowButton.interactable = _gambler != null &&
                     _state.GamblingDebtOf(_gambler.id) < 200;
-            foreach (Button b in _betButtons)
-                if (b != null) b.interactable = !_duelActive;
             if (_drinkButton != null)
                 _drinkButton.interactable = _guestDrunk < 3;
             RefreshSeats();
-            RefreshChips(totalGold);
+            RefreshChips();
             if(_opponent!=null || manager!=null){
                 _borrowButton.gameObject.SetActive(false);
                 transform.Find("RouletteTab").GetComponent<Button>().interactable=!_machineSeat&&manager==null&&collateral==null&&!matchFinished;
                 _playButton.interactable=MatchedLimit>0&&!matchFinished;
                 if(collateral!=null)_infoText.text+="\n담보 "+collateral.name+" · 상환액 "+collateral.advance;
                 if(SlotMatch){
-                    var tiers=BetTiers();
-                    for(int i=0;i<_betButtons.Count;i++)
-                        _betButtons[i].interactable=tiers[i]>_bet && _bet<MatchedLimit && (i==0||tiers[i-1]<MatchedLimit);
-                    _playButton.GetComponentInChildren<Text>().text=matchFinished||_bet==0?"대결 종료":(_bet==MatchedLimit?"올인 · ":"동일 판돈 · ")+_bet+"씩 걸기";
+                    int minimum=Math.Min(matchFloor,MatchedLimit);
+                    _playButton.GetComponentInChildren<Text>().text=matchFinished||minimum==0?"대결 종료":
+                        _placed<minimum?"최소 판돈 "+minimum.ToString("N0"):"각자 "+_placed.ToString("N0")+" 걸기";
                 }else _playButton.GetComponentInChildren<Text>().text=L.Get("gambling_play");
             }
         }

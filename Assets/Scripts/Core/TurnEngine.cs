@@ -26,6 +26,9 @@ namespace ThreeDragons.Core
             if (rng == null) rng = new Random();
             if (state == null || state.GameOver) return;
 
+            // Resolve the player's unplayed assignment before AI movement or stamina recovery.
+            string mission=state.AutoAssignment(rng);
+            if(mission!=null && !state.Alerts.Contains(mission))state.Alerts.Add(mission);
             OfficerLife.RemoteReading(state,rng);
             foreach (FactionState faction in
                      new System.Collections.Generic.List<FactionState>(
@@ -39,6 +42,7 @@ namespace ThreeDragons.Core
             // 금·쌀·사병과 때로 배우자를 얻는 보상작용입니다.
             TaxCaravanSystem.ProcessMonthlyRaids(state, rng);
             SpyDispatch.EndMonth(state, rng);
+            state.MonthlyOfficerDuties(rng);
             ApplyMonthlyEconomy(state);
             state.ProcessMonthlyLoyalty(rng);
             state.ProcessMonthlyTrust();
@@ -90,12 +94,21 @@ namespace ThreeDragons.Core
                     !string.IsNullOrEmpty(cs.OwnerFactionId) &&
                     state.Factions.TryGetValue(cs.OwnerFactionId, out owner))
                 {
-                    int net = CityAccounts.GoldIncome(state, cs) - cs.MonthlyUpkeep;
-                    owner.Gold = Math.Max(0, owner.Gold + net);
-                    cs.StoredGold = Math.Max(0, cs.StoredGold + net);
-                    cs.StoredRice += CityAccounts.RiceIncome(cs);
+                    CityAccounts.Collect(state,cs);
                 }
 
+            }
+            // Feed the same garrison that paid upkeep, before replenishing troops.
+            foreach(var cs in state.Cities.Values)
+                if(cs?.Def!=null && cs.OwnerFactionId!="Neutral")
+                    CityAccounts.TradeGrain(state,cs);
+            foreach(var cs in state.Cities.Values)
+            {
+                if(cs?.Def==null)continue;
+                if(cs.OwnerFactionId!="Neutral" && cs.GrainShortage>0){
+                    CityAccounts.RelieveShortage(state,cs);
+                    if(cs.GrainShortage>0)continue;
+                }
                 // 민심은 국가 신뢰도에 따라 정해지는 목표치를 향해
                 // 월 1씩 수렴합니다. 신뢰 높은 군주 아래서는
                 // 민심이 안정되고, 낮으면 상인·백성이 불안해합니다.

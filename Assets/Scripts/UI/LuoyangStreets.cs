@@ -23,12 +23,12 @@ namespace ThreeDragons.UI
             Street(-11,-10),Street(-11,-8.5f),Street(-11,-20),Street(-11,-18.6f),
             Street(11,-20),Street(11,-19),Street(-21,-10),Street(-21,-15),
             Street(-21,0),Street(21,0),Street(21,-10),Street(21,-20),Street(-21,-20),
-            Street(11,-10),Street(-10,0),Street(-44,0),Street(-21,-15)
+            Street(11,-10),Street(-10,0),Street(-44,0),Street(-21,-15),Street(-44,-6.6f)
         };
         static readonly int[,] Links={
-            {0,1},{1,2},{2,3},{2,25},{25,4},{19,26},{26,5},{4,19},{2,9},{9,8},{8,10},{8,6},{6,7},{6,20},
-            {1,11},{11,12},{11,17},{1,24},{24,21},{0,13},{13,14},{13,23},{0,15},{15,16},
-            {15,22},{19,17},{17,27},{27,23},{27,18},{20,21},{21,22}
+            {0,1},{1,2},{2,3},{2,25},{25,4},{19,26},{26,5},{4,19},{2,9},{9,8},{24,10},{8,6},{6,7},{6,20},
+            {1,11},{11,12},{11,17},{1,24},{24,21},{0,13},{13,14},{13,23},{0,15},{26,28},{28,16},
+            {15,22},{19,17},{17,27},{27,23},{19,18},{20,21},{21,22}
         };
         static readonly int[] Stops={Farm,Market,Office,Barracks,Inn,HomeLot,Homes,School,Gate};
         static readonly District[] Bits={District.Farm,District.Market,District.Office,District.Barracks};
@@ -66,6 +66,25 @@ namespace ThreeDragons.UI
         float exposure,progress,clock;
         int here=Gate;
         int homeNode=Gate;
+        void GrainPolicy()
+        {
+            int need=city.MonthlyRations;
+            string info=T("쌀 ","Rice ")+city.StoredRice+T("  ·  월 소비 ","  ·  Use/mo ")+need+
+                T("  ·  쌀 1당 금 ","  ·  Price ")+CityAccounts.GrainPrice(state,city)+
+                T("\n3개월 미만 자동 구매  ·  목표 초과분 자동 판매","\nBuy below 3 months · Sell above target");
+            var choices=new List<(string,Action)>();
+            foreach(int months in new[]{3,6,12,24}){
+                string label=months==3?T("재정 우선","Revenue"):months==6?T("균형","Balanced"):
+                    months==12?T("전쟁 대비","War readiness"):T("장기전 대비","Long campaign");
+                choices.Add(((months==city.ReserveMonths?"●  ":"")+label+"   "+months+
+                    T("개월  ·  쌀 "," months  ·  Rice ")+(months*Math.Max(1,need)),()=>{
+                        city.ReserveMonths=months;
+                        notice=label+"  "+months+T("개월"," months");
+                    }));
+            }
+            ChoiceSheet.Show(panel,T("군량 비축 방침","Grain reserves"),info,choices);
+        }
+
         int StartingNode()
         {
             if(state==null || city==null || spy || spectator ||
@@ -142,6 +161,7 @@ namespace ThreeDragons.UI
                 if(i>0) triangles.AddRange(new[]{0,i,i+1});
             }
             fan.SetVertices(v);fan.SetTriangles(triangles,0);
+            var guardKit=Own(new LuoyangGeometry().GuardKit());
             var tint=Own(new Material(Resources.Load<Shader>("LuoyangSight")));
             for(int i=0;i<walkers.Length;i++){
                 int kind;
@@ -149,6 +169,7 @@ namespace ThreeDragons.UI
                 TavernDancer.Costume? outfit=null;
                 if(i<4){
                     origins[i]=new[]{19,20,17,0}[i]; ends[i]=new[]{2,9,21,3}[i];
+                    outfit=TavernDancer.Costume.Officer;
                     kind=0; names[i]=T("순찰병","Guard");
                     if(spy) cones[i]=Place("Sight",fan,tint);
                 } else {
@@ -174,6 +195,7 @@ namespace ThreeDragons.UI
                 walks[i]=Path(origins[i],ends[i]);
                 walkers[i]=Place(names[i],meshes[kind],costume);
                 if(outfit.HasValue)marching[i]=Equip(walkers[i],i,outfit.Value);
+                if(i<4)Place("Patrol helm and lance",guardKit,costume).SetParent(marching[i].Root,false);
                 if(walkerOfficer!=null)marching[i].CarryItem(state,walkerOfficer);
             }
             if(state!=null && !spectator) {
@@ -274,20 +296,7 @@ namespace ThreeDragons.UI
                 sign.color=new Color(1,.91f,.67f);
                 sign.gameObject.AddComponent<Outline>().effectColor=new Color(.1f,.06f,.02f,.95f);
             }
-            if(spectator){
-                if(state!=null && visit!=null){
-                    var market=(RectTransform)Chip("시장 방문",()=>{
-                        ChoiceSheet.Show(panel,L.Name(city.Def)+" 시장","원정 구매는 한 달에 한 도시만 가능합니다.",
-                            new List<(string,Action)>{("시장 방문",()=>{
-                                if(OfficerLife.VisitMarket(state,city.Id))visit(CityFacility.Market);
-                                else ChoiceSheet.Show(panel,"방문 불가","이미 다른 도시를 방문했거나 이동 중입니다.",new List<(string,Action)>());
-                            })});
-                    },144).transform;
-                    market.anchorMin=market.anchorMax=Vector2.right;
-                    market.anchoredPosition=new Vector2(-94,42);
-                }
-                RefreshOverlay();return;
-            }
+            if(spectator){RefreshOverlay();return;}
             stick=CityStick.Create(panel);
             indicator=UiFactory.CreateText(panel,"PlayerName","",17,UiFactory.Accent,TextAnchor.MiddleCenter);
             indicator.text="◆ "+(agent!=null?L.Name(agent):T("방문객","Visitor"));
@@ -397,7 +406,7 @@ namespace ThreeDragons.UI
         }
 
         readonly CityCommoner[] residents=new CityCommoner[24];
-        public Action RaidResolved;
+        public Action RaidResolved,ManageOffice,OfficeDetails;
         bool raidOpen;
 
         bool TryResident(Vector2 point)
@@ -462,16 +471,35 @@ namespace ThreeDragons.UI
             if(spy) return;
             CityFacility kind=new[]{CityFacility.Farm,CityFacility.Market,CityFacility.Office,
                 CityFacility.Barracks,CityFacility.Tavern,CityFacility.Residence,CityFacility.Houses,CityFacility.Academy}[i];
+            if(city!=null && city.OwnerFactionId!=state.PlayerFactionId){
+                if(i==0 || i==2 || i==3 || i==5){
+                    notice=T("방문객은 출입할 수 없습니다.","Restricted to residents.");
+                    return;
+                }
+                if(i==1){
+                    ChoiceSheet.Show(panel,L.Name(city.Def)+" 시장","원정 구매는 한 달에 한 도시만 가능합니다.",
+                        new List<(string,Action)>{("시장 방문",()=>{
+                            if(OfficerLife.VisitMarket(state,city.Id))visit?.Invoke(CityFacility.Market);
+                            else ChoiceSheet.Show(panel,"방문 불가","이미 다른 도시를 방문했거나 이동 중입니다.",new List<(string,Action)>());
+                        })});
+                    return;
+                }
+            }
             if(i==2 && city!=null && city.OwnerFactionId==state.PlayerFactionId){
                 var options=new List<(string,Action)>();
                 if(homeNode==Office && visit!=null)
                     options.Add((T("자택으로","Enter home"),()=>visit(CityFacility.Residence)));
                 options.Add((T("행정 보고서","Administration"),()=>DistrictPanel.Show(panel,city,
                     DistrictIntel.Capture(state,city,state.PlayerFactionId,District.Office,0))));
+                if(OfficeDetails!=null)options.Add((T("장수·감옥 관리","Officers and prison"),OfficeDetails));
+                if(ManageOffice!=null)options.Add((T("담당자 배치","Assignments"),ManageOffice));
                 var roster=CouncilBook.Roster(state,city);
                 var current=state.Council.Current(state,city);
                 if(roster.Count>0 && agent!=null && agent.id==roster[0].id && current?.closed!=true)
                     options.Add((T("회의 소집","Convene council"),()=>Convene(false)));
+                if(!spy && !spectator && agent!=null &&
+                    (agent.id==state.PlayerFaction.RulerOfficerId || homeNode==Office))
+                    options.Add((T("군량 비축 방침","Grain reserves")+" · "+city.ReserveMonths+T("개월"," months"),GrainPolicy));
                 var order=state.Council.Order(city.OwnerFactionId);
                 string info=T("군주 지시사항","Royal order")+"   "+CouncilBook.Topic(order?.field??-1);
                 if(current?.closed==true)info+=T("  ·  이달 회의 종료","  ·  Adjourned");

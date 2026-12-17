@@ -8,7 +8,19 @@ namespace ThreeDragons.Core
     public class FactionState
     {
         public ScenarioFaction Def;
-        public int Gold;
+        internal GameState Ledger;
+        int startingGold;
+        public int Gold
+        {
+            get => Ledger==null ? startingGold : CityAccounts.Capital(Ledger,Id)?.StoredGold??0;
+            set {
+                if(Ledger==null)startingGold=value;
+                else {
+                    var capital=CityAccounts.Capital(Ledger,Id);
+                    if(capital!=null)capital.StoredGold=value;
+                }
+            }
+        }
         public bool IsPlayer;
         public bool Alive = true;
         public string RulerOfficerId; // 군주 사망 시 후계자로 교체됩니다
@@ -36,6 +48,7 @@ namespace ThreeDragons.Core
         public List<string> AdvisorOfficerIds = new List<string>();
         // 칭왕/칭제: 0=제후, 1=왕, 2=황제
         public int TitleRank;
+        public int PeakCities;
         // 전구옥새 보유 / 선양(황위 양위) 명분
         public bool HasImperialSeal;
         public bool AbdicationGranted;
@@ -58,6 +71,9 @@ namespace ThreeDragons.Core
     {
         public string AccountOwner;
         public int StoredGold, StoredRice;
+        public int ReserveMonths = 6;
+        public int GrainTrade, GrainGold, GrainTax, GrainShortage, GrainAid;
+        public int MonthlyRations => (Troops + 59) / 60;
         public City Def;
         public string OwnerFactionId;
         public int Troops;
@@ -109,7 +125,7 @@ namespace ThreeDragons.Core
             }
         }
         // 병력 유지비: 병력 1,000당 월 25자금 (자금 무한 누적 방지, tools/simulate.py와 동일 수치)
-        public int MonthlyUpkeep { get { return Troops * 25 / 1000; } }
+        public int MonthlyUpkeep { get { return Troops * 25 / 1000 * CityAccounts.GoldScale; } }
     }
 
     /// <summary>
@@ -684,7 +700,7 @@ namespace ThreeDragons.Core
                 s.Factions[def.id] = new FactionState
                 {
                     Def = def,
-                    Gold = 1000,
+                    Gold = 1000 * CityAccounts.GoldScale,
                     IsPlayer = def.id == playerFactionId,
                     RulerOfficerId = def.ruler_officer_id,
                 };
@@ -765,7 +781,10 @@ namespace ThreeDragons.Core
             FactionState yuanShu;
             if (s.Factions.TryGetValue("YuanShu", out yuanShu))
                 yuanShu.HasImperialSeal = true;
+            foreach(var side in s.Factions.Values)
+                side.PeakCities=s.CitiesOf(side.Id).Count;
             s.AssignOfficers();
+            s.SeedScenarioService();
             OfficerLife.AssignSignatureItems(s);
             // AI 세력은 군사/모사를 자동 등록합니다. 플레이어는 외교
             // 패널에서 직접 등록해야 보너스가 붙습니다.
@@ -777,6 +796,60 @@ namespace ThreeDragons.Core
             EventEngine.Check(s, new System.Random()); // 시작 연월 이벤트
             CityAccounts.SyncAll(s);
             return s;
+        }
+
+        // Estimated service at scenario start, not a bonus on later recruitment.
+        int StartingServiceScore(Officer o)
+        {
+            int age=o.birth>0 ? Year-o.birth : 32;
+            int service=Math.Max(0,Math.Min(25,age-18));
+            int veteran=0;
+            switch(o.id){
+                case "guan_yu": case "zhang_fei":
+                case "xiahou_dun": case "cao_ren":
+                    veteran=130; break;
+                case "zhou_yu": case "zhao_yun": case "zhang_liao":
+                    if(Year>=200)veteran=90;
+                    break;
+            }
+            return TotalStats(o)+MaxStat(o)*2+service*6+veteran;
+        }
+
+        void SeedScenarioService()
+        {
+            int percent;
+            switch(Scenario.id){
+                case "anti_dong_zhuo_190":percent=25;break;
+                case "guandu_200":percent=45;break;
+                case "red_cliffs_208":percent=65;break;
+                case "three_kingdoms_220":percent=85;break;
+                default:return;
+            }
+            foreach(var f in Factions.Values){
+                if(f.Id=="Neutral" || !f.Alive)continue;
+                if(Scenario.id=="three_kingdoms_220" && (f.Id=="Wei" || f.Id=="Shu" || f.Id=="Wu"))
+                    f.TitleRank=1;
+                var staff=new List<Officer>();
+                foreach(var pair in OfficerFaction)
+                    if(pair.Value==f.Id && pair.Key!=f.RulerOfficerId && !DeadOfficers.Contains(pair.Key)
+                        && !PrisonerOf.ContainsKey(pair.Key) && Data.OfficerById.TryGetValue(pair.Key,out var o))
+                        staff.Add(o);
+                staff.Sort((a,b)=>{
+                    int difference=StartingServiceScore(b).CompareTo(StartingServiceScore(a));
+                    return difference!=0 ? difference : string.CompareOrdinal(a.id,b.id);
+                });
+                int slots=ServiceSlots(OfficerCountOf(f.Id),1);
+                int qualified=Math.Min(staff.Count,(slots*percent+50)/100);
+                // Spread veterans over the merit bands. Even the strongest must
+                // compete for promotion, and junior officers begin below 50.
+                for(int i=0;i<staff.Count;i++){
+                    double seniority=1.0-i/(double)Math.Max(1,qualified);
+                    int peak=percent*10;
+                    int points=i<qualified ? 50+(int)((peak-50)*seniority*seniority*seniority)
+                        : 30*(staff.Count-i)/Math.Max(1,staff.Count-qualified);
+                    OfficerMerit[staff[i].id]=points;
+                }
+            }
         }
 
         private void AssignOfficers()
@@ -1256,6 +1329,7 @@ namespace ThreeDragons.Core
             // Preserve the exact pre-siege grain, including an empty warehouse.
             cs.AccountOwner = factionId;
             cs.StoredGold = faction.Gold;
+            faction.Ledger=this;
             // 접수한 도시 병력: 살아남은 사병 중 일부가 정규군으로
             // 편입되고, 나머지는 사병 풀로 남습니다.
             int regularized = privateRemaining / 2;
@@ -3387,14 +3461,13 @@ namespace ThreeDragons.Core
             return provinces.Count;
         }
 
-        /// <summary>칭왕 조건: 군현(주) 두 개 이상 + 도시 4개 이상.</summary>
+        /// <summary>칭왕 조건: 도시 3개 또는 두 주에 걸친 도시 2개.</summary>
         public bool CanClaimKing(string factionId)
         {
             FactionState f;
             return Factions.TryGetValue(factionId, out f) && f.Alive &&
                    f.TitleRank < 1 &&
-                   ProvinceCountOf(factionId) >= 2 &&
-                   CitiesOf(factionId).Count >= 4;
+                   (CitiesOf(factionId).Count >= 3 || ProvinceCountOf(factionId) >= 2);
         }
 
         public bool HasSealOrAbdication(string factionId)
@@ -3409,15 +3482,14 @@ namespace ThreeDragons.Core
 
         /// <summary>
         /// 칭제 조건: 전구옥새 보유 또는 선양 이벤트 명분이 있어야
-        /// 하며, 군현 두 개 이상을 보유해야 합니다.
+        /// 하며, 도시 두 개 이상을 보유해야 합니다.
         /// </summary>
         public bool CanClaimEmperor(string factionId)
         {
             FactionState f;
             return Factions.TryGetValue(factionId, out f) && f.Alive &&
                    f.TitleRank < 2 &&
-                   ProvinceCountOf(factionId) >= 2 &&
-                   CitiesOf(factionId).Count >= 4 &&
+                   CitiesOf(factionId).Count >= 2 &&
                    HasSealOrAbdication(factionId);
         }
 
@@ -3686,6 +3758,73 @@ namespace ThreeDragons.Core
         }
 
         // ---------- 충성도 / 나이 ----------
+
+        public readonly Dictionary<string,int> UnpaidMonths=new Dictionary<string,int>();
+
+        public void RecordPay(string id,int due,int paid)
+        {
+            if(paid>=due || !OfficerFaction.TryGetValue(id,out var owner) ||
+                IsPlayerOfficer(id) || Factions[owner].RulerOfficerId==id){
+                UnpaidMonths.Remove(id);
+                return;
+            }
+            UnpaidMonths.TryGetValue(id,out int months);
+            UnpaidMonths[id]=Math.Min(12,months+1);
+            AddLoyalty(id,-((due-paid)*10+due-1)/due);
+        }
+
+        // Resolve moves after all payrolls so a transfer cannot collect twice.
+        public void ResolveUnpaidOfficers(System.Random rng)
+        {
+            foreach(string id in new List<string>(UnpaidMonths.Keys)){
+                if(!OfficerFaction.TryGetValue(id,out var owner) || !Factions.TryGetValue(owner,out var f)
+                    || !f.Alive || DeadOfficers.Contains(id) || PrisonerOf.ContainsKey(id)
+                    || IsPlayerOfficer(id) || f.RulerOfficerId==id){
+                    UnpaidMonths.Remove(id);
+                    continue;
+                }
+                int months=UnpaidMonths[id];
+                if(months<3 || LoyaltyOf(id)>=60 || IsOfficerAway(id) ||
+                    Travelling(id) || !Data.OfficerById.TryGetValue(id,out var officer))continue;
+                int chance=Math.Min(50,5*(months-2)+(60-LoyaltyOf(id))/3);
+                if(MarriageSystem.HasInLawInFaction(this,id,owner))chance/=2;
+                if(rng.Next(100)>=chance)continue;
+                string target=null;
+                if(rng.Next(2)==0){
+                    var choices=new List<string>();
+                    foreach(var other in Factions.Values)
+                        if(other.Alive && other.Id!="Neutral" && other.Id!=owner && other.Gold>=1000 &&
+                            CityAccounts.Capital(this,other.Id)!=null && !DiplomacyAdvisor.AtWar(this,owner,other.Id))
+                            choices.Add(other.Id);
+                    if(choices.Count>0)target=choices[rng.Next(choices.Count)];
+                }
+                ClearDepartingOfficer(id,f);
+                if(target==null){
+                    OfficerFaction.Remove(id);
+                    OfficerCity.Remove(id);
+                    OfficerLoyalty.Remove(id);
+                }else JoinFaction(id,target,60,true);
+                string to=target==null?(L.IsEnglish?"Free agent":"재야"):FactionName(target);
+                string msg=(L.IsEnglish?"Unpaid for ":"녹봉 부족 ")+months+
+                    (L.IsEnglish?" months · ":"개월 · ")+L.Name(officer)+" · "+FactionName(owner)+" → "+to;
+                AddLog(msg);
+                if(owner==PlayerFactionId || target==PlayerFactionId)Alerts.Add(msg);
+            }
+        }
+
+        void ClearDepartingOfficer(string id,FactionState f)
+        {
+            UnpaidMonths.Remove(id);
+            if(f.StrategistOfficerId==id)f.StrategistOfficerId="";
+            f.AdvisorOfficerIds?.Remove(id);
+            OfficerVisits.RemoveAll(v=>v.OfficerId==id);
+            foreach(var city in CitiesOf(f.Id)){
+                if(city.AutoOfficerId==id)city.AutoOfficerId="";
+                if(city.CommandOfficerIds!=null)
+                    for(int i=0;i<city.CommandOfficerIds.Length;i++)
+                        if(city.CommandOfficerIds[i]==id)city.CommandOfficerIds[i]="";
+            }
+        }
 
         public int LoyaltyOf(string officerId)
         {
@@ -4585,6 +4724,8 @@ namespace ThreeDragons.Core
         {
             if (string.IsNullOrEmpty(officerId) ||
                 string.IsNullOrEmpty(factionId)) return;
+            if(!OfficerFaction.TryGetValue(officerId,out var previous) || previous!=factionId)
+                UnpaidMonths.Remove(officerId);
             string meritFaction = MeritFactionOf(officerId);
             int merit = MeritOf(officerId);
             string currentFaction;
@@ -4658,7 +4799,11 @@ namespace ThreeDragons.Core
                 !Factions.TryGetValue(factionId, out f) ||
                 f.TitleRank < 1 || tier <= 0)
                 return int.MaxValue;
-            int officers = Math.Max(1, OfficerCountOf(factionId));
+            return ServiceSlots(OfficerCountOf(factionId),tier);
+        }
+
+        static int ServiceSlots(int officers,int tier)
+        {
             int slots = tier == 1 ? officers * 2 / 3
                 : tier == 2 ? officers / 2
                 : tier == 3 ? officers / 3
@@ -4709,11 +4854,31 @@ namespace ThreeDragons.Core
                 !Factions.TryGetValue(factionId, out f) ||
                 f.TitleRank < 1 || officerId == f.RulerOfficerId)
                 return desired;
-            for (int tier = desired; tier >= 1; tier--)
-                if (PromotionRivalsAhead(officerId, factionId,
-                        tier) < RankSlotsOf(factionId, tier))
-                    return tier;
-            return 0;
+            if(desired==0)return 0;
+            // Slots are cumulative. A high-merit applicant must also place
+            // inside the overall quota when a junior has a higher trust score.
+            int score=PromotionScoreOf(officerId);
+            int officers=0,first=0,second=0,third=0,fourth=0,fifth=0;
+            foreach(var pair in OfficerFaction){
+                if(pair.Value!=factionId)continue;
+                officers++;
+                string other=pair.Key;
+                if(other==officerId || other==f.RulerOfficerId || DeadOfficers.Contains(other))continue;
+                int eligible=MeritTierOf(other);
+                if(eligible==0)continue;
+                int rival=PromotionScoreOf(other);
+                if(rival<score || (rival==score && string.CompareOrdinal(other,officerId)>0))continue;
+                first++;
+                if(eligible>=2)second++;
+                if(eligible>=3)third++;
+                if(eligible>=4)fourth++;
+                if(eligible>=5)fifth++;
+            }
+            if(first>=ServiceSlots(officers,1))return 0;
+            if(desired==1 || second>=ServiceSlots(officers,2))return 1;
+            if(desired==2 || third>=ServiceSlots(officers,3))return 2;
+            if(desired==3 || fourth>=ServiceSlots(officers,4))return 3;
+            return desired==4 || fifth>=ServiceSlots(officers,5) ? 4 : 5;
         }
 
         /// <summary>
@@ -5331,11 +5496,14 @@ namespace ThreeDragons.Core
                 // 배신하고, 신뢰도 높은 장수는 버팁니다.
                 defectChance += (60 - TrustOf(id)) / 2;
                 if (hasInLaw) defectChance /= 2;
-                if (loyalty < 35 && rng.Next(100) < defectChance)
+                if (loyalty < 35 && !PrisonerOf.ContainsKey(id) && !DeadOfficers.Contains(id)
+                    && !IsOfficerAway(id) && !Travelling(id)
+                    && rng.Next(100) < defectChance)
                 {
                     Officer o;
                     if (Data == null ||
                         !Data.OfficerById.TryGetValue(id, out o)) continue;
+                    ClearDepartingOfficer(id,f);
                     OfficerFaction.Remove(id);
                     OfficerCity.Remove(id);
                     OfficerLoyalty.Remove(id);
@@ -5832,6 +6000,95 @@ namespace ThreeDragons.Core
             return best;
         }
 
+        public bool PlayerAssignment(out CityState city,out CityCommand task)
+        {
+            city=null;
+            task=default;
+            var player=PlayerOfficer??RulerOf(PlayerFactionId);
+            if(player==null || GameOver || InCustody || SpyDispatch.Busy(this,player.id) ||
+                !OfficerCity.TryGetValue(player.id,out var home) || !Cities.TryGetValue(home,out city) ||
+                city.OwnerFactionId!=PlayerFactionId || !ReadyForMission(player.id))return false;
+            foreach(var pair in OptimalCommandAssignments(home,PlayerFactionId))
+                if(pair.Value.id==player.id){
+                    // Do not silently assign another job after the current one is finished.
+                    // The office may explicitly assign another if stamina remains.
+                    bool assigned=city.CommandOfficerIds!=null && (int)pair.Key<city.CommandOfficerIds.Length &&
+                        city.CommandOfficerIds[(int)pair.Key]==player.id;
+                    if(!assigned && (OfficerActedThisTurn(player.id) || !IsOfficerMode))return false;
+                    task=pair.Key;
+                    return true;
+                }
+            return false;
+        }
+
+        public static int AssignmentMerit(CityCommand task)=>task==CityCommand.Cultivate?6:4;
+
+        public int AssignmentChance(Officer actor,CityCommand task) =>
+            Math.Min(95,Math.Max(5,15+(int)(CommandEffectScore(actor,task)*.8f)));
+
+        // Routine support work is separate from city-wide orders. It must not
+        // repeat their large gains or charge a full command for every aide.
+        public void MonthlyOfficerDuties(System.Random rng)
+        {
+            var completed=new HashSet<string>();
+            foreach(var pair in OfficerFaction){
+                string id=pair.Key;
+                if(!Factions.TryGetValue(pair.Value,out var f) || !f.Alive || pair.Value=="Neutral" ||
+                    f.RulerOfficerId==id || IsPlayerOfficer(id) || DeadOfficers.Contains(id) ||
+                    PrisonerOf.ContainsKey(id) || OfficerActedThisTurn(id) || !ReadyForMission(id) ||
+                    Travelling(id) || EconomyUnits.IllnessOf(this,id)>0 ||
+                    !OfficerCity.TryGetValue(id,out var home) || !Cities.TryGetValue(home,out var c) ||
+                    c.OwnerFactionId!=f.Id || !Data.OfficerById.TryGetValue(id,out var o) || o.stats==null)
+                    continue;
+                var stats=o.stats;
+                CityCommand task;
+                if(stats.might>stats.intelligence)
+                    task=stats.leadership>stats.might ? CityCommand.Train : CityCommand.Pacify;
+                else task=stats.politics>=stats.intelligence ? CityCommand.Cultivate : CityCommand.Commerce;
+                bool success=rng.Next(100)<AssignmentChance(o,task);
+                EconomyUnits.SpendStamina(this,o,EconomyUnits.CommandStaminaCost,rng);
+                OfficerLastActiveTurn[id]=TurnCount;
+                if(!success)continue;
+                MissionMerit(id,task,AssignmentMerit(task)/2);
+                // Cap the local impact at one point per field per month.
+                if(!completed.Add(home+"|"+task))continue;
+                switch(task){
+                    case CityCommand.Train: if(c.Training<90)c.Training=Math.Min(90f,c.Training+1);break;
+                    case CityCommand.Pacify: if(c.Security<85)c.Security++;break;
+                    case CityCommand.Cultivate: if(c.Cultivation<85)c.Cultivation++;break;
+                    case CityCommand.Commerce: if(c.Commerce<85)c.Commerce++;break;
+                }
+            }
+        }
+
+        public string AutoAssignment(System.Random rng)
+        {
+            if(!PlayerAssignment(out var city,out var task))return null;
+            var officer=PlayerOfficer??RulerOf(PlayerFactionId);
+            int cost=CommandCost(task);
+            if(PlayerFaction.Gold<cost){
+                string shortage=CommandName(task)+" · 수도 금 부족 ("+cost+")";
+                AddLog(shortage);
+                return shortage;
+            }
+            if(rng==null)rng=new System.Random();
+            int chance=AssignmentChance(officer,task);
+            string result;
+            if(rng.Next(100)<chance){
+                string message=ExecuteCityCommand(PlayerFactionId,city.Id,task,rng);
+                if(message==null)return null;
+                result=message+" · 공적 +"+AssignmentMerit(task);
+            }else{
+                PlayerFaction.Gold-=cost;
+                MarkCityCommandDone(city,task);
+                OfficerLastActiveTurn[officer.id]=TurnCount;
+                EconomyUnits.SpendStamina(this,officer,EconomyUnits.CommandStaminaCost,rng);
+                result=L.Name(officer)+" · "+CommandName(task)+" 실패 · 공적 +0";
+                AddLog(result);
+            }
+            return result;
+        }
+
         private static int CommandStat(Officer executor, CityCommand command)
         {
             if (executor == null || executor.stats == null) return 40;
@@ -6029,8 +6286,7 @@ namespace ThreeDragons.Core
                 }
             }
             if (executor != null)
-                MissionMerit(executor.id, command,
-                    command == CityCommand.Cultivate ? 6 : 4);
+                MissionMerit(executor.id,command,AssignmentMerit(command));
             AddLog(msg);
             // 내정 수행 중 드물게 적국 첩자 조우 (플레이어만)
             SpyStakeDuel.TryRollEncounter(this, factionId, cityId,
@@ -6061,6 +6317,8 @@ namespace ThreeDragons.Core
         public string PassMinigame(string factionId, string cityId,
             CityCommand command, System.Random rng)
         {
+            if(factionId==PlayerFactionId && PlayerAssignment(out var assigned,out var duty) &&
+                assigned.Id==cityId && duty==command)return AutoAssignment(rng);
             return ExecuteCityCommand(factionId, cityId, command, rng);
         }
 
@@ -6687,17 +6945,11 @@ namespace ThreeDragons.Core
             return r != null ? r.Level : 0;
         }
 
-        /// <summary>도시별 창고 합계와 아직 배분하지 않은 무역·외교 증감. 구형 저장은 기존 추정치로 초기화.</summary>
+        /// <summary>외교·교역에는 수도의 쌀만 사용한다.</summary>
         public int RiceStockOf(string factionId)
         {
-            int rice = 0;
-            foreach (CityState cs in CitiesOf(factionId))
-                rice += cs.AccountOwner == null ? cs.Cultivation * cs.Def.importance * 12 +
-                        cs.Troops / 10 : cs.StoredRice;
-            FactionState f;
-            if (Factions.TryGetValue(factionId, out f))
-                rice += f.RiceDelta;
-            return Math.Max(0, rice);
+            var capital=CityAccounts.Capital(this,factionId);
+            return capital==null?0:Math.Max(0,capital.StoredRice+Factions[factionId].RiceDelta);
         }
 
         /// <summary>
@@ -7033,7 +7285,9 @@ namespace ThreeDragons.Core
             {
                 if (f.Id == "Neutral") continue;
                 bool wasAlive = f.Alive;
-                f.Alive = CitiesOf(f.Id).Count > 0;
+                int heldCities=CitiesOf(f.Id).Count;
+                f.PeakCities=Math.Max(f.PeakCities,heldCities);
+                f.Alive = heldCities > 0;
                 if (wasAlive && !f.Alive)
                 {
                     AddLog(L.F("result_faction_destroyed", L.Name(f.Def)));

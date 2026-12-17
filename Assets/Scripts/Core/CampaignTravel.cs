@@ -9,7 +9,8 @@ namespace ThreeDragons.Core
     {
         public string Owner,From,To,Officer;
         public int Troops,Speed,Distance,Done,Departure;
-        public bool Manual;
+        public bool Manual,Reinforcement,Coordinated;
+        public int RallyDays;
         public string[] Route;
         public bool Riding => Troops==0;
         public int TotalDays,Elapsed,Grain;
@@ -20,6 +21,8 @@ namespace ThreeDragons.Core
         public float Position(GameState s,float fraction,out CampaignRoad road,out float progress)
         {
             float time=Elapsed+fraction;
+            if(Coordinated && Route.Length==2)
+                time=Math.Max(0f,time-(TotalDays-CampaignRoad.Get(s.Cities[From].Def,s.Cities[To].Def).Days(Speed)));
             float covered=0;
             for(int i=1;i<Route.Length;i++){
                 road=CampaignRoad.Get(s.Cities[Route[i-1]].Def,s.Cities[Route[i]].Def);
@@ -128,29 +131,69 @@ namespace ThreeDragons.Core
                 Distance=distance,Speed=speed,TotalDays=costs[to],Departure=TurnCount};
         }
 
+        // A campaign can purchase missing provisions at the source price.
+        // Leave treasury reserves for the next payroll and charge only at departure.
+        public bool SupplyColumn(CityState source,int troops,int days,bool purchase)
+        {
+            int lack=Journey.Rations(troops,days)-source.StoredRice;
+            if(lack<=0)return true;
+            var capital=CityAccounts.Capital(this,source.OwnerFactionId);
+            if(capital==null)return false;
+            int price=CityAccounts.GrainPrice(this,source);
+            int cost=lack*price;
+            int local=source==capital ? 0 : Math.Min(source.StoredGold,cost);
+            int reserve=2000+OfficerCountOf(source.OwnerFactionId)*150;
+            if(cost-local>Math.Max(0,capital.StoredGold-reserve))return false;
+            if(purchase){
+                source.StoredGold-=local;
+                capital.StoredGold-=cost-local;
+                source.StoredRice+=lack;
+            }
+            return true;
+        }
+
+        public bool QueueColumn(CityState from,CityState to,int troops,int days,bool reinforce)
+        {
+            if(troops<=0 || troops>from.Troops || !AreAdjacent(from.Id,to.Id) ||
+                (from.OwnerFactionId==to.OwnerFactionId)!=reinforce ||
+                (!reinforce && AreAllied(from.OwnerFactionId,to.OwnerFactionId)) ||
+                Journeys.Exists(j=>!j.Riding && j.From==from.Id))return false;
+            var road=CampaignRoad.Get(from.Def,to.Def);
+            days=Math.Max(days,road.ArmyDays);
+            if(!SupplyColumn(from,troops,days,false))return false;
+            Journeys.Add(new Journey{Owner=from.OwnerFactionId,From=from.Id,To=to.Id,
+                Route=new[]{from.Id,to.Id},Troops=troops,Speed=ArmyKmPerDay,
+                Distance=road.km,TotalDays=days,RallyDays=days,Departure=TurnCount+1,
+                Reinforcement=reinforce,Coordinated=!reinforce});
+            return true;
+        }
+
         public void LaunchMarches()
         {
             foreach(var j in Journeys.ToArray()){
                 if(j.Riding||j.Departure!=TurnCount)continue;
                 var source=Cities[j.From];
                 string target=Cities[j.To].OwnerFactionId;
-                if(source.OwnerFactionId!=j.Owner||source.Troops<=0||target==j.Owner||AreAllied(j.Owner,target)){
+                if(source.OwnerFactionId!=j.Owner||source.Troops<=0 ||
+                    (j.Reinforcement ? target!=j.Owner : target==j.Owner||AreAllied(j.Owner,target))){
                     Journeys.Remove(j);
                     continue;
                 }
                 j.Troops=Math.Min(j.Troops,source.Troops);
                 var road=CampaignRoad.Get(source.Def,Cities[j.To].Def);
                 j.Distance=road.km;
-                j.TotalDays=road.ArmyDays;
+                j.TotalDays=Math.Max(road.ArmyDays,j.RallyDays);
                 j.Grain=Journey.Rations(j.Troops,j.TotalDays);
-                if(Provisions(source)<j.Grain){
+                if(Provisions(source)<j.Grain &&
+                    (!(j.Reinforcement||j.Coordinated) || !SupplyColumn(source,j.Troops,j.TotalDays,true))){
                     Journeys.Remove(j);
                     if(j.Owner==PlayerFactionId)Alerts.Add($"{L.Name(source.Def)} 군량 부족으로 출진 취소");
                     continue;
                 }
                 source.StoredRice-=j.Grain;
                 source.Troops-=j.Troops;
-                j.Officer=SpyDispatch.Commander(this,j.From,j.Owner,true,null,TurnCount*30+1)?.id;
+                if(!j.Reinforcement || OfficersIn(j.From).Count>1)
+                    j.Officer=SpyDispatch.Commander(this,j.From,j.Owner,true,null,TurnCount*30+1)?.id;
                 if(j.Officer!=null)OfficerCity.Remove(j.Officer);
             }
         }
@@ -188,7 +231,7 @@ namespace ThreeDragons.Core
             return Data.OfficerById.TryGetValue(j.Officer,out var o)?o:null;
         }
 
-        public bool CanFight(Journey j) => !j.Riding && Cities[j.From].OwnerFactionId==j.Owner &&
+        public bool CanFight(Journey j) => !j.Riding && !j.Reinforcement && Cities[j.From].OwnerFactionId==j.Owner &&
             Cities[j.To].OwnerFactionId!=j.Owner && !AreAllied(j.Owner,Cities[j.To].OwnerFactionId);
 
         public string Arrive(Journey j,Random rng,BattleResult? result=null)
@@ -198,6 +241,17 @@ namespace ThreeDragons.Core
             var home=Cities[j.From];
             var dest=Cities[j.To];
             if(CanFight(j)){
+                // Columns that rallied on the same day resolve a single siege.
+                // Only the lead commander enters the siege; escorts return home.
+                if(j.Coordinated){
+                    foreach(var support in Journeys.FindAll(a=>a.Coordinated && a.Owner==j.Owner &&
+                        a.To==j.To && a.Departure==j.Departure && a.Done>=a.Distance && CanFight(a))){
+                        Journeys.Remove(support);
+                        j.Troops+=support.Troops;
+                        var escort=Traveller(support);
+                        if(escort!=null)OfficerCity[escort.id]=support.From;
+                    }
+                }
                 if(actor!=null)OfficerCity[actor.id]=j.From;
                 home.Troops+=j.Troops;
                 return OrderMoveInternal(j.Owner,j.From,j.To,j.Troops,rng,result,j);
