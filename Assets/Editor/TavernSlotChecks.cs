@@ -62,12 +62,10 @@ public static class TavernSlotChecks
                         var symbols=(int[,])typeof(TavernMachine).GetField("_grid",Private).GetValue(machine);
                         for(int col=0;col<3;col++){
                             int mid=symbols[1,col],bottom=symbols[2,col];
-                            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,1.27f+col*.36f);
-                            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
-                            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+                            HoldPad(machine,col,1.22f+col*1.2f,"Slow",.40f);
                             Check(symbols[0,col]==mid && symbols[1,col]==bottom,"one step per reel");
                         }
-                        typeof(TavernMachine).GetField("_time",Private).SetValue(machine,6f);
+                        typeof(TavernMachine).GetField("_time",Private).SetValue(machine,8f);
                         typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
                         Check(state.PersonalGoldOf(who.id)+state.PersonalGoldOf(rival.id)==200,"conserved pot");
                         Check(game.transform.Find("Title").GetComponent<Text>().text.EndsWith(state.PersonalGoldOf(who.id).ToString()),"settled header");
@@ -143,7 +141,7 @@ public static class TavernSlotChecks
             Check(game.transform.Find("GuestSeat") && !game.transform.Find("RouletteTab").GetComponent<Button>().interactable,"owner challenge UI");
             game.transform.Find("Play").GetComponent<Button>().onClick.Invoke();
             var machine=game.GetComponentInChildren<TavernMachine>();
-            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,6f);
+            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,8f);
             typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
             Check(ledger.ManagerRounds==1 && ledger.Cash+s.PersonalGoldOf(id)==price*3/2,"manager pot");
             ledger.Cash=0;
@@ -207,6 +205,27 @@ public static class TavernSlotChecks
         Debug.Log("Pledge checks OK");
     }
 
+    static void HoldPad(TavernMachine machine,int col,float end,string pad,float seconds)
+    {
+        var advance=typeof(TavernMachine).GetMethod("Advance",Private);
+        var time=typeof(TavernMachine).GetField("_time",Private);
+        bool wheel=(bool)typeof(TavernMachine).GetField("_roulette",Private).GetValue(machine);
+        float t=end-(wheel?.699f:.419f);
+        void Step(){
+            time.SetValue(machine,t);
+            t+=(float)advance.Invoke(machine,new object[]{.01f});
+        }
+        machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+        Step();
+        var button=machine.transform.Find("SpinControl/"+pad).gameObject;
+        var pointer=new UnityEngine.EventSystems.PointerEventData(null);
+        UnityEngine.EventSystems.ExecuteEvents.Execute(button,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+        for(int i=0;i<Mathf.RoundToInt(seconds*100);i++)Step();
+        UnityEngine.EventSystems.ExecuteEvents.Execute(button,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+        for(int i=0;i<260 && button.activeInHierarchy;i++)Step();
+        Check(!button.activeInHierarchy,"control ends "+t+" / "+end);
+    }
+
     static void CheckChips()
     {
         var s=DistrictChecks.Fixture();
@@ -243,16 +262,30 @@ public static class TavernSlotChecks
             Tap("Play");
             var machine=game.GetComponentInChildren<TavernMachine>();
             Check(machine.Busy && s.PersonalGoldOf(player.id)==86,"debit before result");
-            typeof(TavernMachine).GetField("_time",Private).SetValue(machine,2.85f);
             int initial=(int)type.GetField("_pocket",Private).GetValue(game);
+            float StepAt(float time){
+                typeof(TavernMachine).GetField("_time",Private).SetValue(machine,time);
+                return (float)typeof(TavernMachine).GetMethod("Advance",Private).Invoke(machine,new object[]{.01f});
+            }
             machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
-            machine.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(null));
+            Check(StepAt(.5f)==.01f && StepAt(1.52f)==.01f,"early input not buffered");
+            Check(!machine.transform.Find("SpinControl"),"no automatic parry");
+            HoldPad(machine,0,2.22f,"Fast",.85f);
             typeof(TavernMachine).GetField("_time",Private).SetValue(machine,4f);
             typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
             int result=(int)type.GetField("_pocket",Private).GetValue(game);
-            Check(result==(initial+1)%12 && s.PersonalGoldOf(player.id)==100,"single brake and payout");
+            Check(result==(initial+10)%12 && s.PersonalGoldOf(player.id)==100,"acceleration and payout");
             Check(!machine.Busy && result==(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine),"wheel result");
             Check(game.transform.Find("Info").GetComponent<Text>().text.Contains("100"),"updated balance");
+            foreach(var pad in new[]{"Slow","Fast"}){
+                Tap("Play");
+                int pocket=(int)type.GetField("_pocket",Private).GetValue(game);
+                HoldPad(machine,0,2.22f,pad,pad=="Slow"?.40f:0f);
+                typeof(TavernMachine).GetField("_time",Private).SetValue(machine,4f);
+                typeof(TavernMachine).GetMethod("LateUpdate",Private).Invoke(machine,null);
+                int landed=(int)typeof(TavernMachine).GetField("_selected",Private).GetValue(machine);
+                Check(landed==(pocket+(pad=="Slow"?1:0))%12,"slow or coast unchanged");
+            }
             Check(MoneyArt.Count(237,0)==7 && MoneyArt.Count(237,1)==3 && MoneyArt.Count(237,2)==2,"denominations");
         }finally{UnityEngine.Object.DestroyImmediate(host.gameObject);}
     }
@@ -326,10 +359,10 @@ public static class TavernSlotChecks
     public static void Play(GameState state)
     {
         float Window(string type,string method,int stat)=>(float)typeof(TavernMachine).Assembly
-            .GetType("ThreeDragons.UI."+type).GetMethod(method,System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+            .GetType("ThreeDragons.UI."+type).GetMethod(method,BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static)
             .Invoke(null,new object[]{stat});
         foreach(int stat in new[]{0,50,100,120}){
-            Check(Mathf.Approximately(Window("TavernMachine","BrakeWindow",stat),.1f+.0016f*stat),"intelligence window");
+            Check(Mathf.Approximately(Window("SpinControl","Duration",stat),.9f+.012f*stat),"intelligence window");
             Check(Mathf.Approximately(Window("BattleScreenView","DuelWindow",stat),.2f+.002f*stat),"might window");
         }
         CheckReading();
@@ -357,31 +390,54 @@ public static class TavernSlotChecks
                 type.GetField("_time",Private).SetValue(machine,seconds);
                 type.GetMethod("LateUpdate",Private).Invoke(machine,null);
             }
+            void Pull(float length,int turns){
+                var arm=Field<Transform>("_arm");
+                var pos=Field<Camera>("_camera").WorldToViewportPoint(arm.TransformPoint(0,219,0));
+                var origin=machine.transform.TransformPoint(new Vector3((pos.x-.5f)*720,(pos.y-.5f)*660,0));
+                var pointer=new UnityEngine.EventSystems.PointerEventData(null){
+                    pressPosition=origin,position=origin-Vector3.up*(310*length)
+                };
+                machine.OnBeginDrag(pointer);
+                machine.OnDrag(pointer);
+                machine.OnEndDrag(pointer);
+                Check(machine.Busy==(turns!=0),"lever threshold "+length);
+                if(turns!=0){
+                    Check(Field<int>("firstTurns")==turns,"lever turns "+length);
+                    float Stop(int col)=>(float)type.GetMethod("Stop",Private).Invoke(machine,new object[]{col});
+                    Check(Stop(1)-Stop(0)>1 && Stop(2)-Stop(1)>1,"separate stops");
+                    Frame(8);
+                }
+            }
+            var playAction=Field<Action>("_play");
+            type.GetField("_play",Private).SetValue(machine,(Action)(()=>machine.Spin(
+                new int[3,3],new int[3],0,10,0,0,1000,()=>{})));
+            Pull(.05f,0);Pull(.2f,1);Pull(.5f,3);Pull(1,6);
+            type.GetField("_play",Private).SetValue(machine,playAction);
             int callbacks=0;
             void Spin(int payout,bool triple=false,int repayment=0){
                 var symbols=new int[,]{{3,4,5},{0,0,triple?0:1},{1,2,4}};
                 machine.Spin(symbols,new[]{0,triple?10:payout>0?2:0,0},0,10,payout,repayment,1000,()=>callbacks++);
-                Frame(2.35f);
+                Frame(4.17f);
             }
             Spin(7);
-            Frame(6);
+            Frame(8);
             int first=Field<int>("_visible");
             Check(first>0 && machine.TrayGold==7,"first");
             Spin(20,false,5);
-            Frame(6);
+            Frame(8);
             int second=Field<int>("_visible");
             Check(second>first && machine.TrayGold==22,"accumulate");
             Spin(0);
-            Frame(6);
+            Frame(8);
             machine.SetWheel(true);
             machine.SetWheel(false);
             Check(Field<int>("_visible")==second,"preserve");
             Spin(33,true);
-            Frame(3.54f);
+            Frame(5.36f);
             Debug.Log("Tavern jackpot frame");
-            Frame(6);
+            Frame(8);
             Check(Field<int>("_visible")>=100 && callbacks==4,"jackpot");
-            for(int i=0;i<12;i++){Spin(33,true);Frame(6);}
+            for(int i=0;i<12;i++){Spin(33,true);Frame(8);}
             Check(callbacks==16 && machine.TrayGold==451,"repeated payouts");
             Check(Field<Transform>("_slot").GetComponentsInChildren<MeshFilter>().Length<250,"bounded meshes");
             void Debit(int wallet,int bet,int payout){
@@ -389,7 +445,7 @@ public static class TavernSlotChecks
                 machine.Spin(new int[3,3],new[]{0,0,0},0,bet,payout,0,balance,()=>callbacks++);
                 Frame(.42f);
                 Debug.Log("Tray transfer frame");
-                Frame(6);
+                Frame(8);
             }
             int full=Field<int>("_visible");
             Debit(100,50,0);
@@ -403,13 +459,13 @@ public static class TavernSlotChecks
             var play=typeof(TavernGamblingView).GetMethod("Play",Private);
             // A real 10-gold play on 3 wallet + 22 tray must take only 7 from the tray.
             Spin(22);
-            Frame(6);
+            Frame(8);
             state.OfficerPersonalGold[officer.id]=25;
             var field=view.GetComponentInChildren<InputField>();
             field.text="10";
             play.Invoke(view,null);
             Check(machine.Busy && machine.TrayGold==15,"real split tender");
-            Frame(6);
+            Frame(8);
             Check(machine.TrayGold==state.PersonalGoldOf(officer.id),"no double credit");
             state.OfficerPersonalGold[officer.id]=1;
             machine.SyncBalance(1);
@@ -419,7 +475,7 @@ public static class TavernSlotChecks
             Check(machine.Busy && state.GamblingPlaysOf(officer.id)==before,"one coin pending");
             play.Invoke(view,null);
             Check(state.GamblingPlaysOf(officer.id)==before,"double tap");
-            Frame(6);
+            Frame(8);
             state.OfficerPersonalGold[officer.id]=0;
             play.Invoke(view,null);
             Check(!machine.Busy && state.GamblingPlaysOf(officer.id)==before+1,"empty");
@@ -427,7 +483,7 @@ public static class TavernSlotChecks
             for(int n=0;n<12;n++){
                 play.Invoke(view,null);
                 Check(machine.Busy,"continue "+n);
-                Frame(6);
+                Frame(8);
             }
             Check(state.GamblingPlaysOf(officer.id)==before+13,"beyond ten plays");
             var typeView=typeof(TavernGamblingView);
@@ -447,7 +503,7 @@ public static class TavernSlotChecks
             Set("_roulette",false);
             Set("_guestPurse",2000);
             Spin(33,true);
-            Frame(6);
+            Frame(8);
             void Finish(bool casual)=>typeView.GetMethod("FinishRound",Private).Invoke(view,
                 new object[]{23,10,33,null,"",casual});
             Finish(false);
@@ -476,10 +532,18 @@ public static class TavernSlotChecks
             long pile=machine.TrayGold;
             for(int n=0;n<2;n++){
                 var popup=Popup();
+                var invitation=typeof(TavernInterlude).GetMethod("Invitation",Private);
+                string Line(int score)=>(string)invitation.Invoke(popup,new object[]{score});
+                Check(Line(29)!=Line(30) && Line(69)!=Line(70),"staff rapport stages");
                 popup.transform.Find("Invitation/Yes").GetComponent<Button>().onClick.Invoke();
                 var scene=popup.GetComponentInChildren<TavernPerformance>();
                 Check(scene && (scene.Duration>5)==(n==1),"matching performance");
                 scene.Sample(n==0?1.55f:1.28f);
+                var hearts=scene.transform.Find("Affinity");
+                Check(hearts && hearts.GetComponent<CanvasGroup>().alpha==1,"staff hearts visible");
+                Check(Mathf.Approximately(hearts.GetChild(0).Find("Fill").GetComponent<Image>().fillAmount,.6f),"staff 12 affinity");
+                scene.Sample(2.6f);
+                Check(hearts.GetComponent<CanvasGroup>().alpha==0,"staff hearts hidden");
                 Debug.Log("Performance preview");
                 scene.Sample(scene.Duration-.1f);
                 if(n==0)scene.transform.parent.Find("Title/Return").GetComponent<Button>().onClick.Invoke();

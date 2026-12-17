@@ -46,7 +46,8 @@ namespace ThreeDragons.UI
         private Action _play, _reveal;
         private bool _roulette, _dragging, _dirty, _revealed;
         private float _time, _pull, _initialPull, _startAngle, _angle, _orbit, _finish;
-        private int _paid, _pieces, _kind, _visible, _stops;
+        private int _paid, _pieces, _kind, _visible;
+        readonly int[] prepared=new int[3];
         private int[,] _grid;
         private int[] _rates;
         private string _receipt;
@@ -231,7 +232,7 @@ namespace ThreeDragons.UI
             _arm.localPosition = new Vector3(374,0,-58);
             _arm.localRotation=Quaternion.Euler(-8,12,0);
 
-            Sprite[] art = { MinigameFx.CoinSprite(), MinigameFx.DiamondSprite(),
+            art = new Sprite[]{ MinigameFx.CoinSprite(), MinigameFx.DiamondSprite(),
                 MinigameFx.StarSprite(), MinigameFx.LeafSprite(),
                 MinigameFx.FlagSprite(), MinigameFx.DiceSprite() };
             for (int i = 0; i < art.Length; i++)
@@ -354,10 +355,13 @@ namespace ThreeDragons.UI
             float drop=Mathf.InverseLerp(280,180,radius);
             float bounce=Mathf.Sin(Mathf.PI*drop)*Mathf.Abs(Mathf.Sin(orbit*Mathf.Deg2Rad*6))*13;
             _ball.localPosition=TavernMesh.Polar(orbit)*radius+Vector3.back*(22+bounce);
+            Vector3 ball=_wheel.localRotation*_ball.localPosition;
+            var pan=new Vector3(ball.x*.30f,ball.y*.55f-38,0)*zoom;
+            _camera.transform.localPosition=Vector3.back*1100+pan;
             for (int i=0; i<12; i++)
             {
                 Vector3 p = TavernMesh.Polar(angle+i*30)*238;
-                _numbers[i].rectTransform.anchoredPosition = _wheel.localRotation * p;
+                _numbers[i].rectTransform.anchoredPosition = (_wheel.localRotation * p-pan)*(1+.32f*zoom);
                 _numbers[i].color=i==_selected?Gold:Color.white;
             }
         }
@@ -516,19 +520,23 @@ namespace ThreeDragons.UI
             _dragging = false;
             _reveal = reveal;
             _settle=settle;
-            _window=BrakeWindow(intel);
-            _braked=0;
+            _window=SpinControl.Duration(intel);
+            ClearControl();
             if(!_roulette)for(int col=0;col<3;col++){
-                nextSymbol[col]=reelRandom.Next(_paints.Length);
-                _faces[col,10].sharedMaterial=_paints[nextSymbol[col]];
+                for(int face=0;face<12;face++)strip[col,face]=reelRandom.Next(_paints.Length);
+                for(int row=0;row<3;row++)strip[col,(13-row)%12]=grid[row,col];
             }
             _pocket=pocket;
             _time = 0;
-            _stops = _sounded = 0;
+            _sounded=0;
+            Array.Clear(prepared,0,3);
             _grid = grid;
             _rates = rates;
             Receipt(bet,paid,repaid);
             _initialPull = _pull;
+            firstTurns=Turns(_initialPull);
+            if(!_roulette)for(int col=0;col<3;col++)
+                startOffset[col]=Mathf.DeltaAngle(_drums[col].localEulerAngles.x,0);
             _startAngle = Mathf.Repeat(_angle,360);
             _orbitStart = Mathf.Repeat(_orbit,360);
             _selected=-1;
@@ -551,38 +559,166 @@ namespace ThreeDragons.UI
         }
 
         Action<int> _settle;
-        int _braked,_pocket;
+        int _pocket;
         float _window;
-        readonly int[] nextSymbol=new int[3];
+        Sprite[] art;
+        readonly int[,] strip=new int[3,12];
         readonly System.Random reelRandom=new System.Random();
-        readonly float[] brakeAt=new float[3];
-        internal static float BrakeWindow(int stat)=> .10f+.0016f*Mathf.Clamp(stat,0,120);
-        static float Stop(int col)=>1.619f+col*.36f;
+        SpinControl control;
+        readonly int[] shifts=new int[3];
+        readonly float[] offsets=new float[3], velocities=new float[3];
+        int activeColumn=-1;
+        float zoom;
+        int focus;
+        const float WheelEnd=2.22f, ReelCoast=.54f;
 
-        int Target()
+        bool request;
+        int used;
+        float controlSpan,controlTime;
+        bool perfect;
+        Text cue;
+        RectTransform cursor;
+
+        public void OnPointerDown(PointerEventData e)
         {
-            if(_settle==null)return -1;
-            for(int i=0;i<(_roulette?1:3);i++){
-                float left=(_roulette?2.90f:Stop(i)-.30f)-_time;
-                if(left>=0 && left<=_window && (_braked&(1<<i))==0)return i;
-            }
-            return -1;
+            if(!Busy && _multipliers==null)return;
+            request=true;
+            e.eligibleForClick=false;
         }
 
-        void Brake(int col)
+        internal void ClearControl()
         {
-            if(col<0)return;
-            _braked|=1<<col;
-            brakeAt[col]=_time;
-            if(_roulette)_pocket=(_pocket+1)%12;
-            else{
-                // At 690 degrees the visible faces are 0, 11 and 10.
-                _grid[0,col]=_grid[1,col];
-                _grid[1,col]=_grid[2,col];
-                _grid[2,col]=nextSymbol[col];
+            control?.Hide();
+            used=0;
+            request=false;
+            if(cue)cue.gameObject.SetActive(false);
+            activeColumn=-1;
+            Array.Clear(shifts,0,3);
+            Array.Clear(offsets,0,3);
+            Array.Clear(velocities,0,3);
+            Zoom(0);
+        }
+
+        void Zoom(float amount)
+        {
+            zoom=amount;
+            var center=_roulette?Vector3.zero:new Vector3(-36+(focus-1)*160,61,0);
+            _camera.transform.localPosition=Vector3.back*1100+center*(amount*.45f);
+            _camera.orthographicSize=330/(1+.32f*amount);
+            if(!_roulette)_camera.fieldOfView=2*Mathf.Rad2Deg*Mathf.Atan(330f/(852f*(1+.29f*amount)));
+        }
+
+        // One shared, real-time control interval per reel or ball.
+        internal float ControlStep(float time,float dt,float end,float duration,int col,int pocket)
+        {
+            float left=end-time;
+            float ideal=_roulette?.70f:SpinControl.Span;
+            float error=(left-ideal)/(_roulette?.36f:.22f);
+            bool pressed=request || Input.GetKeyDown(KeyCode.Space);
+            request=false;
+            if(activeColumn<0){
+                bool ready=(used&(1<<col))==0 && Mathf.Abs(error)<=1;
+                if(ready){
+                    if(!cue){
+                        cue=Label("",26,610,52);
+                        cue.gameObject.AddComponent<Outline>().effectDistance=new Vector2(2,-2);
+                        RectTransform Mark(Transform parent,string name,Color color,float width,float height){
+                            var rect=UiFactory.CreatePanel(parent,name,color);
+                            rect.sizeDelta=new Vector2(width,height);
+                            rect.GetComponent<Image>().raycastTarget=false;
+                            return rect;
+                        }
+                        var track=Mark(cue.transform,"Timing",new Color(.07f,.03f,.03f,.96f),418,14);
+                        track.anchoredPosition=Vector2.down*28;
+                        Mark(track,"Perfect",Gold,124,10);
+                        cursor=Mark(track,"Needle",Color.white,6,24);
+                    }
+                    cue.rectTransform.anchoredPosition=Vector2.down*184;
+                    cue.gameObject.SetActive(true);
+                    cursor.anchoredPosition=Vector2.left*(error*205);
+                    cue.color=Mathf.Abs(error)<.3f?Gold:Color.white;
+                    cue.text=(_roulette?"룰렛":(col+1)+"열")+" 패링  ·  터치 / SPACE";
+                }else if(cue)cue.gameObject.SetActive(false);
+                if(!ready || !pressed){
+                    if(zoom>0)Zoom(Mathf.MoveTowards(zoom,0,dt*4));
+                    return dt;
+                }
+                cue.gameObject.SetActive(false);
+                used|=1<<col;
+                controlSpan=left;
+                perfect=Mathf.Abs(error)<.3f;
+                controlTime=duration*(1-.36f*Mathf.Abs(error));
             }
-            _meter.text="제동 성공";
-            SoundManager.Ensure().PlaySfx("clunk");
+            if(left<=0){
+                FinishControl(col);
+                return dt;
+            }
+            if(control==null)control=new SpinControl(transform);
+            activeColumn=focus=col;
+            float fraction=Mathf.Clamp01(left/controlSpan);
+            float tick=Mathf.Min(dt,fraction*controlTime);
+            control.Tick(tick,fraction,_roulette,col,perfect);
+            Zoom(Mathf.SmoothStep(0,1,(1-fraction)*controlTime/.17f));
+            shifts[col]=control.Steps;
+            offsets[col]=control.Offset;
+            velocities[col]=control.Velocity;
+            if(_roulette){
+                control.Pocket(_numbers[pocket].text,_numbers[(12+pocket-shifts[col])%12].text);
+            }else{
+                for(int row=0;row<3;row++){
+                    int symbol=strip[col,(13-row+shifts[col])%12];
+                    control.Symbol(row,art[symbol],_paints[symbol].color);
+                }
+            }
+            if(fraction*controlTime-tick<.0001f){
+                FinishControl(col);
+                return left+.00001f;
+            }
+            return tick*controlSpan/controlTime;
+        }
+
+        void FinishControl(int col)
+        {
+            control.Hide();
+            activeColumn=-1;
+            if(!_roulette)for(int row=0;row<3;row++)
+                _grid[row,col]=strip[col,(13-row+shifts[col])%12];
+        }
+
+        internal int WheelResult(int original)=>(12+original-shifts[0])%12;
+        internal float Motion(int col,float t)
+        {
+            if(t<=0)return offsets[col];
+            // Ease the remaining momentum into the selected detent without a jump.
+            float u=Mathf.Clamp01(t);
+            return Mathf.SmoothStep(offsets[col],shifts[col],u)+velocities[col]*.32f*u*(1-u)*(1-u);
+        }
+
+        // All reels share the same speed and coast for the final 0.8 seconds.
+        const float PullThreshold=.15f, Lead=.16f, Coast=.8f, TurnsPerSecond=2.5f;
+        int firstTurns;
+        readonly float[] startOffset=new float[3];
+        static int Turns(float pull)=>pull<PullThreshold?3:Mathf.Clamp(Mathf.RoundToInt(6*pull),1,6);
+        int Rotations(int col)=>firstTurns+3*col;
+        float Stop(int col)=>Lead+Rotations(col)/TurnsPerSecond+Coast*.5f;
+        float RemainingDegrees(float seconds)
+        {
+            float left=Mathf.Max(0,seconds);
+            return 360*TurnsPerSecond*(left<Coast?left*left/(2*Coast):left-Coast*.5f);
+        }
+
+        float Advance(float dt)
+        {
+            if(_settle==null)return dt;
+            if(_roulette)return ControlStep(_time,dt,WheelEnd,_window,0,_pocket);
+            for(int col=0;col<3;col++){
+                float end=Stop(col)-ReelCoast;
+                if(_time<=end || activeColumn==col)
+                    return ControlStep(_time,dt,end,_window,col,0);
+            }
+            if(zoom>0)Zoom(Mathf.MoveTowards(zoom,0,dt*4));
+            request=false;
+            return dt;
         }
 
         private float _orbitStart;
@@ -595,34 +731,31 @@ namespace ThreeDragons.UI
             float drop = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f,.94f,t));
             float lockIn = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,t));
             orbit += Mathf.DeltaAngle(orbit,270+angle-_finish)*lockIn;
-            if(_braked!=0)orbit+=30*Mathf.SmoothStep(0,1,Mathf.InverseLerp(brakeAt[0],3.2f,_time));
-            if(t>=1)_selected=_pocket;
+            orbit-=30*Motion(0,(_time-WheelEnd)/(3.2f-WheelEnd));
+            if(t>=1)_selected=WheelResult(_pocket);
             PositionWheel(angle,orbit,Mathf.Lerp(282,180,drop));
         }
 
         private void TurnReels()
         {
-            _pull = _time < .23f ? Mathf.SmoothStep(_initialPull,1,_time/.23f)
-                : Mathf.SmoothStep(1,0,(_time-.23f)/.49f);
+            _pull = _initialPull>=PullThreshold
+                ? Mathf.SmoothStep(_initialPull,0,_time/.46f)
+                : _time<Lead?Mathf.SmoothStep(0,.5f,_time/Lead):Mathf.SmoothStep(.5f,0,(_time-Lead)/.46f);
             for (int col=0; col<3; col++)
             {
-                float t = Mathf.Clamp01((_time-.159f)/(1.46f+col*.36f));
-                float ease = t*t*(3-2*t);
-                float degrees = 720*ease;
-                if((_braked&(1<<col))!=0){
-                    float start=(brakeAt[col]-.159f)/(1.46f+col*.36f);
-                    float from=720*start*start*(3-2*start);
-                    float remain=1-Mathf.InverseLerp(brakeAt[col],Stop(col),_time);
-                    degrees=Mathf.Lerp(690,from,remain*remain);
-                }
+                float left=Stop(col)-Mathf.Max(Lead,_time);
+                float degrees=360*Rotations(col)-RemainingDegrees(left);
+                degrees+=startOffset[col]*(1-Mathf.SmoothStep(0,1,(_time-Lead)/.2f));
+                degrees+=30*Motion(col,1-left/ReelCoast);
                 _drums[col].localRotation = Quaternion.Euler(-degrees,0,0);
-                if (_stops == col && degrees >= 134)
-                {
-                    for (int row=0; row<3; row++)
-                        _faces[col,(13-row)%12].sharedMaterial = _paints[_grid[row,col]];
-                    _stops++;
+                // Preserve the visible strip. Replace each face only as it travels behind the drum.
+                if(prepared[col]!=0xfff)for(int face=0;face<12;face++){
+                    if((prepared[col]&(1<<face))!=0)continue;
+                    if(left>0 && Mathf.Abs(Mathf.DeltaAngle(degrees,face*30))<83)continue;
+                    _faces[col,face].sharedMaterial=_paints[strip[col,face]];
+                    prepared[col]|=1<<face;
                 }
-                if (t == 1 && _sounded == col)
+                if (left <= 0 && _sounded == col)
                 {
                     SoundManager.Ensure().PlaySfx("clunk");
                     _sounded++;
@@ -669,7 +802,7 @@ namespace ThreeDragons.UI
 
         private void Illuminate()
         {
-            float win=_revealed && _paid>0 ? Mathf.Clamp01(1-(_time-2.34f)*.23f):0;
+            float win=_revealed && _paid>0 ? Mathf.Clamp01(1-(_time-Stop(2))*.23f):0;
             var fx=new Vector4(Time.unscaledTime,win,_jackpot?win:0,Busy&&!_revealed?1:0);
             _lamps.SetVector(ShowId,fx);
             _metal.SetVector(ShowId,fx);
@@ -679,20 +812,25 @@ namespace ThreeDragons.UI
         {
             if (Busy)
             {
-                int target=Target();
-                if(target>=0){
-                    _meter.text=(_roulette?"룰렛":(target+1)+"열")+" 제동 · 터치 / SPACE";
-                    if(Input.GetKeyDown(KeyCode.Space))Brake(target);
-                }else if(_settle!=null && _time>.85f)_meter.text="•••";
-                _time += Time.unscaledDeltaTime*(target>=0?.55f:1f);
+                _time+=Advance(Time.unscaledDeltaTime);
+                if(_settle!=null){
+                    if(activeColumn>=0 || zoom>0)_meter.text="";
+                    else if(!_roulette && _sounded<3)_meter.text=(_sounded+1)+"열 · "+
+                        (_time<Stop(_sounded)-ReelCoast?"패링 준비":"정지 중");
+                    else _meter.text="•••";
+                }
                 if(_withdraw>0)DrawWithdrawal(_time);
-                float duration = _roulette ? 3.2f : 2.34f;
+                float duration = _roulette ? 3.2f : Stop(2);
                 if (!_revealed)
                 {
                     if (_roulette) TurnWheel(Mathf.Clamp01(_time/duration));
                     else TurnReels();
                     if (_time >= duration)
                     {
+                        if(activeColumn>=0)FinishControl(activeColumn);
+                        if(cue)cue.gameObject.SetActive(false);
+                        if(_roulette)_pocket=_selected;
+                        Zoom(0);
                         var settle=_settle;
                         _settle=null;
                         settle?.Invoke(_pocket);
@@ -752,13 +890,6 @@ namespace ThreeDragons.UI
             return Mathf.Abs(p.x-knob.x)<49 && p.y>knob.y-94 && p.y<knob.y+45;
         }
 
-        public void OnPointerDown(PointerEventData e)
-        {
-            if(!Busy)return;
-            e.eligibleForClick=false;
-            Brake(Target());
-        }
-
         public void OnPointerClick(PointerEventData e)
         {
             if (_play!=null && OnHandle(e) && !e.dragging) _play();
@@ -774,6 +905,7 @@ namespace ThreeDragons.UI
         {
             if (!_dragging) return;
             _pull = Mathf.Clamp01((Local(e,e.pressPosition).y-Local(e,e.position).y)/310);
+            _meter.text=_pull<PullThreshold?"조금 더 당기세요":$"회전 수   {Turns(_pull)} · {Turns(_pull)+3} · {Turns(_pull)+6}";
             _dirty = true;
         }
 
@@ -781,7 +913,8 @@ namespace ThreeDragons.UI
         {
             if (!_dragging) return;
             _dragging = false;
-            if (_pull >= .55f) _play();
+            if (_pull >= PullThreshold) _play();
+            if(!Busy)_meter.text="가로 3줄 균등 베팅   ·   레버를 당기세요";
         }
 
         private void OnEnable() { _dirty = true; }

@@ -253,7 +253,9 @@ namespace ThreeDragons.UI
             for(int i=TableCount;i<guests.Count;i++)waiting.Add(guests[i]);
             if(!school){
             hostess=Person(-1,Counter);
+            staffBond=owner==null?null:TavernAccount.Get(state,city).Bond(owner.id);
             hostess.hit=Hit("Hostess","주모 · "+name,122,144,speak,out hostess.label);
+            Decorate(hostess);
             var gambler=visitors.FindLast(a=>state.PersonalGoldOf(a.person.id)>=5);
             if(visitors.Count>1 && gambler!=null)StartPlaying(gambler,0);
             var spinner=visitors.FindLast(a=>a!=gambler && state.PersonalGoldOf(a.person.id)>=5);
@@ -375,6 +377,7 @@ namespace ThreeDragons.UI
             }
             if(hostess==null)return;
             if(toast<=0)Serve(dt);
+            Hearts(hostess,dt);
             Pose(hostess,dt);
         }
 
@@ -419,6 +422,12 @@ namespace ThreeDragons.UI
                 return;
             }
             if(!eye || paused()){
+                // The performance and rest panels show their own hearts while the room is covered.
+                if(hostess!=null && staffBond!=null && hostess.goal!=staffBond.Affinity){
+                    hostess.goal=hostess.bond=staffBond.Affinity;
+                    hostess.elapsed=3;
+                    hostess.meter.Show(hostess.goal,3);
+                }
                 if(eye)foreach(var a in visitors){
                     if(a.elapsed<2.45f)Hearts(a,Mathf.Min(.1f,now-last));
                     if(a.bubble)a.bubble.alpha=0;
@@ -520,12 +529,13 @@ namespace ThreeDragons.UI
             }
         }
 
-        float Bond(Actor a)=>hero==null?0:Mathf.Clamp(OfficerLife.Affinity(state,hero.person.id,a.person.id),0,100);
+        TavernBond staffBond;
+        float Bond(Actor a)=>a==hostess?(staffBond?.Affinity??0):hero==null?0:Mathf.Clamp(OfficerLife.Affinity(state,hero.person.id,a.person.id),0,100);
 
         void Decorate(Actor a)
         {
             a.bond=a.goal=Bond(a);
-            a.meter=new AffinityHearts(a.hit,66);
+            a.meter=new AffinityHearts(a.hit,a==hostess?88:66);
             if(!school)return;
             Thought(a);
         }
@@ -724,6 +734,11 @@ namespace ThreeDragons.UI
     {
         readonly CanvasGroup group;
         readonly Image[] hearts;
+        public RectTransform Row=> (RectTransform)group.transform;
+        public void Change(float from,float to,float elapsed)
+        {
+            Show(Mathf.SmoothStep(from,to,elapsed/.62f),elapsed);
+        }
         public AffinityHearts(RectTransform parent,float height)
         {
             var row=UiFactory.CreatePanel(parent,"Affinity",Color.clear);

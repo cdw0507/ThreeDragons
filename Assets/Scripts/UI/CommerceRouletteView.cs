@@ -10,7 +10,7 @@ namespace ThreeDragons.UI
     /// 상업 룰렛 미니게임. 실물 룰렛처럼 휠(로터)이 한 방향으로 돌고
     /// 구슬은 반대 방향으로 외곽 트랙을 돌다가 속도가 줄면 안쪽으로
     /// 나선형으로 떨어져 칸막이에 부딪히며 튀다가 포켓에 안착합니다.
-    /// 결과 포켓은 미리 정해지지만(지력 미리보기용), 구슬의 최종
+    /// 기본 포켓은 지력 미리보기에 사용하고 가감속 입력에 따라 구슬의 최종
     /// 각도가 그 포켓과 정확히 일치하도록 회전량을 계산해 애니메이션
     /// 으로 착지시킵니다. 배당/베팅/자금 출처/패스 규칙은 기존과 동일.
     ///
@@ -56,7 +56,7 @@ namespace ThreeDragons.UI
         private int _pendingBet;
 
         private int _nextPocket;
-        private float brakeTime=-1;
+        private const float ControlEnd=SpinDuration*.59f;
         private bool _spinning;
         private float _spinTime;
         private int _highlight = -1;
@@ -226,7 +226,7 @@ namespace ThreeDragons.UI
             var surface=new GameObject("RouletteTable",typeof(RectTransform),typeof(RawImage));
             _table=(RectTransform)surface.transform;
             _table.SetParent(root,false);
-            surface.GetComponent<RawImage>().raycastTarget=false;
+            surface.GetComponent<RawImage>().raycastTarget=true;
             Place(_table,TableCenter.x,TableCenter.y,720,660);
             _machine=surface.AddComponent<TavernMachine>();
             _machine.InitializeCommerce(_pockets,_pocketColors);
@@ -338,7 +338,7 @@ namespace ThreeDragons.UI
             // 착지 계산: 휠은 반시계로, 구슬은 시계 방향으로 돕니다.
             // 종료 시 구슬 각도 ≡ 휠각 + 결과 포켓각 이 되도록
             // 구슬 총 회전량을 맞춥니다.
-            brakeTime=-1;
+            _machine.ClearControl();
             _spinRotorFrom = _rotorAngle;
             _spinRotorTravel = 720f + (float)_rng.NextDouble() * 220f;
             float rotorFinal = _spinRotorFrom + _spinRotorTravel;
@@ -385,19 +385,7 @@ namespace ThreeDragons.UI
                 return;
             }
 
-            float remaining=SpinDuration*.80f-_spinTime;
-            if(brakeTime<0 && remaining>=0 && remaining<=TavernMachine.BrakeWindow(_intel)){
-                _preview.text="제동 · 터치 / SPACE";
-                if(Input.GetKeyDown(KeyCode.Space) || (Input.GetMouseButtonDown(0) &&
-                    RectTransformUtility.RectangleContainsScreenPoint(_table,Input.mousePosition,
-                        _table.GetComponentInParent<Canvas>().worldCamera))){
-                    brakeTime=_spinTime;
-                    _nextPocket=(_nextPocket+1)%PocketCount;
-                    _preview.text="제동 성공";
-                }
-                dt*=.55f;
-            }else if(remaining<0 && brakeTime<0)_preview.text="";
-            _spinTime += dt;
+            _spinTime+=_machine.ControlStep(_spinTime,dt,ControlEnd,SpinControl.Duration(_intel),0,_nextPocket);
             float t = Mathf.Clamp01(_spinTime / SpinDuration);
 
             // 휠: 관성 감속 (끝에서도 천천히 계속 도는 느낌)
@@ -447,7 +435,7 @@ namespace ThreeDragons.UI
                         Mathf.Clamp01((t - 0.93f) / 0.07f)));
             }
             _ballAngle += jitter;
-            if(brakeTime>=0)_ballAngle+=PocketDeg*Smooth(Mathf.InverseLerp(brakeTime,SpinDuration,_spinTime));
+            _ballAngle-=PocketDeg*_machine.Motion(0,(_spinTime-ControlEnd)/(SpinDuration-ControlEnd));
 
             // 칸막이 통과 소리: 상대 각도가 칸 경계를 넘을 때마다
             int cell = RelCell();
@@ -472,6 +460,8 @@ namespace ThreeDragons.UI
             if (t >= 1f)
             {
                 _spinning = false;
+                _nextPocket=_machine.WheelResult(_nextPocket);
+                _machine.ClearControl();
                 _settledPocket = _nextPocket;
                 _ballAngle = _rotorAngle +
                     _settledPocket * PocketDeg;
@@ -590,6 +580,8 @@ namespace ThreeDragons.UI
                 // 회전 중 종료: 최종 착지 상태로 스냅하고 정산합니다.
                 _spinning = false;
                 _rotorAngle = _spinRotorFrom + _spinRotorTravel;
+                _nextPocket=_machine.WheelResult(_nextPocket);
+                _machine.ClearControl();
                 _settledPocket = _nextPocket;
                 _ballAngle = _rotorAngle +
                     _settledPocket * PocketDeg;

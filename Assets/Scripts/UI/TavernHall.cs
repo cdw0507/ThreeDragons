@@ -79,7 +79,18 @@ namespace ThreeDragons.UI
             Place((RectTransform)b.transform,x,y,width,52);
         }
 
-        private void Draw(string message = "")
+        AffinityHearts restHearts;
+        int previousScore,restScore;
+        float restTime;
+        void Update()
+        {
+            if(restHearts==null || !restHearts.Row)return;
+            restTime+=Time.unscaledDeltaTime;
+            restHearts.Change(previousScore,restScore,restTime);
+            if(restTime>=2.45f)restHearts=null;
+        }
+
+        private void Draw(string message = "",int before=-1)
         {
             Clear();
             string id = _host.id;
@@ -104,6 +115,12 @@ namespace ThreeDragons.UI
                 var image=Prop(_content,x,56,184,190,Color.white).GetComponent<Image>();
                 image.sprite=ArtLoader.LoadSprite("Commercial/VirtualPortraits/"+m.PortraitId);
                 image.preserveAspect=true;
+                if(i==0 && before>=0 && before!=bond.Score(m)){
+                    previousScore=before;
+                    restScore=bond.Score(m);
+                    restTime=0;
+                    restHearts=new AffinityHearts(image.rectTransform,103);
+                }
                 Label((i==0&&_account.Owned?"지점장":m.RoleName)+" · "+m.Name,x,-68,19,232);
                 Label("친밀도 "+bond.Score(m)+" / 100",x,-108,17,232);
             }
@@ -145,13 +162,14 @@ namespace ThreeDragons.UI
                 Button("함께 쉬기  ·  기력 +30 / 건강 회복  ·  "+(owner ? "무료" : "20금화"),
                     243,-11,568,()=>
                     {
+                        int oldScore=bond.Affinity;
                         string result = _account.Rest(_state,id);
                         if (_invitation && !_account.Bond(id).Invited)
                         {
                             _invitation=false;
                             _guests=Guests(_account.CityId);
                         }
-                        Draw(result);
+                        Draw(result,oldScore);
                     });
             else if (present) Label("큰 판돈을 걸거나 크게 이기면 휴식 초대를 받습니다.",243,-11,17,580);
             for(int i=0;i<2;i++)

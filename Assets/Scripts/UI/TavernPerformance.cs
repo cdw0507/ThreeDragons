@@ -36,6 +36,50 @@ namespace ThreeDragons.UI
             Round(0,.196f,0,.113f,.096f,0,Ivory);
             Round(0,.195f,0,.096f,0,0,0xaa451d);
         }
+        void Bodice(bool dance,int silk)
+        {
+            // Collar follows the neckline around the shoulders.
+            V Contour(float a,int ring){
+                float front=Mathf.Max(0,-Mathf.Sin(a));
+                float neck=.35f-.113f*Mathf.Pow(front,6);
+                float x=Mathf.Cos(a),z=Mathf.Sin(a);
+                switch(ring){
+                    case 0:return P(.144f*x,.008f,.113f*z);
+                    case 1:return P(.14f*x,.15f,.107f*z);
+                    case 2:return P(.19f*x,.224f,.148f*z-.012f);
+                    case 3:return P(.202f*x,neck-.016f,.151f*z-.012f);
+                    case 4:return P(.203f*x,neck,.152f*z-.012f);
+                    case 5:return P(.196f*x,.378f,.116f*z);
+                    default:return P(.058f*x,.45f,.058f*z);
+                }
+            }
+            for(int j=0;j<40;j++){
+                float a=j*Mathf.PI/20,b=(j+1)*Mathf.PI/20;
+                for(int k=0;k<6;k++){
+                    int color=k>=4 || (dance && k==0)?Skin:k==3 || (dance&&k==1&&j%5==0)?Gold:silk;
+                    Face(Contour(a,k),Contour(a,k+1),Contour(b,k+1),Contour(b,k),color);
+                }
+            }
+            Round(0,.439f,0,.058f,.061f,.127f,Skin);
+            Round(0,.455f,0,.063f,.065f,.014f,Gold);
+            Round(0,-.038f,0,.177f,.149f,.107f,Gold,.79f);
+            Round(0,-.025f,0,.177f,.158f,.068f,dance?0x551737:0x103643,.80f);
+            Pearl(0,.01f,-.14f,.036f,.042f,Gold);
+            Pearl(0,.01f,-.16f,.019f,.028f,dance?Silk:Wine);
+            for(int side=-1;side<=1;side+=2){
+                Pearl(side*.18f,.353f,0,.067f,.062f,Skin,1.1f);
+                for(int j=0;j<8;j++){
+                    float t=j/7f;
+                    Pearl(side*.105f*(1-t),.404f-.084f*t,-.094f-.054f*t,.009f,.009f,Gold);
+                }
+                if(!dance){
+                    Face(P(.16f*side,.324f,-.112f),P(.189f*side,.319f,-.094f),
+                        P(-.059f*side,.028f,-.124f),P(-.094f*side,.041f,-.115f),0x52cdc4);
+                }
+            }
+            Pearl(0,.306f,-.154f,.016f,.023f,dance?Silk:Wine);
+        }
+
         public Mesh InterludePart(string part,bool dance)
         {
             int robe=dance?Wine:Silk;
@@ -100,45 +144,72 @@ namespace ThreeDragons.UI
                             i==1?Gold:i==0?Skin:0x243655);
                     break;
                 case "Skirt":
-                    Round(0,-.99f,0,.48f,.164f,.98f,robe,.82f,40,.12f);
-                    Round(0,-.97f,0,.49f,.467f,.068f,Gold,.82f,40,.12f);
-                    Round(0,-.90f,0,.464f,.45f,.03f,Ivory,.82f,40,.12f);
+                    // A narrow hip yoke opens into a pleated silk hem.
+                    Round(0,-.23f,0,.224f,.142f,.235f,robe,.76f,40,.04f);
+                    Round(0,-.65f,0,.30f,.224f,.42f,robe,.76f,40,.07f);
+                    Round(0,-.99f,0,.47f,.30f,.34f,robe,.76f,40,.14f);
+                    Round(0,-.985f,0,.473f,.447f,.05f,Gold,.76f,40,.14f);
+                    for(int j=0;j<10;j++){
+                        float a=j*Mathf.PI/5;
+                        float x=Mathf.Cos(a),z=.76f*Mathf.Sin(a);
+                        Face(P(.153f*x,-.01f,.153f*z),P(.246f*x,-.23f,.246f*z),
+                            P(.227f*x,-.315f,.227f*z),P(.218f*x,-.23f,.218f*z),Gold);
+                    }
                     break;
                 case "Coat":
-                    Round(0,-.04f,0,.17f,.224f,.405f,robe,.68f);
-                    Round(0,.365f,0,.224f,.092f,.078f,robe,.68f);
-                    Round(0,.42f,0,.069f,.068f,.14f,Skin);
-                    Round(0,-.04f,0,.19f,.19f,.098f,Gold,.73f);
-                    Round(0,-.015f,0,.195f,.195f,.05f,dance?Teal:Wine,.73f);
-                    for(int s=-1;s<=1;s+=2){
-                        Face(P(.108f*s,.437f,-.08f),P(.16f*s,.408f,-.09f),
-                            P(-.035f*s,.124f,-.15f),P(-.075f*s,.144f,-.15f),Ivory);
-                    }
-                    Pearl(0,.015f,-.148f,.047f,.047f,Gold);
+                    Bodice(dance,robe);
                     break;
                 case "Face":
-                    Pearl(0,.14f,0,.158f,.197f,Skin,.94f);
-                    Pearl(0,.205f,.043f,.187f,.206f,Hair);
-                    Pearl(0,.406f,.062f,.118f,.115f,Hair);
-                    Round(0,.34f,.062f,.124f,.117f,.032f,Gold);
-                    Box(0,.401f,.065f,.47f,.012f,.019f,Gold);
-                    Pearl(.222f,.4f,.055f,.037f,.037f,Wine);
-                    for(int s=-1;s<=1;s+=2){
-                        Pearl(.142f*s,.237f,-.052f,.054f,.122f,Hair);
-                        Pearl(.061f*s,.136f,-.143f,.024f,.011f,Hair,.38f);
-                        Pearl(.065f*s,.176f,-.138f,.032f,.006f,Hair,.24f);
-                        Pearl(.165f*s,.07f,-.055f,.018f,.047f,Gold);
-                        Pearl(.085f*s,.094f,-.121f,.024f,.01f,0xef8866,.28f);
+                    // Mature oval face, tapered chin, side locks and a flower comb.
+                    Round(0,-.016f,0,.036f,.108f,.073f,Skin,1.04f);
+                    Round(0,.057f,0,.108f,.151f,.073f,Skin,.99f);
+                    Round(0,.13f,0,.151f,.155f,.107f,Skin,.99f);
+                    Pearl(0,.218f,.046f,.175f,.185f,Hair);
+                    Pearl(0,.393f,.069f,.108f,.11f,Hair);
+                    Round(0,.344f,.069f,.111f,.108f,.031f,Gold);
+                    Box(0,.395f,.06f,.46f,.009f,.015f,Gold);
+                    for(int side=-1;side<=1;side+=2){
+                        Pearl(side*.142f,.20f,-.056f,.044f,.124f,Hair);
+                        Pearl(side*.126f,.052f,.009f,.034f,.19f,Hair);
+                        Pearl(side*.152f,.105f,-.078f,.014f,.016f,Gold);
+                        Round(side*.154f,.036f,-.085f,.005f,.005f,.065f,Gold);
+                        Pearl(side*.154f,.022f,-.085f,.014f,.028f,dance?Wine:Silk);
+                        Pearl(side*.079f,.106f,-.122f,.025f,.009f,0xf3947a,.28f);
+                        Face(P(side*.024f,.184f,-.151f),P(side*.082f,.202f,-.136f),
+                            P(side*.113f,.194f,-.11f),P(side*.077f,.192f,-.139f),Hair);
                     }
-                    Pearl(0,.056f,-.131f,.026f,.009f,Wine,.44f);
+                    Pearl(0,.103f,-.145f,.013f,.021f,0xefaa87);
+                    Pearl(0,.061f,-.118f,.026f,.009f,0xae1838,.49f);
+                    Pearl(0,.053f,-.113f,.019f,.006f,0xf84c62,.56f);
+                    Pearl(0,.212f,-.154f,.009f,.014f,Wine);
+                    for(int n=0;n<6;n++){
+                        float a=n*Mathf.PI/3;
+                        Pearl(.138f+.041f*Mathf.Cos(a),.326f+.041f*Mathf.Sin(a),-.089f,.033f,.032f,dance?0xf25569:0xf79085,.53f);
+                    }
+                    Pearl(.138f,.326f,-.109f,.023f,.023f,Gold);
+                    break;
+                case "Eyes":
+                    for(int side=-1;side<=1;side+=2){
+                        Pearl(side*.061f,0,-.139f,.036f,.0135f,Ivory,.35f);
+                        Pearl(side*.054f,0,-.151f,.014f,.014f,Hair,.48f);
+                        Pearl(side*.054f-.004f,.004f,-.157f,.004f,.004f,Ivory);
+                        Face(P(side*.025f,.005f,-.157f),P(side*.073f,.018f,-.152f),
+                            P(side*.111f,.022f,-.125f),P(side*.077f,.008f,-.155f),Hair);
+                    }
                     break;
                 case "Upper":
-                    Round(0,0,0,.096f,.088f,1,robe);
+                    Round(0,0,0,.065f,.047f,1,Skin);
+                    Round(0,.34f,0,.064f,.062f,.10f,Gold);
+                    Round(0,.44f,0,.062f,.057f,.21f,robe);
                     break;
                 case "Sleeve":
-                    Round(0,0,0,.09f,.132f,.86f,robe);
-                    Round(0,.77f,0,.135f,.14f,.094f,Gold);
-                    Pearl(0,.97f,0,.054f,.19f,Skin);
+                    Pearl(0,.03f,0,.055f,.14f,robe);
+                    Round(0,0,0,.054f,.101f,.73f,robe);
+                    Round(0,.69f,0,.102f,.107f,.062f,Gold);
+                    Round(0,.752f,0,.107f,.04f,0,0x48162b);
+                    Round(0,.75f,0,.041f,.031f,.19f,Skin);
+                    Round(0,.86f,0,.045f,.043f,.041f,Gold);
+                    Pearl(0,.99f,0,.042f,.135f,Skin,.76f);
                     break;
                 case "Ribbon":
                     Box(0,-.067f,0,.126f,.077f,.014f,0xffdec4);
@@ -155,7 +226,8 @@ namespace ThreeDragons.UI
         readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
         readonly Transform[] upper=new Transform[2],sleeve=new Transform[2],cups=new Transform[2];
         readonly Transform[,] ribbons=new Transform[2,14];
-        Transform stage,body,face,skirt;
+        Transform stage,body,face,eyes,skirt;
+        float closeness;
         Camera eye;
         Material material;
         RenderTexture target;
@@ -175,9 +247,19 @@ namespace ThreeDragons.UI
             return go.transform;
         }
 
-        public void Build(bool dance)
+        AffinityHearts hearts;
+        int initialScore,finalScore;
+
+        public void Build(bool dance,int before=0,int after=0)
         {
             dancing=dance;
+            closeness=Mathf.Clamp01(before/100f);
+            if(before!=after){
+                initialScore=before;
+                finalScore=after;
+                hearts=new AffinityHearts((RectTransform)transform,0);
+                hearts.Row.localScale=V.one*1.6f;
+            }
             stage=new GameObject("Moon pavilion").transform;
             stage.position=new V(0,-500,0);
             material=new Material(Resources.Load<Shader>("TavernEvening"));
@@ -198,7 +280,10 @@ namespace ThreeDragons.UI
             Part("Banquet",room).localPosition=new V(0,dance?.58f:.90f,-1.11f);
             body=Part("Coat",room);
             face=Part("Face",body);
-            face.localPosition=V.up*.49f;
+            face.localPosition=V.up*.525f;
+            face.localScale=V.one*.84f;
+            eyes=Part("Eyes",face);
+            eyes.localPosition=V.up*.147f;
             skirt=Part("Skirt",body);
             for(int i=0;i<2;i++){
                 upper[i]=Part("Upper",body);
@@ -229,20 +314,35 @@ namespace ThreeDragons.UI
             // Rotate the entire set around the viewing point, leaving the lens fixed.
             room.localPosition=room.localRotation*new V(0,-1.54f,dancing?4.2f:3.2f);
             float spin=Mathf.SmoothStep(0,1,(t-1.8f)/1.46f)+Mathf.SmoothStep(0,1,(t-4.15f)/1.5f);
-            body.localPosition=dancing?new V(.46f*Mathf.Sin(beat*.7f),1.01f+.035f*Mathf.Cos(beat*2),0):
-                new V(.12f,.974f+.024f*Mathf.Sin(beat),0);
-            body.localRotation=Quaternion.Euler(0,dancing?360*spin+24*Mathf.Sin(beat):6, dancing?8*Mathf.Sin(beat):0);
-            face.localRotation=Quaternion.Euler(dancing?-5:6-17*sip,8*Mathf.Sin(beat),-6*Mathf.Cos(beat));
-            skirt.localRotation=Quaternion.Euler(0,-18*Mathf.Sin(beat),dancing?-6*Mathf.Sin(beat):0);
+            float sway=Mathf.Sin(beat*.7f);
+            float look=Mathf.SmoothStep(0,1,(t-2.85f)/.72f);
+            float lean=look*(.035f+.095f*closeness);
+            float finale=dancing?Mathf.SmoothStep(0,1,(t-5.4f)/.74f):0;
+            float turn=dancing?360*spin+25*sway-42*finale:8-11*look;
+            body.localPosition=dancing?new V(.36f*sway,1.01f+.028f*Mathf.Cos(beat*2),-(.18f+.21f*closeness)*look):
+                new V(.10f-.08f*look,.982f+.012f*Mathf.Sin(beat),-lean);
+            body.localRotation=Quaternion.Euler(dancing?-3*sway:-4*up-lean*48,turn,dancing?8*sway:-3*look);
+            face.localRotation=Quaternion.Euler(dancing?4*Mathf.Sin(beat):5+9*sip,
+                dancing?Mathf.Lerp(-19*sway+12*Mathf.Sin(beat*1.4f),45-25*sway,finale):-turn+10*sip,
+                dancing?-8*Mathf.Cos(beat)-closeness*6*finale:3*up+(6+5*closeness)*look);
+            float blink=Mathf.Clamp01(Mathf.Abs(Mathf.Repeat(t+.65f,2.24f)-1.12f)/.096f);
+            eyes.localScale=new V(1,Mathf.Lerp(.11f,1-.4f*sip,blink),1);
+            skirt.localRotation=Quaternion.Euler(0,-19*Mathf.Sin(beat-.45f),dancing?-11*sway:0);
+            float flare=dancing?1+.21f*Mathf.Abs(Mathf.Sin(spin*Mathf.PI)):1;
+            skirt.localScale=new V(flare,1,flare);
             for(int i=0;i<2;i++){
                 int s=i*2-1;
                 float wave=beat+s*1.2f;
                 V shoulder=new V(s*.19f,.35f,0);
                 V hand=new V(s*(.57f+.095f*Mathf.Cos(wave)),.38f+.49f*Mathf.Sin(wave),-.21f);
-                if(!dancing){
+                if(dancing){
+                    var pose=i==0?new V(-.25f,.83f,.02f):new V(.27f,.08f,-.11f);
+                    hand=V.Lerp(hand,pose,finale);
+                }else{
                     hand=new V(s*.32f,.012f,-.39f);
                     if(i==0)hand=V.Lerp(hand,new V(-.265f,.39f,-.56f),up);
-                    hand=V.Lerp(hand,i==0?new V(-.018f,.43f,-.235f):hand,sip);
+                    else hand=V.Lerp(hand,new V(.117f,.516f,-.118f),look*(.7f+.3f*closeness));
+                    hand=V.Lerp(hand,i==0?new V(-.025f,.442f,-.204f):hand,sip);
                 }
                 V elbow=(shoulder+hand)*.5f+new V(s*.076f,-.119f,.045f);
                 Link(upper[i],shoulder,elbow);
@@ -253,7 +353,8 @@ namespace ThreeDragons.UI
                     for(int j=0;j<14;j++){
                         var ribbon=ribbons[i,j];
                         ribbon.localPosition=tail;
-                        ribbon.localRotation=Quaternion.Euler(0,0,s*(37+50*Mathf.Sin(wave-j*.34f)));
+                        float lag=wave-j*.34f;
+                        ribbon.localRotation=Quaternion.Euler(16*Mathf.Sin(lag),-18*sway,s*(40+52*Mathf.Sin(lag)));
                         tail+=ribbon.localRotation*V.down*.068f;
                     }
                 }else{
@@ -261,6 +362,13 @@ namespace ThreeDragons.UI
                         V.Lerp(new V(.4f,.91f,-1.32f),new V(.006f,1.297f,-.71f),up*(1-sip));
                     cups[i].localRotation=Quaternion.Euler(i==0?27*sip:0,0,s*up*(1-sip)*8);
                 }
+            }
+            if(hearts!=null){
+                var rect=((RectTransform)transform).rect;
+                V head=eye.WorldToViewportPoint(face.position+V.up*.58f);
+                hearts.Row.anchoredPosition=new Vector2((head.x-.5f)*rect.width,
+                    Mathf.Min(rect.height*.5f-22,(head.y-.5f)*rect.height));
+                hearts.Change(initialScore,finalScore,t);
             }
             eye.Render();
         }
@@ -271,7 +379,7 @@ namespace ThreeDragons.UI
         void OnDestroy()
         {
             if(eye)eye.targetTexture=null;
-            if(stage)Destroy(stage.gameObject);
+            if(stage){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}
             foreach(var mesh in meshes.Values)Destroy(mesh);
             if(material)Destroy(material);
             if(target){target.Release();Destroy(target);}

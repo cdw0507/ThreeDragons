@@ -12,11 +12,12 @@ namespace ThreeDragons.UI
         TavernStaffMember staff;
         Action closed;
         Button yes,no;
-        Text details;
+        Text details,subtitle;
         Func<bool> pay;
         bool accept,finished,owner;
         TavernPerformance performance;
         float elapsed;
+        int before,after;
         int opened;
         static readonly Color Gold=new Color(1,.75f,.29f);
         static readonly Color Lacquer=new Color(.21f,.055f,.04f);
@@ -55,19 +56,30 @@ namespace ThreeDragons.UI
             view.owner=account.Owned && account.Owner==id;
             view.closed=onClose;
             view.opened=Time.frameCount;
-            view.DrawPrompt();
             int score=account.Bond(id).Score(member);
+            view.DrawPrompt(score);
             int price=view.owner?0:TavernAccount.VisitPrice(member);
             view.details=Caption(view.card,(member.Role=="dancer"?"공연 ":"건배 ")+(price==0?"무료":price+"금")+" · 기력 +"+(member.Role=="dancer"?100:50)+" · 친밀도 "+score+" → "+Math.Min(100,score+TavernAccount.VisitGain),17,Gold,120,-109,440);
             view.pay=()=>{
+                view.before=account.Bond(id).Score(member);
                 if(!account.Visit(state,id,member))return false;
+                view.after=account.Bond(id).Score(member);
                 refresh();
                 return true;
             };
             return view;
         }
 
-        void DrawPrompt()
+        string Invitation(int score)
+        {
+            bool dance=staff.Role=="dancer";
+            string address=owner?"주인님, ":"";
+            if(score<30)return address+(dance?"달빛 아래 한 곡 올려도 될까요?":"오늘의 행운에 잔을 들까요?");
+            if(score<70)return address+(dance?"오늘은 조금 더 가까이서 봐 주세요.":"옆자리를 비워 뒀어요. 한잔하실래요?");
+            return address+(dance?"오늘 밤은 제게서 눈을 떼지 마세요.":"오늘은 술보다 그대가 더 기다려졌어요.");
+        }
+
+        void DrawPrompt(int score)
         {
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(null);
             card=Panel(root,"Invitation",Gold,0,-56,768,286);
@@ -82,7 +94,7 @@ namespace ThreeDragons.UI
             Caption(card,staff.RoleName+"  ·  "+staff.Name,20,Gold,120,96,427);
             Panel(card,"Tail",Paper,-98,37,23,23).localRotation=Quaternion.Euler(0,0,45);
             var bubble=Panel(card,"Bubble",Paper,122,32,440,82);
-            Caption(bubble,owner?(staff.Role=="dancer"?"주인님, 춤 한 곡 보시겠어요?":"주인님, 함께 건배하실까요?"):"조금 쉬었다 해요~오빠앙♥",owner?22:27,Lacquer,0,0,428);
+            Caption(bubble,Invitation(score),20,Lacquer,0,0,420);
             yes=Choice("Yes",20,true);
             no=Choice("No",228,false);
             arrow=Panel(card,"Arrow",Color.clear,0,0,18,22);
@@ -144,9 +156,9 @@ namespace ThreeDragons.UI
             Place(surface.transform,0,0,1000,562);
             surface.GetComponent<RawImage>().raycastTarget=false;
             performance=surface.AddComponent<TavernPerformance>();
-            performance.Build(staff.Role=="dancer");
+            performance.Build(staff.Role=="dancer",before,after);
             var strip=Panel(frame,"Title",new Color(.08f,.025f,.03f,.86f),0,-251,1000,60);
-            Caption(strip,staff.RoleName+" "+staff.Name+(staff.Role=="dancer"?"  ·  달빛 아래 춤사위":"  ·  함께 건배"),21,Gold,0,0,560);
+            subtitle=Caption(strip,staff.RoleName+" "+staff.Name+(staff.Role=="dancer"?"  ·  달빛 아래 춤사위":"  ·  함께 건배"),21,Gold,0,0,560);
             var skip=UiFactory.CreateButton(strip,"Return","돌아가기",16,Lacquer,Close);
             Place(skip.transform,419,0,130,38);
             opened=Time.frameCount;
@@ -156,7 +168,16 @@ namespace ThreeDragons.UI
         {
             elapsed+=seconds;
             if(elapsed>=performance.Duration)Close();
-            else performance.Sample(elapsed);
+            else{
+                performance.Sample(elapsed);
+                bool dance=staff.Role=="dancer";
+                if(before>=30 && elapsed>=(dance?4.8f:2.78f)){
+                    string line=before>=70
+                        ? (dance?"이 춤의 끝은 그대만 보세요.":"이 잔을 비워도… 조금 더 머물러 줘요.")
+                        : (dance?"다음 곡도 함께해 주실 거죠?":"오늘은 시간이 참 빨리 가네요.");
+                    subtitle.text="“"+(owner?"주인님, ":"")+line+"”";
+                }
+            }
         }
 
         void Update()
