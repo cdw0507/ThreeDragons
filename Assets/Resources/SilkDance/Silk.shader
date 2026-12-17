@@ -14,11 +14,10 @@ Shader "ThreeDragons/SilkDance"
                 o.pos=UnityObjectToClipPos(i.vertex);
                 o.uv=i.texcoord;
                 half3 n=normalize(UnityObjectToWorldNormal(i.normal));
-                half3 v=normalize(WorldSpaceViewDir(i.vertex));
                 half3 key=normalize(half3(-.48,.64,-.69));
                 half rim=saturate(dot(n,normalize(half3(.72,.38,.6))));
-                o.light=half3(.59,.51,.52)+half3(.60,.55,.47)*saturate(dot(n,key)*.84+.16);
-                o.sheen=half3(.46,.24,.11)*rim*rim+half3(.12,.09,.07)*pow(saturate(dot(n,normalize(key+v))),34);
+                o.light=half3(.66,.59,.58)+half3(.50,.46,.41)*saturate(dot(n,key)*.84+.16);
+                o.sheen=half3(.24,.14,.08)*rim*rim;
                 return o;
             }
             fixed4 frag(Out i):SV_Target {

@@ -264,7 +264,7 @@ namespace ThreeDragons.UI
             eye.cullingMask=1<<30;
             eye.clearFlags=CameraClearFlags.SolidColor;
             eye.backgroundColor=new Color(.05f,.03f,.08f);
-            eye.nearClipPlane=.15f;
+            eye.nearClipPlane=dance?.6f:.15f;
             eye.farClipPlane=15;
             eye.fieldOfView=dance?33:29;
             eye.targetTexture=target=new RenderTexture(1120,630,24);
@@ -306,13 +306,15 @@ namespace ThreeDragons.UI
         public void Sample(float t)
         {
             if(t<next)return;
-            next=t+1f/30;
+            next=Mathf.Max(next+1f/30,t);
             if(dancing){
                 float finish=Mathf.SmoothStep(0,1,(t-5.12f)/1.12f);
-                float focus=Mathf.SmoothStep(0,1,(t-3.82f)/2.38f);
+                float focus=Mathf.SmoothStep(0,1,(t-3.65f)/2.6f);
                 var set=dancer.Root.parent;
-                set.localRotation=Quaternion.Euler(-6+focus*5,0,0);
-                set.localPosition=set.localRotation*new V(0,-1.42f-.06f*focus,4.22f-focus*(2.08f+.26f*closeness));
+                // Keep the set at a constant depth and zoom through the lens.
+                eye.fieldOfView=Mathf.Lerp(33f,23f-1.5f*closeness,focus);
+                set.localRotation=Quaternion.Euler(-6+focus*3,0,0);
+                set.localPosition=set.localRotation*new V(0,-1.42f,4.22f);
                 dancer.Pose(t,finish,closeness);
                 Draw(dancer.Head.position+V.up*.4f,t);
                 return;

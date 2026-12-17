@@ -217,6 +217,33 @@ public static class TavernSlotChecks
         }
     }
 
+    static void CheckLowArms()
+    {
+        var stage=new GameObject("Dance pose test");
+        var silk=new Material(Resources.Load<Shader>("SilkDance/Silk"));
+        try{
+            foreach(bool close in new[]{true,false}){
+                var dancer=new TavernDancer(stage.transform,close,silk);
+                var bones=dancer.Root.GetComponentsInChildren<Transform>();
+                foreach(string side in new[]{"A","B"}){
+                    var arm=Array.Find(bones,b=>b.name=="Arm"+side);
+                    var elbow=Array.Find(bones,b=>b.name=="Elbow"+side);
+                    var hand=Array.Find(bones,b=>b.name=="Wrist"+side);
+                    for(int frame=0;frame<=192;frame++){
+                        float t=frame/30f;
+                        dancer.Pose(t,close?Mathf.SmoothStep(0,1,(t-5.12f)/1.12f):0,1);
+                        Check(elbow.position.y<arm.position.y-.06f,"low elbow "+side+" at "+frame);
+                        Check(hand.position.y<arm.position.y+.06f,"low wrist "+side+" at "+frame);
+                    }
+                }
+                UnityEngine.Object.DestroyImmediate(dancer.Root.gameObject);
+            }
+        }finally{
+            UnityEngine.Object.DestroyImmediate(stage);
+            UnityEngine.Object.DestroyImmediate(silk);
+        }
+    }
+
     static void CheckSignatureItems()
     {
         var state=DistrictChecks.Fixture();
@@ -524,6 +551,7 @@ public static class TavernSlotChecks
             Check(Mathf.Approximately(Window("SpinControl","Duration",stat),.9f+.012f*stat),"intelligence window");
             Check(Mathf.Approximately(Window("BattleScreenView","DuelWindow",stat),.2f+.002f*stat),"might window");
         }
+        CheckLowArms();
         CheckSignatureItems();
         CheckOrdersAndRaids();
         CheckBanner();
