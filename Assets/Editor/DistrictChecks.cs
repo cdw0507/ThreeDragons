@@ -31,6 +31,7 @@ public static class DistrictChecks
         string owner=s.PlayerFactionId;
         s.Factions[owner].Gold-=123;
         CityAccounts.Sync(s,owner);
+        CheckFacilityShifts();
         CheckTreasury();
         CheckGrain();
         CheckCampaigns();
@@ -78,6 +79,72 @@ public static class DistrictChecks
         readonly int roll;
         public MissionRoll(int value):base(12){roll=value;}
         public override int Next(int maxValue)=>maxValue==100?roll:base.Next(maxValue);
+    }
+
+    public static void CheckFacilityShifts()
+    {
+        var s=Fixture();
+        var city=CityAccounts.Capital(s,s.PlayerFactionId);
+        var ruler=s.PlayerFaction.RulerOfficerId;
+        var staff=s.OfficersIn(city.Id).Where(o=>o.id!=ruler && s.OfficerFaction.TryGetValue(o.id,out var f) &&
+            f==s.PlayerFactionId).Take(5).Select(o=>o.id).ToArray();
+        Check(staff.Length==5,"shift staff");
+        foreach(var id in staff){
+            s.OfficerPersonalGold[id]=100;
+            s.OfficerStamina[id]=100;
+        }
+        OfficerLife.RecordExpense(s,ruler,30);
+        Check(!s.VenueSpending.ContainsKey(ruler),"player controls spending");
+        Check(OfficerLife.BuyBook(s,staff[0])!=null && s.VenueSpending[staff[0]]>=25,"book spending");
+        OfficerLife.RecordExpense(s,staff[1],30);
+        OfficerLife.RecordExpense(s,staff[1],-20);
+        OfficerLife.RecordExpense(s,staff[2],10);
+        s.OfficerPersonalGold[staff[2]]=30;
+        OfficerLife.RecordExpense(s,staff[3],25);
+        OfficerLife.RecordExpense(s,staff[4],50);
+        s.OfficerStamina[staff[4]]=49;
+        s=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        city=s.Cities[city.Id];
+        var applicants=OfficerLife.ShiftApplicants(s);
+        Check(applicants.Count==4 && !applicants.Contains(staff[1]) && applicants[0]==staff[2],"shift threshold");
+        Check(OfficerLife.ShiftApplicants(s).Count==0,"spending consumed");
+        city.Cultivation=city.Commerce=50;city.Training=50;city.Security=100;
+        city.StoredGold=300;
+        int gold=staff.Sum(id=>s.PersonalGoldOf(id));
+        OfficerLife.WorkShifts(s,applicants);
+        Check(city.Cultivation>=52 && city.Commerce>=52 && city.Training>=52 && s.FacilityShifts.All(x=>x.gain<=3),"three shifts");
+        Check(staff.Sum(id=>s.PersonalGoldOf(id))-gold==45 && city.StoredGold==255 && s.PlayerFaction.Gold==255,"paid from city");
+        Check(s.FacilityShifts.Count==3 && s.FacilityShifts.All(x=>EconomyUnits.StaminaOf(s,x.officer)==50) &&
+            EconomyUnits.StaminaOf(s,staff[4])==49,"stamina");
+        s=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        Check(s.FacilityShifts.Count==3 && s.VenueSpending.Count==0,"save shifts");
+        city=s.Cities[city.Id];
+        city.StoredGold=14;
+        OfficerLife.WorkShifts(s,applicants);
+        Check(s.FacilityShifts.Count==0 && city.StoredGold==14,"empty treasury");
+        city.StoredGold=100;city.Training=city.Commerce=city.Cultivation=100;
+        OfficerLife.WorkShifts(s,applicants);
+        Check(s.FacilityShifts.Count==0 && city.StoredGold==100,"max facilities");
+        city.Security=99;
+        OfficerLife.WorkShifts(s,applicants);
+        Check(city.Security==100 && city.StoredGold==85 && s.FacilityShifts.Single().site==ShiftSite.Wall,
+            "one wall patrol and capped security");
+        s=SaveGame.Restore(s.Data,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveGame.Capture(s))));
+        Check(s.FacilityShifts.Single().site==ShiftSite.Wall && s.Cities[city.Id].Security==100,"saved patrol");
+        city=s.Cities[city.Id];
+        Check(city.Training==100 && city.Commerce==100 && city.Cultivation==100,"saved full facilities");
+        city.Security=50;city.StoredGold=100;
+        foreach(var id in staff)s.OfficerStamina[id]=100;
+        OfficerLife.WorkShifts(s,staff.ToList());
+        Check(s.FacilityShifts.Count==4 && s.FacilityShifts.Select(x=>x.post).Distinct().Count()==4 && city.StoredGold==40 && city.Security>=58 && city.Security<=62,
+            "wall staffing limit and wages");
+        foreach(var shift in s.FacilityShifts){
+            var o=s.Data.OfficerById[shift.officer];
+            int score=(s.EffectiveStat(o,"leadership")+s.EffectiveMight(o))/2;
+            Check(shift.site==ShiftSite.Wall && shift.gain==(score>=85?3:2),"wall skill bonus");
+        }
+        Check(staff.Count(id=>EconomyUnits.StaminaOf(s,id)==100)==1,"extra applicants remain idle");
+        Debug.Log("Facility shifts OK");
     }
 
     static void CheckScenarioService()
@@ -497,6 +564,34 @@ public static class DistrictChecks
             Check(overlay.GetValue(screen)==null,"cancel exit");
             Back();Back();
             Check(overlay.GetValue(screen)==null,"back cancels exit");
+            foreach(int sites in new[]{0,2,4}){
+                var game=Fixture();
+                var target=game.Cities.Values.First(c=>c.OwnerFactionId!=game.PlayerFactionId && c.OwnerFactionId!="Neutral");
+                var spy=game.BestSpyOfficer(game.PlayerFactionId);
+                int gold=game.PlayerFaction.Gold;
+                string result=null;
+                var mission=LuoyangView.Open(panel,game,target,spy,null,msg=>result=msg);
+                var model=(TavernDancer)type.GetField("playerModel",flags).GetValue(mission);
+                Check(model!=null && model.Outfit==TavernDancer.ForOfficer(game,spy),"spy skin");
+                var root=mission.transform.parent;
+                var list=root.Find("SpyChecklist");
+                Check(list && list.GetComponentsInChildren<UnityEngine.UI.Button>().Length==5,"spy list");
+                foreach(var cone in (Transform[])type.GetField("cones",flags).GetValue(mission))
+                    cone.position+=Vector3.up*100;
+                void Travel(int i){
+                    list.Find("Survey"+i).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                    for(int j=0;j<500;j++)type.GetMethod("Tick",flags).Invoke(mission,new object[]{.05f});
+                    type.GetMethod("RefreshOverlay",flags).Invoke(mission,null);
+                }
+                for(int k=0;k<sites;k++)Travel(k);
+                string pct=(sites*25)+"%";
+                Check(list.Find("Completion").GetComponent<UnityEngine.UI.Text>().text.Contains(pct),"spy completion "+pct);
+                if(sites==4)Travel(4);
+                root.Find("BackButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                Check(result!=null && result.Contains(pct) && result.Contains(sites==4?"100%":" 0%"),"spy outcome "+result);
+                Check(game.PlayerFaction.Gold==gold-(sites==0?0:GameState.SpyMissionCost),"spy charge");
+                Check(game.DistrictReports.Count==(sites==4?1:0),"spy retained reports");
+            }
             Debug.Log("Entrance and exit checks OK");
         } finally { Object.DestroyImmediate(host); }
     }
@@ -558,6 +653,8 @@ public static class DistrictChecks
             c=s.Cities[c.Id];
             var map=host.AddComponent<MapView>().Build(panel,s.Data);
             map.SetGameState(s,null);
+            var forts=map.GetComponentsInChildren<MapFort>(true);
+            Check(forts.Length==s.Cities.Count && forts.Select(f=>f.color).Distinct().Count()>3,"map forts and faction colours");
             var home=s.CitiesOf(id).First();
             void Click(string key)=>map.transform.Find("MapRoot/City_"+key).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
             var plane=(RectTransform)map.transform.Find("MapRoot");

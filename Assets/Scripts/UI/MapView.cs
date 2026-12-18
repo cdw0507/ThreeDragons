@@ -172,9 +172,7 @@ namespace ThreeDragons.UI
             {
                 CityState cs;
                 if (_state.Cities.TryGetValue(kv.Key, out cs))
-                    kv.Value.color = Color.Lerp(
-                        MapColor(DisplayedOwner(cs)),
-                        Color.white, 0.38f);
+                    kv.Value.color = MapColor(DisplayedOwner(cs));
             }
             // 수도 표시: 시나리오 세력 수도만 ★
             HashSet<string> capitals = new HashSet<string>();
@@ -555,11 +553,11 @@ namespace ThreeDragons.UI
                 case "LiuYu": rgb=0xc06ad7; break;
                 case "GongsunDu": case "GongsunKang": rgb=0x29466b; break;
                 case "KongRong": rgb=0xe26499; break;
-                case "TaoQian": rgb=0x24c7b6; break;
+                case "TaoQian": rgb=0x02bbff; break;
                 case "YuanShu": rgb=0xff8622; break;
                 case "Wu": case "SunJian": case "SunCe": case "SunQuan": rgb=0xf03816; break;
                 case "LiuBiao": rgb=0x7731c6; break;
-                case "LiuYan": case "LiuZhang": rgb=0x008777; break;
+                case "LiuYan": case "LiuZhang": rgb=0x007564; break;
                 case "MaTeng": rgb=0xb36325; break;
                 case "ShiXie": rgb=0x00a8d4; break;
                 case "ZhangLu": rgb=0xc9518b; break;
@@ -751,7 +749,7 @@ namespace ThreeDragons.UI
             hl.pivot = new Vector2(0.5f, 0.5f);
             hl.sizeDelta = new Vector2(46f, 46f);
             Image hlImg = hlGo.AddComponent<Image>();
-            hlImg.sprite = DotSprite();
+            hlImg.sprite = RingSprite();
             hlImg.color = new Color(1f, 0.85f, 0.3f, 0.45f);
             hlImg.raycastTarget = false;
             hlGo.SetActive(false);
@@ -862,7 +860,7 @@ namespace ThreeDragons.UI
             LayoutCityLabels();
             foreach(var caravan in _caravanMarks.Values)
                 if(caravan.Go) caravan.Go.SetActive(_zoom>=1.05f);
-            _dotScale = Mathf.Clamp(.62f/_fit,.42f,1.15f)*Mathf.Clamp(_zoom/_fit,.72f,1.15f);
+            _dotScale = Mathf.Clamp(.62f/_fit,.42f,1.15f)*Mathf.Clamp(_zoom/_fit,.72f,1.55f);
             foreach (RectTransform rt in _zoomScaled)
                 if (rt != null)
                     rt.localScale = Vector3.one * _dotScale;
@@ -1029,7 +1027,7 @@ namespace ThreeDragons.UI
                 if (c == null || string.IsNullOrEmpty(c.id) ||
                     !_cityPos.ContainsKey(c.id)) continue;
                 float size = 8f + c.importance * 4f; // 중요도 2~5 → 16~28
-                float iconSize = size + (c.importance >= 4 ? 5f : 1f);
+                float iconSize = size + (c.importance >= 4 ? 11f : 8f);
                 // 어두운 테두리 링 (배경 위에서도 점이 보이게)
                 GameObject ringGo = new GameObject("CityRing_" + c.id,
                     typeof(RectTransform));
@@ -1053,14 +1051,9 @@ namespace ThreeDragons.UI
                 rt.anchoredPosition = _cityPos[c.id];
                 rt.sizeDelta = new Vector2(iconSize, iconSize);
 
-                Image img = go.AddComponent<Image>();
-                // 큰 도시는 성, 작은 도시는 마을 아이콘
-                img.sprite = c.importance >= 4
-                    ? UiTheme.CastleSprite() : UiTheme.TownSprite();
-                img.preserveAspect = true;
-                img.color = c.importance >= 5 ? UiFactory.Accent
-                    : c.importance >= 4 ? new Color(0.9f, 0.85f, 0.7f)
-                    : new Color(0.75f, 0.75f, 0.75f);
+                var img = go.AddComponent<MapFort>();
+                img.importance = c.importance;
+                img.color = new Color32(51,131,145,255);
 
                 _cityDots[c.id] = img;
                 _zoomScaled.Add(rt);
@@ -1118,7 +1111,7 @@ namespace ThreeDragons.UI
                 markRt.anchorMin = markRt.anchorMax = new Vector2(0.5f, 0.5f);
                 markRt.pivot = new Vector2(0.5f, 0.5f);
                 markRt.anchoredPosition = _cityPos[c.id];
-                float markSize = size + 13f;
+                float markSize = iconSize + 6f;
                 markRt.sizeDelta = new Vector2(markSize, markSize);
                 Image markRing = markGo.AddComponent<Image>();
                 markRing.sprite = RingSprite();
@@ -1704,7 +1697,7 @@ namespace ThreeDragons.UI
                         y -= 50;
                     }
                 }
-                // 첩자 미션: 적 도시에서 핀볼 미니게임으로 정보 획득
+                // 적 도시에서 직접 조사하는 첩보 임무
                 if (!isMine && cs.OwnerFactionId != "Neutral")
                 {
                     string spyAbsent;
@@ -1742,28 +1735,8 @@ namespace ThreeDragons.UI
                             RectTransform parent =
                                 transform.parent as RectTransform ??
                                 GetComponent<RectTransform>();
-                            SpyPinballView.Show(parent, _state,
-                                capturedCity, msg =>
-                                {
-                                    RefreshColors();
-                                    if (_onStateChanged != null)
-                                        _onStateChanged();
-                                    ShowCity(capturedCity);
-                                });
-                        });
-                    spyButton.interactable = spy != null &&
-                        _state.PlayerFaction != null &&
-                        _state.PlayerFaction.Gold >=
-                            GameState.SpyMissionCost;
-                    UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
-                        new Vector2(0f, 1f), new Vector2(1f, 1f),
-                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
-                    y -= 50f;
-                    var city3D = UiFactory.CreateButton(panel, "Spy3D",
-                        L.IsEnglish ? "3D infiltration · 300" : "3D 잠입 · 금 300", 17,
-                        new Color(.08f,.36f,.36f), () =>
-                        {
-                            RectTransform parent = transform.parent as RectTransform;
+                            var previous = _state.DistrictReports.FindLast(r => r.Owner == _state.PlayerFactionId &&
+                                r.CityId == cs.Id && r.Turn == _state.TurnCount);
                             if (_cityView) _cityView.CloseView();
                             LuoyangView.Open(parent, _state, cs, spy, null, msg =>
                             {
@@ -1772,12 +1745,17 @@ namespace ThreeDragons.UI
                                 ShowCity(capturedCity);
                                 var report = _state.DistrictReports.FindLast(r => r.Owner == _state.PlayerFactionId &&
                                     r.CityId == cs.Id && r.Turn == _state.TurnCount);
+                                if (report == previous) report = null;
                                 if (!_state.InCustody) DistrictPanel.Show(parent, cs, report ?? new DistrictIntel {Year=_state.Year, Month=_state.Month, Text=""}, msg);
                             });
                         });
-                    city3D.interactable = spyButton.interactable;
-                    UiFactory.SetRect(city3D.GetComponent<RectTransform>(),
-                        new Vector2(0,1), Vector2.one, new Vector2(16,y), new Vector2(-16,44),true);
+                    spyButton.interactable = spy != null &&
+                        _state.PlayerFaction != null &&
+                        _state.PlayerFaction.Gold >=
+                            GameState.SpyMissionCost;
+                    UiFactory.SetRect(spyButton.GetComponent<RectTransform>(),
+                        new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(16f, y), new Vector2(-16f, 44f), true);
                     y -= 50f;
                 }
 

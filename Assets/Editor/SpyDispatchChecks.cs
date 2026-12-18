@@ -104,7 +104,7 @@ public static class SpyDispatchChecks
         var manual=s.BestSpyOfficer("A");
         Check(s.ApplySpyInfiltrationResult("A","B","B2",true,true,true,false,0,false,rng)!=null,
             "manual mission");
-        Check(s.ApplySpyPinballResult("A","B","B1",1000,0,rng)==null &&
+        Check(s.ApplySpyInfiltrationResult("A","B","B1",true,false,false,false,0,false,rng,District.Farm)==null &&
             s.Factions["A"].Gold==9000-GameState.SpyMissionCost,"duplicate mission blocked before charge");
         Check(SpyDispatch.Commander(s,"A1","A",true)==manual,"manual return at muster");
         // Run the real order resolution, including the manual result path.

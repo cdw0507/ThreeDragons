@@ -15,6 +15,7 @@ namespace ThreeDragons.UI
     public sealed partial class LuoyangView : IPointerClickHandler
     {
         const int Gate=0, Office=3, Farm=5, Barracks=7, Market=10, Inn=12, HomeLot=14, Homes=16, School=18;
+        readonly GatePost?[] posts=new GatePost?[24];
         static V Street(float x,float z) => new V(x,.13f,z);
         static V Doorstep(CityFacility facility)=>CityPlan.Halls[(int)facility].Approach;
         static readonly V[] Roads={
@@ -117,7 +118,7 @@ namespace ThreeDragons.UI
                 case 5:return T("자택","Home");
                 case 6:return T("민가","Houses");
                 case 7:return T("서점","Bookshop");
-                default:return T("성문","Gate");
+                default:return T("남문","South gate");
             }
         }
 
@@ -151,6 +152,16 @@ namespace ThreeDragons.UI
         void PreparePeople(Mesh[] meshes, Material costume)
         {
             var officers=state==null?new List<Officer>():state.OfficersIn(city.Id);
+            var jobs=new Dictionary<string,FacilityShift>();
+            if(state!=null && !spy && !spectator){
+                foreach(var shift in state.FacilityShifts)
+                    if(shift.city==city.Id)jobs[shift.officer]=shift;
+                if(jobs.Count>0){
+                    var working=officers.FindAll(o=>jobs.ContainsKey(o.id));
+                    working.AddRange(officers.FindAll(o=>!jobs.ContainsKey(o.id)));
+                    officers=working;
+                }
+            }
             var locals=state==null?new List<CityCommoner>():TaxCaravanSystem.CityCommoners(state,city.Id,20);
             int officerIndex=0, localIndex=0;
             var fan=Own(new Mesh());
@@ -174,13 +185,22 @@ namespace ThreeDragons.UI
                     if(spy) cones[i]=Place("Sight",fan,tint);
                 } else {
                     while(officerIndex<officers.Count && officers[officerIndex]==agent) officerIndex++;
-                    if(i<9 && officerIndex<officers.Count){
+                    if(i<4+Math.Max(5,jobs.Count) && officerIndex<officers.Count){
                         var o=officers[officerIndex++];
                         names[i]=L.Name(o); kind=1;
-                        walkerOfficer=o;
+                        walkerOfficer=streetOfficers[i]=o;
                         outfit=TavernDancer.ForOfficer(state,o);
                         origins[i]=i%2==0?Barracks:Office;
                         ends[i]=i%3==0?HomeLot:Inn;
+                        if(jobs.TryGetValue(o.id,out var shift)){
+                            if(shift.site==ShiftSite.Wall){
+                                posts[i]=shift.post;
+                            }else{
+                                origins[i]=HomeLot;
+                                ends[i]=shift.site==ShiftSite.Farm?Farm:shift.site==ShiftSite.Barracks?Barracks:Market;
+                            }
+                            names[i]+=" · "+shift.Label+" 근무";
+                        }
                     } else {
                         var person=localIndex<locals.Count?locals[localIndex++]:null;
                         residents[i]=person;
@@ -198,11 +218,11 @@ namespace ThreeDragons.UI
                 if(walkerOfficer!=null)marching[i].CarryItem(state,walkerOfficer);
             }
             if(state!=null && !spectator) {
-                pawn=Place("Player",meshes[spy?1:0],costume);
+                pawn=Place("Player",meshes[0],costume);
                 pawn.localPosition=lastPlayer=Roads[here];
                 if(here!=Gate)pawn.localRotation=Quaternion.LookRotation(V.back);
-                if(!spy && agent!=null)playerModel=Equip(pawn,0,TavernDancer.ForOfficer(state,agent));
-                playerModel?.CarryItem(state,agent);
+                if(agent!=null)playerModel=Equip(pawn,0,TavernDancer.ForOfficer(state,agent));
+                if(!spy)playerModel?.CarryItem(state,agent);
                 pawn.localScale=V.one*1.12f;
             }
         }
@@ -216,6 +236,17 @@ namespace ThreeDragons.UI
                 lastPlayer=pawn.localPosition;
             }
             for(int i=0;i<walkers.Length;i++){
+                if(posts[i].HasValue){
+                    var post=posts[i].Value;
+                    float distance=Mathf.PingPong(time*1.5f+i,8)-4;
+                    var point=plan.PatrolPoint(post,distance);
+                    var next=plan.PatrolPoint(post,Mathf.PingPong(time*1.5f+i+.05f,8)-4);
+                    walkers[i].localPosition=point;
+                    if((next-point).sqrMagnitude>.000001f)walkers[i].localRotation=Quaternion.LookRotation(next-point);
+                    marching[i]?.OfficerPose(time,Mathf.Sin(time*8+i));
+                    shadows[i].localPosition=point+new V(.49f,.015f,.34f);
+                    continue;
+                }
                 var path=walks[i];
                 float length=0;
                 for(int j=1;j<path.Count;j++) length+=V.Distance(Roads[path[j]],Roads[path[j-1]]);
@@ -275,6 +306,47 @@ namespace ThreeDragons.UI
                 Key(KeyCode.UpArrow,KeyCode.W)-Key(KeyCode.DownArrow,KeyCode.S)).normalized;
         }
 
+        Text surveyTitle;
+        Text[] surveyRows;
+        void BuildSurvey()
+        {
+            var box=UiFactory.CreatePanel(panel,"SpyChecklist",new Color(.035f,.08f,.11f,.93f));
+            box.anchorMin=box.anchorMax=box.pivot=Vector2.one;
+            box.anchoredPosition=new Vector2(-14,-66);
+            box.sizeDelta=new Vector2(194,266);
+            surveyTitle=UiFactory.CreateText(box,"Completion","",18,UiFactory.Accent,TextAnchor.MiddleCenter);
+            UiFactory.Stretch(surveyTitle.rectTransform);
+            surveyTitle.rectTransform.offsetMin=new Vector2(0,226);
+            surveyRows=new Text[Bits.Length];
+            for(int i=0;i<=Bits.Length;i++){
+                int node=i==Bits.Length?Gate:Stops[i];
+                var b=UiFactory.CreateButton(box,"Survey"+i,i==Bits.Length?T("성문 귀환","Return to gate"):"",16,
+                    i==Bits.Length?new Color(.36f,.23f,.1f):UiFactory.PanelLight,()=>Go(node));
+                var t=(RectTransform)b.transform;
+                t.anchorMin=t.anchorMax=t.pivot=new Vector2(.5f,1);
+                t.sizeDelta=new Vector2(178,41);
+                t.anchoredPosition=new Vector2(0,-40-i*45);
+                if(i<Bits.Length)surveyRows[i]=b.GetComponentInChildren<Text>();
+            }
+        }
+
+        void RefreshSurvey()
+        {
+            int done=Count(found);
+            surveyTitle.text=T("완료율 ","Progress ")+done*100/Bits.Length+"%  ("+done+"/"+Bits.Length+")";
+            for(int i=0;i<Bits.Length;i++){
+                bool recorded=(found&Bits[i])!=0;
+                var row=surveyRows[i];
+                row.color=recorded?new Color(.49f,1,.73f):Color.white;
+                row.text=PlaceName(i)+"   "+(recorded?T("완료","Done"):
+                    surveying==i && progress>0?(int)(progress*100)+"%":T("미조사","Pending"));
+            }
+        }
+
+        readonly Text[] gateSigns=new Text[4];
+        static string GateLabel(int index)=>index==1?T("서문","West gate"):index==2?T("동문","East gate"):
+            index==3?T("북문","North gate"):T("남문","South gate");
+
         void BuildControls()
         {
             for(int i=0;i<Stops.Length;i++){
@@ -295,7 +367,14 @@ namespace ThreeDragons.UI
                 sign.color=new Color(1,.91f,.67f);
                 sign.gameObject.AddComponent<Outline>().effectColor=new Color(.1f,.06f,.02f,.95f);
             }
+            for(int i=1;i<gateSigns.Length;i++){
+                var sign=gateSigns[i]=UiFactory.CreateText(panel,"GateSign",GateLabel(i),14,UiFactory.Accent,TextAnchor.MiddleCenter);
+                sign.rectTransform.sizeDelta=new Vector2(100,34);
+                sign.raycastTarget=false;
+                sign.gameObject.AddComponent<Outline>();
+            }
             if(spectator){RefreshOverlay();return;}
+            if(spy)BuildSurvey();
             stick=CityStick.Create(panel);
             indicator=UiFactory.CreateText(panel,"PlayerName","",17,UiFactory.Accent,TextAnchor.MiddleCenter);
             indicator.text="◆ "+(agent!=null?L.Name(agent):T("방문객","Visitor"));
@@ -352,21 +431,30 @@ namespace ThreeDragons.UI
                 if(t.gameObject.activeSelf!=shown) t.gameObject.SetActive(shown);
                 t.anchoredPosition=p;
             }
+            for(int i=1;i<gateSigns.Length;i++){
+                Vector2 point=ScreenPoint(plan.GateCenter((GatePost)i)+V.up*6);
+                gateSigns[i].rectTransform.anchoredPosition=point;
+                gateSigns[i].enabled=Mathf.Abs(point.x)<panel.rect.width*.5f-50 &&
+                    Mathf.Abs(point.y)<panel.rect.height*.5f-78;
+            }
             if(spectator)return;
             indicator.rectTransform.anchoredPosition=ScreenPoint(pawn.localPosition)+Vector2.down*19;
             int place=Nearby();
             bool arrived=route.Count==0 && place>=0;
             string info=route.Count>0?T("이동 중","Walking"):arrived?PlaceName(place):T("거리","Street");
+            if(arrived && place==8)
+                for(int i=1;i<4;i++)
+                    if((plan.GateCenter((GatePost)i)-pawn.localPosition).sqrMagnitude<4)info=GateLabel(i);
             if(spy) {
-                info+="   "+T("조사 ","Intel ")+Count(found)+"/4   "+T("노출 ","Exposure ")+(int)(exposure*100)+"%";
-                if(progress>0) info+=T("   조사 중 ","   Surveying ")+(int)(progress*100)+"%";
+                RefreshSurvey();
+                info+="   "+T("노출 ","Exposure ")+(int)(exposure*100)+"%";
             } else {
                 for(int i=0;i<walkers.Length;i++)
                     if(walkers[i].gameObject.activeSelf && V.Distance(walkers[i].localPosition,pawn.localPosition)<1.5f){
                         info+="   ·   "+names[i];break;
                     }
             }
-            status.text=info+"   "+(!started && spy?T("구역에 머물면 자동 조사 → 성문 귀환","Stay to survey → Gate"):notice);
+            status.text=info+"   "+(spy && notice==""?T("정문에서 자동 조사 · 성문 밖으로 귀환해야 자료 확보","Survey at doors · Exit via gate to keep intel"):notice);
             action.gameObject.SetActive(!spy || place==8);
             action.interactable=arrived && (!spy || (place==8 && started) ||
                 (place<4 && (found&Bits[place])==0 && progress<=0));
@@ -378,6 +466,7 @@ namespace ThreeDragons.UI
         void Go(int node)
         {
             if(finished || fleeing || spectator || summoned) return;
+            if(spy && !started && node==Gate)return;
             progress=0;notice="";follow=true;started=true;
             int first=freeWalk?ClosestRoad():here;
             freeWalk=false;
@@ -403,6 +492,7 @@ namespace ThreeDragons.UI
             Go(node);
         }
 
+        readonly Officer[] streetOfficers=new Officer[24];
         readonly CityCommoner[] residents=new CityCommoner[24];
         public Action RaidResolved,ManageOffice,OfficeDetails;
         bool raidOpen;
@@ -413,13 +503,17 @@ namespace ThreeDragons.UI
             float best=24;
             for(int i=4;i<residents.Length;i++)
             {
-                if(residents[i]==null || !walkers[i].gameObject.activeSelf)continue;
+                if((residents[i]==null && streetOfficers[i]==null) || !walkers[i].gameObject.activeSelf)continue;
                 var foot=ScreenPoint(walkers[i].localPosition);
                 var head=ScreenPoint(walkers[i].localPosition+V.up*1.7f);
                 float d=Vector2.Distance(point,new Vector2(foot.x,Mathf.Clamp(point.y,foot.y,head.y)));
                 if(d<best){index=i;best=d;}
             }
             if(index<0)return false;
+            if(streetOfficers[index]!=null){
+                ResidenceView.ShowProfile(panel,state,streetOfficers[index]);
+                return true;
+            }
             var person=residents[index];
             var actor=TaxCaravanSystem.RaidActor(state);
             if(actor==null || state.PrisonerOf.ContainsKey(actor.id) || state.DeadOfficers.Contains(actor.id))return false;
@@ -517,13 +611,26 @@ namespace ThreeDragons.UI
         {
             if(finished) return;
             finished=true;
-            if(!spy || !started){CloseView();return;}
-            if(Nearby()!=8 || route.Count>0) { if(!caught) found=District.None; }
-            string msg=state.ApplySpyInfiltrationResult(state.PlayerFactionId,city.OwnerFactionId,city.Id,
-                (found&District.Farm)!=0,(found&District.Market)!=0,(found&District.Office)!=0,
-                caught,0,false,rng,found);
+            if(!spy){CloseView();return;}
+            bool escape=Nearby()==8 && route.Count==0;
+            District secured=caught?found&District.Farm:escape?found:District.None;
+            string msg=T("이동 전 취소 · 비용 없음","Cancelled before moving · No charge");
+            if(started){
+                var submitted=caught?found:secured;
+                msg=state.ApplySpyInfiltrationResult(state.PlayerFactionId,city.OwnerFactionId,city.Id,
+                    (submitted&District.Farm)!=0,(submitted&District.Market)!=0,(submitted&District.Office)!=0,
+                    caught,0,false,rng,submitted);
+                if(msg==null){
+                    secured=District.None;
+                    msg=T("첩보를 수행할 수 없습니다.","Mission unavailable.");
+                }else if(!caught && !escape)
+                    msg=T("중도 이탈 · 성문으로 귀환하지 않아 자료를 잃었습니다.","Left before reaching the gate · Intel lost.");
+            }
+            int n=Count(found), kept=Count(secured);
+            string result=T("조사 성공률 ","Survey success ")+n*100/Bits.Length+"% ("+n+"/"+Bits.Length+")"+
+                T("   ·   정보 확보율 ","   ·   Intel retained ")+kept*100/Bits.Length+"%";
             Destroy(panel.gameObject);
-            complete?.Invoke(msg);
+            complete?.Invoke(result+"\n"+msg);
         }
 
         int ClosestRoad()
@@ -537,6 +644,9 @@ namespace ThreeDragons.UI
         int Nearby()
         {
             V p=pawn.localPosition;
+            if(plan!=null)
+                for(int i=0;i<4;i++)
+                    if((plan.GateCenter((GatePost)i)-p).sqrMagnitude<4)return 8;
             int door=Entrance(p);
             if(door>=0)return door;
             for(int j=0;j<Stops.Length;j++){

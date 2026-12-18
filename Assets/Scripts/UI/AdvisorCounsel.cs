@@ -937,8 +937,6 @@ namespace ThreeDragons.UI
             return advice;
         }
 
-        /// <summary>첩보: 안전 베팅 기준 발각 여부 예측.
-        /// 베팅하면 예측은 무효가 됩니다(실행 판정에서 폐기).</summary>
         public static CounselAdvice Spy(GameState state, string cityId,
             string targetFactionId, out string absentNote)
         {
@@ -948,76 +946,18 @@ namespace ThreeDragons.UI
                 string.IsNullOrEmpty(targetFactionId)) return advice;
             Officer executor = state.BestSpyOfficer(
                 state.PlayerFactionId);
-            int intel = executor != null
-                ? state.EffectiveIntelligence(executor) : 40;
-            int detectChance = GameState.SpyDetectChance(intel, 0, 1);
-            // 수동 임무 성공(정보 획득) 예상: 실행 지력과 대상 치안 기반
-            CityState targetCity = null;
-            if (!string.IsNullOrEmpty(cityId))
-                state.Cities.TryGetValue(cityId, out targetCity);
-            int security = targetCity != null ? targetCity.Security : 50;
-            int successChance = Math.Max(5, Math.Min(95,
-                35 + intel / 2 - security / 4));
-            int autoChance = (int)SpyDispatch.SuccessPercent(intel);
-            advice.Text = state.FactionName(targetFactionId) +
-                " 첩자 임무 예상 성공확률 약 " +
-                Estimate(state, advice, successChance,
-                    "spy_ok_" + targetFactionId) +
-                "%, 발각 위험(안전 기준) 약 " +
-                Estimate(state, advice, detectChance,
-                    "spy_detect_" + targetFactionId) +
-                "%입니다. 같은 지력의 자동 첩보 1회 성공확률은 발각 판정 전 약 " +
-                Estimate(state, advice, autoChance, "spy_auto") +
-                "%입니다.";
-            // 잠입 자동 예상: 전체 위험율=(100-지력)%(무력
-            // 소폭 보너스, 치안·수도 보정). 지력 90 수도
-            // 기준 위험 약 10%, 전부 성공하면 정보 4단계.
-            int might = executor != null
-                ? state.EffectiveMight(executor) : 50;
-            FactionState targetFaction;
-            bool capital = targetCity != null &&
-                state.Factions.TryGetValue(targetFactionId,
-                    out targetFaction) &&
-                targetFaction.Def != null &&
-                targetFaction.Def.capital_city_id == cityId;
-            int danger = (int)Math.Round(GameState
-                .AutoInfiltrationDanger01(intel, might,
-                    security, capital) * 100);
-            bool hasHorse = executor != null &&
-                OfficerLife.HasHorse(state, executor.id);
-            int capture = (int)Math.Round(GameState
-                .AutoInfiltrationCapture01(might,
-                    security, capital, hasHorse) * 100);
-            int prisoner = (int)Math.Round(
-                danger * capture / 100.0);
-            advice.Text += " 잠입 자동 위험율 약 " +
-                Estimate(state, advice, danger,
-                    "spy_inf_danger_" + targetFactionId) +
-                "%입니다 (전부 성공하면 정보 4단계). " +
-                "발각되면 무력 기준 포로 확률 약 " +
-                Estimate(state, advice, capture,
-                    "spy_inf_capture_" + targetFactionId) +
-                "%, 전체 포로 확률 약 " + prisoner +
-                "%입니다. " +
-                (hasHorse
-                    ? "명마를 소지해 무조건 안 잡히고 도망이 보장되며"
-                    : "무력이 높으면 실패해도 도망치기 쉽고") +
-                (intel >= 75 && might >= 75
-                    ? ", 지력·무력이 모두 높아 안 걸리는 이득과" +
-                      " 걸려도 안 잡히는 이득이 중첩됩니다."
-                    : intel >= 100
-                        ? ", 지력 100이라 아무도 의심하지 않습니다."
-                        : ".");
-            advice.Text += Predict(state, advice,
-                GameState.SpyOutcomeKey(state.TurnCount,
-                    targetFactionId), detectChance,
-                "첩자가 발각될 것입니다.",
-                "첩자가 발각되지 않을 것입니다.");
+            if (executor == null || !state.Cities.TryGetValue(cityId, out var target)) return advice;
+            int capture = (int)Math.Round(100 * GameState.AutoInfiltrationCapture01(
+                state.ManualStat(executor,"might"), target.Security, DistrictIntel.IsCapital(state,target),
+                OfficerLife.HasHorse(state,executor.id)));
+            advice.Text = L.IsEnglish
+                ? $"Scout four sites and return through the gate. Capture risk if exposed: {capture}%."
+                : $"네 곳을 조사하고 성문으로 돌아오십시오. 발각 시 붙잡힐 확률은 {capture}%입니다.";
             return advice;
         }
 
         /// <summary>첩자 추천 대상: 인접 적 도시 중 치안이 낮고
-        /// 가치가 높은 곳을 골라 성공/발각 예상치를 말합니다.</summary>
+        /// 가치가 높은 곳을 골라 제안합니다.</summary>
         public static CounselAdvice SpyTarget(GameState state,
             out string absentNote)
         {
@@ -1052,22 +992,8 @@ namespace ThreeDragons.UI
                 return advice;
             }
             advice.RecommendedKey = best.Id;
-            Officer executor = state.BestSpyOfficer(
-                state.PlayerFactionId);
-            int intel = executor != null
-                ? state.EffectiveIntelligence(executor) : 40;
-            int successChance = Math.Max(5, Math.Min(95,
-                35 + intel / 2 - best.Security / 4));
-            int detectChance = GameState.SpyDetectChance(intel, 0, 1);
-            advice.Text = "첩자 추천 대상은 " +
-                state.FactionName(best.OwnerFactionId) + "의 " +
-                L.Name(best.Def) + "(치안 " + best.Security +
-                ")입니다. 예상 성공확률 약 " +
-                Estimate(state, advice, successChance,
-                    "spy_ok_" + best.OwnerFactionId) +
-                "%, 발각 위험 약 " +
-                Estimate(state, advice, detectChance,
-                    "spy_detect_" + best.OwnerFactionId) + "%입니다.";
+            advice.Text = state.FactionName(best.OwnerFactionId) + "의 " + L.Name(best.Def) +
+                "(치안 " + best.Security + ")에 첩보를 권합니다. 순찰병의 시야를 피하십시오.";
             return advice;
         }
 

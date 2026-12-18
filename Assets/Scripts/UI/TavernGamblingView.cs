@@ -102,7 +102,10 @@ namespace ThreeDragons.UI
             if(outcome>0)_wins++;
             if(outcome<0)_losses++;
             if(manager!=null)manager.Cash+=(1-outcome)*(long)stake;
-            else _state.AddPersonalGold(_opponent.id,(1-outcome)*stake);
+            else {
+                _state.AddPersonalGold(_opponent.id,(1-outcome)*stake);
+                OfficerLife.RecordExpense(_state,_opponent.id,outcome*stake);
+            }
             return (1+outcome)*stake;
         }
 
@@ -637,7 +640,9 @@ namespace ThreeDragons.UI
                 else if(_opponent!=null)
                 {
                     long other=otherAward;
-                    _state.AddPersonalGold(_opponent.id,(int)Math.Min(other,int.MaxValue-_state.PersonalGoldOf(_opponent.id)));
+                    int paid=(int)Math.Min(other,int.MaxValue-_state.PersonalGoldOf(_opponent.id));
+                    _state.AddPersonalGold(_opponent.id,paid);
+                    OfficerLife.RecordExpense(_state,_opponent.id,stake-paid);
                     if(payout>other)_wins++;
                     if(payout<other)_losses++;
                     _resultText.text+="\n"+L.Name(_opponent)+" 지급 "+other+" · 잔액 "+_state.PersonalGoldOf(_opponent.id)+" · "+

@@ -153,13 +153,10 @@ namespace ThreeDragons.Core
         // 수동 탐색(슬롯머신 미니게임)보다 만남 확률이 낮습니다.
         public const float SearchBase = 0.6f;
         public const float SearchImportanceFactor = 0.1f;
-        // 자동 첩자 구독: 성과 제한. 국경 도시에서만 비용이 나가고
-        // 가끔 기본 정보(1단계 도시 정보)만 얻습니다. 장수 위치·동맹·
-        // 금/쌀 총량은 수동 첩자 미션(핀볼)으로만 얻을 수 있습니다.
         public const float SpyCost = 1.5f; // 국경 도시당 월
         // 자동상업 구독: 성과 제한. 미니게임 없이 상업수치가 자동
         // 상한까지만 유지/상승합니다. 직접 룰렛(지력 계열 도박)은
-        // 상한 95와 큰 자금 득실을 노릴 수 있습니다.
+        // 상한 100과 큰 자금 득실을 노릴 수 있습니다.
         public const float CommerceBase = 0.6f;
         public const float CommerceImportanceFactor = 0.12f;
         // 자동 성과 상한은 담당 장수의 관련 능력치에 비례합니다.
@@ -167,9 +164,10 @@ namespace ThreeDragons.Core
         // 100, 제갈량(정치 95/지력 100)은 96/100, 여포(정치 18/
         // 지력 32)는 34/46입니다. 수동 미니게임 상한은 그대로 높게
         // 유지하고, 경험치는 자동 처리로 거의 오르지 않습니다.
-        public const int CultivationManualCap = 95;
-        public const int CommerceManualCap = 95;
-        public const int TrainingManualCap = 95;
+        public const int CultivationManualCap = 100;
+        public const int CommerceManualCap = 100;
+        public const int TrainingManualCap = 100;
+        public const int SecurityManualCap = 100;
         public const int AutoOfficialScore = 35; // 담당 장수 없을 때 관청 수준
 
         // 자동 항목 종류 (구독 토글 순서와 동일)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using ThreeDragons.Core;
 using V = UnityEngine.Vector3;
 using Random = System.Random;
 
@@ -74,13 +75,32 @@ namespace ThreeDragons.UI
             shops.Add(new V(5,0,-5.8f));shops.Add(new V(15,0,-5.8f));
         }
 
+        public V GateCenter(GatePost post){
+            switch(post){
+                case GatePost.West:return new V(West,0,0);
+                case GatePost.East:return new V(east,0,0);
+                case GatePost.North:return new V(0,0,north);
+                default:return new V(0,0,South);
+            }
+        }
+
+        public V PatrolPoint(GatePost post,float along){
+            V gate=GateCenter(post);
+            V inward=-gate.normalized;
+            return gate+inward*2.45f+V.Cross(V.up,inward)*along+V.up*.13f;
+        }
+
         public bool Clear(V p){
             if(p.x<West-1){
                 if(p.x< -55 || p.z< -10 || p.z>19)return false;
                 if(p.z>2 && p.z<10 && Mathf.Abs(p.x+44)>2 && Mathf.Abs(p.x+44)<9)return false;
             }else if(p.x<West+1.2f){
                 if(Mathf.Abs(p.z)>1.55f)return false;
-            }else if(p.x>east-1 || p.z>north-1.85f || p.z< -36)return false;
+            }else if(p.x>east-1){
+                if(p.x>east+4 || Mathf.Abs(p.z)>1.4f)return false;
+            }else if(p.z>north-1.85f){
+                if(p.z>north+4 || Mathf.Abs(p.x)>1.4f)return false;
+            }else if(p.z< -36)return false;
             if(Mathf.Abs(p.z-South)<1.45f && Mathf.Abs(p.x)>1.45f)return false;
             if(Mathf.Abs(p.x)<6.9f && Mathf.Abs(p.z-13.4f)<3.85f)return false;
             if(Mathf.Abs(Mathf.Abs(p.x)-11)<.48f && p.z>3.55f && p.z<18.3f)return false;
@@ -386,26 +406,36 @@ namespace ThreeDragons.UI
             Box(-37,0,0,17,.06f,3.4f,0xc9ae81);
             Wall(-32,(north+2)/2,.85f,north-2);
             Wall(-32,-12.5f,.85f,21);
-            Wall(east,(north-23)/2,.85f,north+23);
+            Wall(east,(north+2)/2,.85f,north-2);
+            Wall(east,-12.5f,.85f,21);
+            Box(east,0,0,9,.06f,3.4f,0xc9ae81);
+            Box(0,0,north,3.4f,.06f,9,0xc9ae81);
             Wall(-17.8f,-23,28.4f,.85f);
             Wall((east+3.6f)/2,-23,east-3.6f,.85f);
-            foreach(int side in new[]{-1,1})Box(-32,0,side*2.55f,2,3,1.1f,Stone);
-            Hall(-32,0,3,6,Slate,false,3);
+            foreach(var post in new[]{GatePost.South,GatePost.West,GatePost.East,GatePost.North}){
+                int start=vertices.Count;
+                for(int side=-1;side<=1;side+=2)Box(side*2.7f,0,0,1.8f,3.6f,2.6f,Stone);
+                Hall(0,0,7,2.7f,Slate,false,3.6f);
+                var center=plan.GateCenter(post);
+                var rotation=Quaternion.LookRotation(-center);
+                for(int j=start;j<vertices.Count;j++)vertices[j]=center+rotation*vertices[j];
+            }
             for(int i=0;i<2+Mathf.Clamp(commerce/25,0,4);i++) {
                 Box(6+i*1.18f,0,-3,1,.66f,.68f,0xb37842);
                 Box(6+i*1.18f,.65f,-3,1.06f,.06f,.74f,0x80512e);
             }
             foreach(V p in new[]{P(-5,0,-6),P(5,0,-14),P(17,0,-15),P(-17,0,-6),P(16,0,-8),P(-18,0,-17)})
                 Tree(p.x,p.z,4.2f,p.x<0?0xba552a:0x629544);
-            // South gate. Leave the passage through the middle open.
-            for(int s=-1;s<=1;s+=2) Box(3*s,0,-23,2.2f,3.6f,2.6f,Stone);
-            Hall(0,-23,7,2.7f,Slate,false,3.6f);
             for(int i=-5;i<=5+plan.tier;i++) {
+                if(i==0)continue;
                 Box(i*6,0,north,6,4,2.4f,0x958779);
                 for(int j=0;j<5;j++) Box(i*6+j*1.2f-2.4f,4,north-.9f,.78f,.64f,.61f,Stone);
                 if(i%3==0) Hall(i*6,north,4,3,Slate,false,4);
             }
-            for(int i=0;i<64;i++) Tree(R(-52,58),R(north+4,north+21),R(4,9));
+            for(int i=0;i<64;i++){
+                float x=R(-52,58);
+                if(Mathf.Abs(x)>3)Tree(x,R(north+4,north+21),R(4,9));
+            }
             for(int i=0;i<8;i++) {
                 float x=(i%2==0?-1:1)*(4.1f+i/2*2.41f);
                 Box(x,0,3,.19f,2.67f,.19f,Red);

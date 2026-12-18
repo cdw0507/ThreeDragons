@@ -99,7 +99,7 @@ namespace ThreeDragons.UI
             "상단 [내정·병종]에서 정탐/치안/치수/훈련/자동개간/자동탐색/자동첩자/자동상업 구독을 켜고 끌 수 있습니다. " +
             "자동개간을 켜두면 미니게임을 하지 않아도 개간수치가 담당 정치 비례 상한까지 " +
             "매월 유지/상승해 쌀수입이 지켜집니다. 직접 개간을 고르면 팜 미니게임" +
-            "(땅 고르기·씨앗 뿌리기·잡초 뽑기·물 주기)이 열리고, 잘하면 상한 95까지 " +
+            "(땅 고르기·씨앗 뿌리기·잡초 뽑기·물 주기)이 열리고, 잘하면 상한 100까지 " +
             "올라 수확 보너스도 받습니다. 비옥한 땅은 땅 고르기가 적고, 방치해 " +
             "개간수치가 낮아진 땅은 잡초가 무성합니다. 구독을 끄면 개간수치가 " +
             "매월 하락해 수입이 줄어듭니다. " +
@@ -149,7 +149,7 @@ namespace ThreeDragons.UI
             "성 크기(중요도)에 맞고 강·산 같은 지형 모양이 반영됩니다. 도적이 " +
             "길을 따라 성문으로 몰려오면 병사 주둔지·화살탑·감시탑(인접 방어 " +
             "사거리/화력 보너스)을 배치해 막으세요. 피해 없이 막을수록 치안이 " +
-            "크게 오르고(자동 상한은 담당 능력 비례, 수동 최대 95) 성과가 공적으로 쌓입니다. " +
+            "크게 오르고(자동 상한은 담당 능력 비례, 수동 최대 100) 성과가 공적으로 쌓입니다. " +
             "무력이 높을수록 배치 포인트와 방어 화력이 오르고, 능력치가 부족해도 자금으로 배치 포인트와 전체 강화를 살 수 있고, 군주가 직접 수행하면 수도 금으로 낼 수 " +
             "있습니다. 개인돈은 월급·포상·수확 보너스로 쌓이고, 공적 구간마다 " +
             "종사→부장→교위→중랑장→장군→대장군으로 진급해 명령 능력 보너스와 " +
@@ -173,18 +173,12 @@ namespace ThreeDragons.UI
             "확률이 오릅니다. 베팅을 키우거나 추가 플레이를 살 수 있고, 군주가 직접 탐색하면 수도 금으로 걸 수 " +
             "있습니다. 재야 장수는 연고 지역 근처 건물에서 목격될 확률이 높고, " +
             "탐색 명령에서는 그 확률이 더 오릅니다.\n\n" +
-            "■ 정찰과 첩자\n" +
-            "정탐 자동구독으로는 국경 인접 한 칸 도시의 대략적인 정보" +
-            "(병력·치안·훈련·재해)만 알 수 있습니다. 적 장수 위치, 동맹 정보, " +
-            "세력 전체 금/쌀 소유량은 첩자 미션으로만 얻을 수 있습니다. " +
-            "자동 첩자 구독은 성과가 제한되어 가끔 기본 정보만 얻고, 적 도시를 " +
-            "선택해 첩자 미션을 고르면 핀볼 미니게임이 열립니다. 지력이 높을수록 " +
-            "공이 많고 점수 배수가 큽니다. 많이 딸수록 정보 단계가 오릅니다" +
-            "(도시 정보→장수 위치→동맹→금/쌀 총량). 안전/베팅/올인 중 " +
-            "위험도를 고를 수 있는데, 쓸데없이 올인하면 발각 확률이 크게 올라 " +
-            "실행 장수가 포로가 될 수 있습니다. 얻은 정보는 일정 기간 유효하며 " +
-            "[내정·병종]에서 확인할 수 있습니다. AI 세력도 첩자 활동을 해 " +
-            "우리 정보가 샐 수 있습니다.\n\n" +
+            "■ 첩보\n" +
+            "적 도시에서 첩보를 누르면 파견 장수를 직접 조작합니다. 순찰병의 시야를 피하고 " +
+            "목록에서 농지·상점·관청 또는 궁전·병영을 눌러 이동하세요. 정문에 머무르면 " +
+            "한 곳당 25%씩 조사가 완료됩니다. 지력이 높으면 노출이 느려지고 무력이 높으면 " +
+            "붙잡힐 위험이 줄어듭니다. 이동을 시작하면 금 300이 듭니다. 성문으로 돌아와 " +
+            "나가야 정보를 확보합니다. 도중에 뒤로 나가면 조사 자료를 잃습니다.\n\n" +
             "■ 상업 룰렛과 능력치 원칙\n" +
             "상업 발달은 확실한 도박이라 룰렛으로 결정됩니다. 자동상업 구독은 " +
             "상업수치를 담당 지력 비례 상한까지 유지하고, 직접 상업을 고르면 룰렛이 열립니다. " +
@@ -192,18 +186,18 @@ namespace ThreeDragons.UI
             "상업수치와 돈이 크게 오르내립니다. 지력이 높을수록 유리한 칸이 많고 " +
             "배당 배수가 크며, 지력 70 이상이면 다음 칸 미리보기, 90 이상이면 " +
             "한 번 더 돌릴 수 있습니다. 설계 원칙은 이렇습니다: 지력 쪽은 도박 " +
-            "관련(탐색 슬롯, 첩자 핀볼, 상업 룰렛)으로 다 하고, 무력 쪽은 키보드 " +
+            "관련(탐색 슬롯, 상업 룰렛)으로 다 하고, 무력 쪽은 키보드 " +
             "컨트롤과 타이밍 관련(일기토, 후퇴전, 치안 방어)으로 다 합니다.\n\n" +
             "■ 훈련과 미니게임 패스 원칙\n" +
             "도시 패널의 훈련 자동은 담당 통솔 비례 상한(최대 90)까지만 올리고 경험치는 거의 오르지 않습니다. " +
             "훈련 직접을 고르면 부대 지휘 타이밍 미니게임이 열립니다. 흩어진 부대 8개와 충원 부대 2개를 " +
             "진형 신호에 맞춰 같은 표식의 자리와 빈틈에 배치하세요. 빨리 정확히 갖출수록 성과가 좋고 " +
-            "퍼펙트급에서 통솔 경험치가 크게 쌓이며 훈련치는 상한 95까지 오릅니다. 훈련치는 전투력 배율에 " +
+            "퍼펙트급에서 통솔 경험치가 크게 쌓이며 훈련치는 상한 100까지 오릅니다. 훈련치는 전투력 배율에 " +
             "반영되고 매월 자연로그적으로 감쇠합니다. 훈련 직접 (야바위)는 대안으로, 엎어진 잔 세 개 중 " +
             "주사위가 든 잔을 섞인 뒤 맞히는 통솔 훈련입니다. 통솔이 높을수록 잔 이동을 쫓기 쉽고 " +
             "통솔 70/90 이상이면 잔 속을 한 번/두 번 엿볼 수 있으며, 베팅으로 돈을 벌 수도 있습니다(군주는 수도 금 가능).\n" +
             "미니게임은 처음엔 재미있어도 반복하면 질릴 수 있으므로 모든 미니게임(개간/치안/탐색 슬롯/" +
-            "첩자 핀볼/상업 룰렛/훈련/야바위/일기토/후퇴전)에 패스(자동 처리) 선택지가 항상 있습니다. 시작 전에는 " +
+            "상업 룰렛/훈련/야바위/일기토/후퇴전)에 패스(자동 처리) 선택지가 항상 있습니다. 시작 전에는 " +
             "자동 명령으로, 도중에는 자동 성과 수준으로 넘길 수 있어 불이익이 과하지 않습니다. 퍼펙트급 " +
             "경험치와 수동 상한은 직접 플레이의 보상으로만 남습니다.\n\n" +
             "■ 이동 중 이벤트\n" +
@@ -298,7 +292,7 @@ namespace ThreeDragons.UI
             "maintained up to a politics-scaled auto cap every month with no mini-game, " +
             "protecting rice income. Choosing manual cultivation opens a farm " +
             "mini-game (till, sow, weed, water); doing well raises cultivation up " +
-            "to 95 with a harvest bonus. Fertile land needs less tilling, while " +
+            "to 100 with a harvest bonus. Fertile land needs less tilling, while " +
             "neglected land with low cultivation is overgrown with weeds. Turning " +
             "the subscription off lets cultivation fall monthly and cuts income. " +
             "Subscriptions cost gold monthly in proportion to cities, development " +
@@ -332,7 +326,7 @@ namespace ThreeDragons.UI
             "and mountains are reflected. Place soldier posts, arrow towers and " +
             "watchtowers (adjacent range/fire bonus) to stop bandits on the road " +
             "to the gate. Taking no damage raises security far more (auto cap " +
-            "50, manual up to 95) and results accumulate as merit. Even with low " +
+            "50, manual up to 100) and results accumulate as merit. Even with low " +
             "might grants more placement points and firepower; with low " +
             "stats, spend personal gold on placement points and upgrades. " +
             "Personal gold comes from salary, rewards and harvest bonuses; merit " +
@@ -378,20 +372,11 @@ namespace ThreeDragons.UI
             "Spend personal gold on bigger bets or extra plays. Free officers " +
             "are likelier to be sighted near their home region, and search " +
             "raises that chance further.\n\n" +
-            "■ Scouting and Spies\n" +
-            "The scouting subscription only reveals approximate intel on " +
-            "cities adjacent to your border (troops, security, training, " +
-            "disaster damage). Enemy officer locations, alliances and a " +
-            "faction total gold/rice require spy missions. Auto-spy is " +
-            "limited to occasional basic intel; selecting an enemy city " +
-            "and choosing a spy mission opens a pinball mini-game. Higher " +
-            "intelligence means more balls and a bigger score multiplier. " +
-            "Scoring more raises the intel level (city, officer locations, " +
-            "alliances, gold/rice totals). Choose Safe, Bet or All-in: " +
-            "reckless all-in play sharply raises detection risk and the " +
-            "officer may be captured. Intel stays valid for a while and " +
-            "can be checked in [Upkeep & Units]. AI factions also spy, " +
-            "so your intel can leak.\n\n" +
+            "■ Intelligence\n" +
+            "Choose Intelligence in an enemy city. Avoid patrols and tap a site to walk there. " +
+            "Wait by the door to survey it. Each of the four sites counts for 25%. " +
+            "Intelligence slows exposure and might reduces capture risk. Moving commits 300 gold. " +
+            "Exit at the gate to retain intel. Leaving early discards it.\n\n" +
             "■ Commerce Roulette and Stat Principles\n" +
             "Commerce is outright gambling, decided by roulette. Auto-commerce " +
             "keeps commerce up to the cap of 65; manual commerce opens the " +
@@ -400,12 +385,12 @@ namespace ThreeDragons.UI
             "intelligence means more favorable pockets and bigger payouts; " +
             "INT 70+ previews the next pocket and INT 90+ grants an extra spin. " +
             "Design principle: intelligence is all about gambling (search slot, " +
-            "spy pinball, commerce roulette), while might is all about keyboard " +
+            "commerce roulette), while might is all about keyboard " +
             "control and timing (duels, retreat battles, security defense).\n\n" +
             "■ Training and the Mini-game Pass Principle\n" +
             "Auto training in the city panel only raises training to a leadership-based cap (max 90) with almost no EXP. " +
-            "Manual training opens a squad-command timing game: on the formation signal, place 8 scattered squads and 2 reinforcement squads into their matching slots and gaps. Faster and more accurate is better; Perfect grants large Leadership EXP and training can reach 95. Training scales combat power and decays logarithmically each month. Train (shell game) is an alternative: track which of three overturned cups hides the die after shuffling. Higher Leadership makes cups easier to track, Leadership 70/90+ grants one/two peeks, and an optional personal-gold bet can pay out.\n" +
-            "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, spy pinball, commerce roulette, training, shell game, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
+            "Manual training opens a squad-command timing game: on the formation signal, place 8 scattered squads and 2 reinforcement squads into their matching slots and gaps. Faster and more accurate is better; Perfect grants large Leadership EXP and training can reach 100. Training scales combat power and decays logarithmically each month. Train (shell game) is an alternative: track which of three overturned cups hides the die after shuffling. Higher Leadership makes cups easier to track, Leadership 70/90+ grants one/two peeks, and an optional personal-gold bet can pay out.\n" +
+            "Mini-games can get tiresome when repeated, so every mini-game (cultivation, security, search slot, commerce roulette, training, shell game, duels and retreat battles) always offers Pass (auto). Before starting it becomes the auto command; mid-game it resolves at auto-level performance without excessive penalty. Perfect-grade EXP and manual caps remain rewards for playing.\n\n" +
             "■ Travel Events\n" +
             "When officers travel between cities (relocation, visits, free-officer wandering), events may occur based on route and neighboring security. Poor security raises bandit raids on merchant caravans: help for treasure, personal gold, merit and merchant goodwill at injury risk, or pass by. You may also meet Hua Tuo for treatment, stamina and rare longevity, find treasure, befriend a free officer, or invest with a caravan. AI and free officers resolve numerically.\n\n" +
             "■ Tavern Gambling\n" +

@@ -51,7 +51,7 @@ namespace ThreeDragons.UI
             Control("-",1,()=>view.Zoom(1.25f));
             Control(L.IsEnglish?"Turn":"회전",2,()=>{view.yaw+=45;view.dirty=true;});
             Control(L.IsEnglish?"Reset":"원위치",3,view.Home);
-            var label=UiFactory.CreateText(panel,"City",(city==null?T("낙양","Luoyang"):L.Name(city.Def))+(view.spy?T(" · 잠입"," · Infiltration"):""),
+            var label=UiFactory.CreateText(panel,"City",(city==null?T("낙양","Luoyang"):L.Name(city.Def))+(view.spy?T(" · 첩보"," · Intelligence"):""),
                 20,Color.white,TextAnchor.MiddleCenter);
             label.rectTransform.anchorMin=label.rectTransform.anchorMax=new Vector2(.5f,1);
             label.rectTransform.anchoredPosition=new Vector2(0,-33);

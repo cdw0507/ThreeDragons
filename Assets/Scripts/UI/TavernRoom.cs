@@ -22,6 +22,7 @@ namespace ThreeDragons.UI
             public V home;
             public Transform root,cup,food,book;
             public AffinityHearts meter;
+            public Payment payment;
             public float bond,spin,initial,goal,elapsed=3;
             public CanvasGroup bubble;
             public Text reaction;
@@ -205,6 +206,10 @@ namespace ThreeDragons.UI
             }
             TableCount=4+tier*2;
             Spawn(owner);
+            if(hero!=null){
+                hero.hit.GetComponent<CanvasGroup>().blocksRaycasts=true;
+                hero.hit.GetComponent<Button>().onClick.AddListener(()=>{if(!paused())talk(owner);});
+            }
             for(int i=0;i<TableCount;i++){
                 var table=new V(-half+1.65f+i/2*3.02f,0,i%2==0?1.19f:-3.03f);
                 Part("Table",stage,table,g=>g.InnTable());
@@ -294,13 +299,17 @@ namespace ThreeDragons.UI
             if(a.phase==Phase.Playing && a.time>=a.spin+3 && a.time<=7){
                 a.spin=a.time;
                 if(state.SpendPersonalGold(a.person.id,5)){
+                    Paid(a,5);
                     int award=a.slot>=2?(random.Next(2)==0?10:0):(int)TavernGamblingView.Roll(random,5,state.ManualStat(a.person,"intelligence"),grid,rates);
-                    state.AddPersonalGold(a.person.id,Math.Min(award,int.MaxValue-state.PersonalGoldOf(a.person.id)));
+                    int paid=Math.Min(award,int.MaxValue-state.PersonalGoldOf(a.person.id));
+                    state.AddPersonalGold(a.person.id,paid);
+                    OfficerLife.RecordExpense(state,a.person.id,5-paid);
                 }
             }
             if(a.phase==Phase.Playing && a.time>7 && !a.food.gameObject.activeSelf){
                 slots[a.slot]=null;a.slot=-1;a.phase=Phase.Returning;
                 if(waiting.Count>0){
+                    a.payment?.Hide();
                     waiting.Add(a.person);a.person=waiting[0];waiting.RemoveAt(0);Dress(a,visitors.IndexOf(a));
                     a.label.text=L.Name(a.person);a.bond=a.goal=Bond(a);a.elapsed=3;a.meter.Show(a.bond,3);
                 }
@@ -376,7 +385,7 @@ namespace ThreeDragons.UI
                 else if(toast<=0)Guest(a,dt);
                 Hearts(a,dt);
                 Pose(a,dt);
-                a.hit.gameObject.SetActive(a.phase!=Phase.Playing);
+                a.hit.gameObject.SetActive(school || a.phase!=Phase.Playing);
             }
             if(hostess==null)return;
             ServerFrame(attendant,hostess,dt);
@@ -397,8 +406,10 @@ namespace ThreeDragons.UI
             eye.aspect=aspect;eye.orthographicSize=Mathf.Max(4.76f,(half+.18f)/aspect);
             if(browsing){Browse(dt);eye.Render();return;}
             Tick(dt);
-            foreach(var actor in visitors)
+            foreach(var actor in visitors){
                 Tag(actor.hit,actor.root.localPosition+V.up*1.28f);
+                actor.payment?.Draw(actor.hit.anchoredPosition,panel.rect,actor.elapsed<2.45f,!school && actor.phase==Phase.Playing);
+            }
 
             if(hero!=null)Tag(hero.hit,hero.root.localPosition+V.up*2.54f);
             if(school)Tag(shelfSign,Shelf+V.up*1.5f);
@@ -555,6 +566,71 @@ namespace ThreeDragons.UI
         }
 
 
+        // Payments stay visible even while the machine owns the guest's hit area.
+        void Paid(Actor actor,int amount)
+        {
+            if(amount<=0)return;
+            if(actor.payment==null)actor.payment=new Payment(panel);
+            actor.payment.Start(amount);
+        }
+
+        sealed class Payment
+        {
+            readonly RectTransform row;
+            readonly CanvasGroup group;
+            readonly Text amount;
+            readonly Image[] coins=new Image[3];
+            float start;
+            public Payment(RectTransform parent)
+            {
+                row=UiFactory.CreatePanel(parent,"Payment",Color.clear);
+                row.sizeDelta=new Vector2(106,32);
+                group=row.gameObject.AddComponent<CanvasGroup>();
+                group.blocksRaycasts=false;
+                foreach(var i in new[]{0,1,2}){
+                    var coin=UiFactory.CreatePanel(row,"Coin",Color.white);
+                    coin.sizeDelta=Vector2.one*29;
+                    coins[i]=coin.GetComponent<Image>();
+                }
+                var badge=UiFactory.CreateFullPanel(row,"Backing",new Color(.11f,.045f,.02f,.92f));
+                badge.SetAsFirstSibling();
+                amount=UiFactory.CreateText(row,"Debit","",19,new Color(1,.83f,.4f),TextAnchor.MiddleCenter);
+                amount.gameObject.AddComponent<Outline>().effectColor=Color.black;
+                UiFactory.Stretch(amount.rectTransform);
+                amount.rectTransform.offsetMin=new Vector2(29,0);
+            }
+            public void Start(int value)
+            {
+                row.gameObject.SetActive(true);
+                amount.text="-"+value+" 금";
+                int kind=value>=100?2:value>=10?1:0;
+                for(int i=0;i<coins.Length;i++){
+                    coins[i].sprite=MoneyArt.Stack(kind,1);
+                    coins[i].enabled=i<MoneyArt.Count(value,kind);
+                }
+                start=Time.unscaledTime;
+            }
+            public void Hide()=>row.gameObject.SetActive(false);
+            public void Draw(Vector2 origin,Rect bounds,bool hearts,bool machine)
+            {
+                if(!row.gameObject.activeSelf)return;
+                float t=Time.unscaledTime-start;
+                if(t>=2.45f){Hide();return;}
+                group.alpha=AffinityHearts.Opacity(t);
+                float side=origin.x>0?-1:1;
+                float x=Mathf.Clamp(origin.x+side*(hearts?109:machine?0:54),bounds.xMin+55,bounds.xMax-55);
+                float y=Mathf.Clamp(origin.y+(machine?127:91),bounds.yMin+64,bounds.yMax-91);
+                row.anchoredPosition=new Vector2(x,y);
+                for(int i=0;i<coins.Length;i++){
+                    float k=Mathf.SmoothStep(0,1,(t-i*.1f)/.68f);
+                    var coin=coins[i].rectTransform;
+                    coin.anchoredPosition=Vector2.Lerp(origin-row.anchoredPosition,new Vector2(-33,i*5-5),k)
+                        +Vector2.up*(40*k*(1-k)*4);
+                    coin.localScale=new Vector3(k*(.3f+.7f*Mathf.Abs(Mathf.Cos(3*Mathf.PI*k))),k,1);
+                }
+            }
+        }
+
         void Hearts(Actor a,float dt)
         {
             float goal=Bond(a);
@@ -706,7 +782,8 @@ namespace ThreeDragons.UI
                 a.phase=Phase.Playing;a.time=0;
             }
             if(a.phase==Phase.Playing && a.time>1.3f){
-                OfficerLife.BuyBook(state,id);
+                int before=state.PersonalGoldOf(id);
+                if(OfficerLife.BuyBook(state,id)!=null)Paid(a,before-state.PersonalGoldOf(id));
                 a.purchased=true;
                 a.phase=Phase.Returning;
                 a.path.Enqueue(Lane(Shelf));a.path.Enqueue(Lane(side));a.path.Enqueue(side);a.path.Enqueue(a.Chair);

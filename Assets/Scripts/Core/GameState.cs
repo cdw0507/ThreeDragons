@@ -31,7 +31,7 @@ namespace ThreeDragons.Core
         public bool AutoTraining = true;
         public bool AutoCultivation = true; // 자동개간: 켜면 미니게임 없이 개간수치 유지/상승
         public bool AutoSearch = true; // 자동탐색: 켜면 수치로 재야 장수 목격/발견 확률 유지
-        public bool AutoSpy = true; // 자동 첩자: 성과 제한(기본 정보만), 수동 핀볼이 상위 정보
+        public bool AutoSpy = true; // 자동 첩자: 성과 제한(기본 정보만), 직접 첩보는 구역별 조사
         public bool AutoCommerce = true; // 자동상업: 상한은 담당 지력 비례, 수동 룰렛이 상위 성과
         // 병종 투자 비율 (목표)과 유지비 부족 시 다운그레이드된 실제 구성
         public string UnitPreset = "balanced";
@@ -88,10 +88,10 @@ namespace ThreeDragons.Core
         // 플레이어가 직접 지정한 명령별 담당 장수 id (비면 자동 최적 배치)
         public string[] CommandOfficerIds =
             { "", "", "", "", "", "", "" };
-        public int Security = 50; // 치안 0~100 (자동 상한 담당 능력 비례, 수동 90)
-        public float Training = 50f; // 훈련 35~95 (자동 상한 담당 통솔 비례 최대90, 수동 95)
+        public int Security = 50; // 치안 0~100 (자동 상한 담당 능력 비례, 수동 100)
+        public float Training = 50f; // 훈련 35~100 (자동 상한 담당 통솔 비례 최대90, 수동 100)
         public int WaterDamage; // 재해 피해도 0~100 (수입 감소, 치수로 복구)
-        public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 담당 정치 비례/수동 95)
+        public int Cultivation = 55; // 개간수치 0~100 (쌀수입 반영, 자동 상한 담당 정치 비례/수동 100)
         public int Commerce = 50; // 상업수치 0~100 (수입 반영, 자동 상한 담당 지력 비례/수동 룰렛 95)
         // 플레이어 지정 자동 담당관 id (비어 있으면 항목별 최고 장수 자동 선정)
         public string AutoOfficerId = "";
@@ -109,9 +109,9 @@ namespace ThreeDragons.Core
         public int MonthlyIncome { get { return Def.importance * 80 + Development; } }
         // 민심 보정 수입: 민심 70에서 1.0배, 100에서 약 1.27배, 30에서 약 0.64배
         // 개간수치(쌀수입): 50에서 1.0배, 65에서 1.03배,
-        // 수동 미니게임 상한 95에서 1.09배, 방치해 20까지 떨어지면 0.94배
+        // 수동 미니게임 상한 100에서 1.09배, 방치해 20까지 떨어지면 0.94배
         // 상업수치: 50에서 1.0배, 65에서 약 1.045배,
-        // 수동 룰렛 상한 95에서 약 1.135배, 도박 실패로 20까지
+        // 수동 룰렛 상한 100에서 약 1.135배, 도박 실패로 20까지
         // 떨어지면 0.91배 (개간보다 변동성이 큰 확실한 도박)
         // 재해 피해도만큼 수입 감소 (피해 100이면 절반)
         public int EffectiveIncome
@@ -281,6 +281,8 @@ namespace ThreeDragons.Core
         // 소장 책 권수: 문관이 녹봉으로 사 모읍니다. 고유능력치가
         // 아니라 직접 미니게임에서만 실효 능력치 보너스로 작용하고
         // 자동 처리에는 아무 효과가 없습니다.
+        public readonly Dictionary<string,int> VenueSpending = new Dictionary<string,int>();
+        public readonly List<FacilityShift> FacilityShifts = new List<FacilityShift>();
         public Dictionary<string,int> LastReading = new Dictionary<string,int>();
         public Dictionary<string, Dictionary<int,int>> BookPrices = new Dictionary<string, Dictionary<int,int>>();
         public Dictionary<string, int> OfficerBooks =
@@ -494,17 +496,6 @@ namespace ThreeDragons.Core
             if (FreeOfficers().Count == 0) return 0;
             return Math.Max(0, Math.Min(100, 30 + stat / 3 +
                 (eff != null ? eff.search_bonus : 0)));
-        }
-
-        /// <summary>첩자 발각 확률(%). 실행 판정과 동일식.</summary>
-        public static int SpyDetectChance(int executorIntel, int betTier,
-            int level)
-        {
-            int detectChance = betTier >= 2 ? 45
-                : betTier == 1 ? 14 : 4;
-            detectChance -= executorIntel / 4;
-            if (level >= 3) detectChance += 6;
-            return Math.Max(2, Math.Min(70, detectChance));
         }
 
         /// <summary>첩자 잠입 자동(패스) 전체 위험율 0~1.
@@ -6179,7 +6170,7 @@ namespace ThreeDragons.Core
                     cs.Troops = Math.Min(cap, cs.Troops + gain);
                     cs.Morale = Math.Max(5, cs.Morale - 3);
                     // 수동 훈련 상한 90 (자동 상한은 담당 통솔 비례)
-                    cs.Training = Math.Min(90f, cs.Training + 6f);
+                    cs.Training = Math.Min(EconomyUnits.TrainingManualCap, cs.Training + 6f);
                     msg = L.F("log_cmd_conscript", L.Name(cs.Def), who,
                         cs.Troops);
                     break;
@@ -6189,13 +6180,13 @@ namespace ThreeDragons.Core
                     // 자동 개간 명령: 미니게임 없이 처리되며 상한은
                     // 실행 장수 정치에 비례합니다(정치 100이면 100).
                     // 구독 자동개간이 켜져 있으면 굳이 명령을 쓰지 않아도
-                    // 매월 유지/상승합니다. 직접 미니게임은 상한 95+수확 보너스.
+                    // 매월 유지/상승합니다. 직접 미니게임은 상한 100+수확 보너스.
                     int gain = 4 + stat / 15 +
                         (execEff != null ? execEff.develop_bonus / 2 : 0);
                     int cultivateCap = (int)Math.Round(
                         EconomyUnits.AutoCapForScore(stat,
                             EconomyUnits.AutoCultivationKind));
-                    cs.Cultivation = Math.Min(cultivateCap,
+                    cs.Cultivation = Math.Min(Math.Max(cs.Cultivation,cultivateCap),
                         cs.Cultivation + gain);
                     cs.Morale = Math.Min(100, cs.Morale + 1);
                     msg = L.F("log_cmd_cultivate", L.Name(cs.Def), who,
@@ -6207,7 +6198,7 @@ namespace ThreeDragons.Core
                     // 자동 상업 명령: 도박 없이 수치만, 상한은
                     // 실행 장수 지력에 비례합니다(지력 100이면 100).
                     // 자동상업 구독이 켜져 있으면 매월 유지/상승하고,
-                    // 직접 룰렛은 상한 95와 큰 자금 득실을 노립니다.
+                    // 직접 룰렛은 상한 100와 큰 자금 득실을 노립니다.
                     // 지력이 높을수록 상승폭이 크고 하락 위험이 줄어듭니다.
                     int gain = 2 + stat / 18 + rng.Next(5) - 2;
                     if (stat >= 80) gain += 2;
@@ -6215,7 +6206,7 @@ namespace ThreeDragons.Core
                         EconomyUnits.AutoCapForScore(stat,
                             EconomyUnits.AutoCommerceKind));
                     cs.Commerce = Math.Max(10, Math.Min(
-                        commerceCap, cs.Commerce + gain));
+                        Math.Max(cs.Commerce,commerceCap), cs.Commerce + gain));
                     if (executor != null)
                         AddExp(executor.id, "intelligence", 1);
                     msg = L.F("log_cmd_commerce", L.Name(cs.Def), who,
@@ -6227,11 +6218,11 @@ namespace ThreeDragons.Core
                     int gain = 8 + stat / 10 +
                         (execEff != null ? execEff.pacify_bonus : 0);
                     cs.Morale = Math.Min(100, cs.Morale + gain);
-                    // 수동 치안 상한 90 (자동 상한은 담당 능력 비례).
+                    // 수동 치안 상한 100 (자동 상한은 담당 능력 비례).
                     // 무력 높은 장수일수록 치안 상승폭이 큽니다.
                     int securityGain = 12 + (executor != null
                         ? EffectiveMight(executor) / 12 : 0);
-                    cs.Security = Math.Min(90, cs.Security + securityGain);
+                    cs.Security = Math.Min(EconomyUnits.SecurityManualCap, cs.Security + securityGain);
                     msg = L.F("log_cmd_pacify", L.Name(cs.Def), who,
                         cs.Morale);
                     break;
@@ -6240,11 +6231,11 @@ namespace ThreeDragons.Core
                 {
                     // 자동 훈련 명령: 미니게임 없이 담당 통솔 비례
                     // 자동 상한(최대 90)까지만 오르고 경험치는 +1뿐.
-                    // 직접 훈련 미니게임은 상한 95와 등급 경험치를 노립니다.
+                    // 직접 훈련 미니게임은 상한 100와 등급 경험치를 노립니다.
                     float beforeTraining = cs.Training;
                     float trainCap = EconomyUnits.AutoCapForScore(stat,
                         EconomyUnits.AutoTrainingKind);
-                    cs.Training = Math.Min(trainCap, cs.Training +
+                    cs.Training = Math.Min(Math.Max(cs.Training,trainCap), cs.Training +
                         3f + stat / 20f);
                     if (executor != null)
                         AddExp(executor.id, "leadership", 1);
@@ -6326,7 +6317,7 @@ namespace ThreeDragons.Core
         /// 훈련 미니게임 결과 적용. 부대 지휘 타이밍 게임에서 빨리
         /// 정확히 진형을 갖출수록 score가 높습니다. 자동훈련 구독/
         /// 자동 명령은 담당 통솔 비례 상한(최대 90)만 유지하고
-        /// 경험치가 거의 오르지 않지만, 수동 훈련은 상한 95까지
+        /// 경험치가 거의 오르지 않지만, 수동 훈련은 상한 100까지
         /// 오르고 퍼펙트급에서 통솔 경험치가 크게 쌓입니다.
         /// 비용·도시 명령 턴·장수 기력은 자동 명령과 같은 규칙입니다.
         /// </summary>
@@ -6392,7 +6383,7 @@ namespace ThreeDragons.Core
 
         /// <summary>
         /// 개간 미니게임(팜류) 결과 적용. score01은 작업 완료율+시간 보너스
-        /// 0~1. 자동개간 구독/자동 명령과 달리 상한 95까지 오르고
+        /// 0~1. 자동개간 구독/자동 명령과 달리 상한 100까지 오르고
         /// 수확 보너스 자금이 들어옵니다. 비용·도시 명령 턴·장수 기력은
         /// 자동 명령과 같은 규칙으로 소모합니다. 실패하면 null.
         /// </summary>
@@ -6590,7 +6581,7 @@ namespace ThreeDragons.Core
             if (score >= 0.9f) moraleLoss--;
             cs.Morale = Math.Max(5, cs.Morale -
                 Math.Max(1, moraleLoss));
-            cs.Training = Math.Min(90f, cs.Training + 6f);
+            cs.Training = Math.Min(EconomyUnits.TrainingManualCap, cs.Training + 6f);
             if (executor != null)
             {
                 MissionMerit(executor.id, CityCommand.Conscript, (int)Math.Round(score * 30f));
@@ -6612,7 +6603,7 @@ namespace ThreeDragons.Core
         /// 화면에서 반영). score01은 순이익/베팅 기반 성과 0~1,
         /// factionNet/personalNet은 베팅 정산 순액(양수면 획득,
         /// 음수면 손실)입니다. 자동상업 구독/자동 명령과 달리
-        /// 상한 95까지 오를 수 있지만 크게 잃으면 상업수치가
+        /// 상한 100까지 오를 수 있지만 크게 잃으면 상업수치가
         /// 떨어집니다. 비용·명령 턴·기력은 자동 명령과 같은 규칙.
         /// </summary>
         public string ApplyCommerceRouletteResult(string factionId,
@@ -6680,7 +6671,7 @@ namespace ThreeDragons.Core
         /// <summary>
         /// 치안 타워디펜스 결과 적용. score01은 방어 성과, damage01은
         /// 도시 피해 비율입니다. 피해 없이 막으면 치안이 크게 오르고
-        /// 자동 상한(담당 능력 비례)과 민심 명령 상한(90)을 넘어 95까지 갑니다.
+        /// 직접 치안 방어로 최대 100까지 올릴 수 있습니다.
         /// 피해가 크면 상승폭이 줄거나 하락합니다. 성과는 공적으로
         /// 누적되어 진급으로 이어집니다. 비용·명령 턴·기력은 민심
         /// 명령과 같은 규칙입니다. 개인돈 지출은 미니게임 안에서
@@ -6723,7 +6714,7 @@ namespace ThreeDragons.Core
             int before = cs.Security;
             int gain = (int)Math.Round(-6f + score * 34f - damage * 20f);
             gain = Math.Max(-8, Math.Min(34, gain));
-            cs.Security = Math.Max(5, Math.Min(95, cs.Security + gain));
+            cs.Security = Math.Max(5, Math.Min(EconomyUnits.SecurityManualCap, cs.Security + gain));
             cs.Morale = Math.Min(100, cs.Morale +
                 (damage <= 0.01f ? 4 : damage > 0.5f ? -3 : 1));
             int meritGain = 0;
@@ -7022,135 +7013,7 @@ namespace ThreeDragons.Core
             return "intel_level_" + Math.Max(1, Math.Min(4, level));
         }
 
-        /// <summary>
-        /// 수동 첩자 미션(핀볼) 결과 적용. points가 클수록 높은 단계
-        /// 정보를 얻습니다(도시→장수 위치→동맹→금/쌀). betTier:
-        /// 0 안전 / 1 베팅 / 2 올인. 올인일수록 발각 확률이 크게
-        /// 오르고, 발각되면 실행 장수가 포로가 됩니다(군주는 제외,
-        /// 대신 충성·기력 패널티). 성과 등급에 따라 공적과 지력
-        /// 경험치가 쌓입니다.
-        /// </summary>
-        public string ApplySpyPinballResult(string factionId,
-            string targetFactionId, string cityId, int points,
-            int betTier, System.Random rng)
-        {
-            if (rng == null) rng = new System.Random();
-            FactionState f;
-            if (string.IsNullOrEmpty(factionId) ||
-                string.IsNullOrEmpty(targetFactionId) ||
-                factionId == targetFactionId ||
-                !Factions.TryGetValue(factionId, out f) || !f.Alive)
-                return null;
-            if (f.Gold < SpyMissionCost || SpyDispatch.Assigned(this, factionId, targetFactionId)) return null;
-            Officer executor = BestSpyOfficer(factionId);
-            if (executor == null) return null; // 전원 행동 완료
-            if (!SpyDispatch.ManualReturn(this, executor, factionId, targetFactionId, cityId)) return null;
-            f.Gold -= SpyMissionCost;
-            string who = executor != null ? L.Name(executor)
-                : L.Get("executor_official");
-            int intel = executor != null
-                ? EffectiveIntelligence(executor) : 40;
-            if (executor != null)
-            {
-                OfficerLastActiveTurn[executor.id] = TurnCount;
-                EconomyUnits.SpendStamina(this, executor,
-                    EconomyUnits.CommandStaminaCost, rng);
-            }
-            float score = Math.Max(0f, Math.Min(1f, points / 3500f));
-            int level = points >= 3000 ? 4
-                : points >= 1800 ? 3
-                : points >= 900 ? 2
-                : points >= 300 ? 1 : 0;
-            // 발각 판정: 올인일수록, 점수가 낮을수록 위험. 지력이 높으면 회피.
-            int detectChance = SpyDetectChance(intel, betTier, level);
-            string spyKey = SpyOutcomeKey(TurnCount, targetFactionId);
-            bool caught;
-            if (betTier == 0)
-                caught = ConsumeOutcome(spyKey, detectChance, rng);
-            else
-            {
-                // 베팅하면 자문 예측(안전 기준)은 무효
-                DiscardPreRolled(spyKey);
-                caught = rng.Next(100) < detectChance;
-            }
-            string msg;
-            if (caught)
-            {
-                AddRelation(factionId, targetFactionId, -15);
-                if (executor != null && f.RulerOfficerId != executor.id)
-                {
-                    SpyTrips.RemoveAll(t => t.OfficerId == executor.id);
-                    OfficerFaction.Remove(executor.id);
-                    OfficerCity.Remove(executor.id);
-                    PrisonerOf[executor.id] = targetFactionId;
-                    PrisonerOrigin[executor.id] = factionId;
-                    PrisonerCity[executor.id] =
-                        PrisonCityFor(targetFactionId);
-                    PrisonerSinceTurn[executor.id] = TurnCount;
-                    PrisonerReleaseTurn[executor.id] = -1;
-                    MarriageSystem.TryQueueCaptureEvent(this,
-                        targetFactionId, executor.id, factionId,
-                        "prisoner", rng);
-                    if (targetFactionId == PlayerFactionId)
-                        PendingPrisoners.Add(executor.id);
-                    else DecidePrisonerAi(executor.id, rng);
-                    msg = L.F("log_spy_caught_prisoner", who,
-                        FactionName(targetFactionId), points);
-                }
-                else
-                {
-                    if (executor != null)
-                    {
-                        AddLoyalty(executor.id, -8);
-                        OfficerStamina[executor.id] = Math.Max(0,
-                            EconomyUnits.StaminaOf(this, executor.id) - 30);
-                    }
-                    msg = L.F("log_spy_caught", who,
-                        FactionName(targetFactionId), points);
-                }
-                // 발각돼도 낮은 단계 정보는 들고 돌아올 수 있습니다.
-                if (level >= 2) level = 1;
-                if (level >= 1)
-                    GrantIntel(factionId, targetFactionId, cityId, level);
-                AddLog(msg);
-                if (factionId == PlayerFactionId ||
-                    targetFactionId == PlayerFactionId)
-                    Alerts.Add(msg);
-                return msg;
-            }
-            if (level <= 0)
-            {
-                msg = L.F("log_spy_none", who,
-                    FactionName(targetFactionId), points);
-                AddLog(msg);
-                return msg;
-            }
-            GrantIntel(factionId, targetFactionId, cityId, level);
-            if (executor != null)
-            {
-                MissionMerit(executor.id, null, level * 12 +
-                    (int)Math.Round(score * 20f));
-                AddGradeExp(executor.id, "intelligence", score);
-                AddLoyalty(executor.id, 1);
-            }
-            msg = L.F("log_spy_success", who,
-                FactionName(targetFactionId), points,
-                L.Get(IntelLevelKey(level)));
-            AddLog(msg);
-            if (factionId == PlayerFactionId) Alerts.Add(msg);
-            return msg;
-        }
-
-        /// <summary>
-        /// 수동 첩자 잠입 액션 결과 적용. 농지→상가→관청(궁전)
-        /// 순차 조사 완료 여부로 정보 단계가 정해집니다
-        /// (농지=1단계, +상가=2단계, +관청=3단계,
-        /// 전부 완료+탈출=4단계 모든 정보). caught=true(그물에
-        /// 잡힘)면 실행 장수가 포로가 됩니다(군주는 제외, 대신
-        /// 충성·기력 패널티). autoPass면 자동 잠입 결과로,
-        /// 상한 없이 순차 조사 완료분이 반영되고 발각 시
-        /// 무력 기반 포로/도망 판정 결과가 caught로 넘어옵니다.
-        /// </summary>
+        // 직접 첩보는 조사한 구역을 전달한다. 기존 순차 조사 호출도 지원한다.
         public string ApplySpyInfiltrationResult(string factionId,
             string targetFactionId, string cityId, bool farmDone,
             bool marketDone, bool officeDone, bool caught,

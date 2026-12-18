@@ -384,6 +384,8 @@ namespace ThreeDragons.Core
         public List<SaveRelation> pair_grudge_last_encounter =
             new List<SaveRelation>();
         // v37: 소장 책 권수 (구버전은 빈 값 기본)
+        public List<SaveRelation> venue_spending = new List<SaveRelation>();
+        public List<FacilityShift> facility_shifts = new List<FacilityShift>();
         public List<SaveRelation> last_reading = new List<SaveRelation>();
         public List<SaveBook> book_prices = new List<SaveBook>();
         public List<SaveRelation> officer_books =
@@ -925,6 +927,9 @@ namespace ThreeDragons.Core
                      state.PairGrudgeLastEncounterTurn)
                 d.pair_grudge_last_encounter.Add(new SaveRelation
                     { pair = kv.Key, value = kv.Value });
+            foreach(var entry in state.VenueSpending)
+                d.venue_spending.Add(new SaveRelation{pair=entry.Key,value=entry.Value});
+            d.facility_shifts.AddRange(state.FacilityShifts);
             foreach(var entry in state.LastReading)
                 if(entry.Value==state.TurnCount)d.last_reading.Add(new SaveRelation{pair=entry.Key,value=entry.Value});
             foreach(var owner in state.BookPrices)
@@ -1317,7 +1322,7 @@ namespace ThreeDragons.Core
                     {
                         cs.Security = Math.Max(0, Math.Min(100, sc.security));
                         cs.Training = sc.training > 0f
-                            ? Math.Max(35f, Math.Min(90f, sc.training))
+                            ? Math.Max(35f, Math.Min(EconomyUnits.TrainingManualCap, sc.training))
                             : 50f;
                         cs.WaterDamage =
                             Math.Max(0, Math.Min(100, sc.water_damage));
@@ -1543,6 +1548,12 @@ namespace ThreeDragons.Core
                             !string.IsNullOrEmpty(sr.pair))
                             state.PairGrudgeLastEncounterTurn[sr.pair] =
                                 sr.value;
+                state.VenueSpending.Clear();
+                if(d.venue_spending!=null)foreach(var entry in d.venue_spending)
+                    if(entry!=null && !string.IsNullOrEmpty(entry.pair))state.VenueSpending[entry.pair]=entry.value;
+                state.FacilityShifts.Clear();
+                if(d.facility_shifts!=null)foreach(var shift in d.facility_shifts)
+                    if(shift!=null && !string.IsNullOrEmpty(shift.officer))state.FacilityShifts.Add(shift);
                 state.LastReading.Clear();
                 if(d.last_reading!=null)foreach(var entry in d.last_reading)
                     if(entry!=null && !string.IsNullOrEmpty(entry.pair))state.LastReading[entry.pair]=entry.value;

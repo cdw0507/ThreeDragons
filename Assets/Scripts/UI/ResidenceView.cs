@@ -726,8 +726,105 @@ namespace ThreeDragons.UI
             RealFx.PopIn(rt, index * 0.05f, 0.38f);
         }
 
+        internal static void ShowProfile(RectTransform parent,GameState state,Officer officer)
+        {
+            var overlay=UiFactory.CreateFullPanel(parent,"Choices",new Color(0,0,0,.64f));
+            UiFactory.CreateBackButton(overlay,()=>Destroy(overlay.gameObject));
+            Profile(overlay,state,officer,0);
+        }
+
+        internal static void Profile(RectTransform parent,GameState state,Officer officer,float offset)
+        {
+            string id=officer.id;
+            var card=UiFactory.CreatePanel(parent,"OfficerProfile",new Color(.105f,.075f,.054f,.99f));
+            card.sizeDelta=new Vector2(392,510);
+            card.localScale=Vector3.one*Mathf.Clamp((parent.rect.height-120)/510,.6f,1);
+            card.anchoredPosition=Vector2.right*offset;
+            var header=UiFactory.CreateText(card,"Purse",L.Name(officer)+"   ·   소지금  "+
+                state.PersonalGoldOf(id).ToString("N0")+" 금",21,UiFactory.Accent,TextAnchor.MiddleCenter);
+            header.rectTransform.sizeDelta=new Vector2(374,48);
+            header.rectTransform.anchoredPosition=Vector2.up*228;
+            var content=UiFactory.CreateScrollList(card,"Inventory");
+            var frame=(RectTransform)content.parent.parent;
+            UiFactory.Stretch(frame);
+            frame.offsetMin=new Vector2(9,10);frame.offsetMax=new Vector2(-9,-54);
+
+            RectTransform Row(string value,bool heading=false,bool face=false){
+                var row=UiFactory.CreatePanel(content,"Entry",heading?new Color(.26f,.16f,.09f):new Color(.13f,.16f,.21f));
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight=face?82:39;
+                var text=UiFactory.CreateText(row,"Name",value,18,heading?UiFactory.Accent:UiFactory.TextMain,TextAnchor.MiddleLeft);
+                UiFactory.Stretch(text.rectTransform);
+                text.rectTransform.offsetMin=new Vector2(face?96:18,0);
+                text.rectTransform.offsetMax=new Vector2(-12,0);
+                text.resizeTextForBestFit=true;text.resizeTextMinSize=13;text.resizeTextMaxSize=18;
+                return row;
+            }
+            var shift=state.FacilityShifts.Find(x=>x.officer==id);
+            if(shift!=null && state.Cities.TryGetValue(shift.city,out var site)){
+                Row("이번 달 근무 · "+L.Name(site.Def),true);
+                Row($"{shift.Label} +{shift.gain:0.##}    금 +{OfficerLife.ShiftPay}    기력 -{EconomyUnits.CommandStaminaCost}");
+            }
+            var items=OfficerLife.ItemsOf(state,id);
+            Row("명품   "+items.Count,true);
+            foreach(var item in items)Row(item.Name);
+            if(items.Count==0)Row("보유한 명품 없음");
+            var family=Row("가족",true);
+            int count=0;
+            var listed=new HashSet<string>{id};
+            void Relative(string role,string name,string key,Member member=null){
+                bool known=!string.IsNullOrEmpty(key);
+                if(known && !listed.Add(key))return;
+                if(known && !state.Data.OfficerById.ContainsKey(key))known=false;
+                if(known)name=L.Name(state.Data.OfficerById[key]);
+                if(string.IsNullOrEmpty(name))return;
+                count++;
+                var row=Row(role+"   ·   "+name,false,known || member!=null);
+                if(!known && member==null)return;
+                var face=known?OfficerPortraits.Create(row,state.Data.OfficerById[key],72).Rect:Portrait(row,member,72,state);
+                face.anchorMin=face.anchorMax=new Vector2(0,.5f);
+                face.pivot=Vector2.one*.5f;
+                face.anchoredPosition=Vector2.right*44;
+                face.sizeDelta=Vector2.one*72;
+            }
+            foreach(var spouse in MarriageSystem.SpousesOf(state,id)){
+                string name=MarriageSystem.SpouseDisplayName(state,spouse);
+                Relative(MarriageSystem.RankName(spouse.Rank),name,spouse.SpouseOfficerId,new Member{
+                    Spouse=spouse,Name=name,Kind=MemberKind.Primary,
+                    Key="spouse|"+StableMemberId(spouse.SpouseOfficerId,name,spouse.SinceTurn,spouse.FaceSeed)});
+            }
+            foreach(var spouse in state.OfficerSpouses)
+            {
+                if(spouse==null)continue;
+                if(spouse.SpouseOfficerId==id)Relative("배우자","",spouse.HolderOfficerId);
+                if(spouse.OriginOfficerId==id && spouse.Kind=="daughter" && spouse.HolderOfficerId!=id)
+                    Relative("딸",MarriageSystem.SpouseDisplayName(state,spouse),spouse.SpouseOfficerId);
+            }
+            foreach(var child in state.OfficerChildren){
+                if(child==null)continue;
+                if(child.OfficerId==id){
+                    Relative("부친","",child.FatherOfficerId);
+                    Relative("모친",L.IsEnglish?child.MotherNameEn:child.MotherNameKo,child.MotherOfficerId);
+                }
+                if(child.FatherOfficerId!=id && child.MotherOfficerId!=id)continue;
+                string name=MarriageSystem.ChildDisplayName(child);
+                Relative(child.Gender=="female"?"딸":"아들",name,child.OfficerId,new Member{
+                    Child=child,Name=name,Kind=MemberKind.Child,
+                    Key="child|"+StableMemberId(child.OfficerId,name,child.BirthTurn,child.Potential)});
+            }
+            foreach(var relation in MarriageSystem.InLawRelationsOf(state,id))
+                Relative("사돈","",relation.OfficerAId==id?relation.OfficerBId:relation.OfficerAId);
+            if(!MarriageSystem.IsFemaleOfficer(id) && MarriageSystem.HasAdultDaughter(state,officer) &&
+                !state.OfficerChildren.Exists(x=>x!=null && x.FatherOfficerId==id && x.Gender=="female"))
+                Relative("딸",MarriageSystem.DaughterDisplayName(state,officer),
+                    MarriageSystem.FamousSpouseFor(id,"daughter")?.SpouseOfficerId);
+            family.GetComponentInChildren<Text>().text="가족   "+count;
+            if(count==0)Row("등록된 가족 없음");
+        }
+
         private RectTransform CreatePortrait(Transform parent,
-            Member member, float size)
+            Member member, float size) => Portrait(parent,member,size,_state);
+
+        static RectTransform Portrait(Transform parent,Member member,float size,GameState _state)
         {
             if (member.Servant!=null && !string.IsNullOrEmpty(member.Servant.OfficerId) &&
                 _state.Data.OfficerById.TryGetValue(member.Servant.OfficerId,out Officer former))

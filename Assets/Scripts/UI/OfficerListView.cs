@@ -312,6 +312,14 @@ namespace ThreeDragons.UI
             prt.pivot = new Vector2(0f, 1f);
             prt.anchoredPosition = new Vector2(16f, -16f);
 
+            if(_state!=null){
+                var profile=UiFactory.CreateButton(prt,"Profile","재산 · 가족",15,UiFactory.PanelLight,
+                    ()=>ResidenceView.ShowProfile((RectTransform)_detailPanel.parent,_state,o));
+                var button=(RectTransform)profile.transform;
+                button.anchorMin=button.anchorMax=button.pivot=new Vector2(.5f,0);
+                button.anchoredPosition=Vector2.zero;
+                button.sizeDelta=new Vector2(132,30);
+            }
             float y = -14f;
             // 한글 이름+한자를 한 줄에 크게, 영문명은 아래 작은 줄로 분리해
             // 서로 겹치지 않게 합니다. (영어 모드에서는 반대)

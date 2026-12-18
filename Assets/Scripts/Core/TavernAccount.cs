@@ -182,6 +182,7 @@ namespace ThreeDragons.Core
         public string Drink(GameState s, string id)
         {
             if (Owner != id && !s.SpendPersonalGold(id, 5)) return "술값 5금이 부족합니다.";
+            if(Owner!=id)OfficerLife.RecordExpense(s,id,5);
             Recover(s,id,EconomyUnits.CommandStaminaCost);
             return "술 한 잔 · 현재 기력 " + EconomyUnits.StaminaOf(s,id);
         }
@@ -195,6 +196,7 @@ namespace ThreeDragons.Core
                 return "지금은 초대가 없습니다.";
             int cost = RestCost(id);
             if (cost > 0 && !s.SpendPersonalGold(id,cost)) return "휴식 비용이 부족합니다.";
+            OfficerLife.RecordExpense(s,id,cost);
             if (s.OfficerIllness.ContainsKey(id))
                 s.OfficerIllness[id] = Math.Max(0,EconomyUnits.IllnessOf(s,id)-1);
             Recover(s,id,30);
@@ -244,6 +246,7 @@ namespace ThreeDragons.Core
         public bool Visit(GameState s,string id,TavernStaffMember m)
         {
             if(!Current(s,m) || (Owner!=id && !s.SpendPersonalGold(id,VisitPrice(m))))return false;
+            if(Owner!=id)OfficerLife.RecordExpense(s,id,VisitPrice(m));
             Recover(s,id,m.Role=="dancer"?100:EconomyUnits.CommandStaminaCost);
             var bond=Bond(id);
             int score=Math.Min(100,bond.Score(m)+VisitGain);

@@ -4,6 +4,23 @@ using ThreeDragons.Data;
 
 namespace ThreeDragons.Core
 {
+    // Keep the original saved site values independent of the four spy objectives.
+    [Flags]
+    public enum ShiftSite { None=0, Farm=1, Market=2, Barracks=8, Wall=16 }
+
+    public enum GatePost { South, West, East, North }
+
+    [Serializable]
+    public sealed class FacilityShift
+    {
+        public string officer, city;
+        public ShiftSite site;
+        public GatePost post;
+        public string GateName => post==GatePost.South?"남문":post==GatePost.West?"서문":post==GatePost.East?"동문":"북문";
+        public float gain;
+        public string Label => site==ShiftSite.Wall?GateName+" 치안":site==ShiftSite.Farm?"농장 개간":site==ShiftSite.Barracks?"병영 훈련":"상점 영업";
+    }
+
     /// <summary>
     /// 장수 생활 시스템: 시장 명품(유명 무기/명마/보물), 주점 만남,
     /// 다른 세력 장수의 실제 방문(정찰/명품 구입), 재야 장수 연고지.
@@ -825,6 +842,81 @@ namespace ThreeDragons.Core
             }
         }
 
+        public const int ShiftPay=15;
+
+        // Track settled losses rather than stakes. A win offsets other expenses this month.
+        public static void RecordExpense(GameState s,string id,int net)
+        {
+            if(net==0 || string.IsNullOrEmpty(id) || id==(s.PlayerOfficer??s.RulerOf(s.PlayerFactionId))?.id)return;
+            s.VenueSpending.TryGetValue(id,out int old);
+            s.VenueSpending[id]=(int)Math.Max(int.MinValue,Math.Min(int.MaxValue,(long)old+net));
+        }
+
+        // Take the low-cash snapshot before payroll. Purchasing books during payroll
+        // counts towards the next month, never twice towards this one.
+        public static List<string> ShiftApplicants(GameState s)
+        {
+            var ids=new List<string>();
+            foreach(var pair in s.VenueSpending)
+                if(pair.Value>=25 || (pair.Value>=10 && s.PersonalGoldOf(pair.Key)<=30))
+                    ids.Add(pair.Key);
+            s.VenueSpending.Clear();
+            ids.Sort((a,b)=>{
+                int balance=s.PersonalGoldOf(a).CompareTo(s.PersonalGoldOf(b));
+                return balance!=0?balance:string.CompareOrdinal(a,b);
+            });
+            return ids;
+        }
+
+        public static void WorkShifts(GameState s,List<string> applicants)
+        {
+            s.FacilityShifts.Clear();
+            var filled=new Dictionary<(string city,ShiftSite site),int>();
+            var player=s.PlayerOfficer??s.RulerOf(s.PlayerFactionId);
+            foreach(string id in applicants){
+                if(id==player?.id || s.DeadOfficers.Contains(id) || s.PrisonerOf.ContainsKey(id) ||
+                    s.IsOfficerAway(id) || s.Travelling(id) || EconomyUnits.IllnessOf(s,id)>0 ||
+                    EconomyUnits.StaminaOf(s,id)<EconomyUnits.CommandStaminaCost ||
+                    !s.Data.OfficerById.TryGetValue(id,out var o) ||
+                    !s.OfficerCity.TryGetValue(id,out var location) || !s.Cities.TryGetValue(location,out var city) ||
+                    city.OwnerFactionId=="Neutral" || city.StoredGold<ShiftPay || s.PersonalGoldOf(id)>int.MaxValue-ShiftPay ||
+                    (!IsFreeOfficer(s,id) && s.OfficerFaction[id]!=city.OwnerFactionId))continue;
+
+                ShiftSite job=ShiftSite.None;
+                float best=float.MinValue,gain=0;
+                void Offer(ShiftSite site,int skill,float value,int cap){
+                    if(value>=cap)return;
+                    filled.TryGetValue((location,site),out int workers);
+                    if(workers>=(site==ShiftSite.Wall?4:1))return;
+                    float score=skill+(cap-value)*.6f;
+                    if(score<=best)return;
+                    best=score;
+                    job=site;
+                    gain=Math.Min(cap-value,skill>=85?3:2);
+                }
+                Offer(ShiftSite.Farm,s.EffectiveStat(o,"politics"),city.Cultivation,EconomyUnits.CultivationManualCap);
+                Offer(ShiftSite.Barracks,s.EffectiveMight(o),city.Training,EconomyUnits.TrainingManualCap);
+                Offer(ShiftSite.Market,s.EffectiveIntelligence(o),city.Commerce,EconomyUnits.CommerceManualCap);
+                int guard=(s.EffectiveStat(o,"leadership")+s.EffectiveMight(o))/2;
+                Offer(ShiftSite.Wall,guard,city.Security,EconomyUnits.SecurityManualCap);
+                if(job==ShiftSite.None)continue;
+                filled.TryGetValue((location,job),out int count);
+                filled[(location,job)]=count+1;
+                if(job==ShiftSite.Farm)city.Cultivation+=(int)gain;
+                else if(job==ShiftSite.Market)city.Commerce+=(int)gain;
+                else if(job==ShiftSite.Wall)city.Security+=(int)gain;
+                else city.Training+=gain;
+                city.StoredGold-=ShiftPay;
+                s.AddPersonalGold(id,ShiftPay);
+                // A paid shift costs energy but leaves the normal order slot available.
+                s.OfficerStamina[id]=EconomyUnits.StaminaOf(s,id)-EconomyUnits.CommandStaminaCost;
+                var shift=new FacilityShift{officer=id,city=location,site=job,post=(GatePost)count,gain=gain};
+                s.FacilityShifts.Add(shift);
+                if(city.OwnerFactionId==s.PlayerFactionId)
+                    s.AddLog($"{L.Name(city.Def)} · {L.Name(o)} {shift.Label} +{gain:0.##} · 일당 {ShiftPay}금 · 기력 -{EconomyUnits.CommandStaminaCost}");
+            }
+        }
+
         public static int GiftGain(int price)=>5+price/45;
 
         public static bool GiveBook(GameState s,string from,string to,int index,string rare=null)
@@ -975,6 +1067,7 @@ namespace ThreeDragons.Core
             if(index<0||index>=BookCap||Library(s,officerId).ContainsKey(index))return null;
             string title=Title(index);
             if (!s.SpendPersonalGold(officerId, cost)) return null;
+            RecordExpense(s,officerId,cost);
             Acquire(s,officerId,index,cost);
             s.OfficerLastActiveTurn[officerId] = s.TurnCount;
             string msg = L.F("log_buy_book", L.Name(o), title,
@@ -1034,6 +1127,7 @@ namespace ThreeDragons.Core
                 int cost = BookCost(BooksOf(s, officerId));
                 if (cost > bookBudget) break;
                 if (!s.SpendPersonalGold(officerId, cost)) break;
+                RecordExpense(s,officerId,cost);
                 Acquire(s,officerId,NextVolume(s,officerId),cost);
                 bookBudget -= cost;
             }
@@ -1157,6 +1251,7 @@ namespace ThreeDragons.Core
             if (s == null || string.IsNullOrEmpty(hostId) ||
                 string.IsNullOrEmpty(targetId) ||
                 !s.SpendPersonalGold(hostId, 10)) return -1;
+            RecordExpense(s,hostId,10);
             AddDrinkAffinity(s, hostId, targetId, 6);
             return AddDrunk(s, targetId, 1);
         }
@@ -1219,6 +1314,7 @@ namespace ThreeDragons.Core
             if (guests.Count == 0) return null;
             int cost = free ? 0 : BanquetCost(tier, guests.Count);
             if (cost > 0 && !s.SpendPersonalGold(hostId, cost)) return null;
+            RecordExpense(s,hostId,cost);
             if (free) account.FeastMonth = TavernAccount.Month(s);
             if (attendees != null) TavernAccount.Recover(s,hostId,20);
             int affinityGain = tier == 0 ? 6 : tier == 1 ? 10 : 16;

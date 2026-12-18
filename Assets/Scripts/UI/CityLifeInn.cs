@@ -63,7 +63,7 @@ namespace ThreeDragons.UI
         void RefreshInn()
         {
             if(_tavern)room.ManagerLabel(ledger.Owned,Hostess.Name);
-            _title.text=L.Name(_city)+(_tavern?" 주점   ·   "+room.TableCount+"상":" 서원   ·   "+(player==null?0:OfficerLife.BooksOf(_state,player.id))+"권")+
+            _title.text=L.Name(_city)+(_tavern?" 주점   ·   "+room.TableCount+"상":" 서점   ·   "+(player==null?0:OfficerLife.BooksOf(_state,player.id))+"권")+
                 (player==null?"   ·   둘러보기":"     "+L.Name(player)+"   기력 "+EconomyUnits.StaminaOf(_state,player.id)+"   소지금 "+_state.PersonalGoldOf(player.id).ToString("N0"));
             funds.gameObject.SetActive(player!=null);
             if(player!=null){
@@ -121,6 +121,7 @@ namespace ThreeDragons.UI
                 _listRoot=content;
             }
             if(visitor!=null){
+                ResidenceView.Profile(choices,_state,visitor,-_listRoot.anchoredPosition.x);
                 var portrait=OfficerPortraits.Create(_listRoot,visitor,76);
                 Place((RectTransform)portrait.transform,-133,177,76,76);
             }else{
@@ -139,6 +140,13 @@ namespace ThreeDragons.UI
         void Meet(Officer o)
         {
             if(!Ready())return;
+            if(o==player){
+                Dismiss();
+                choices=UiFactory.CreateFullPanel(transform,"Choices",new Color(0,0,0,.65f));
+                choices.gameObject.AddComponent<Button>().onClick.AddListener(Dismiss);
+                ResidenceView.Profile(choices,_state,o,0);
+                return;
+            }
             var row=customers.Find(p=>p.Officer==o);
             Card(L.Name(o),row.Note+" · 친밀도 "+OfficerLife.Affinity(_state,player.id,o.id)+"\n기력 "+EconomyUnits.StaminaOf(_state,o.id)+" · 소지금 "+_state.PersonalGoldOf(o.id).ToString("N0"),o);
             _selectedId=o.id;
